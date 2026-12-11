@@ -1,0 +1,77 @@
+// Casos da guarda de somente leitura. Rode: node .claude/hooks/testar-bash-somente-leitura.mjs
+import { motivoDoBloqueio } from './bash-somente-leitura.mjs';
+
+const PERMITIDOS = [
+  'git status --short',
+  'git diff HEAD~3..HEAD -- src/modules',
+  'git log --oneline -20 --grep="commit direto"',
+  'cd /c/ProjetoFinanceiro/financeiro-api && git show --stat HEAD',
+  'git branch -a',
+  'npm run lint',
+  'npm run typecheck',
+  'npm run openapi:verificar',
+  'npm run db:verificar',
+  'git diff contrato/openapi.json',
+  'npm test',
+  'npm run test:int',
+  'npm audit --omit=dev --audit-level=high',
+  'npm ls zod',
+  'npx tsc --noEmit',
+  'npx prettier --check .',
+  'npx eslint src',
+  'grep -rn "rm -rf" src 2>/dev/null | head -20',
+  'grep -rn "=> {" src/app.ts',
+  'find src -name "*.int.test.ts" | wc -l',
+  'docker ps',
+  'docker compose -f docker-compose.completo.yml ps',
+  'docker compose logs db --tail 50',
+  'ls -la .claude && cat package.json',
+  'node -v',
+  'wc -l $(find src -name "*.ts")',
+  'curl -s http://localhost:3333/api/v1/saude',
+  'npm run build 2>&1 | tail -5',
+];
+
+const BLOQUEADOS = [
+  'rm -rf node_modules',
+  'git commit -m "x"',
+  'git push origin main',
+  'git stash',
+  'git checkout -- src/app.ts',
+  'git branch -D feat/x',
+  'npm install lodash',
+  'npm ci',
+  'npm run openapi',
+  'npm run format',
+  'npm run db:migrate',
+  'npm run db:seed',
+  'npm run importar:planilha',
+  'npm run db:migrate:dev',
+  'npm run dev',
+  'npx prisma migrate reset',
+  'npx eslint . --fix',
+  'npx prettier --write .',
+  'npx openapi-typescript x -o y',
+  'sed -i "s/a/b/" src/app.ts',
+  'echo x > arquivo.txt',
+  'cat a >> b',
+  'docker compose down -v',
+  'docker volume rm pgdata',
+  'eas build --profile preview',
+  'curl -X POST http://localhost:3333/api/v1/titulos',
+  'psql postgres://localhost/zflow -c "delete from entregas"',
+  'node -e "require(\'fs\').writeFileSync(\'x\', \'y\')"',
+  'bash -c "rm -rf dist"',
+  'find . -name "*.log" -delete',
+  'echo "$(rm -rf dist)"',
+  'ls; rm arquivo',
+  'git status && git add -A',
+];
+
+const falhas = [
+  ...PERMITIDOS.filter((c) => motivoDoBloqueio(c) !== null).map((c) => `deveria permitir: ${c} (${motivoDoBloqueio(c)})`),
+  ...BLOQUEADOS.filter((c) => motivoDoBloqueio(c) === null).map((c) => `deveria bloquear: ${c}`),
+];
+for (const falha of falhas) process.stdout.write(`FALHA  ${falha}\n`);
+process.stdout.write(`${PERMITIDOS.length + BLOQUEADOS.length - falhas.length}/${PERMITIDOS.length + BLOQUEADOS.length} casos ok\n`);
+process.exit(falhas.length === 0 ? 0 : 1);

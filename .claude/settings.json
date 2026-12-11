@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "deny": [
+      "Bash(git push --force*)",
+      "Bash(git push -f*)",
+      "Bash(git push * --force*)",
+      "Bash(git push * -f*)",
+      "Bash(git -C * push --force*)",
+      "Bash(git -C * push * --force*)",
+      "Read(**/.env.producao)",
+      "Edit(**/.env.producao)"
+    ],
+    "ask": [
+      "Bash(git push*)",
+      "Bash(git -C * push*)",
+      "Bash(git commit*)",
+      "Bash(git -C * commit*)",
+      "Bash(git reset --hard*)",
+      "Bash(git -C * reset --hard*)",
+      "Bash(git clean*)",
+      "Bash(git -C * clean*)",
+      "Bash(git checkout -- *)",
+      "Bash(git restore *)",
+      "Bash(git -C * restore *)",
+      "Bash(git stash drop*)",
+      "Bash(git stash clear*)",
+      "Bash(git branch -D *)",
+      "Bash(rm -rf *)",
+      "Bash(npm run db:migrate)",
+      "Bash(npm run db:migrate *)",
+      "Bash(npm run db:seed*)",
+      "Bash(npm run db:papeis*)",
+      "Bash(npm run plataforma:admin*)",
+      "Bash(npm run importar:*)",
+      "Bash(npx prisma migrate *)",
+      "Bash(npx prisma db *)",
+      "Bash(docker compose down -v*)",
+      "Bash(docker compose -f * down -v*)",
+      "Bash(docker volume rm *)",
+      "Bash(docker volume prune*)",
+      "Bash(docker system prune*)",
+      "Bash(render *)",
+      "Read(**/.env)",
+      "Read(**/.env.docker)",
+      "Edit(**/.env)",
+      "Edit(**/.env.docker)"
+    ]
+  }
+}

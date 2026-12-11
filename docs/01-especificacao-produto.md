@@ -1,0 +1,402 @@
+# 01 — Produto: ZFlow
+
+> Versão 0.1 · 11/12/2026 · @ZANART
+> Documento de produto do **ZFlow**, o ERP financeiro da Zanart. Define módulos, funcionalidades, regras de negócio e critérios de aceite do MVP.
+> A arquitetura está em [`02-documentacao-tecnica.md`](02-documentacao-tecnica.md) e as etapas em [`03-plano-de-desenvolvimento.md`](03-plano-de-desenvolvimento.md).
+> **Regra deste documento:** nenhuma regra financeira é implementada sem estar aqui. O que ainda não foi decidido aparece em §8 (Pendências), com uma proposta, e só vira regra depois de aprovado.
+
+---
+
+## 1. Visão
+
+O ZFlow é um SaaS multiempresa de gestão financeira para pequenas e médias empresas e para **grupos econômicos** (um dono com vários CNPJs). Ele substitui planilhas como a Gbox, usada pelo primeiro cliente.
+
+O ZFlow já nasce como um ERP financeiro completo na estrutura: contas a pagar e a receber, controle bancário, conciliação, fluxo de caixa, DRE, aprovações, auditoria e consolidação de grupo. Assim, novos recursos entram sem refazer o banco e o backend.
+
+**Três princípios que não mudam:**
+1. **Obrigação ≠ dinheiro.** Um título (o que se deve pagar ou receber) nunca é confundido com uma movimentação (o dinheiro que efetivamente saiu ou entrou numa conta).
+2. **Competência ≠ caixa.** A DRE usa o mês de competência. O fluxo de caixa usa a data efetiva da movimentação.
+3. **Nada some.** Nenhum registro financeiro é apagado. Uma correção é feita por estorno ou por um lançamento compensatório, e o original continua visível.
+
+---
+
+## 2. Decisões já aprovadas (preservadas)
+
+| # | Decisão | Origem |
+| --- | --- | --- |
+| D1 | ZFlow é um **produto independente** do ZGo, com repositórios e banco próprios. Não compartilha tabelas nem banco com o ZGo | Alinhamento de 11/12/2026 |
+| D2 | Arquitetura e UI/UX **baseadas no ZGo** (padrões copiados e adaptados ao domínio financeiro, não copiados às cegas) | Idem |
+| D3 | Multiempresa com isolamento por organização e **RLS no PostgreSQL** | Idem |
+| D4 | Módulos habilitados **conforme o plano da assinatura** | Idem |
+| D5 | Empresas cadastradas **pelo painel da Zanart** e por **auto-cadastro com aprovação** | Idem |
+| D6 | **Assinatura mensal**, reaproveitando a estrutura de `assinaturas_plataforma` e `faturas_plataforma` do ZGo, adaptada | Idem |
+| D7 | **Grupo econômico**: visão consolidada, com eliminação das operações intragrupo | Idem |
+| D8 | Cobrança pela interface `ProvedorDeCobranca`; **Asaas** como primeiro provedor; **Sicoob** como futura integração bancária; cada empresa escolhe o provedor | Idem |
+| D9 | Fiscal: interface preparada para integração futura. **No MVP, a nota emitida fora é só registrada** (número + PDF/XML) | Idem |
+| D10 | Extrato bancário por **importação OFX/CSV** | Idem |
+| D11 | **Plano de contas padrão Zanart**, editável por empresa | Idem |
+| D12 | **Duplicidade**: mesma linha digitável bloqueia; mesmo fornecedor + valor + vencimento pede confirmação com justificativa auditada | Idem |
+| D13 | **Aprovação por alçada**; o aprovador precisa ter a permissão e ser diferente de quem criou | Idem |
+| D14 | Auditoria completa; **sem exclusão física**, só estorno | Idem |
+| D15 | Interfaces `ProvedorDeCobranca` e `ProvedorDePagamento` **separadas e desacopladas** | Escopo ampliado de 11/12/2026 |
+| D16 | **Assinatura nos dois níveis** (P-04): empresa avulsa assina sozinha; um grupo pode ter **uma assinatura única** que cobre todas as empresas dele | Decisão de 11/12/2026 |
+| D17 | **Uma empresa pertence a no máximo um grupo** (P-12) | Decisão de 11/12/2026 |
+| D18 | **Só reais (BRL)** no MVP (P-13) | Decisão de 11/12/2026 |
+| D19 | **Raiz do projeto = repositório `financeiro-api`** (`C:\ProjetoFinanceiro\financeiro-api`, remoto `arthuzao22/financeiro-api`). Ele guarda o código da API, `docs/`, `CLAUDE.md` e `.claude/`. A API continua se chamando `zflow-api` (pacote, contrato, serviço no Render). O painel `zflow-web` será um repositório separado | Decidido em 11/12/2026 |
+
+---
+
+## 3. Atores e papéis
+
+As pessoas se ligam a empresas por **vínculo com papel**, como no ZGo. Quem precisa da visão consolidada tem também um **vínculo com o grupo econômico**. A permissão sempre considera o usuário, a empresa (ou o grupo) e o recurso, nunca só o nome do papel.
+
+| Papel | Escopo | Resumo |
+| --- | --- | --- |
+| Admin da plataforma (Zanart) | Plataforma | Cadastra e aprova empresas e grupos, gerencia planos e assinaturas, vê auditoria. Acesso a dados financeiros de um cliente só em modo suporte, com motivo e auditoria |
+| Admin da empresa | Empresa | Tudo da empresa: cadastros, equipe, regras de aprovação, contas, integrações |
+| Financeiro | Empresa | Lança e baixa títulos, importa extratos, concilia, gera relatórios |
+| Aprovador | Empresa | Aprova ou rejeita títulos dentro das alçadas em que está |
+| Operador | Empresa | Lança títulos e anexos, sem baixar nem aprovar |
+| Contador / Leitura | Empresa | Só leitura de relatórios, DRE e auditoria |
+| Gestor do grupo | Grupo econômico | Vê os consolidados e o comparativo entre empresas; faz operações intragrupo se tiver a permissão nas duas empresas |
+
+Os papéis são **pontos de partida**. A empresa ajusta com permissões extras e negadas por pessoa, como no ZGo (§5 de `02-documentacao-tecnica.md`).
+
+---
+
+## 4. Módulos
+
+| # | Módulo | O que cobre | Disponibilidade |
+| --- | --- | --- | --- |
+| 1 | **Financeiro (núcleo)** | Cadastros compartilhados: empresas, pessoas (clientes e fornecedores), plano de contas, centros de custo, contas financeiras, anexos | Sempre ativo |
+| 2 | Contas a pagar | Títulos a pagar, parcelas, rateio, agendamento, duplicidade, baixa | Sempre ativo |
+| 3 | Contas a receber | Títulos a receber, parcelas, juros/multa/desconto, inadimplência, baixa | Sempre ativo |
+| 4 | Bancário e conciliação | Saldos, transferências, importação OFX/CSV, conciliação | Por plano (P-01) |
+| 5 | Fluxo de caixa | Realizado, previsto, projetado, comparativos | Por plano (P-01) |
+| 6 | Controladoria e DRE | DRE individual e consolidada, drill-down | Por plano (P-01) |
+| 7 | Grupos econômicos | Consolidação, intragrupo, comparativo entre empresas | Por plano (P-01) |
+| 8 | Aprovações | Regras de alçada, central de aprovações | Por plano (P-01) |
+| 9 | Relatórios | Relatórios e exportação Excel/CSV/PDF | Sempre ativo (o conteúdo segue os módulos ativos) |
+| 10 | Auditoria | Histórico de auditoria consultável | Sempre ativo (a gravação nunca desliga) |
+| 11 | Fiscal | Registro de NF emitida fora; emissão futura | Por plano (P-01) |
+| 12 | Assinaturas e planos | Cobrança da Zanart às empresas | Só a plataforma |
+| 13 | **Cobrança** *(adicionado, ver C-01)* | Boletos e Pix via `ProvedorDeCobranca` (Asaas) | Por plano (P-01) |
+
+**Regra de disponibilidade:** um módulo desligado some do menu, suas rotas respondem `403 modulo_inativo` e suas permissões não entram no `Ator`. **Desligar um módulo nunca apaga dados**: eles voltam a aparecer quando o módulo for religado. A gravação de auditoria e o livro de movimentações funcionam sempre, independentemente do plano.
+
+---
+
+## 5. Funcionalidades do MVP
+
+### 5.1 Contas a pagar
+- Cadastro de despesas e obrigações, e de fornecedores.
+- **Parcelamento**: N parcelas com valor e vencimento por parcela (com geração automática editável antes de salvar).
+- **Pagamento parcial**: uma parcela pode receber várias baixas até ser liquidada.
+- **Agendamento**: data programada de pagamento por parcela (diferente do vencimento), com a fila "A pagar hoje / nesta semana". No MVP, agendar **não executa** o pagamento; a baixa é registrada pelo usuário ou pela conciliação (ver P-02).
+- **Recorrências** (§5.8).
+- **Rateio** do título entre categorias e centros de custo, por percentual ou valor; a soma precisa fechar 100% / o valor total.
+- **Anexos**: NF, boleto, comprovante e outros documentos (no título e na baixa).
+- **Leitura de boleto**: colar a linha digitável preenche valor, vencimento e banco (componente leitor de boletos já existente).
+- Controle de vencimentos e atrasos ("vencido" é calculado, não é um estado gravado).
+- Histórico completo de alterações (auditoria).
+- **Aprovação por alçada** antes de permitir a baixa (§5.7).
+
+### 5.2 Contas a receber
+- Cadastro de receitas e recebíveis, e de clientes.
+- Parcelamento e **recebimento parcial**.
+- **Juros, multa e desconto**: regra padrão por título (multa %, juros % ao mês, desconto até a data X). Na baixa, o sistema sugere os valores e o usuário confirma ou ajusta (ver P-05).
+- Registro de **recebimento manual** (dinheiro, Pix, transferência, cheque).
+- Associação de documentos e comprovantes, incluindo o **registro da NF emitida fora** (D9).
+- **Inadimplência**: valores vencidos e não recebidos, por cliente e por faixa de atraso (1–30, 31–60, 61–90, 90+ dias).
+- Histórico de recebimentos por título e por cliente.
+
+### 5.3 Gestão bancária e conciliação
+- Várias **contas financeiras** por empresa, de quatro tipos: conta bancária, caixa interno (dinheiro em espécie), conta de gateway (ex.: saldo no Asaas) e aplicação.
+- **Saldo inicial** com data de corte por conta; o saldo é calculado a partir do livro de movimentações.
+- **Transferência entre contas da mesma empresa**: sai de uma conta e entra na outra, como par vinculado. Não é receita nem despesa.
+- Histórico de movimentações por conta, com saldo dia a dia.
+- **Importação OFX/CSV** em duas fases: o arquivo é lido e **pré-visualizado**; só depois da confirmação do usuário as linhas entram no extrato.
+  - Na pré-visualização: linhas novas, linhas já importadas (mesmo FITID ou mesma impressão digital) e **possíveis duplicadas** (mesma data, valor e descrição dentro do próprio arquivo), para o usuário decidir.
+  - CSV com mapeamento de colunas salvo por conta (o mapeamento do Sicoob e de outros bancos fica pronto como modelo).
+- **Conciliação**:
+  - Manual: ligar uma linha do extrato a uma ou mais movimentações (ou várias linhas a uma movimentação).
+  - **Sugestões** por valor exato, data (±3 dias, configurável) e semelhança da descrição com o nome ou documento da pessoa, com uma nota de confiança.
+  - Criar a movimentação a partir da linha do extrato (ex.: tarifa bancária), já classificada.
+  - Situação visível: conciliada, não conciliada, parcialmente conciliada.
+  - **Desconciliar** exige justificativa e fica auditado.
+- Caixa interno não tem extrato: o saldo é só o do livro.
+
+### 5.4 Fluxo de caixa
+- **Realizado:** saldo inicial, entradas realizadas, saídas realizadas e saldo atual, **só com movimentações efetivas** (RN-03).
+- **Previsto:** entradas e saídas previstas (parcelas em aberto, pela data programada ou, sem ela, pelo vencimento) e saldo projetado.
+- Projeções de 7, 15, 30 e 90 dias.
+- Visão diária, semanal e mensal.
+- Filtros por empresa, grupo econômico, conta e período.
+- **Previsto × realizado** por período e por categoria.
+- Parcelas vencidas e não pagas aparecem numa linha própria, **"Vencidos em aberto"**, fora do saldo projetado por padrão, com opção de incluir (ver P-06).
+- Transferências entre contas da mesma empresa aparecem por conta, mas **somam zero** na visão da empresa.
+
+### 5.5 Plano de contas e DRE
+- **Plano de contas padrão Zanart** (modelo global), copiado para cada empresa nova e editável por ela.
+- Categorias em **hierarquia** (até 3 níveis sugeridos), com natureza: receita, custo, despesa, resultado financeiro, impostos sobre receita, ou **não operacional / patrimonial** (fora da DRE: transferências, empréstimos, aportes, aplicações).
+- **Cada categoria analítica aponta para uma linha da DRE.** As categorias patrimoniais não apontam para nenhuma.
+- Estrutura padrão da DRE gerencial:
+  ```
+  Receita bruta
+  (−) Deduções e impostos sobre a receita
+  = Receita líquida
+  (−) Custos (CMV / CSP)
+  = Lucro bruto
+  (−) Despesas operacionais (administrativas, comerciais, com pessoal)
+  = Resultado operacional (EBITDA gerencial)
+  (+/−) Resultado financeiro (juros, tarifas, rendimentos)
+  (−) Impostos sobre o lucro
+  = Resultado líquido
+  ```
+- DRE **individual** por empresa e **consolidada** por grupo econômico.
+- Filtros por competência (mês/ano) e período; colunas mês a mês e acumulado.
+- **Drill-down**: clicar numa linha da DRE abre os títulos e rateios que a compõem.
+- A DRE usa **competência** (RN-02).
+
+### 5.6 Grupos econômicos
+- Um proprietário administra vários CNPJs; **cada empresa mantém seus dados e saldos separados**.
+- Visão consolidada: DRE, fluxo de caixa e saldos do grupo, com **comparativo entre empresas** (lado a lado).
+- **Transferência entre empresas** e **empréstimo entre empresas**, sempre com lançamentos espelhados nas duas empresas, contraparte identificada e vínculo entre os dois lados (RN-14).
+- **Eliminação** das operações intragrupo na consolidação (RN-15).
+- Nunca mistura saldos individuais: o consolidado é calculado, não é uma "conta do grupo".
+
+### 5.7 Central de aprovações
+- **Regras configuráveis** por empresa, combinando: faixa de valor, categoria, centro de custo e tipo de título.
+- **Múltiplas alçadas**: uma regra pode ter vários níveis em sequência (ex.: gerente e depois diretor), cada nível com seus aprovadores (pessoas ou um papel) e quantidade mínima de aprovações.
+- Central com as solicitações pendentes do usuário, filtros e ação em lote (aprovar vários).
+- Histórico de aprovações e rejeições: quem, quando, nível e **justificativa obrigatória na rejeição**.
+- **Notificações** de pendência no painel e por e-mail (resumo diário configurável).
+- **Quem criou não aprova** o próprio título, em nenhum nível (RN-08).
+
+### 5.8 Recorrências
+- Frequência semanal, mensal, anual ou **intervalo personalizado** (a cada N dias / semanas / meses).
+- Data inicial, data final **ou** quantidade de ocorrências.
+- **Pausar, retomar e cancelar**.
+- **Alteração de valor com vigência**: a mudança vale a partir de uma data; o histórico de valores fica guardado.
+- Geração antecipada configurável (ex.: gerar o título 30 dias antes do vencimento).
+- A geração **nunca aprova nem paga**: o título gerado segue as regras de aprovação da empresa (RN-11).
+
+### 5.9 Dashboard financeiro
+- Saldo disponível (soma das contas), total a pagar, total a receber, vencidos (a pagar e a receber).
+- Receita, despesa e resultado operacional do período (competência).
+- Fluxo de caixa projetado (gráfico).
+- Receitas × despesas mês a mês e evolução financeira.
+- Filtros por empresa, grupo e período.
+- **Todo indicador é clicável** e abre a lista dos lançamentos que o compõem (com os mesmos filtros).
+
+### 5.10 Auditoria e integridade
+Registrado para **toda** operação financeira: quem criou, editou, aprovou, rejeitou, pagou, recebeu, conciliou, desconciliou e estornou; data e hora; valores **antes e depois**; justificativa das operações críticas (RN-17). A auditoria é consultável por entidade (aba "Histórico" em cada tela de detalhe) e no relatório geral.
+
+### 5.11 Relatórios
+Contas a pagar · Contas a receber · Inadimplência · Fluxo de caixa · DRE individual · DRE consolidada · Despesas por categoria · Despesas por fornecedor · Receitas por cliente · Movimentações bancárias · Conciliações pendentes · Histórico de auditoria.
+
+Todos filtráveis e **exportáveis em Excel (.xlsx), CSV e PDF**. Exportações grandes rodam em segundo plano, e o arquivo fica disponível na central de exportações e é avisado por notificação.
+
+### 5.12 Cobrança (Asaas)
+- Gerar boleto/Pix para uma parcela a receber pelo provedor escolhido pela empresa.
+- Acompanhar a situação da cobrança; a **baixa automática** acontece quando o provedor confirma o pagamento (webhook + conferência diária).
+- A taxa do provedor vira **lançamento de despesa financeira** automaticamente, e o valor líquido entra na conta do gateway (RN-21).
+- Em que etapa do MVP isso entra: ver P-03.
+
+### 5.13 Fiscal (MVP)
+- Registrar a nota emitida fora: número, data de emissão, código de verificação, link, PDF e XML, ligada a um título a receber (ou a pagar, como nota de entrada).
+- A interface `ProvedorFiscal` fica definida, sem implementação no MVP.
+
+### 5.14 Assinaturas e planos (plataforma)
+- Planos com os módulos incluídos e o preço mensal.
+- Assinatura **por empresa ou por grupo** (D16), com fatura mensal gerada pela plataforma para quem assina (a empresa ou o grupo).
+- Módulos de uma empresa = os do plano que a cobre: a assinatura do grupo, se a empresa estiver num grupo com assinatura vigente; senão, a assinatura dela (RN-23).
+- O módulo Grupos econômicos só faz sentido para grupo; a visão consolidada usa os módulos da assinatura do grupo (ver P-16).
+- Auto-cadastro: a empresa se cadastra, fica `pendente`, e a Zanart aprova ou rejeita.
+
+---
+
+## 6. Regras de negócio
+
+> Código estável `RN-xx`, citado nos testes. Uma regra muda só com nova versão deste documento.
+
+**Núcleo financeiro**
+- **RN-01 — Título ≠ movimentação.** Título e parcela registram a obrigação. A movimentação registra o dinheiro efetivo numa conta. Saldo de conta só muda por movimentação.
+- **RN-02 — Competência na DRE.** A DRE soma os títulos (e rateios) pela **competência**, independentemente de estarem pagos. Juros, multas, descontos e tarifas da baixa entram na DRE pela data da baixa, nas categorias financeiras.
+- **RN-03 — Caixa no fluxo.** O fluxo de caixa realizado e os saldos usam só movimentações efetivas, pela data efetiva. Título pendente nunca é dinheiro disponível.
+- **RN-04 — Livro imutável.** Uma movimentação efetivada nunca é editada nem apagada. Correção = estorno (movimentação inversa ligada à original) seguido, se for o caso, de uma nova movimentação correta.
+- **RN-05 — Sem exclusão física.** Títulos, parcelas, movimentações, conciliações, aprovações e auditoria nunca são apagados. Título sem baixa pode ser **cancelado** (com motivo); título com baixa precisa ter as baixas estornadas antes.
+- **RN-06 — Valores.** Dinheiro em decimal (nunca ponto flutuante), duas casas, arredondamento bancário só onde houver divisão (rateio, parcelamento), com a diferença de centavos na última parcela/linha.
+
+**Duplicidade**
+- **RN-07a — Linha digitável.** Não pode existir dois títulos **não cancelados** com a mesma linha digitável na mesma empresa. O banco de dados bloqueia (índice único parcial).
+- **RN-07b — Fornecedor + valor + vencimento.** Se já existir parcela não cancelada do mesmo fornecedor, mesmo valor e mesmo vencimento, o sistema recusa com `possivel_duplicidade` e mostra a(s) existente(s). Para seguir, o usuário confirma e escreve uma justificativa (mínimo de 10 caracteres). A confirmação **sempre** grava auditoria; não existe caminho que pule o registro.
+- **RN-07c — Extrato.** Linha de extrato com o mesmo FITID (OFX) ou a mesma impressão digital (CSV: conta + data + valor + descrição normalizada + documento) de uma linha já importada é ignorada na importação e listada na pré-visualização.
+
+**Aprovação**
+- **RN-08 — Segregação.** Quem criou o título não pode aprovar em nenhum nível. A mesma pessoa não aprova dois níveis do mesmo título.
+- **RN-09 — Alçada.** Título a pagar que se encaixa numa regra nasce `aguardando_aprovacao` e não aceita baixa até ser aprovado em todos os níveis. Sem regra que se aplique, ele nasce `aberto`.
+- **RN-10 — Alteração depois de aprovado.** Mudar valor, vencimento, fornecedor, categoria/rateio ou conta de um título aprovado **volta o título para aprovação** (proposta, ver P-07).
+- **RN-11 — Recorrência e aprovação.** Título gerado por recorrência passa pelas mesmas regras de aprovação de um título manual. A recorrência nunca baixa nada.
+- **RN-12 — Rejeição.** Rejeitar exige justificativa. O título rejeitado pode ser corrigido e reenviado (nova solicitação) ou cancelado.
+
+**Baixas**
+- **RN-13 — Baixa parcial.** A soma das baixas (principal) de uma parcela não passa do valor da parcela. Juros e multa somam ao valor pago; desconto abate. A parcela fica `liquidada` quando o principal baixado chega ao valor dela.
+
+**Grupo econômico**
+- **RN-14 — Intragrupo espelhado.** Transferência entre empresas gera saída na conta da origem e entrada na conta do destino, na mesma transação, ligadas por um par e com a contraparte identificada. Empréstimo entre empresas gera, além das movimentações, um **título a receber** na credora e um **título a pagar** na devedora, ligados entre si, para controlar o saldo devedor.
+- **RN-15 — Eliminação.** Na consolidação, movimentações e títulos marcados como intragrupo (contraparte = empresa do mesmo grupo) são eliminados: o fluxo consolidado não conta a transferência como entrada nem saída do grupo, e a DRE consolidada elimina receitas/despesas intragrupo (ex.: juros de mútuo, serviço prestado entre as empresas). Transferências e empréstimos já ficam fora da DRE individual por serem patrimoniais (C-02).
+- **RN-16 — Acesso consolidado.** Só vê o consolidado quem tem vínculo ativo com o grupo **e** a permissão `grupo.consolidado.ver`. Uma operação intragrupo exige permissão nas **duas** empresas. Nunca há acesso cruzado sem autorização explícita.
+
+**Auditoria**
+- **RN-17 — Operações críticas** exigem justificativa: rejeitar, estornar, cancelar título com valor, desconciliar, confirmar possível duplicidade, editar título aprovado, ajuste manual de saldo, acesso de suporte da plataforma.
+- **RN-18 — Auditoria na mesma transação.** Se a ação desfaz, o registro também desfaz. Se a ação confirma, o registro existe.
+
+**Conciliação**
+- **RN-19 — Conciliação não cria nem apaga dinheiro.** Conciliar liga extrato e livro. Desconciliar só desliga (com justificativa). Se a movimentação foi criada a partir da linha do extrato, ela continua existindo; para desfazê-la, é preciso estorná-la (RN-04).
+- **RN-20 — Diferença de conciliação.** Só concilia quando a soma bate exatamente. Diferença (ex.: tarifa) vira uma nova movimentação classificada antes de conciliar.
+
+**Cobrança**
+- **RN-21 — Taxa do provedor.** O pagamento confirmado pelo provedor gera: recebimento do valor bruto na conta do gateway, baixa da parcela e uma saída da taxa como despesa financeira, na mesma transação.
+- **RN-22 — Idempotência.** O mesmo evento do provedor ou a mesma importação nunca gera duas baixas ou duas linhas.
+
+**Assinatura**
+- **RN-23 — Cobertura.** Uma empresa é coberta por exatamente uma assinatura vigente: a do grupo (se estiver num grupo com assinatura vigente) ou a própria. Nunca as duas ao mesmo tempo, para não haver cobrança dupla. Os módulos ativos da empresa são os do plano dessa assinatura.
+
+---
+
+## 7. Conflitos identificados no escopo e como ficaram
+
+| # | Conflito | Encaminhamento |
+| --- | --- | --- |
+| C-01 | A lista de módulos (§5 do escopo) não tem **Cobrança**, mas o escopo mantém `ProvedorDeCobranca`, Asaas e o controle de disponibilidade "fiscal, cobrança e demais" | Cobrança entrou como **módulo 13**. Confirmar (P-03 define a etapa) |
+| C-02 | "Eliminar transferências e empréstimos da **DRE** consolidada": transferências e o principal de empréstimos **nunca entram na DRE** (são patrimoniais), nem na individual | A eliminação vale no **fluxo de caixa consolidado** (transferências e empréstimos) e na **DRE consolidada** só para receitas/despesas intragrupo (juros de mútuo, serviços entre as empresas). Ver RN-15 |
+| C-03 | "Agendamento de pagamentos" pode ser lido como execução automática, mas não há `ProvedorDePagamento` implementado no MVP | No MVP, agendar = data programada + fila + lembrete. A execução fica para quando houver provedor (P-02) |
+| C-04 | "Fechamento de mês" não foi escolhido para o MVP, mas a DRE e as aprovações dependem de passado estável | Sem fechamento, uma edição retroativa muda a DRE de meses anteriores. Ela é permitida, mas sempre auditada. Recomendo o fechamento logo após o MVP (P-08) |
+| C-05 | "Pagamentos parciais" + "aprovação por valor": um pagamento com juros pode passar do valor aprovado | Proposta: baixa acima do aprovado além de uma tolerância exige nova aprovação (P-09) |
+| C-06 | "Módulo Financeiro (1)" no escopo não tem conteúdo próprio | Interpretado como o **núcleo de cadastros**, sempre ativo (§4) |
+| C-07 | "Aprovação por empresa" e regras por categoria/centro de custo podem se sobrepor | Proposta: vale a regra mais restritiva (com mais níveis); em empate, a de prioridade maior definida pelo admin (P-10) |
+| C-08 | A assinatura é "por empresa", mas o grupo consolida várias empresas | **Resolvido (D16):** assinatura por empresa ou por grupo. Fica a regra de convivência das duas (RN-23, P-16) |
+
+---
+
+## 8. Pendências (decisão do negócio)
+
+> Cada uma traz a proposta usada no desenho técnico. Até aprovação, a proposta fica isolada e é fácil de trocar.
+
+| # | Pendência | Proposta |
+| --- | --- | --- |
+| P-01 | Quais módulos entram em cada plano e o preço | Plano **Essencial** (núcleo, pagar, receber, relatórios, auditoria); **Gestão** (+ bancário/conciliação, fluxo, DRE, aprovações, fiscal); **Grupo** (+ grupos econômicos, cobrança) |
+| P-02 | Execução de pagamentos (`ProvedorDePagamento`): qual provedor e quando | Fora do MVP; a interface fica definida e sem implementação |
+| P-03 | Cobrança Asaas: última etapa do MVP ou primeira pós-MVP? | Última etapa do MVP (E10), se o primeiro cliente emitir boletos |
+| ~~P-04~~ | ~~Assinatura por empresa ou por grupo~~ | **Decidido em 11/12/2026: os dois (D16)** |
+| P-05 | Juros e multa a receber: cálculo automático na baixa ou só sugestão? | Sugestão automática editável pelo usuário (com auditoria do ajuste) |
+| P-06 | Vencidos em aberto no saldo projetado | Fora por padrão, com opção de incluir |
+| P-07 | Quais campos editados num título aprovado voltam para aprovação | Valor, vencimento, fornecedor, categoria/rateio, centro de custo e conta. Descrição e anexos não |
+| P-08 | Fechamento de período | Logo após o MVP: mês fechado bloqueia lançamento com competência ou data efetiva naquele mês; reabrir exige permissão e justificativa |
+| P-09 | Tolerância de baixa acima do valor aprovado | Até 10% ou R$ 500 (o menor) sem nova aprovação; acima disso, nova solicitação |
+| P-10 | Sobreposição de regras de aprovação | A mais restritiva vale; em empate, a de maior prioridade |
+| P-11 | Inadimplência: a partir de quantos dias? | 1 dia após o vencimento, com faixas de 30/60/90 |
+| ~~P-12~~ | ~~Uma empresa pode estar em mais de um grupo?~~ | **Decidido em 11/12/2026: não (D17)** |
+| ~~P-13~~ | ~~Moeda~~ | **Decidido em 11/12/2026: só BRL (D18)** |
+| P-16 | Empresa que entra num grupo com assinatura já tendo assinatura própria; consolidado de grupo sem assinatura de grupo | Ao entrar no grupo com assinatura vigente, a assinatura própria é encerrada no fim do mês pago (sem cobrança dupla). Grupo **sem** assinatura própria: o consolidado só fica disponível se **todas** as empresas do grupo tiverem o módulo Grupos no plano |
+| P-14 | Planilha Gbox do primeiro cliente | Necessária para validar o plano de contas padrão e o importador histórico |
+| P-15 | Retenção e LGPD dos dados de pessoas (clientes/fornecedores PF) | Dados de PF mantidos enquanto houver título; anonimização sob pedido, preservando os valores |
+
+---
+
+## 9. Critérios de aceite por módulo
+
+> Cada critério vira pelo menos um teste automatizado (unidade ou integração).
+
+**Núcleo (cadastros)**
+- [ ] Empresa nova nasce com o plano de contas padrão e a estrutura da DRE copiados; editar o da empresa não altera o modelo nem as outras empresas.
+- [ ] Categoria analítica sem linha da DRE é recusada, exceto se for patrimonial.
+- [ ] Pessoa pode ser cliente e fornecedor ao mesmo tempo; CPF/CNPJ único por empresa.
+- [ ] Usuário da empresa A não lê nem grava nada da empresa B (teste de RLS com o client da aplicação).
+
+**Contas a pagar**
+- [ ] Parcelamento em N vezes fecha o total, com a diferença de centavos na última parcela.
+- [ ] Rateio que não fecha 100% (ou o valor total) é recusado.
+- [ ] Segunda parcela não cancelada com a mesma linha digitável é recusada pelo banco (RN-07a).
+- [ ] Mesmo fornecedor + valor + vencimento devolve `possivel_duplicidade`; com confirmação e justificativa, salva e grava auditoria (RN-07b).
+- [ ] Título em `aguardando_aprovacao` recusa baixa (`422 aprovacao_pendente`).
+- [ ] Baixa parcial atualiza o saldo da parcela; a soma do principal nunca passa do valor.
+- [ ] Título com baixa não pode ser cancelado sem estornar as baixas.
+
+**Contas a receber**
+- [ ] Recebimento com juros e multa gera movimentação no valor total e lançamentos de receita financeira separados.
+- [ ] Relatório de inadimplência mostra só parcelas vencidas e em aberto, por faixa de atraso.
+- [ ] Nota fiscal registrada fica ligada ao título, com PDF/XML acessíveis só por URL assinada.
+
+**Bancário e conciliação**
+- [ ] Saldo da conta = saldo inicial + soma das movimentações efetivas desde a data de corte.
+- [ ] Transferência entre contas gera par de movimentações na mesma transação e soma zero na empresa.
+- [ ] Importação mostra a pré-visualização; nada entra no extrato sem confirmação.
+- [ ] Reimportar o mesmo OFX não cria linha nova (FITID).
+- [ ] Sugestão de conciliação encontra o título pelo valor e data ±3 dias.
+- [ ] Desconciliar sem justificativa é recusado; com justificativa, grava auditoria e a linha volta a "não conciliada".
+
+**Fluxo de caixa**
+- [ ] Título pendente nunca entra no saldo realizado.
+- [ ] Projeção de 30 dias = saldo atual + previstos dos próximos 30 dias (vencidos fora por padrão).
+- [ ] Visão diária, semanal e mensal fecham com o mesmo total do período.
+- [ ] Previsto × realizado por categoria bate com a soma das parcelas e das movimentações.
+
+**Controladoria e DRE**
+- [ ] Título de competência março pago em abril aparece na DRE de março e no fluxo de abril.
+- [ ] Categorias patrimoniais não aparecem na DRE.
+- [ ] Drill-down de uma linha lista exatamente os rateios que somam o valor da linha.
+- [ ] DRE consolidada = soma das DREs individuais − receitas/despesas intragrupo.
+
+**Grupos econômicos**
+- [ ] Transferência intragrupo cria saída na origem e entrada no destino, ligadas, na mesma transação; se uma falhar, nenhuma existe.
+- [ ] Empréstimo intragrupo cria os títulos espelhados (receber na credora, pagar na devedora).
+- [ ] Fluxo consolidado não mostra a transferência intragrupo como entrada ou saída do grupo.
+- [ ] Usuário sem vínculo com o grupo recebe 404 no consolidado; usuário sem permissão numa das empresas não faz operação intragrupo.
+
+**Aprovações**
+- [ ] O criador não consegue aprovar o próprio título (`403 aprovador_e_criador`).
+- [ ] Regra com dois níveis exige os dois, na ordem.
+- [ ] Rejeitar sem justificativa é recusado.
+- [ ] Editar campo sensível de título aprovado (P-07) volta para aprovação.
+- [ ] Pendência gera notificação no painel para os aprovadores do nível.
+
+**Recorrências**
+- [ ] Recorrência mensal de 12 ocorrências gera exatamente 12 títulos, sem duplicar se o job rodar duas vezes.
+- [ ] Recorrência pausada não gera; retomada não gera retroativos (gera a partir da próxima data).
+- [ ] Mudança de valor com vigência só afeta os títulos gerados depois.
+- [ ] Título gerado respeita a regra de aprovação.
+
+**Dashboard e relatórios**
+- [ ] Cada indicador abre a lista que soma exatamente o valor mostrado.
+- [ ] Exportação Excel/CSV/PDF tem os mesmos totais da tela.
+- [ ] Exportação grande roda em segundo plano e avisa quando terminar.
+
+**Auditoria**
+- [ ] Toda ação listada em §5.10 grava `antes`/`depois`, usuário, data, IP e `requestId`.
+- [ ] O banco recusa UPDATE e DELETE em `auditoria_logs` e em `movimentacoes`.
+
+**Cobrança** (se P-03 confirmar no MVP)
+- [ ] Webhook repetido não gera segunda baixa.
+- [ ] Pagamento confirmado gera recebimento bruto, taxa como despesa financeira e baixa da parcela.
+- [ ] Webhook perdido é recuperado pela conferência diária.
+
+**Assinaturas e planos**
+- [ ] Módulo fora do plano responde `403 modulo_inativo` e some do menu; os dados continuam lá ao religar.
+- [ ] Empresa de auto-cadastro fica `pendente` até a aprovação da Zanart.
+- [ ] Empresa num grupo com assinatura vigente usa os módulos do plano do grupo; fora do grupo, os da assinatura própria (RN-23).
+- [ ] O banco recusa duas assinaturas vigentes cobrindo a mesma empresa no mesmo período.
+
+---
+
+## 10. Fora do escopo do MVP
+
+- Execução de pagamentos por provedor (P-02).
+- Emissão de nota fiscal (D9).
+- Open Finance (extrato automático).
+- Fechamento de período (P-08), orçamento e metas.
+- CNAB remessa/retorno.
+- Múltiplas moedas (P-13).
+- Contabilidade (partidas dobradas, SPED). O plano de contas é **gerencial**.
+- App mobile.

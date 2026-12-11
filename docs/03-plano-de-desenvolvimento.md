@@ -1,0 +1,344 @@
+# Plano de Desenvolvimento — zflow-api
+
+Dez 11, 2026 · @ZANART
+
+> Plano da **API e do banco de dados** do ZFlow. O painel (`zflow-web`) só começa quando a API de cada área estiver pronta e documentada: ele é construído lendo o contrato OpenAPI (`contrato/openapi.json`) e o catálogo de rotas de [`02-documentacao-tecnica.md`](02-documentacao-tecnica.md) §17.
+> Produto e regras: [`01-especificacao-produto.md`](01-especificacao-produto.md). Arquitetura: [`02-documentacao-tecnica.md`](02-documentacao-tecnica.md). Classes, arquivos e contrato JSON de cada parte: [`04-plano-de-construcao-da-api.md`](04-plano-de-construcao-da-api.md).
+
+## Visão geral
+
+A API sai do zero em **14 sprints (S0 a S13)**, cada uma quebrada em **tarefas numeradas e pequenas** (`S4.3`, `S6.5`...). Uma tarefa é uma unidade fechada: um PR, um commit, verificação completa verde e documentação em dia. Nada passa para a tarefa seguinte sem a anterior estar pronta, e **nada passa para a sprint seguinte sem a sua aprovação** (portão no fim de cada sprint).
+
+A base vem do ZGo (`C:\ProjetoMoto\moto-delivery-api`): infraestrutura, padrões de código, lint, segurança, auditoria, outbox, jobs e contrato. O domínio financeiro é novo. Nada de banco, tabela ou dado é compartilhado com o ZGo.
+
+**Ordem e por quê** (de dentro para fora, como no ZGo):
+1. **Fundação e acesso** (S0 a S2): sem tenant, permissão e módulo não existe rota segura.
+2. **Cadastros** (S3): todo título precisa de pessoa, categoria e conta.
+3. **Obrigações** (S4, S5): títulos e aprovação, antes de existir dinheiro.
+4. **Dinheiro** (S6): o livro de movimentações é o coração; baixa, estorno e saldo.
+5. **Banco real** (S7): extratos e conciliação leem o livro.
+6. **Automação e grupo** (S8, S9): recorrências e intragrupo escrevem no livro.
+7. **Leituras** (S10, S11): fluxo, DRE, dashboard e relatórios só leem; vêm por último para não serem refeitos.
+8. **Integração e produção** (S12, S13): Asaas, cobrança da assinatura, endurecimento e deploy.
+
+## Como cada tarefa é executada (protocolo)
+
+Este é o controle de "coisa por coisa". Vale para você e para qualquer agente do Claude que trabalhar no repositório (vai no `CLAUDE.md`).
+
+1. **Uma tarefa por vez.** Escolher a próxima tarefa não marcada da sprint atual, na ordem.
+2. **Ler antes:** a tarefa neste plano, as regras `RN-xx` que ela cita (`01` §6) e as pendências `P-xx` de que ela depende. Pendência aberta que muda a tarefa → **parar e perguntar**.
+3. **Implementar de dentro para fora:** domínio (com testes de unidade) → migration → repository → validador → service → mapper/controller/rota → OpenAPI → teste de integração.
+4. **Verificação completa** (mesma ordem do CI): `db:verificar` · `audit` · `lint` · `typecheck` · `openapi:verificar` · `prettier --check` · `test` · `test:int` · `build`.
+5. **Documentar:** catálogo de rotas (`02` §17), tabelas (`02` §4) se mudaram, e marcar `[x]` aqui.
+6. **Parar e reportar:** o que foi feito, o resultado real da verificação (inclusive o que falhou), o commit proposto e qual é a próxima tarefa.
+7. **Commit só com o seu OK** (pt-BR, Conventional Commits, `git add` com caminhos explícitos, mensagem citando a tarefa: `feat(titulos): S4.3 criar título com parcelas e rateio`). A próxima tarefa só começa com novo OK.
+
+A equipe de agentes e as Skills que executam este protocolo estão em `C:\ProjetoFinanceiro\financeiro-api\.claude` (`/executar-tarefa`, `/portao-de-sprint`).
+
+**Portão de sprint:** no fim de cada sprint, um resumo do que ficou pronto, das rotas novas no contrato e das pendências encontradas. A sprint seguinte só abre com a sua aprovação. Push e deploy só com confirmação explícita (regra do ZGo).
+
+## Roadmap
+
+| Sprint | Fase | Entrega principal | Desbloqueia no painel |
+| --- | --- | --- | --- |
+| S0 · Fundação | 0 | Repositório, banco, CI, infraestrutura copiada do ZGo | — |
+| S1 · Identidade e tenant | 0 | Usuários, empresas, grupos, login, equipe, permissões | Login, app shell, equipe |
+| S2 · Plataforma e módulos | 0 | Admin Zanart, auto-cadastro, planos, módulos, arquivos | Painel da plataforma, cadastro |
+| S3 · Cadastros | 1 | Pessoas, plano de contas + DRE, centros de custo, contas | Telas de cadastro |
+| S4 · Títulos | 1 | Pagar e receber, parcelas, rateio, duplicidade, anexos, NF | Contas a pagar/receber (sem baixa) |
+| S5 · Aprovações | 1 | Regras, alçadas, central, notificações | Central de aprovações |
+| S6 · Livro e baixas | 1 | Movimentações, baixas, estornos, transferências, saldos | Baixas, contas e saldos |
+| S7 · Extratos e conciliação | 1 | OFX/CSV, pré-visualização, sugestões, conciliação | Extratos e conciliação |
+| S8 · Recorrências | 1 | Geração automática com vigência de valor | Recorrências |
+| S9 · Grupos econômicos | 1 | Consolidado (acesso), transferências e empréstimos intragrupo | Modo grupo, intragrupo |
+| S10 · Fluxo, DRE e dashboard | 1 | Leituras individuais e consolidadas com drill-down | Dashboard, fluxo, DRE |
+| S11 · Relatórios e exportação | 1 | 12 relatórios, Excel/CSV/PDF, auditoria | Relatórios |
+| S12 · Cobrança (Asaas) | 2 | `ProvedorDeCobranca`, webhook, baixa automática | Cobranças |
+| S13 · Produção | 2 | Faturamento da assinatura, segurança, deploy, migração Gbox | Minha assinatura |
+
+**Duração:** referência de 1 semana por sprint para 1 desenvolvedor (como no ZGo); S6, S7 e S10 podem levar 1,5 semana. A data real sai das aprovações nos portões.
+
+## Sequência de migrations
+
+Cada migration nasce com `npm run db:migrate:criar -- --name <nome>` e é completada à mão (RLS, `GRANT`, `CHECK`, triggers, índices parciais) dentro de `BEGIN; ... COMMIT;`. Migration aplicada nunca é editada.
+
+| # | Migration | Sprint | Conteúdo |
+| --- | --- | --- | --- |
+| 01 | `fundacao` | S0.5 | Extensões (`pgcrypto`, `citext`), funções de contexto (`app_org`, `app_usuario`, `app_admin`, `app_sistema`, `app_grupo`, `app_org_contraparte`, `app_somente_leitura`), `idempotencia`, `eventos_outbox`, `auditoria_logs` (trigger sem UPDATE/DELETE), papel `zflow_app`, `GRANT`s base |
+| 02 | `identidade` | S1.1 | `usuarios`, `sessoes`, `tokens_senha`, `grupos_economicos`, `organizacoes`, `organizacao_usuarios`, `grupo_usuarios`; RLS; `app_usuario_no_grupo()` e `app_mesmo_grupo()` (`SECURITY DEFINER`) |
+| 03 | `plataforma_planos` | S2.1 | `planos`, `plano_modulos`, `assinaturas_plataforma`, `faturas_plataforma` (+ sequência do número), `notificacoes`, `arquivos` |
+| 04 | `cadastros` | S3.1 | `modelo_linhas_dre`, `modelo_categorias`, `linhas_dre`, `categorias` (CHECK linha DRE), `centros_custo`, `pessoas` |
+| 05 | `contas_financeiras` | S3.6 | `contas_financeiras` |
+| 06 | `titulos` | S4.2 | `titulos`, `parcelas`, `titulo_rateios`, `titulo_anexos`, `notas_fiscais`; índice único da linha digitável (RN-07a); índices de vencimento e duplicidade |
+| 07 | `aprovacoes` | S5.2 | `regras_aprovacao`, `regra_niveis`, `solicitacoes_aprovacao`, `aprovacao_decisoes` (sem UPDATE/DELETE; trigger criador ≠ aprovador) |
+| 08 | `livro_movimentacoes` | S6.2 | `movimentacoes` (sem UPDATE/DELETE), `movimentacao_alocacoes`, `movimentacao_classificacoes`; `estorno_de_id` único; `chave_idempotencia` única; índices `(conta_id, data_efetiva)` |
+| 09 | `extratos_conciliacao` | S7.2 | `mapeamentos_csv`, `importacoes_extrato`, `importacao_linhas`, `extrato_linhas` (únicos por FITID e impressão digital), `conciliacoes`, `conciliacao_itens` |
+| 10 | `recorrencias` | S8.2 | `recorrencias`, `recorrencia_valores`, `recorrencia_geracoes` (único por data) |
+| 11 | `grupos_rls_consolidado` | S9.1 | Políticas de leitura consolidada e de escrita intragrupo nas tabelas financeiras; `operacoes_intragrupo`; `pessoas.organizacao_espelho_id` |
+| 12 | `indices_leitura` | S10.1 | Índices de cobertura para fluxo, DRE e dashboard (com `organizacao_id` à frente) |
+| 13 | `exportacoes` | S11.1 | `exportacoes` |
+| 14 | `cobranca_integracoes` | S12.2 | `provedor_conexoes`, `provedor_credenciais_segredos` (FORCE RLS), `cobrancas`, `integracao_eventos` |
+
+O nome real leva o carimbo de data do Prisma (`20261215000000_fundacao`).
+
+---
+
+## Sprints detalhadas
+
+> Em cada tarefa: **Banco** = o que entra no schema; **Rotas** = o que entra no contrato; **Testes** = o mínimo para a tarefa ser marcada. Toda rota de mutação tem `Idempotency-Key` e auditoria; toda rota de tenant tem teste de 404 para outra empresa e 403 para papel sem permissão.
+
+### S0 — Fundação
+
+Objetivo: um repositório que roda, testa e publica o contrato, com a infraestrutura do ZGo adaptada e nenhum domínio ainda.
+
+- [ ] **S0.1 Repositório.** O repositório `C:\ProjetoFinanceiro\financeiro-api` já existe e é a raiz do projeto (D19). Copiar do ZGo a estrutura sem os módulos de domínio: `package.json` (nome `zflow-api`, mesmos scripts e versões), `tsconfig*`, `eslint.config.js`, `.prettierrc`, `vitest.config.ts`, `.gitignore`, `.npmrc`, `.github/dependabot.yml`. Trocar `motofrete`/`zgo` por `zflow` em nomes, papéis e prefixos.
+- [ ] **S0.2 Ambiente local.** `docker-compose.yml` (Postgres 16 na 5432, Valkey na 6379); `docker/init/01-usuario-da-api.sql` com `zflow_owner`, papel `zflow_app` (NOLOGIN) e usuário `zflow_api`, banco de teste e shadow; `.env.example` só com placeholders.
+- [ ] **S0.3 Servidor.** `config/env.ts` (Zod), logger pino com redação (senha, token, documento, dados bancários, cookie, CSRF), `App` com Helmet, limite de 100 kB, request-id, erros padronizados, 404 e JSON inválido; módulo `saude` (`GET /api/v1/saude`).
+  - Testes: 4 testes HTTP do ZGo adaptados.
+- [ ] **S0.4 Banco.** `infra/db/banco.ts` com `comTenant`, `comUsuario`, `comAdmin`, `comSistema`, `comContexto` (os de grupo entram na S9); `infra/db/sql.ts` (`identificador()` de lista fechada); `prisma.config.ts`.
+- [ ] **S0.5 Migration 01 `fundacao`.** Ver a tabela de migrations.
+  - Testes: integração — sem contexto, uma tabela com RLS devolve 0 linhas (falha fechada); `auditoria_logs` recusa UPDATE e DELETE.
+- [ ] **S0.6 Base compartilhada.** `shared/errors` (classes e códigos), `shared/http` (resposta `{dados, meta}`), `shared/validators` (`ValidadorEntrada`, `comCorpo`, schemas comuns, `.strict()`).
+- [ ] **S0.7 Value objects financeiros.** `domain/valores`: `Dinheiro` (centavos em `bigint`; soma, subtração, divisão com arredondamento e distribuição de resto), `Percentual`, `Documento` (CPF/CNPJ com dígito verificador), `Competencia` (mês/ano), `DataDeNegocio` (data no fuso da organização).
+  - Testes: unidade — distribuição de R$ 100,00 em 3 parcelas dá 33,33 + 33,33 + 33,34 (RN-06); recusa ponto flutuante; CNPJ inválido.
+- [ ] **S0.8 Estados e transições.** Copiar `MaquinaDeEstados`, `ExecutorDeTransicao`, `EstadoRepository` e `tabelas-com-estado` (lista vazia).
+  - Testes: unidade da máquina (do ZGo, adaptados a uma máquina de exemplo).
+- [ ] **S0.9 Infra transversal.** `Auditor`, `OutboxPublisher`, middleware de idempotência, `worker.ts` com pg-boss (sem jobs), `RastreadorDeErros` (Sentry opcional), `infra/limpeza` (esqueleto).
+- [ ] **S0.10 Contrato.** `openapi/` (`RotaDocumentada`, `gerar.ts`, `contrato.ts`), `npm run openapi` e `openapi:verificar`; `contrato/openapi.json` só com `saude`.
+- [ ] **S0.11 CI e empacotamento.** `.github/workflows/ci.yml` (mesma ordem do ZGo, com serviços Postgres e Valkey), `Dockerfile`, `test/preparar-banco-de-teste.ts`. `render.yaml` escrito, **sem deploy**.
+- [ ] **S0.12 Regras para agentes.** `CLAUDE.md` na raiz (modelo do ZGo + o protocolo de execução acima) e `.claude/` adaptado (agentes, `rules/api.md`, `rules/banco-de-dados.md` com as regras financeiras, `rules/testes.md`, hook de bash só leitura). Docs `01`, `02` e `03` em `docs/`.
+
+**Portão S0:** `npm run dev` responde em `/api/v1/saude`; CI verde no GitHub; RLS falha fechada comprovada.
+
+### S1 — Identidade, empresas, grupos e permissões
+
+- [ ] **S1.1 Migration 02 `identidade`.** Ver a tabela. Regras: `organizacoes.grupo_id` com no máximo um grupo (D17); `documento` único; status em `CHECK`.
+  - Testes: integração — usuário da empresa A não lê a B; usuário sem vínculo com o grupo não lê o grupo.
+- [ ] **S1.2 Catálogo de permissões e papéis.** `domain/permissoes`: `PERMISSOES` (`02` §6.1), `PAPEIS` (admin_empresa, financeiro, aprovador, operador, leitura), `PERMISSOES_POR_PAPEL`, permissões de grupo e `Ator` (papel + extras − negadas; a interseção com módulos entra na S2.2).
+  - Testes: unidade da resolução de permissões.
+- [ ] **S1.3 Login web.** `modules/auth`: `POST /auth/login`, `POST /auth/logout`, `GET /auth/me` (usuário, empresa ativa, papel, permissões, módulos, vínculos de empresa e grupo), `POST /auth/trocar-organizacao`. Cookie `sid` + CSRF, Argon2id, bloqueio após 5 falhas, rate limit por IP e e-mail.
+  - Testes: login certo e errado, bloqueio, sessão expirada, CSRF ausente.
+- [ ] **S1.4 Senha e convite.** `POST /auth/esqueci-senha`, `POST /auth/redefinir-senha`, aceitar convite; `EnviadorDeEmail` (SMTP; em dev, no log).
+- [ ] **S1.5 Middlewares de acesso.** `autenticar`, `csrf`, `contextoOrg` (empresa da sessão validada contra o vínculo), `exigir(permissao)`. `contextoGrupo` fica pronto aqui e é usado a partir da S9.
+- [ ] **S1.6 Organização.** `GET/PATCH /organizacao` (dados da própria empresa, fuso).
+- [ ] **S1.7 Equipe.** `GET /equipe`, `POST /equipe/convites`, `PATCH /equipe/:id` (papel, extras, negadas), `POST /equipe/:id/suspender` (revoga sessões), reativar. Auditoria `equipe.*`.
+- [ ] **S1.8 Seed local.** Admin da plataforma, 1 grupo, 2 empresas do grupo + 1 empresa avulsa, um usuário por papel. Idempotente; só no banco local.
+- [ ] **S1.9 Suíte de acesso.** 401 sem sessão, 403 por papel, 404 entre empresas, usuário suspenso perde a sessão na hora.
+
+**Portão S1:** login e troca de empresa funcionando; contrato com `auth`, `organizacao` e `equipe` — **o painel já pode começar o app shell e o login**.
+
+### S2 — Plataforma, planos e módulos
+
+- [ ] **S2.1 Migration 03 `plataforma_planos`.** Ver a tabela. `assinaturas_plataforma` adaptada do ZGo: `plano_id`, `mensalidade`, `modulos_extra[]`, vigência, dia de vencimento e titular `organizacao_id` **ou** `grupo_id` (`CHECK` de exatamente um; exclusion constraint contra vigências sobrepostas do mesmo titular — D16). `faturas_plataforma` com o mesmo titular.
+  - Testes: integração — duas vigências sobrepostas recusadas; assinatura sem titular ou com os dois recusada.
+- [ ] **S2.2 Módulos.** `domain/modulos`: catálogo dos 13 módulos (`01` §4), módulos sempre ativos, mapa permissão → módulo; `Ator` passa a ter permissões efetivas ∩ módulos da assinatura vigente; middleware `exigirModulo()` (`403 modulo_inativo`). `ResolvedorDeAssinatura`: a empresa é coberta pela assinatura do grupo (se houver vigente) ou pela própria (RN-23).
+  - Testes: módulo fora do plano some de `/auth/me` e a rota responde 403; religar devolve o acesso sem perda de dados; empresa de grupo com assinatura usa o plano do grupo.
+- [ ] **S2.3 Planos (plataforma).** `GET/POST/PATCH /plataforma/planos` com os módulos de cada plano. Seed dos planos propostos em P-01 (marcados como provisórios).
+- [ ] **S2.4 Empresas e grupos (plataforma).** `/plataforma/organizacoes`: listar, criar com convite do primeiro admin, aprovar, rejeitar, suspender, reativar. `/plataforma/grupos`: criar, incluir e retirar empresa, nomear gestor. Tudo com `comAdmin()` e auditoria.
+- [ ] **S2.5 Auto-cadastro.** `POST /cadastro` público (rate limit, verificação de e-mail): cria empresa `pendente` + usuário admin; avisa a plataforma. Empresa pendente não acessa nada além de `/auth/me`.
+- [ ] **S2.6 Assinaturas (plataforma).** `GET/POST /plataforma/organizacoes/:id/assinaturas` e `GET/POST /plataforma/grupos/:id/assinaturas` (nova vigência; a anterior fecha). Ao incluir no grupo uma empresa com assinatura própria, encerrar a dela no fim do mês pago (P-16). `GET /organizacao/assinatura` mostra a assinatura que cobre a empresa (própria ou do grupo). Faturamento automático só na S13.
+- [ ] **S2.7 Arquivos.** Porta `ArmazenamentoDeArquivos` (copiada do ZGo): `POST /arquivos/envios` (URL assinada com tipo e tamanho), confirmar, `GET /arquivos/:id/url`. Bucket privado.
+- [ ] **S2.8 Notificações.** `GET /notificacoes`, marcar como lida; gravação via outbox (usada a partir da S5).
+- [ ] **S2.9 Suporte e auditoria (plataforma).** `/plataforma/suporte/:id/*` (só leitura, motivo obrigatório, `acesso_excepcional`), `GET /plataforma/auditoria`.
+
+**Portão S2:** Zanart cadastra empresa e grupo, liga plano, módulos refletem no `/auth/me`. **Decidir P-01 (planos) e P-16 (convivência da assinatura própria com a do grupo) até aqui.**
+
+### S3 — Cadastros do núcleo
+
+> Depende da planilha Gbox (P-14) para validar o plano de contas padrão. Sem ela, entra a versão proposta e marcada como provisória.
+
+- [ ] **S3.1 Migration 04 `cadastros`.** Ver a tabela. `CHECK`: categoria analítica não patrimonial exige `linha_dre_id`; código único por empresa; hierarquia sem ciclo (trigger).
+- [ ] **S3.2 Modelo Zanart.** Seed de `modelo_linhas_dre` (estrutura de `01` §5.5) e `modelo_categorias` (plano padrão, com natureza e linha da DRE). Rotas da plataforma para manter o modelo: `GET/PUT /plataforma/modelo-plano-de-contas`.
+- [ ] **S3.3 Cópia na criação.** Ao criar/aprovar uma empresa, copiar o modelo para `linhas_dre` e `categorias` dela (mesma transação). Editar a da empresa não toca o modelo.
+  - Testes: critério "Núcleo" de `01` §9.
+- [ ] **S3.4 Pessoas.** `GET/POST/PATCH /pessoas`, ativar/desativar; cliente e/ou fornecedor; documento único por empresa; dados bancários/Pix cifrados e só no DTO de quem tem `cadastros.gerenciar`.
+- [ ] **S3.5 Plano de contas.** `GET /categorias` (árvore), `POST/PATCH /categorias`, mover, desativar (recusa se houver filha ativa); `GET/POST/PATCH /dre/estrutura` (linhas da DRE da empresa).
+  - Testes: categoria sem linha DRE recusada (`categoria_sem_linha_dre`), patrimonial aceita sem linha.
+- [ ] **S3.6 Migration 05 + contas financeiras.** `GET/POST/PATCH /contas` (banco, caixa, gateway, aplicação), saldo inicial e data de corte (editáveis só enquanto a conta não tem movimentação), desativar.
+- [ ] **S3.7 Centros de custo.** `GET/POST/PATCH /centros-custo` (hierarquia simples), desativar.
+
+**Portão S3:** cadastros completos no contrato — **painel pode fazer todas as telas de cadastro.**
+
+### S4 — Títulos (pagar e receber)
+
+- [ ] **S4.1 Domínio.** `Parcelamento` (N parcelas, intervalo, resto na última), `Rateio` (percentual ou valor, fecha 100%/total), `RegraDeEncargos` (multa %, juros % ao mês pró-rata por dia, desconto até data), `LinhaDigitavel` (normaliza, valida os dígitos verificadores, extrai valor, vencimento e banco — mesma lógica do leitor de boletos já existente), máquinas `titulo` e `parcela` (`02` §8).
+  - Testes: unidade de cada um, incluindo boleto de concessionária (48 dígitos) e bancário (47).
+- [ ] **S4.2 Migration 06 `titulos`.** Ver a tabela. Registrar `titulos` e `parcelas` em `tabelas-com-estado`.
+- [ ] **S4.3 Criar título.** `POST /titulos` (tipo, pessoa, competência, parcelas, rateio, encargos, linha digitável opcional, conta prevista). Aplica RN-07a (409 `linha_digitavel_duplicada`) e RN-07b (`422 possivel_duplicidade` com as existentes; reenvio com `confirmarDuplicidade` + `justificativa` → auditoria `titulo.confirmar_duplicidade`). Nasce `aberto` (a aprovação entra na S5).
+  - Testes: critérios de "Contas a pagar" (criação) e de RN-07a/b.
+- [ ] **S4.4 Consultar títulos.** `GET /titulos` (filtros: tipo, status, vencidos, período de vencimento e de competência, pessoa, categoria, centro de custo, texto; paginação por cursor; totais do filtro), `GET /titulos/:id` (parcelas, rateio, anexos, NF, `acoesPermitidas`), `GET /parcelas` (visão por parcela: "a pagar hoje", "nesta semana").
+- [ ] **S4.5 Editar título.** `PATCH /titulos/:id` com `versao` (409 em corrida). Parcelas e rateio editáveis enquanto não houver baixa. Auditoria com antes/depois.
+- [ ] **S4.6 Agendar.** `PATCH /parcelas/:id/agendamento` (data programada e conta prevista).
+- [ ] **S4.7 Cancelar.** `POST /titulos/:id/cancelar` (motivo obrigatório; recusa `titulo_com_baixas`).
+- [ ] **S4.8 Anexos e NF.** `POST/DELETE(desvincular) /titulos/:id/anexos`, `PUT /titulos/:id/nota-fiscal` (número, data, código, link, PDF, XML — padrão do ZGo).
+- [ ] **S4.9 Leitura de linha digitável.** `POST /titulos/ler-linha-digitavel` → valor, vencimento, banco e se já existe título com ela.
+
+**Portão S4:** pagar e receber completos sem baixa — **painel pode fazer listas, detalhe e formulário de títulos.**
+
+### S5 — Aprovações
+
+- [ ] **S5.1 Domínio.** `MotorDeAprovacao`: escolhe a regra que se aplica (valor, categoria, centro de custo, tipo; sobreposição por P-10), monta os níveis, valida a segregação (RN-08) e o avanço de nível; máquina `solicitacao_aprovacao`.
+  - Testes: unidade — sobreposição de regras, criador tentando aprovar, mesma pessoa em dois níveis, mínimo de aprovações por nível.
+- [ ] **S5.2 Migration 07 `aprovacoes`.** Ver a tabela. Trigger que recusa decisão do criador do título (segunda barreira, além do service).
+- [ ] **S5.3 Regras.** `GET/POST/PATCH /aprovacoes/regras` (níveis, aprovadores, prioridade, ativar/desativar). A solicitação guarda o `regra_snapshot`.
+- [ ] **S5.4 Ligar aos títulos.** Criar título a pagar com regra → `aguardando_aprovacao` + solicitação (RN-09). Editar campo sensível de título aprovado → volta para aprovação (RN-10/P-07). Cancelar → cancela a solicitação. Recusa de baixa fica pronta para a S6 (`aprovacao_pendente`).
+- [ ] **S5.5 Central.** `GET /aprovacoes` (pendentes do usuário, filtros), `POST /aprovacoes/:id/aprovar`, `POST /aprovacoes/:id/rejeitar` (justificativa), `POST /aprovacoes/lote`, `GET /titulos/:id/aprovacoes` (histórico).
+- [ ] **S5.6 Avisos.** Outbox → `notificacoes` para os aprovadores do nível; job `aprovacoes.lembrar` (resumo diário por e-mail).
+- [ ] **S5.7 Reenvio.** Título rejeitado: corrigir e `POST /titulos/:id/reenviar-aprovacao`.
+  - Testes: critérios "Aprovações" de `01` §9.
+
+**Portão S5:** central de aprovações no contrato. **Decidir P-07, P-09 e P-10 até aqui.**
+
+### S6 — Livro de movimentações, baixas e saldos
+
+> Sprint mais crítica do produto. Cada tarefa tem teste de concorrência quando mexe em saldo.
+
+- [ ] **S6.1 Domínio.** `Baixa` (distribui o valor pago entre principal, juros, multa e desconto; RN-13; tolerância P-09), `Estorno`, `Transferencia`; regras de efeito no status da parcela.
+  - Testes: unidade — baixa parcial, baixa com encargos, excesso, desconto maior que o permitido.
+- [ ] **S6.2 Migration 08 `livro_movimentacoes`.** Ver a tabela. Triggers sem UPDATE/DELETE; `estorno_de_id` único; `chave_idempotencia` única por empresa.
+  - Testes: integração — UPDATE e DELETE recusados pelo banco.
+- [ ] **S6.3 Saldo.** `RepositorioDeSaldo`: lock das contas em ordem fixa (`SELECT ... FOR UPDATE` por id), atualização de `saldo_atual` na mesma transação.
+- [ ] **S6.4 Pagar.** `POST /titulos/:id/baixas` (tipo pagar): conta, data efetiva, valor, encargos, comprovante. Recusa `aprovacao_pendente` e `baixa_acima_do_saldo`; acima do aprovado além da tolerância → nova solicitação (`baixa_acima_do_aprovado`).
+- [ ] **S6.5 Receber.** Mesma rota (tipo receber) com encargos sugeridos pela regra do título (P-05) e ajuste auditado.
+- [ ] **S6.6 Baixa múltipla.** `POST /baixas` (uma movimentação quitando várias parcelas da mesma pessoa).
+- [ ] **S6.7 Estorno.** `POST /movimentacoes/:id/estornar` (justificativa): movimentação inversa, devolve as alocações, reabre a parcela, ajusta o saldo; recusa `estorno_existente` e movimentação conciliada (precisa desconciliar antes).
+- [ ] **S6.8 Movimentações avulsas.** `POST /transferencias` (entre contas da mesma empresa, par vinculado), `POST /movimentacoes` (tarifa, rendimento, ajuste de saldo — sempre classificadas; ajuste exige justificativa).
+- [ ] **S6.9 Consultas.** `GET /movimentacoes` (filtros e cursor), `GET /contas/:id/extrato` (livro com saldo dia a dia), `GET /contas/saldos`.
+- [ ] **S6.10 Conferência.** Job `saldos.conferir` (diário): `saldo_atual` × soma do livro; divergência gera alerta.
+  - Testes: critérios de baixa e de saldo; **duas baixas simultâneas na mesma parcela → uma passa, a outra 409**; estorno duplo recusado; transferência soma zero.
+
+**Portão S6:** dinheiro funcionando de ponta a ponta — **painel pode fazer baixas, contas, saldos e extrato interno.**
+
+### S7 — Extratos e conciliação
+
+> Precisa de arquivos OFX/CSV reais do Sicoob (e de outro banco) para os testes. Pedir antes de começar.
+
+- [ ] **S7.1 Domínio.** `LeitorOfx`, `LeitorCsv` (com `MapeamentoCsv`), normalização de descrição, `ImpressaoDigital`, `PontuadorDeConciliacao` (valor exato, data ±N dias, semelhança de texto com nome/documento da pessoa).
+  - Testes: unidade com arquivos reais anonimizados.
+- [ ] **S7.2 Migration 09 `extratos_conciliacao`.** Ver a tabela.
+- [ ] **S7.3 Importar.** `POST /importacoes` (conta + arquivo enviado + mapeamento) → job `extratos.processar` → `GET /importacoes/:id` com a pré-visualização (novas, já importadas, possíveis duplicadas).
+- [ ] **S7.4 Confirmar ou descartar.** `POST /importacoes/:id/confirmar` (com a decisão sobre as possíveis duplicadas) → job grava `extrato_linhas`; `POST /importacoes/:id/descartar`.
+  - Testes: reimportar o mesmo OFX não cria linha (RN-07c); nada entra sem confirmação.
+- [ ] **S7.5 Mapeamentos CSV.** `GET/POST/PATCH /mapeamentos-csv` + modelos prontos (Sicoob primeiro).
+- [ ] **S7.6 Sugestões.** Job `conciliacao.sugerir` (após importação e após baixas) + `GET /conciliacao/sugestoes?conta=`.
+- [ ] **S7.7 Conciliar.** `POST /conciliacao` (N:N, soma igual — RN-20), aceitar sugestão em lote, `POST /extratos/:linhaId/criar-movimentacao` (classificada, já conciliada).
+- [ ] **S7.8 Desconciliar.** `POST /conciliacao/:id/desfazer` (justificativa, RN-19).
+- [ ] **S7.9 Consultas.** `GET /extratos` (filtro por situação de conciliação), `GET /conciliacao/pendentes` (contador do menu).
+  - Testes: critérios "Bancário e conciliação".
+
+**Portão S7:** extratos e conciliação no contrato.
+
+### S8 — Recorrências
+
+- [ ] **S8.1 Domínio.** `GeradorDeDatas` (semanal, mensal, anual, personalizado; dia 31 em mês curto → último dia; fim por data ou quantidade), `ValorVigente`.
+  - Testes: unidade com bordas de calendário.
+- [ ] **S8.2 Migration 10 `recorrencias`.** Ver a tabela.
+- [ ] **S8.3 Cadastro.** `GET/POST/PATCH /recorrencias`, `POST /recorrencias/:id/pausar|retomar|cancelar`, `POST /recorrencias/:id/valores` (valor com vigência), `GET /recorrencias/:id/titulos`.
+- [ ] **S8.4 Geração.** Job `recorrencias.gerar` (diário): gera pela antecedência, passa pelo `TitulosService` (duplicidade e aprovação valem — RN-11), idempotente por `recorrencia_geracoes`.
+  - Testes: critérios "Recorrências" (rodar o job duas vezes não duplica).
+
+**Portão S8.**
+
+### S9 — Grupos econômicos
+
+- [ ] **S9.1 Migration 11 `grupos_rls_consolidado`.** Políticas de leitura consolidada e escrita intragrupo (`02` §5.2); `operacoes_intragrupo`; `pessoas.organizacao_espelho_id`.
+  - Testes: integração — sem vínculo de grupo: 0 linhas; `comGrupo` recusa escrita; intragrupo só entre empresas do mesmo grupo.
+- [ ] **S9.2 Contextos.** `banco.comGrupo()` e `banco.comIntragrupo()`; middleware `contextoGrupo`; `POST /auth/trocar-para-grupo`.
+- [ ] **S9.3 Pessoa espelho.** Cada empresa do grupo vira automaticamente uma pessoa (cliente/fornecedor) nas outras do grupo.
+- [ ] **S9.4 Transferência intragrupo.** `POST /intragrupo/transferencias` (exige permissão nas duas empresas — RN-16; espelhado — RN-14; auditoria nas duas).
+- [ ] **S9.5 Empréstimo intragrupo.** `POST /intragrupo/emprestimos` (movimentações + títulos espelhados em categorias patrimoniais).
+- [ ] **S9.6 Estorno e consulta.** `POST /intragrupo/:id/estornar` (as duas pontas), `GET /intragrupo`.
+  - Testes: critérios "Grupos econômicos" (falha numa ponta = nada gravado).
+
+**Portão S9:** **painel pode fazer o modo grupo e as operações intragrupo.**
+
+### S10 — Fluxo de caixa, DRE e dashboard
+
+> Só leitura. Nenhuma tabela nova de dados; só índices.
+
+- [ ] **S10.1 Migration 12 `indices_leitura`.**
+- [ ] **S10.2 Domínio.** `MontadorDeFluxo` (realizado só com movimentações — RN-03; previsto com parcelas abertas; vencidos à parte — P-06; transferências internas somam zero), `MontadorDeDRE` (competência — RN-02; patrimoniais fora; encargos pela data da baixa), `Eliminacao` intragrupo (RN-15).
+  - Testes: unidade com cenários fechados (cada um em centavos).
+- [ ] **S10.3 Fluxo.** `GET /fluxo-de-caixa` (período, granularidade diária/semanal/mensal, contas), `GET /fluxo-de-caixa/projecao?dias=7|15|30|90`, `GET /fluxo-de-caixa/previsto-realizado` (por categoria).
+- [ ] **S10.4 DRE.** `GET /dre` (competência inicial/final, colunas por mês, acumulado), `GET /dre/linhas/:id/composicao` (drill-down).
+- [ ] **S10.5 Consolidado.** As mesmas rotas em `/grupos/atual/...` (contexto de grupo), com colunas por empresa e eliminação; `GET /grupos/atual/comparativo`.
+- [ ] **S10.6 Dashboard.** `GET /dashboard` (indicadores de `01` §5.9) e `GET /dashboard/:indicador/composicao` (drill-down de cada indicador com os mesmos filtros).
+  - Testes: critérios "Fluxo", "DRE" e "Dashboard" (todo indicador fecha com a soma do drill-down).
+
+**Portão S10:** **painel pode fazer dashboard, fluxo de caixa e DRE.**
+
+### S11 — Relatórios, exportação e auditoria
+
+- [ ] **S11.1 Migration 13 `exportacoes`.**
+- [ ] **S11.2 Relatórios.** `GET /relatorios/{contas-a-pagar, contas-a-receber, inadimplencia, fluxo-de-caixa, dre, dre-consolidada, despesas-por-categoria, despesas-por-fornecedor, receitas-por-cliente, movimentacoes-bancarias, conciliacoes-pendentes, auditoria}` com filtros, cursor e totais.
+- [ ] **S11.3 Exportadores.** `infra/exportacao`: xlsx, csv e pdf atrás de uma porta `Exportador` (dependências novas justificadas: uma biblioteca de xlsx e uma de pdf).
+- [ ] **S11.4 Exportações.** `POST /exportacoes` (relatório + filtros + formato) → job `exportacoes.gerar` → notificação; `GET /exportacoes`, `GET /exportacoes/:id/url`; job `exportacoes.limpar`.
+- [ ] **S11.5 Auditoria.** `GET /auditoria` (filtros por entidade, usuário, ação, período) e `GET /<entidade>/:id/historico` padronizado.
+  - Testes: critérios "Relatórios" (totais da exportação = totais da tela).
+
+**Portão S11:** **MVP financeiro completo na API.**
+
+### S12 — Cobrança (Asaas)
+
+> Só entra se P-03 confirmar. Precisa de conta sandbox no Asaas.
+
+- [ ] **S12.1 Portas.** `ProvedorDeCobranca`, `ProvedorDePagamento` e `ProvedorFiscal` em `domain/integracoes` (`02` §11). Só a de cobrança ganha adaptador.
+- [ ] **S12.2 Migration 14 `cobranca_integracoes`.**
+- [ ] **S12.3 Conexão.** `POST /integracoes/asaas` (chave cifrada, conta gateway vinculada), testar conexão, desligar.
+- [ ] **S12.4 Emitir e cancelar.** `POST /parcelas/:id/cobrancas` (boleto, Pix, híbrido), `POST /cobrancas/:id/cancelar`, `GET /cobrancas`.
+- [ ] **S12.5 Webhook.** `POST /webhooks/asaas` → inbox → job `cobrancas.triagem` → baixa bruta + taxa como despesa (RN-21), idempotente (RN-22).
+- [ ] **S12.6 Conferência.** Job `cobrancas.conferir` (diário) para webhook perdido; estorno do provedor → estorno da baixa.
+  - Testes: critérios "Cobrança".
+
+### S13 — Produção
+
+- [ ] **S13.1 Cobrança da assinatura.** Jobs `plataforma.faturar-mes` e `plataforma.faturas-vencidas` do ZGo, adaptados a planos e ao titular (empresa ou grupo): uma fatura por assinatura vigente, nunca por empresa coberta pelo grupo.
+- [ ] **S13.2 Suíte de segurança.** Checklist de `02` §15 inteiro, com `seguranca.int.test.ts`.
+- [ ] **S13.3 Observabilidade.** Sentry, alertas de outbox, saldo divergente e inbox parada.
+- [ ] **S13.4 Deploy.** Blueprint no Render (API, worker, Postgres com PITR, Key Value), domínio `api-zflow.zanart.com.br` (a confirmar), primeiro teste de restauração. **Só com sua confirmação.**
+- [ ] **S13.5 Importador Gbox.** `POST /importacoes/planilha` (pessoas, categorias, títulos em aberto, saldos iniciais) com pré-visualização, como o extrato.
+- [ ] **S13.6 Primeiro cliente.** Migração com conferência: totais da planilha = totais do ZFlow na data de corte.
+
+---
+
+## Pendências por sprint
+
+| Pendência | Precisa estar decidida até | Quem |
+| --- | --- | --- |
+| ~~Pasta do projeto~~ | Decidida em 11/12/2026: `C:\ProjetoFinanceiro\financeiro-api` (D19) | — |
+| Subdomínios (`zflow.zanart.com.br`, `api-zflow.zanart.com.br`) | S13.4 | Você |
+| ~~P-04, P-12, P-13~~ | Decididas em 11/12/2026 (D16, D17, D18) | — |
+| P-01 (planos e módulos), P-16 (assinatura própria × do grupo) | S2 | Você |
+| P-14 planilha Gbox (plano de contas padrão) | S3.2 | Você manda a planilha |
+| P-05 (encargos sugeridos), P-07, P-09, P-10 | S5 / S6 | Você |
+| Arquivos OFX/CSV reais (Sicoob e mais um banco) | S7.1 | Você manda |
+| P-06 (vencidos na projeção), P-11 (inadimplência) | S10 | Você |
+| P-03 (cobrança no MVP) e conta sandbox Asaas | S12 | Você |
+| P-02 (provedor de pagamento), P-08 (fechamento de período) | Depois do MVP | Você |
+
+## Definição de pronto
+
+Uma tarefa só é marcada quando:
+
+- [ ] Verificação completa verde (lint e typecheck sem `eslint-disable`)
+- [ ] Domínio com testes de unidade; service com caminho feliz e cada erro previsto
+- [ ] Isolamento: outra empresa recebe 404, papel sem permissão recebe 403, módulo inativo recebe 403
+- [ ] Regras `RN-xx` tocadas testadas com o código no nome do teste
+- [ ] Ação financeira grava auditoria com antes/depois
+- [ ] Migration (se houver) criada pelo script, completada à mão, `db:verificar` sem diferença
+- [ ] OpenAPI regenerado e commitado; rota no catálogo (`02` §17)
+
+## Riscos e dependências
+
+| Risco | Impacto | Mitigação | Até |
+| --- | --- | --- | --- |
+| Plano de contas padrão não servir ao 1º cliente | Retrabalho no seed e na DRE | Validar com a planilha Gbox antes da S3.2 | S3 |
+| Formatos de OFX/CSV dos bancos variam | Importação falha em produção | Testes com arquivos reais de cada banco usado | S7 |
+| Regras de aprovação ambíguas (P-07, P-09, P-10) | Retrabalho na S5/S6 | Decidir no portão da S4 | S5 |
+| Livro de movimentações com bug de saldo | Perda de confiança no produto | Testes de concorrência, triggers de imutabilidade, job de conferência diária | S6 |
+| Escopo crescer durante as sprints | MVP empurrado | Ideia nova vai para "Depois do MVP"; só entra o que bloqueia | Sempre |
+| Desenvolvedor único | Parada total | Tarefas pequenas, `main` sempre verde, documentação em dia | Sempre |
+
+## Depois do MVP (resumo)
+
+Fechamento de período (P-08) · `ProvedorDePagamento` (P-02) · emissão fiscal (`ProvedorFiscal`) · Sicoob (cobrança e extrato por API) · Open Finance · orçamento e metas · CNAB.

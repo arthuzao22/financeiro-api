@@ -1,0 +1,634 @@
+# 04 — Plano de construção da API em partes (do começo ao fim)
+
+Dez 11, 2026 · @ZANART
+
+> **O que este documento é:** o roteiro de construção do `zflow-api`, parte por parte, do repositório vazio até a produção. Para cada parte: o que construir, **quais classes** (OO, no padrão do ZGo), quais arquivos, qual migration, o que entra no **contrato JSON** (`contrato/openapi.json`) e como saber que terminou.
+> **Como se relaciona com os outros:** [`01-especificacao-produto.md`](01-especificacao-produto.md) diz *o que* o produto faz e as regras (`RN-xx`). [`02-documentacao-tecnica.md`](02-documentacao-tecnica.md) diz *como* a arquitetura é. [`03-plano-de-desenvolvimento.md`](03-plano-de-desenvolvimento.md) organiza *quando* (sprints, tarefas e portões de aprovação). **Este 04 diz *com quais peças*.** Cada parte aponta para as tarefas do 03 que ela cobre; o protocolo de execução (uma tarefa por vez, verificação, commit, parar e reportar) é o do 03.
+> **Base:** `C:\ProjetoMoto\moto-delivery-api` (ZGo), lido em 11/12/2026 — `docs/02` §2.2 a §2.5, `src/shared/http/documentacao.ts`, `src/openapi/gerador-openapi.ts`, `contrato/openapi.json`, `render.yaml`.
+
+---
+
+## Sumário das partes
+
+| Parte | Nome | Sprint (03) | Entrega |
+| --- | --- | --- | --- |
+| P01 | Repositório, stack e infra local | S0.1–S0.2, S0.11–S0.12 | Projeto roda vazio, CI verde |
+| P02 | Núcleo OO compartilhado | S0.6–S0.8 | Erros, HTTP, validadores, value objects, máquina de estados |
+| P03 | Banco, contexto e RLS | S0.4–S0.5 | Classe `Banco`, migration de fundação, falha fechada |
+| P04 | Infra transversal | S0.3, S0.9 | Env, logger, auditoria, outbox, idempotência, jobs |
+| P05 | Contrato JSON (OpenAPI) | S0.10 | `contrato/openapi.json` gerado e verificado no CI |
+| P06 | Identidade e acesso | S1.1–S1.5, S1.9 | Login, sessão, `Ator`, permissões |
+| P07 | Organização e equipe | S1.6–S1.8 | Dados da empresa, convites, seed |
+| P08 | Plataforma, planos, módulos e assinaturas | S2.1–S2.6, S2.9 | Admin Zanart, auto-cadastro, módulos por plano |
+| P09 | Arquivos e notificações | S2.7–S2.8 | Upload assinado, notificações |
+| P10 | Cadastros do núcleo | S3 | Pessoas, plano de contas + DRE, centros de custo, contas |
+| P11 | Títulos | S4 | Pagar/receber, parcelas, rateio, duplicidade, NF |
+| P12 | Aprovações | S5 | Regras, alçadas, central |
+| P13 | Livro de movimentações e baixas | S6 | Baixas, estornos, transferências, saldos |
+| P14 | Extratos e conciliação | S7 | OFX/CSV, pré-visualização, conciliação |
+| P15 | Recorrências | S8 | Geração automática |
+| P16 | Grupos econômicos | S9 | Consolidado, intragrupo |
+| P17 | Leituras: fluxo, DRE, dashboard | S10 | Individual e consolidado, drill-down |
+| P18 | Relatórios, exportação e auditoria | S11 | 12 relatórios, xlsx/csv/pdf |
+| P19 | Cobrança (Asaas) | S12 | `ProvedorDeCobranca`, webhook, baixa automática |
+| P20 | Produção | S13 | Assinatura faturada, segurança, deploy, migração Gbox |
+
+```mermaid
+flowchart LR
+  P01 --> P02 --> P03 --> P04 --> P05 --> P06 --> P07 --> P08 --> P09 --> P10 --> P11 --> P12 --> P13
+  P13 --> P14
+  P13 --> P15
+  P13 --> P16 --> P17 --> P18
+  P13 --> P19
+  P18 --> P20
+  P19 --> P20
+```
+
+---
+
+## Parte A — Fundamentos (valem para todas as partes)
+
+### A.1 Stack (copiada do ZGo)
+
+| Camada | Tecnologia (versão de referência do ZGo em 11/12/2026) | Papel |
+| --- | --- | --- |
+| Runtime | Node `>=22` (CI e Render em 24), ESM (`"type": "module"`) | — |
+| Linguagem | TypeScript `~5.9`, `strict` + `noUncheckedIndexedAccess` | Tipos sem brecha |
+| HTTP | Express `^5.1`, Helmet `^8`, cookie-parser, express-rate-limit `^8` + rate-limit-redis | Servidor e segurança HTTP |
+| Validação | Zod `^4` | Entrada, respostas e contrato (o mesmo schema serve aos três) |
+| Banco | PostgreSQL 16 + Prisma `^7.10` (`@prisma/adapter-pg`, `pg`) | Persistência, migrations, RLS |
+| Fila e jobs | pg-boss `^10` (no Postgres) + outbox | Jobs agendados e efeitos depois do COMMIT |
+| Cache efêmero | Valkey/Redis via ioredis `^6` | Rate limit e adaptador do Socket.IO |
+| Tempo real | Socket.IO `^4.8` + `@socket.io/redis-adapter` | Só avisa "mudou" (o painel relê) |
+| Segurança | `@node-rs/argon2`, `jose` | Senha e tokens |
+| E-mail | nodemailer | Convites, redefinição, avisos |
+| Arquivos | Porta `ArmazenamentoDeArquivos` (adaptador Vercel Blob privado, como no ZGo) | Anexos, extratos, exportações |
+| Observabilidade | pino `^10` (com redação), `@sentry/node` | Logs e erros |
+| Testes | Vitest `^4` (projetos `unit` e `integracao`), supertest | Unidade, integração com Postgres real |
+| Qualidade | ESLint `^10` + typescript-eslint + `eslint-plugin-boundaries` + `import-x`, Prettier | Regras de código limpo e camadas |
+| Execução local | tsx (dev e scripts), Docker Compose | — |
+| **Novas no ZFlow** (justificar no PR, como manda o `CLAUDE.md`) | Leitor de OFX (ou parser próprio), uma biblioteca de **xlsx** e uma de **pdf** | P14 e P18 |
+
+### A.2 Infra
+
+| Ambiente | Peças |
+| --- | --- |
+| Local | `docker-compose.yml`: Postgres 16 (5432; banco de dev, de teste e shadow) e Valkey (6379). `docker/init/01-usuario-da-api.sql` cria `zflow_owner` (dono, só migrations), o papel `zflow_app` (NOLOGIN, RLS aplicado) e o usuário `zflow_api` membro dele |
+| CI | GitHub Actions com serviços Postgres e Valkey, na ordem: `db:verificar` · `audit` · `lint` · `typecheck` · `openapi:verificar` · `prettier --check` · `test` · `test:int` · `build` · build da imagem Docker |
+| Produção | Blueprint do Render (`render.yaml`, modelo do ZGo): `zflow-db` (Postgres 16 pago, PITR), `zflow-kv` (Key Value), `zflow-api` (web service), `zflow-worker` (background worker), grupo de variáveis `zflow-comum`. Deploy só com sua confirmação (P20) |
+
+### A.3 Arquitetura orientada a objetos (regras do ZGo, sem exceção)
+
+- **Uma responsabilidade por classe.** Controller traduz HTTP, service orquestra o caso de uso, repository persiste, regra verifica, mapper formata, job agenda.
+- **Dependências pelo construtor.** O único lugar com `new` de service, repository, controller e job é `src/composicao/<modulo>.ts`, ligado no `src/container.ts` (composition root). Teste troca qualquer peça sem mock mágico.
+- **Value Objects imutáveis** que validam na criação (`Dinheiro`, `Documento`, `Competencia`, `LinhaDigitavel`...). Um valor inválido não chega a existir.
+- **Polimorfismo no lugar de `switch`:** cada critério de conciliação, frequência de recorrência, indicador do dashboard, relatório, exportador, leitor de extrato e provedor é uma classe que implementa uma interface e é registrada num `Registro*`. Tipo novo = classe nova, sem mexer em código existente.
+- **Composição acima de herança:** herança só de uma base abstrata para uma concreta (`ValidadorEntrada` → `CriarTituloValidator`), nunca dois níveis.
+- **Erros como classes** (`throw new ErroRegra('possivel_duplicidade', { existentes })`), nunca texto nem `null`.
+- **Lint obrigatório:** função ≤ 30 linhas, complexidade ≤ 8, ≤ 3 parâmetros (use objeto tipado), profundidade ≤ 2, sem `any`/`as`/`!`/`@ts-ignore`, sem número mágico, sem `else` depois de `return`, uma classe por arquivo, sem `export default`, sem `console`. `eslint-disable` não tem efeito (`noInlineConfig`).
+- **Camadas (boundaries):** `domain` não importa `infra` nem Prisma; `infra` não importa `modules`; controller não fala com repository; um módulo só fala com outro **pelo service dele**.
+
+### A.4 Árvore do `zflow-api` (repositório `financeiro-api`, D19)
+
+```text
+financeiro-api/
+├── CLAUDE.md · .claude/
+├── package.json · tsconfig*.json · eslint.config.js · .prettierrc · vitest.config.ts · prisma.config.ts
+├── docker-compose.yml · docker/init/01-usuario-da-api.sql · Dockerfile · render.yaml · .env.example
+├── .github/workflows/ci.yml · .github/dependabot.yml
+├── prisma/schema.prisma · prisma/migrations/<carimbo>_<nome>/migration.sql
+├── contrato/openapi.json · contrato/README.md          # GERADO (P05); nunca editar à mão
+├── docs/01 · 02 · 03 · 04
+├── test/preparar-banco-de-teste.ts
+└── src/
+    ├── server.ts · worker.ts · app.ts · container.ts
+    ├── composicao/          base.ts · middlewares.ts · <modulo>.ts (um por módulo)
+    ├── config/env.ts
+    ├── domain/              REGRA PURA (sem banco, sem HTTP)
+    │   ├── valores/         dinheiro · percentual · documento · competencia · periodo · data-de-negocio · linha-digitavel
+    │   ├── estados/         maquina-de-estados · tipos · titulo · parcela · solicitacao-aprovacao · importacao
+    │   │                    conciliacao · recorrencia · cobranca · operacao-intragrupo (.maquina.ts) · guards/
+    │   ├── permissoes/      catalogo · modulos · ator
+    │   ├── autenticacao/    politica-de-senha · senhas-comuns
+    │   ├── assinaturas/     resolvedor-de-assinatura · vigencia
+    │   ├── plano-de-contas/ natureza · arvore-de-categorias
+    │   ├── titulos/         parcelamento · rateio · regra-de-encargos
+    │   ├── aprovacoes/      motor-de-aprovacao · selecao-de-regra · nivel
+    │   ├── movimentacoes/   baixa · estorno · transferencia · tolerancia-de-baixa
+    │   ├── extratos/        leitor-de-extrato (interface) · leitor-ofx · leitor-csv · mapeamento-csv
+    │   │                    impressao-digital · normalizador-de-descricao
+    │   ├── conciliacao/     pontuador-de-conciliacao · criterios/
+    │   ├── recorrencias/    gerador-de-datas · frequencias/ · valor-vigente
+    │   ├── consolidacao/    eliminacao-intragrupo · consolidador
+    │   ├── fluxo/           montador-de-fluxo · granularidades/ · projecao
+    │   ├── dre/             montador-de-dre · linha-calculada
+    │   ├── dashboard/       indicador (interface) · indicadores/
+    │   ├── relatorios/      relatorio (interface) · registro-de-relatorios
+    │   └── integracoes/     provedor-de-cobranca · provedor-de-pagamento · provedor-fiscal (interfaces)
+    ├── shared/
+    │   ├── errors/          app-error · erro-validacao · erro-regra · erro-transicao · erro-conflito
+    │   │                    erro-permissao · erro-nao-encontrado · index
+    │   ├── http/            resposta · requisicao · status-http · documentacao (RotaDocumentada) · cursor
+    │   │                    cookies · origem · solicitante
+    │   └── validators/      validador-entrada · regra (Regra + ConjuntoDeRegras) · schemas-comuns
+    ├── infra/
+    │   ├── db/              banco · contexto-banco · sql · generated/ (fora do git) · seed/
+    │   ├── transicoes/      executor-de-transicao · estado.repository · pedido-transicao · tabelas-com-estado
+    │   ├── auditoria/       auditor
+    │   ├── outbox/          outbox-publisher · outbox.repository
+    │   ├── idempotencia/    idempotencia.repository
+    │   ├── jobs/            agendador-de-jobs · job (interface) · varredura-periodica
+    │   ├── seguranca/       hasher-de-senha · token-opaco · assinador-csrf · cifra-de-segredos · codigo-numerico
+    │   ├── armazenamento/   armazenamento-de-arquivos (porta) · vercel-blob.armazenamento
+    │   ├── email/           enviador-de-email · smtp.enviador · log.enviador
+    │   ├── exportacao/      exportador (porta) · xlsx.exportador · csv.exportador · pdf.exportador
+    │   ├── integracoes/     asaas/ (cliente, provedor, interpretador de eventos) · registro-de-provedores
+    │   ├── observabilidade/ rastreador-de-erros · sentry.rastreador
+    │   ├── redis/ · limpeza/ · logger.ts
+    ├── middlewares/         request-id · autenticar · csrf · contexto-org · contexto-grupo · exigir
+    │                        exigir-modulo · validar (comCorpo/comConsulta) · idempotencia · rate-limit · erros
+    ├── openapi/             contrato.ts · gerador-openapi.ts · gerar.ts
+    ├── jobs/                uma classe por job (<nome>.job.ts)
+    ├── realtime/            socket-gateway · publicador-de-eventos
+    └── modules/             um por área (tabela em 02 §3.1)
+```
+
+### A.5 Anatomia de um módulo (exemplo: `modules/titulos/`)
+
+```text
+modules/titulos/
+├── titulos.routes.ts                 function rotasTitulos(c, m): Router — único arquivo na raiz
+├── controllers/titulos.controller.ts · parcelas.controller.ts
+├── services/titulos.service.ts · duplicidade-de-titulo.service.ts · parcelas.service.ts
+├── repositories/titulos.repository.ts · parcelas.repository.ts · rateios.repository.ts · anexos.repository.ts
+├── mappers/titulo.mapper.ts · parcela.mapper.ts
+├── validators/criar-titulo.validator.ts · editar-titulo.validator.ts · listar-titulos.validator.ts · ...
+├── regras/linha-digitavel-unica.regra.ts · possivel-duplicidade.regra.ts · pessoa-ativa.regra.ts · ...
+├── openapi/titulos.openapi.ts · titulos.respostas.ts
+└── __tests__/*.test.ts · *.int.test.ts
+```
+
+| Classe | Faz | Recebe no construtor | Não pode |
+| --- | --- | --- | --- |
+| `rotasTitulos()` | Liga caminho → `autenticar` → `csrf` → `contextoOrg` → `exigirModulo` → `exigir` → `idempotencia` → `comCorpo(Validator, metodo)` | Controller e middlewares | Ter lógica |
+| `CriarTituloValidator` | Formato e coerência (Zod `.strict()`); exporta o schema para o contrato (`paraOpenApi()`) | Nada | Consultar o banco |
+| `TitulosController` | Pega `req.ator` e `req.corpo`, chama o service, responde com `Resposta` | Service | Ter `if` de regra |
+| `TitulosService` | Caso de uso numa transação `comTenant`: regras, executor, auditoria, outbox | Banco, repositories, regras, executor, auditor, outros services | Escrever SQL |
+| `PossivelDuplicidadeRegra` | Uma regra que precisa do banco | Repositories que consulta | Alterar dados |
+| `TitulosRepository` | Prisma com `tx`, `select` explícito, cursor | Nada | Decidir permissão ou estado |
+| `TituloMapper` | Linha → DTO por papel + `acoesPermitidas` | Nada | Buscar dados |
+
+### A.6 Pipeline de uma requisição
+
+`request-id → autenticar → csrf → contextoOrg (ou contextoGrupo) → rate limit → exigirModulo → exigir(permissao) → validar (Zod) → idempotencia → controller → service [BEGIN + set_config → regras → ExecutorDeTransicao → repositories → Auditor → outbox → COMMIT] → mapper → Resposta`. Depois do COMMIT, o worker publica o outbox (Socket.IO, notificações, e-mail, jobs derivados).
+
+### A.7 Ordem de construção dentro de cada parte
+
+Igual ao "Fluxo de trabalho" do ZGo, de dentro para fora:
+1. **Domínio** (value objects, máquinas, classes de regra pura) + testes de unidade.
+2. **Migration** (script do Prisma + SQL manual de RLS, GRANT, CHECK, trigger, índice) + `db:verificar`.
+3. **Repository** (recebe `tx`).
+4. **Validators** e **regras** (`*.regra.ts`).
+5. **Service** (uma transação por ação).
+6. **Mapper**, **controller**, **routes**, **composição** (`composicao/<modulo>.ts` + `container.ts` + `app.ts`).
+7. **Contrato**: `openapi/<modulo>.openapi.ts` + `*.respostas.ts`, registrar em `src/openapi/contrato.ts`, `npm run openapi`.
+8. **Testes de integração**: caminho feliz, 403 por papel, 403 por módulo, 404 de outra empresa, corrida quando houver.
+9. **Documentação**: catálogo de rotas (02 §17) e tabelas (02 §4).
+
+---
+
+## Parte B — A documentação em JSON (contrato OpenAPI)
+
+O ZGo publica a API num arquivo **`contrato/openapi.json` (OpenAPI 3.1.0)**, **gerado a partir dos mesmos schemas Zod** que validam a entrada e descrevem as respostas. O ZFlow faz igual. É desse JSON que o painel gera os tipos (`openapi-typescript` → `src/api/schema.d.ts`) e chama a API (`openapi-fetch`). Por isso a API vem primeiro e o painel depois: **o painel é construído lendo este JSON**.
+
+### B.1 Como uma rota entra no JSON
+
+Cada módulo declara suas rotas num `openapi/<modulo>.openapi.ts` como uma lista de `RotaDocumentada` (interface do ZGo em `shared/http/documentacao.ts`):
+
+```ts
+export interface RotaDocumentada {
+  readonly metodo: 'get' | 'post' | 'patch' | 'put' | 'delete';
+  readonly caminho: string;          // relativo a /api/v1, formato Express (/titulos/:id)
+  readonly operacao: string;         // operationId estável: titulos.criar
+  readonly tag: string;              // agrupamento no contrato: 'Títulos'
+  readonly resumo: string;
+  readonly acesso: 'publica' | 'sessao' | 'admin_plataforma';
+  readonly permissao?: Permissao;    // vira x-permissao
+  readonly modulo?: Modulo;          // NOVO no ZFlow: vira x-modulo
+  readonly regras?: readonly string[]; // NOVO no ZFlow: códigos RN-xx, vira x-regras
+  readonly corpo?: ZodType;          // validador.paraOpenApi()
+  readonly parametros?: ZodType;
+  readonly consulta?: ZodType;
+  readonly paginada?: boolean;       // meta.proximoCursor
+  readonly idempotente?: boolean;    // exige Idempotency-Key
+  readonly resposta: ZodType;        // schema do campo `dados`
+  readonly erros: readonly number[];
+}
+```
+
+O `src/openapi/contrato.ts` junta as listas de todos os módulos; `gerador-openapi.ts` monta o JSON; `npm run openapi` grava; `npm run openapi:verificar` falha no CI se o JSON commitado estiver desatualizado. **Nunca editar o JSON à mão.**
+
+**Adaptação do gerador no ZFlow (P05):** além de `x-permissao` e `x-somente-admin-plataforma` (que o ZGo já emite), emitir `x-modulo` (o painel esconde a tela quando o módulo está fora do plano), `x-idempotente` e `x-regras` (rastreia a rota até `01` §6). O esquema de segurança `bearerApp` do ZGo sai (o ZFlow não tem app); ficam `cookieSessao` e `csrf`.
+
+### B.2 Convenções do JSON
+
+| Item | Convenção |
+| --- | --- |
+| `info.title` / `version` | `zflow-api` / versão do `package.json`. Descrição: envelope `{ dados, meta }`, erro `{ erro: { codigo, mensagem, detalhes, requestId } }`, cookie `sid` + `X-CSRF-Token` nas mutações, "gerado por `npm run openapi`; não edite à mão" |
+| `servers` | `/api/v1` |
+| `tags` | Por área, em pt-BR: `Saúde`, `Autenticação`, `Organização`, `Equipe`, `Plataforma: empresas`, `Plataforma: planos e assinaturas`, `Arquivos`, `Notificações`, `Cadastros: pessoas`, `Cadastros: plano de contas`, `Cadastros: centros de custo`, `Contas`, `Títulos`, `Aprovações`, `Baixas`, `Movimentações`, `Extratos`, `Conciliação`, `Recorrências`, `Grupo econômico`, `Fluxo de caixa`, `DRE`, `Dashboard`, `Relatórios`, `Exportações`, `Auditoria`, `Cobranças` |
+| `operationId` | `<area>.<acao>` em camelCase, estável: `titulos.criar`, `titulos.listar`, `baixas.registrar`, `conciliacao.desfazer`, `plataforma.organizacoes.aprovar` |
+| Dinheiro | `string` com padrão decimal (`"1234.56"`), nunca `number` |
+| Datas | `format: date` (datas de negócio) e `format: date-time` (instantes, UTC) |
+| Competência | `string` `^\d{4}-(0[1-9]\|1[0-2])$` (igual ao ZGo) |
+| IDs | `format: uuid` |
+| Estados | `enum` gerado das máquinas (`ESTADOS_TITULO`), e `acoesPermitidas` como `enum` das ações |
+| Listas | `dados: [...]` + `meta.proximoCursor` quando `paginada` |
+| Erros | Cada rota lista os status possíveis; o corpo de erro é o schema comum com `codigo` estável |
+
+### B.3 Exemplo: como `POST /titulos` aparece no JSON
+
+Declaração (`modules/titulos/openapi/titulos.openapi.ts`):
+
+```ts
+const BASE = { tag: 'Títulos', acesso: 'sessao', modulo: 'contas_a_pagar' } as const;
+
+export const ROTAS_TITULOS: readonly RotaDocumentada[] = [
+  {
+    ...BASE,
+    metodo: 'post',
+    caminho: '/titulos',
+    operacao: 'titulos.criar',
+    permissao: 'titulos.criar',
+    regras: ['RN-07a', 'RN-07b', 'RN-09'],
+    resumo: 'Cria título a pagar ou a receber com parcelas e rateio. Duplicidade: 409 ou 422 possivel_duplicidade',
+    idempotente: true,
+    corpo: new CriarTituloValidator().paraOpenApi(),
+    resposta: TituloDetalheSchema,
+    erros: [REQUISICAO_INVALIDA, NAO_AUTENTICADO, PROIBIDO, CONFLITO, REGRA_VIOLADA],
+  },
+];
+```
+
+Trecho do JSON gerado (resumido):
+
+```json
+{
+  "openapi": "3.1.0",
+  "info": { "title": "zflow-api", "version": "0.1.0" },
+  "paths": {
+    "/titulos": {
+      "post": {
+        "operationId": "titulos.criar",
+        "tags": ["Títulos"],
+        "summary": "Cria título a pagar ou a receber com parcelas e rateio. Duplicidade: 409 ou 422 possivel_duplicidade",
+        "security": [{ "cookieSessao": [], "csrf": [] }],
+        "x-permissao": "titulos.criar",
+        "x-modulo": "contas_a_pagar",
+        "x-idempotente": true,
+        "x-regras": ["RN-07a", "RN-07b", "RN-09"],
+        "parameters": [
+          { "name": "Idempotency-Key", "in": "header", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["tipo", "pessoaId", "competencia", "parcelas", "rateio"],
+            "properties": {
+              "tipo": { "type": "string", "enum": ["pagar", "receber"] },
+              "pessoaId": { "type": "string", "format": "uuid" },
+              "descricao": { "type": "string", "maxLength": 200 },
+              "competencia": { "type": "string", "pattern": "^\\d{4}-(0[1-9]|1[0-2])$" },
+              "linhaDigitavel": { "type": "string" },
+              "parcelas": { "type": "array", "minItems": 1, "items": {
+                "type": "object", "additionalProperties": false,
+                "required": ["valor", "vencimento"],
+                "properties": {
+                  "valor": { "type": "string", "pattern": "^\\d+\\.\\d{2}$" },
+                  "vencimento": { "type": "string", "format": "date" },
+                  "dataProgramada": { "type": "string", "format": "date" }
+                } } },
+              "rateio": { "type": "array", "minItems": 1, "items": {
+                "type": "object", "additionalProperties": false,
+                "required": ["categoriaId", "valor"],
+                "properties": {
+                  "categoriaId": { "type": "string", "format": "uuid" },
+                  "centroCustoId": { "type": "string", "format": "uuid" },
+                  "valor": { "type": "string", "pattern": "^\\d+\\.\\d{2}$" }
+                } } },
+              "confirmarDuplicidade": { "type": "boolean" },
+              "justificativa": { "type": "string", "minLength": 10 }
+            } } } }
+        },
+        "responses": {
+          "201": { "description": "Criado", "content": { "application/json": { "schema": {
+            "type": "object", "required": ["dados"],
+            "properties": { "dados": { "$comment": "TituloDetalhe: id, numero, tipo, status, valorTotal, parcelas[], rateio[], acoesPermitidas[]" } } } } } },
+          "409": { "$ref": "#/components/responses/Conflito" },
+          "422": { "$ref": "#/components/responses/RegraViolada" }
+        }
+      }
+    }
+  }
+}
+```
+
+E o erro que o painel trata pelo `codigo`:
+
+```json
+{
+  "erro": {
+    "codigo": "possivel_duplicidade",
+    "mensagem": "Já existe parcela deste fornecedor com o mesmo valor e vencimento.",
+    "detalhes": { "existentes": [{ "tituloId": "0193...", "numero": "P-000142", "vencimento": "2027-01-10", "valor": "1500.00" }] },
+    "requestId": "01JF..."
+  }
+}
+```
+
+### B.4 O que o painel recebe ao fim de cada parte
+
+Ao fechar uma parte com rotas: `contrato/openapi.json` regenerado e commitado + catálogo de rotas (02 §17) com o comportamento que o JSON não mostra (regras, estados, exemplos). O painel roda `npm run gerar:api` e já tem os tipos.
+
+---
+
+## Parte C — As partes, do começo ao fim
+
+> Formato de cada parte: **Objetivo** · **Classes** (por camada) · **Banco** · **Contrato JSON** · **Testes** · **Pronto quando**. As tarefas finas e os portões estão no 03.
+
+### P01 — Repositório, stack e infra local
+
+**Objetivo:** projeto vazio que instala, compila, testa e roda o CI.
+- Na raiz do repositório `financeiro-api` (D19), copiar do ZGo: `package.json` (scripts iguais, nome `zflow-api`), `tsconfig*`, `eslint.config.js` (mesmas regras e fronteiras), `.prettierrc`, `vitest.config.ts` (projetos `unit` e `integracao`), `.npmrc`, `.gitignore`, `dependabot.yml`.
+- `docker-compose.yml` + `docker/init/01-usuario-da-api.sql` (papéis `zflow_owner`, `zflow_app`, usuário `zflow_api`, bancos de teste e shadow).
+- `.github/workflows/ci.yml`, `Dockerfile`, `render.yaml` (sem deploy), `.env.example` com placeholders.
+- `CLAUDE.md` e `.claude/` adaptados (protocolo de execução do 03).
+
+**Pronto quando:** `npm install`, `npm run lint`, `npm run typecheck` passam; CI verde com zero testes de domínio.
+
+### P02 — Núcleo OO compartilhado
+
+**Objetivo:** as peças que todos os módulos usam.
+
+| Camada | Classes / arquivos |
+| --- | --- |
+| Erros (`shared/errors`) | `AppError` (base abstrata: `status`, `codigo`, `detalhes`) → `ErroValidacao` 400 (`deZod()`), `ErroPermissao` 403, `ErroNaoEncontrado` 404, `ErroConflito` 409, `ErroRegra` 422, `ErroTransicao` 409 |
+| HTTP (`shared/http`) | `Resposta` (`ok`, `criado`, `lista`), `Requisicao<Corpo, Params>`, `StatusHttp`, `RotaDocumentada` (+ `modulo`, `regras`), `Cursor` (codificar/decodificar), `Origem`, `Solicitante` |
+| Validação (`shared/validators`) | `ValidadorEntrada<T>` (abstrata: `validar`, `paraOpenApi`), `Regra<C>` (interface), `ConjuntoDeRegras<C>`, `schemas-comuns` (`UuidSchema`, `DinheiroSchema`, `DocumentoSchema`, `CompetenciaSchema`, `DataSchema`, `PeriodoSchema`, `PaginacaoSchema`, `JustificativaSchema`, `VersaoSchema`) |
+| Value objects (`domain/valores`) | `Dinheiro` (centavos `bigint`; `somar`, `subtrair`, `multiplicar(Percentual)`, `distribuir(n)` com resto na última, `paraDecimal()`), `Percentual`, `Documento` (CPF/CNPJ com DV), `Competencia`, `Periodo`, `DataDeNegocio` (fuso da organização) |
+| Estados (`domain/estados`) | `MaquinaDeEstados<E, A, C>` (objeto `{ nome, estados, finais, transicoes }`; `acoesPermitidas`, `estado(valor)`), `Guard<C>` (interface) |
+| Transições (`infra/transicoes`) | `ExecutorDeTransicao` (guard + `UPDATE ... WHERE status` + `versao + 1` + auditoria + outbox), `EstadoRepository`, `PedidoTransicao`, `TABELAS_COM_ESTADO` (lista fechada, cresce a cada parte) |
+
+**Diferença do ZGo:** no ZGo o executor grava em tabelas `*_historicos`; no ZFlow o histórico é a **auditoria** (`Auditor`), então o executor recebe o `Auditor` no construtor.
+
+**Testes:** `Dinheiro.distribuir` (R$ 100 em 3 = 33,33 + 33,33 + 33,34 — RN-06), recusa de ponto flutuante, CNPJ inválido, máquina de exemplo (transição válida, inválida, guard que recusa).
+
+### P03 — Banco, contexto e RLS
+
+**Objetivo:** acesso ao Postgres que falha fechado.
+
+| Classe | Faz |
+| --- | --- |
+| `Banco` (`infra/db/banco.ts`) | PrismaClient com adapter pg; `comTenant(ator, op)`, `comUsuario(id, op)`, `comAdmin(admin, op)`, `comSistema(op)`, `comContexto(ctx, op)` (transação interativa + `set_config(..., true)`). `comGrupo` e `comIntragrupo` entram na P16 |
+| `ContextoBanco` | Tipo do contexto (`organizacaoId`, `usuarioId`, `grupoId`, `contraparteId`, `sistema`, `admin`, `somenteLeitura`) |
+| `identificador()` (`infra/db/sql.ts`) | Nome de tabela/coluna de lista fechada para SQL cru |
+
+**Banco — migration 01 `fundacao`:** extensões `pgcrypto` e `citext`; funções `app_org()`, `app_usuario()`, `app_admin()`, `app_sistema()`, `app_grupo()`, `app_org_contraparte()`, `app_somente_leitura()`; tabelas `idempotencia`, `eventos_outbox`, `auditoria_logs` (trigger recusa UPDATE/DELETE); `GRANT` base para `zflow_app`.
+
+**Testes (integração):** sem contexto, tabela com RLS devolve 0 linhas; `auditoria_logs` recusa UPDATE e DELETE; `set_config` não vaza entre transações.
+
+### P04 — Infra transversal
+
+| Classe | Faz |
+| --- | --- |
+| `Env` (`config/env.ts`) | Valida as variáveis com Zod na subida (falha cedo) |
+| `logger` | pino com redação de senha, token, cookie, CSRF, documento, dados bancários |
+| `App` (`app.ts`) | Helmet, limite de 100 kB, request-id, rotas `/api/v1`, 404, erros padronizados, JSON inválido |
+| `Auditor` | Grava `auditoria_logs` na mesma transação (`RegistroDeAuditoria` com `antes`/`depois`/`origem`) |
+| `OutboxPublisher` + `OutboxRepository` | Grava evento na transação; o worker publica com `FOR UPDATE SKIP LOCKED`, tentativas e desistência |
+| `IdempotenciaRepository` + middleware `idempotencia` | `Idempotency-Key` com corpo igual → mesma resposta; corpo diferente → `409 idempotencia_conflito`; 48 h |
+| `AgendadorDeJobs` (pg-boss, fuso `America/Sao_Paulo`), `Job` (interface: `nome`, `agenda`, `executar`), `VarreduraPeriodica` | Base dos jobs; `worker.ts` registra cada `*.job.ts` |
+| `RastreadorDeErros` (interface) → `SentryRastreador`, `LogRastreador` | Alertas |
+| Módulo `saude` | `SaudeController`, `VerificadorDeConexao` (interface), `GET /saude` — **módulo-modelo** que os outros copiam |
+
+**Contrato:** tag `Saúde`, `saude.verificar`.
+**Testes:** 4 testes HTTP do ZGo (saúde, 404, JSON inválido, erro padronizado); idempotência (repetição, conflito).
+
+### P05 — Contrato JSON
+
+| Classe/arquivo | Faz |
+| --- | --- |
+| `src/openapi/contrato.ts` | Junta as `ROTAS_*` de todos os módulos |
+| `GeradorOpenApi` (`gerador-openapi.ts`) | Monta o OpenAPI 3.1 a partir das `RotaDocumentada` (Zod → JSON Schema); emite `x-permissao`, `x-modulo`, `x-idempotente`, `x-regras`, `x-somente-admin-plataforma`; `components.securitySchemes` `cookieSessao` e `csrf`; respostas de erro comuns |
+| `gerar.ts` | `npm run openapi` grava; `--verificar` compara e falha |
+| Teste do catálogo | Toda rota registrada no Express está no contrato e vice-versa; toda mutação tem `idempotente: true` (teste do ZGo) |
+
+**Pronto quando:** `contrato/openapi.json` com `saude` e o CI recusando contrato desatualizado.
+
+### P06 — Identidade e acesso
+
+| Camada | Classes |
+| --- | --- |
+| Domínio | `PERMISSOES`, `PAPEIS`, `PERMISSOES_POR_PAPEL` (`domain/permissoes/catalogo.ts`, catálogo de 02 §6.1); `Ator` (usuário + organização + papel + permissões efetivas; `pode(permissao)`; `ehSistema()`); `PoliticaDeSenha`, `SENHAS_COMUNS` |
+| Infra | `HasherDeSenha` (Argon2id), `TokenOpaco`, `AssinadorCsrf`, `CifraDeSegredos` (copiados) |
+| Middlewares | `autenticar` (cookie `sid` → sessão válida), `csrf`, `contextoOrg` (empresa da sessão validada contra `organizacao_usuarios`; monta o `Ator`), `exigir(permissao)`, `rateLimit` (login, senha) |
+| Módulo `auth` | `WebAuthController`, `SenhaController`; `WebAuthService` (login, logout, me, trocar organização), `SessoesService`, `SenhaService` (esqueci, redefinir, aceitar convite); `UsuariosRepository`, `SessoesRepository`, `TokensSenhaRepository`, `VinculosRepository`; `MeMapper`; `LoginValidator`, `TrocarOrganizacaoValidator`, `EsqueciSenhaValidator`, `RedefinirSenhaValidator`; `emails/` |
+| Infra e-mail | `EnviadorDeEmail` (porta) → `SmtpEnviador`, `LogEnviador` (dev) |
+
+**Banco — migration 02 `identidade`:** `usuarios`, `sessoes`, `tokens_senha`, `grupos_economicos`, `organizacoes` (`grupo_id` único por empresa — D17), `organizacao_usuarios`, `grupo_usuarios`; RLS; `app_usuario_no_grupo()` e `app_mesmo_grupo()` (`SECURITY DEFINER`).
+
+**Contrato:** tag `Autenticação` — `auth.login`, `auth.logout`, `auth.me`, `auth.trocarOrganizacao`, `auth.esqueciSenha`, `auth.redefinirSenha`, `auth.aceitarConvite`.
+
+**Testes:** login certo/errado, bloqueio após 5 falhas, CSRF ausente (403), sessão expirada (401), usuário suspenso perde a sessão, 404 entre empresas.
+
+### P07 — Organização e equipe
+
+| Módulo | Classes |
+| --- | --- |
+| `organizacoes` | `OrganizacaoController`, `OrganizacaoService` (`obter`, `atualizar`), `OrganizacoesRepository`, `OrganizacaoMapper`, `AtualizarOrganizacaoValidator` |
+| `equipe` | `EquipeController`, `EquipeService` (convidar, alterar papel/extras/negadas, suspender → revoga sessões, reativar), `EquipeRepository`, `MembroMapper`, `ConvidarValidator`, `AlterarMembroValidator`, `regras/nao-remover-ultimo-admin.regra.ts` |
+| Seed (`infra/db/seed`) | `ExecutorDeSeed`: admin da plataforma, 1 grupo, 2 empresas do grupo, 1 avulsa, um usuário por papel (idempotente, só local) |
+
+**Contrato:** tags `Organização` (`organizacao.obter`, `organizacao.atualizar`) e `Equipe` (`equipe.listar`, `equipe.convidar`, `equipe.alterar`, `equipe.suspender`, `equipe.reativar`).
+**Testes:** suíte de acesso (401, 403 por papel, 404 entre empresas); não remove o último admin.
+
+### P08 — Plataforma, planos, módulos e assinaturas
+
+| Camada | Classes |
+| --- | --- |
+| Domínio | `MODULOS` e `PERMISSOES_POR_MODULO` (`domain/permissoes/modulos.ts`); `ResolvedorDeAssinatura` (RN-23: assinatura do grupo, se houver vigente, senão a própria); `Vigencia` |
+| Middleware | `exigirModulo(modulo)` → `403 modulo_inativo`; `Ator` passa a ter permissões efetivas ∩ módulos |
+| Módulo `plataforma` | Controllers: `PlataformaOrganizacoesController`, `PlataformaGruposController`, `PlataformaPlanosController`, `PlataformaAssinaturasController`, `PlataformaSuporteController`, `PlataformaAuditoriaController`. Services: `OrganizacoesDaPlataformaService` (criar com convite, aprovar → dispara cópia do plano de contas na P10, rejeitar, suspender, reativar), `GruposDaPlataformaService` (criar, incluir/retirar empresa, nomear gestor), `PlanosService`, `AssinaturasService` (vigência por empresa **ou** grupo; encerra a própria ao entrar em grupo com assinatura — P-16), `SuporteService` (`acesso_excepcional`). Middleware `exigirAdminPlataforma`; todos com `banco.comAdmin()` |
+| Módulo `cadastro` | `CadastroController`, `AutoCadastroService` (empresa `pendente` + admin + e-mail de verificação), `AutoCadastroValidator`, rate limit próprio |
+
+**Banco — migration 03 `plataforma_planos`:** `planos`, `plano_modulos`, `assinaturas_plataforma` (titular `organizacao_id` **ou** `grupo_id`, `CHECK` de exatamente um, exclusion constraint de vigência), `faturas_plataforma`, `notificacoes`, `arquivos`.
+
+**Contrato:** tags `Plataforma: empresas` (`plataforma.organizacoes.*`, `plataforma.grupos.*`), `Plataforma: planos e assinaturas` (`plataforma.planos.*`, `plataforma.assinaturas.*`, `organizacao.assinatura`), `cadastro.criar`; rotas com `x-somente-admin-plataforma`.
+**Testes:** módulo fora do plano some do `/auth/me` e dá 403; religar devolve acesso sem perda; empresa de grupo usa o plano do grupo; vigências sobrepostas recusadas; empresa `pendente` só vê `/auth/me`.
+
+### P09 — Arquivos e notificações
+
+| Módulo | Classes |
+| --- | --- |
+| `arquivos` | `ArquivosController`, `ArquivosService` (pedir envio → URL assinada com tipo e tamanho; confirmar; URL de leitura de 5 min depois de checar acesso), `ArquivosRepository`, `ArquivoMapper`; porta `ArmazenamentoDeArquivos` → `VercelBlobArmazenamento` |
+| `notificacoes` | `NotificacoesController`, `NotificacoesService` (listar, marcar lida, `notificar(tx, destino, aviso)` usado por outros services via outbox), `NotificacoesRepository` |
+
+**Contrato:** tags `Arquivos` (`arquivos.pedirEnvio`, `arquivos.confirmar`, `arquivos.url`) e `Notificações`.
+
+### P10 — Cadastros do núcleo
+
+| Camada | Classes |
+| --- | --- |
+| Domínio | `Natureza` (receita, dedução, custo, despesa, financeira, imposto sobre lucro, patrimonial; `exigeLinhaDre()`), `ArvoreDeCategorias` (sem ciclo, níveis, analítica × sintética) |
+| `plano-de-contas` | `CategoriasController`, `EstruturaDreController`, `PlanoDeContasService` (CRUD, mover, desativar), `CopiaDoModeloService` (copia `modelo_*` para a empresa — chamado pela aprovação na P08), `ModeloDaPlataformaService`; `CategoriasRepository`, `LinhasDreRepository`, `ModeloRepository`; `regras/categoria-sem-filha-ativa.regra.ts`, `regras/linha-dre-obrigatoria.regra.ts` |
+| `pessoas` | `PessoasController`, `PessoasService`, `PessoasRepository`, `PessoaMapper` (dados bancários/Pix decifrados só com `cadastros.gerenciar`), `regras/documento-unico.regra.ts` |
+| `centros-de-custo` | `CentrosDeCustoController`, `CentrosDeCustoService`, `CentrosDeCustoRepository` |
+| `contas-financeiras` | `ContasController`, `ContasService` (saldo inicial editável só sem movimentação), `ContasRepository`, `ContaMapper` |
+| Seed | Modelo Zanart do plano de contas e da DRE (provisório até a planilha Gbox — P-14) |
+
+**Banco — migrations 04 `cadastros` e 05 `contas_financeiras`.**
+**Contrato:** tags `Cadastros: pessoas`, `Cadastros: plano de contas` (`categorias.*`, `dre.estrutura.*`), `Cadastros: centros de custo`, `Contas`; `plataforma.modeloPlanoDeContas.*`.
+**Testes:** critérios "Núcleo" (01 §9).
+
+### P11 — Títulos
+
+| Camada | Classes |
+| --- | --- |
+| Domínio | `Parcelamento` (N parcelas, intervalo, resto na última), `Rateio` (percentual ou valor; `fecha(total)`), `RegraDeEncargos` (multa %, juros % ao mês pró-rata, desconto até data; `calcular(parcela, dataPagamento)`), `LinhaDigitavel` (47/48 dígitos, DV, valor, vencimento, banco — mesma lógica do leitor de boletos), `titulo.maquina.ts`, `parcela.maquina.ts`, guards `SemBaixasGuard` |
+| `titulos` | `TitulosController`, `ParcelasController`; `TitulosService` (criar, editar com `versao`, cancelar, anexos, NF), `DuplicidadeDeTituloService` (RN-07a/b), `ParcelasService` (agendar; `travarParaBaixa(tx, ids)` usado pela P13); `TitulosRepository`, `ParcelasRepository`, `RateiosRepository`, `AnexosRepository`, `NotasFiscaisRepository`; `TituloMapper`, `ParcelaMapper`; validators `CriarTitulo`, `EditarTitulo`, `ListarTitulos`, `ListarParcelas`, `CancelarTitulo`, `AgendarParcela`, `AnexarArquivo`, `RegistrarNotaFiscal`, `LerLinhaDigitavel`; regras `LinhaDigitavelUnica`, `PossivelDuplicidade`, `PessoaAtiva`, `CategoriasAnaliticasAtivas`, `ContaAtiva` |
+
+**Banco — migration 06 `titulos`** (índice único parcial da linha digitável; índices de vencimento e duplicidade; `titulos`/`parcelas` em `TABELAS_COM_ESTADO`).
+**Contrato:** tag `Títulos` — `titulos.criar`, `titulos.listar`, `titulos.obter`, `titulos.editar`, `titulos.cancelar`, `titulos.anexar`, `titulos.registrarNotaFiscal`, `titulos.lerLinhaDigitavel`, `parcelas.listar`, `parcelas.agendar`. Erros `linha_digitavel_duplicada`, `possivel_duplicidade`, `rateio_nao_fecha`, `titulo_com_baixas`, `estado_alterado`.
+**Testes:** critérios de pagar/receber sem baixa; RN-07a pelo banco; RN-07b com e sem confirmação; corrida na edição (409).
+
+### P12 — Aprovações
+
+| Camada | Classes |
+| --- | --- |
+| Domínio | `MotorDeAprovacao` (aplica a regra, avança nível, conclui), `SelecaoDeRegra` (valor, categoria, centro de custo, tipo; sobreposição P-10), `Nivel`, `solicitacao-aprovacao.maquina.ts`, guards `AprovadorNaoECriadorGuard` (RN-08), `AprovadorDoNivelGuard`, `NaoAprovouOutroNivelGuard` |
+| `aprovacoes` | `RegrasDeAprovacaoController`, `CentralDeAprovacoesController`; `RegrasDeAprovacaoService`, `SolicitacoesService` (`abrir(tx, titulo, motivo)`, `cancelar` — chamados pelo `TitulosService`), `DecisoesService` (aprovar, rejeitar, lote); repositories de regras, níveis, solicitações e decisões; `SolicitacaoMapper` |
+| Integração com P11 | `TitulosService` passa a chamar `SolicitacoesService` ao criar (RN-09), ao editar campo sensível (RN-10/P-07) e ao cancelar |
+| Job | `LembrarAprovacoesJob` (diário, resumo por e-mail) |
+
+**Banco — migration 07 `aprovacoes`** (`aprovacao_decisoes` sem UPDATE/DELETE; trigger criador ≠ aprovador).
+**Contrato:** tag `Aprovações` — `aprovacoes.regras.*`, `aprovacoes.listarPendentes`, `aprovacoes.aprovar`, `aprovacoes.rejeitar`, `aprovacoes.aprovarEmLote`, `titulos.historicoDeAprovacao`, `titulos.reenviarAprovacao`. Erros `aprovador_e_criador`, `justificativa_obrigatoria`.
+**Testes:** critérios "Aprovações".
+
+### P13 — Livro de movimentações e baixas
+
+| Camada | Classes |
+| --- | --- |
+| Domínio | `Baixa` (distribui o valor entre principal, juros, multa e desconto; RN-13), `ToleranciaDeBaixa` (P-09), `Estorno`, `Transferencia` (par que soma zero) |
+| `baixas` | `BaixasController`; `BaixasService` (pagar, receber, múltipla; exige título aprovado; usa `ParcelasService.travarParaBaixa`), `EstornosService`; `MovimentacoesRepository` (só INSERT), `AlocacoesRepository`, `ClassificacoesRepository`; validators `RegistrarBaixa`, `BaixaMultipla`, `Estornar`; regras `TituloAprovado`, `ValorDentroDoSaldo`, `MovimentacaoNaoConciliada` |
+| `movimentacoes` | `MovimentacoesController`, `TransferenciasController`, `ContasExtratoController`; `MovimentacoesService` (tarifa, rendimento, ajuste com justificativa), `TransferenciasService`, `SaldosService`; `SaldosRepository` (lock das contas em ordem fixa, `saldo_atual`); `MovimentacaoMapper` |
+| Job | `ConferirSaldosJob` (diário: `saldo_atual` × livro) |
+
+**Banco — migration 08 `livro_movimentacoes`** (sem UPDATE/DELETE; `estorno_de_id` único; `chave_idempotencia` única).
+**Contrato:** tags `Baixas` (`baixas.registrar`, `baixas.registrarMultipla`, `movimentacoes.estornar`) e `Movimentações` (`movimentacoes.listar`, `movimentacoes.criar`, `transferencias.criar`, `contas.extrato`, `contas.saldos`). Erros `aprovacao_pendente`, `baixa_acima_do_saldo`, `baixa_acima_do_aprovado`, `estorno_existente`.
+**Testes:** critérios de baixa e saldo; **duas baixas simultâneas na mesma parcela: uma passa, outra 409**; estorno duplo recusado; UPDATE/DELETE recusados pelo banco.
+
+### P14 — Extratos e conciliação
+
+| Camada | Classes |
+| --- | --- |
+| Domínio | `LeitorDeExtrato` (interface) → `LeitorOfx`, `LeitorCsv` (+ `MapeamentoCsv`); `RegistroDeLeitores`; `NormalizadorDeDescricao`, `ImpressaoDigital`; `PontuadorDeConciliacao` com `CriterioDeConciliacao` (interface) → `ValorExatoCriterio`, `DataProximaCriterio`, `TextoSemelhanteCriterio`; `importacao.maquina.ts`, `conciliacao.maquina.ts` |
+| `extratos` | `ImportacoesController`, `ExtratosController`, `MapeamentosCsvController`; `ImportacoesService` (criar, pré-visualizar, confirmar com decisões, descartar), `ExtratosService`, `MapeamentosCsvService`; repositories de importações, linhas de importação, linhas de extrato, mapeamentos |
+| `conciliacao` | `ConciliacaoController`; `ConciliacaoService` (conciliar N:N com soma igual — RN-20; criar movimentação a partir da linha via `MovimentacoesService`; desfazer com justificativa — RN-19), `SugestoesService`; `ConciliacoesRepository`, `SugestoesRepository` |
+| Jobs | `ProcessarExtratoJob`, `ConfirmarImportacaoJob`, `SugerirConciliacoesJob` |
+
+**Banco — migration 09 `extratos_conciliacao`.**
+**Contrato:** tags `Extratos` (`importacoes.criar`, `importacoes.obter`, `importacoes.confirmar`, `importacoes.descartar`, `extratos.listar`, `mapeamentosCsv.*`) e `Conciliação` (`conciliacao.sugestoes`, `conciliacao.conciliar`, `conciliacao.aceitarSugestoes`, `conciliacao.criarMovimentacao`, `conciliacao.desfazer`, `conciliacao.pendentes`).
+**Testes:** com arquivos reais (Sicoob e outro banco); reimportar não duplica; nada entra sem confirmação; critérios "Bancário e conciliação".
+
+### P15 — Recorrências
+
+| Camada | Classes |
+| --- | --- |
+| Domínio | `Frequencia` (interface: `proxima(data)`) → `SemanalFrequencia`, `MensalFrequencia` (dia 31 → último dia), `AnualFrequencia`, `PersonalizadaFrequencia`; `GeradorDeDatas` (fim por data ou quantidade); `ValorVigente`; `recorrencia.maquina.ts` |
+| `recorrencias` | `RecorrenciasController`; `RecorrenciasService` (CRUD, pausar/retomar/cancelar, valor com vigência), `GeracaoDeRecorrenciasService` (cria pelo `TitulosService`, então duplicidade e aprovação valem — RN-11); repositories de recorrências, valores e gerações |
+| Job | `GerarRecorrenciasJob` (diário; idempotente por `recorrencia_geracoes`) |
+
+**Banco — migration 10 `recorrencias`.**
+**Contrato:** tag `Recorrências` — `recorrencias.*`, `recorrencias.alterarValor`, `recorrencias.titulos`.
+**Testes:** critérios "Recorrências"; job rodando duas vezes não duplica.
+
+### P16 — Grupos econômicos
+
+| Camada | Classes |
+| --- | --- |
+| Infra | `Banco.comGrupo(ator, op)` (somente leitura) e `Banco.comIntragrupo(ator, { origem, destino }, op)` |
+| Middleware | `contextoGrupo` (grupo da sessão validado contra `grupo_usuarios`) |
+| `grupos` | `GruposController` (`trocar-para-grupo`, empresas do grupo), `GruposService`, `PessoasEspelhoService` (cada empresa do grupo vira pessoa nas outras) |
+| `intragrupo` | `IntragrupoController`; `TransferenciasIntragrupoService`, `EmprestimosIntragrupoService` (movimentações + títulos espelhados), `EstornoIntragrupoService`; `OperacoesIntragrupoRepository`; regras `MesmoGrupo`, `PermissaoNasDuasEmpresas` (RN-16) |
+
+**Banco — migration 11 `grupos_rls_consolidado`** (políticas de leitura consolidada e escrita intragrupo; `operacoes_intragrupo`; `pessoas.organizacao_espelho_id`).
+**Contrato:** tag `Grupo econômico` — `auth.trocarParaGrupo`, `grupos.empresas`, `intragrupo.transferir`, `intragrupo.emprestar`, `intragrupo.estornar`, `intragrupo.listar`. Erros `sem_vinculo_grupo`, `sem_permissao_contraparte`, `contas_de_grupos_diferentes`.
+**Testes:** critérios "Grupos econômicos"; RLS de grupo (sem vínculo = 0 linhas; `comGrupo` recusa escrita); falha numa ponta = nada gravado.
+
+### P17 — Leituras: fluxo de caixa, DRE e dashboard
+
+| Camada | Classes |
+| --- | --- |
+| Domínio | `MontadorDeFluxo` (realizado só com movimentações — RN-03; previsto pelas parcelas; vencidos à parte — P-06); `Granularidade` (interface) → `DiariaGranularidade`, `SemanalGranularidade`, `MensalGranularidade`; `Projecao` (7/15/30/90); `MontadorDeDRE` (competência — RN-02; patrimoniais fora) + `LinhaCalculada`; `EliminacaoIntragrupo` e `Consolidador` (RN-15); `Indicador` (interface: `calcular`, `composicao`) → `SaldoDisponivelIndicador`, `TotalAPagarIndicador`, `TotalAReceberIndicador`, `VencidosIndicador`, `ReceitaDoPeriodoIndicador`, `DespesaDoPeriodoIndicador`, `ResultadoOperacionalIndicador`; `RegistroDeIndicadores` |
+| `fluxo-de-caixa` | `FluxoDeCaixaController`, `FluxoDeCaixaService` (individual e consolidado), `LeiturasDeFluxoRepository` (`$queryRaw` + Zod) |
+| `dre` | `DreController`, `DreService` (+ composição da linha), `LeiturasDeDreRepository` |
+| `dashboard` | `DashboardController`, `DashboardService` (usa o `RegistroDeIndicadores`; composição de cada indicador) |
+
+**Banco — migration 12 `indices_leitura`** (só índices).
+**Contrato:** tags `Fluxo de caixa` (`fluxo.obter`, `fluxo.projecao`, `fluxo.previstoRealizado`), `DRE` (`dre.obter`, `dre.composicaoDaLinha`), `Dashboard` (`dashboard.obter`, `dashboard.composicao`) e as versões de grupo (`grupo.fluxo`, `grupo.dre`, `grupo.dashboard`, `grupo.comparativo`).
+**Testes:** cenários fechados em centavos; competência de março paga em abril; todo indicador = soma da composição; consolidado = soma − intragrupo.
+
+### P18 — Relatórios, exportação e auditoria
+
+| Camada | Classes |
+| --- | --- |
+| Domínio | `Relatorio<F, L>` (interface: `filtros`, `colunas`, `linhas`, `totais`) e `RegistroDeRelatorios`; uma classe por relatório: `ContasAPagarRelatorio`, `ContasAReceberRelatorio`, `InadimplenciaRelatorio`, `FluxoDeCaixaRelatorio`, `DreRelatorio`, `DreConsolidadaRelatorio`, `DespesasPorCategoriaRelatorio`, `DespesasPorFornecedorRelatorio`, `ReceitasPorClienteRelatorio`, `MovimentacoesBancariasRelatorio`, `ConciliacoesPendentesRelatorio`, `AuditoriaRelatorio` |
+| Infra | `Exportador` (porta) → `XlsxExportador`, `CsvExportador`, `PdfExportador`; `RegistroDeExportadores` |
+| `relatorios` | `RelatoriosController` (uma rota por relatório, mesmo formato), `RelatoriosService` |
+| `exportacoes` | `ExportacoesController`, `ExportacoesService`, `ExportacoesRepository` |
+| `auditoria` | `AuditoriaController`, `AuditoriaService` (filtros; histórico padronizado por entidade) |
+| Jobs | `GerarExportacaoJob` (+ notificação), `LimparExportacoesJob` |
+
+**Banco — migration 13 `exportacoes`.**
+**Contrato:** tags `Relatórios` (`relatorios.<nome>` para os 12), `Exportações` (`exportacoes.criar`, `exportacoes.listar`, `exportacoes.url`), `Auditoria` (`auditoria.listar`, `<entidade>.historico`).
+**Testes:** totais da exportação = totais da tela; exportação grande vai para job.
+
+### P19 — Cobrança (Asaas)
+
+| Camada | Classes |
+| --- | --- |
+| Domínio | Interfaces `ProvedorDeCobranca`, `ProvedorDePagamento`, `ProvedorFiscal` (02 §11) — separadas (D15); `cobranca.maquina.ts` |
+| Infra | `ClienteAsaas` (HTTP, tempo limite, erros), `AsaasProvedorDeCobranca` (implementa a porta), `InterpretadorDeEventosAsaas` (valida token, normaliza evento); `RegistroDeProvedores` (escolhe por empresa); segredos com `CifraDeSegredos` |
+| `integracoes` | `IntegracoesController`, `ConexoesService` (conectar, testar, desligar; conta gateway) |
+| `cobrancas` | `CobrancasController`, `WebhookAsaasController` (só grava a inbox e responde 200); `CobrancasService` (emitir, cancelar, listar), `BaixaPorProvedorService` (baixa bruta + taxa como despesa — RN-21, via `BaixasService` e `MovimentacoesService`); `CobrancasRepository`, `IntegracaoEventosRepository` |
+| Jobs | `TriagemDeCobrancasJob` (inbox → baixa, idempotente — RN-22), `ConferirCobrancasJob` (diário) |
+
+**Banco — migration 14 `cobranca_integracoes`.**
+**Contrato:** tag `Cobranças` — `integracoes.asaas.*`, `cobrancas.emitir`, `cobrancas.cancelar`, `cobrancas.listar`, `webhooks.asaas` (acesso `publica`, validado por token).
+**Testes:** sandbox do Asaas; webhook repetido não gera segunda baixa; webhook perdido recuperado pela conferência.
+
+### P20 — Produção
+
+| Item | Classes / ações |
+| --- | --- |
+| Cobrança da assinatura | `FaturarMesJob`, `FaturasPlataformaVencidasJob` (do ZGo, adaptados: uma fatura por assinatura vigente — empresa ou grupo) |
+| Segurança | `seguranca.int.test.ts` com o checklist de 02 §15 |
+| Observabilidade | Alertas: outbox travado, saldo divergente, inbox parada, exportação falhando |
+| Deploy | `render.yaml` revisado, variáveis, `npm run db:papeis` no deploy, primeiro teste de restauração (PITR). **Só com sua confirmação** |
+| Migração do 1º cliente | `ImportadorDePlanilha` (P-14): pessoas, categorias, títulos em aberto, saldos iniciais, com pré-visualização e conferência de totais |
+
+---
+
+## Parte D — Checklist de saída de cada parte
+
+- [ ] Classes da parte criadas, cada uma com uma responsabilidade, montadas só em `composicao/`
+- [ ] Domínio com testes de unidade
+- [ ] Migration criada pelo script, completada à mão, `db:verificar` sem diferença
+- [ ] Rotas com `exigirModulo` + `exigir` + `idempotencia` (mutação) + validador
+- [ ] `openapi/<modulo>.openapi.ts` com `modulo`, `permissao`, `regras`, `erros`; `npm run openapi` e JSON commitado
+- [ ] Testes de integração: feliz, 403 papel, 403 módulo, 404 outra empresa, corrida (se houver)
+- [ ] Auditoria em toda ação financeira
+- [ ] Catálogo de rotas (02 §17) e tabelas (02 §4) atualizados
+- [ ] Verificação completa verde; commit; **parar e reportar** (protocolo do 03)

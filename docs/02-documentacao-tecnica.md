@@ -1,0 +1,582 @@
+# 02 — Documentação técnica: ZFlow
+
+> Versão 0.1 · 11/12/2026 · @ZANART
+> Arquitetura, entidades, segurança, estados, fluxos e integrações do ZFlow. As regras de negócio (`RN-xx`), conflitos (`C-xx`) e pendências (`P-xx`) estão em [`01-especificacao-produto.md`](01-especificacao-produto.md).
+> Base: padrões do **ZGo** (`C:\ProjetoMoto`), lidos em 11/12/2026: `CLAUDE.md`, `.claude/rules/*`, `moto-delivery-api/docs/02-documentacao-tecnica.md` e `moto-delivery-web/docs/frontend/01` e `02`.
+
+---
+
+## 1. Visão geral
+
+| Peça | Stack (igual ao ZGo) |
+| --- | --- |
+| `zflow-api` | Node 22+ · TypeScript estrito · Express 5 · Prisma 7 · PostgreSQL 16 com RLS · pg-boss (fila no Postgres) · outbox · Zod 4 · pino · Vitest · Socket.IO só para avisar mudanças |
+| `zflow-web` | React 19 + Vite · Tailwind v4 + shadcn/ui (tema Zanart) · TanStack Query · React Router 7 · openapi-fetch · react-hook-form + Zod |
+| Worker | Mesmo repositório da API (`npm run worker`): outbox, jobs agendados, importações, exportações, recorrências, integrações |
+| Redis (Valkey) | Só estado efêmero: rate limit e adaptador do Socket.IO. Fila, sessões e idempotência ficam no Postgres |
+| Deploy | Render (como o ZGo). Subdomínios sugeridos: `zflow.zanart.com.br` (painel) e `api-zflow.zanart.com.br` (API), a confirmar |
+
+**Princípios herdados do ZGo (não mudam):**
+- **A API é a única dona das regras.** O painel usa só os tipos do contrato OpenAPI e só mostra as ações de `acoesPermitidas`.
+- **Ordem de uma mudança:** API (schema, rota, teste) → `npm run openapi` → `contrato/openapi.json` → web `npm run gerar:api`.
+- **Multi-tenant:** o tenant vem da sessão, nunca do corpo; consulta de tenant só dentro de `banco.comTenant()`; o RLS falha fechado.
+- **Lint sem exceção** (`noInlineConfig`), camadas barradas pelo `eslint-plugin-boundaries`, função até 30 linhas, sem `as`/`any`/`!`.
+- **Simplicidade:** nada de camada ou dependência nova sem justificativa. Copie o padrão do módulo vizinho.
+
+**Bancos separados (D1):** o ZFlow tem banco, papéis de banco, Redis e storage próprios. Nenhuma tabela é compartilhada com o ZGo. O que se reaproveita é **código**, não dados.
+
+---
+
+## 2. O que vem do ZGo
+
+### 2.1 Copiar e adaptar (infraestrutura)
+
+| ZGo | No ZFlow | Adaptação |
+| --- | --- | --- |
+| `infra/db/banco.ts` (`comTenant`, `comUsuario`, `comAdmin`, `comContexto`) | Igual | **+ `comGrupo()`** (leitura consolidada) e **`comIntragrupo()`** (escrita espelhada) — §5 |
+| `infra/seguranca/*` (argon2, CSRF, token opaco, `cifra-de-segredos`) | Igual | Cifra guarda chaves do Asaas e, no futuro, certificado A1 |
+| `infra/auditoria/Auditor` | Igual | Catálogo de ações financeiras (§9) |
+| `infra/idempotencia`, `infra/outbox`, `infra/jobs` (pg-boss), `infra/limpeza` | Igual | Novos jobs (§10) |
+| `infra/transicoes` (`ExecutorDeTransicao`, `UPDATE ... WHERE status`, `versao + 1`) | Igual | Novas máquinas (§8) |
+| `infra/armazenamento` (URL assinada, bucket privado) | Igual | Anexos, extratos e exportações |
+| `infra/email`, `infra/observabilidade` (Sentry), `infra/redis` | Igual | — |
+| `infra/integracoes` (inbox `integracao_eventos`, triagem, fila de saída, credenciais cifradas) | **Molde** | Provedores Asaas (cobrança) e, no futuro, fiscal e pagamento (§11) |
+| `shared/errors`, `shared/http`, `shared/validators` | Igual | Novos códigos de erro (§13) |
+| `middlewares/*` (request-id, autenticar, csrf, contexto-org, rate limit, exigir, idempotencia) | Igual | **+ `exigirModulo()`** e **+ `contextoGrupo`** |
+| `openapi/*` (`RotaDocumentada`, `gerar.ts`) | Igual | — |
+| `domain/estados/maquina-de-estados.ts` | Igual | Novas máquinas |
+| `domain/permissoes` | **Reescrever** | Catálogo financeiro + módulos (§6) |
+| Módulos `auth`, `organizacoes`, `equipe`, `auditoria`, `arquivos`, `saude`, `notificacoes`, `assinaturas` | Copiar e adaptar | `organizacoes` perde `tipo` empresa/restaurante e ganha grupo; `assinaturas` troca preço por entrega por **plano + módulos** |
+| `.claude/` (agentes, regras, skills, hook de bash só leitura) | Copiar e adaptar | Regras de `banco-de-dados.md` e `api.md` ganham as regras financeiras |
+
+### 2.2 Não copiar
+Entregas, rotas, ofertas, motoboys, turnos, caixa do motoboy, parcerias, localização, mapas, iFood, `lancamentos`/`fechamentos`/`faturas_restaurante` (são do domínio de motofrete; o ZFlow tem o próprio modelo financeiro, §4).
+
+### 2.3 Diferenças deliberadas em relação ao ZGo
+
+| Tema | ZGo | ZFlow | Por quê |
+| --- | --- | --- | --- |
+| Dinheiro no banco | `numeric(12,2)` | **`numeric(15,2)`** | Consolidação de grupos e saldos acumulados; teto de R$ 9,9 trilhões em vez de R$ 9,9 bilhões |
+| Tenant | Organização | Organização **+ grupo econômico** | D7 |
+| Disponibilidade de função | Por tipo de organização | **Por módulo do plano** | D4 |
+| Livro financeiro | `lancamentos` (cálculo de entregas) | `movimentacoes` imutável + `titulos`/`parcelas` | RN-01, RN-04 |
+
+---
+
+## 3. Estrutura dos repositórios
+
+```
+C:\ProjetoFinanceiro\financeiro-api\   repositório Git da API zflow-api, que também é a raiz do projeto (D19)
+├── CLAUDE.md                    regras para os agentes (modelo do ZGo)
+├── .claude/                     agentes, rules, skills, hooks
+├── docs/01 · 02 · 03 · 04
+├── prisma/schema.prisma + migrations/
+├── contrato/openapi.json        (gerado)
+└── src/
+    ├── domain/                  regras puras (sem Prisma): estados, dinheiro, rateio, parcelamento,
+    │                            juros, aprovacao, conciliacao (pontuação), dre, fluxo, permissoes
+    ├── infra/                   db, seguranca, auditoria, outbox, jobs, transicoes, armazenamento,
+    │                            integracoes/{asaas}, extratos/{ofx,csv}, exportacao/{xlsx,csv,pdf}
+    ├── modules/                 um por área (§3.1)
+    ├── composicao/              `new` de tudo, ligado no container
+    ├── middlewares/ · openapi/ · realtime/ · shared/
+    └── server.ts · worker.ts
+
+zflow-web/                       repositório separado do painel (fase futura, local a definir)
+    └── src/
+        ├── api/                 schema.d.ts (gerado), tipos, executar, mensagens-de-erro, eventos
+        ├── app/                 rotas, providers, contadores do menu
+        ├── components/          ui · data · form · layout · theme · brand · graficos
+        ├── features/<area>/     api/ · components/ · pages/ · formularios/ · estados.ts
+        ├── lib/                 formatar, centavos, datas
+        └── styles/globals.css   tokens Zanart (cópia exata do ZGo)
+```
+
+### 3.1 Módulos da API
+
+| Módulo (`src/modules/`) | Módulo do produto | Rotas (prefixo) |
+| --- | --- | --- |
+| `auth`, `organizacoes`, `equipe`, `notificacoes`, `arquivos`, `saude` | Núcleo | `/auth`, `/organizacao`, `/equipe`, `/notificacoes`, `/arquivos`, `/saude` |
+| `grupos` | Grupos econômicos | `/grupos` |
+| `pessoas`, `centros-de-custo`, `plano-de-contas`, `contas-financeiras` | Núcleo | `/pessoas`, `/centros-custo`, `/categorias`, `/dre/estrutura`, `/contas` |
+| `titulos` (pagar e receber, parcelas, rateio, anexos, duplicidade) | Pagar / Receber | `/titulos` |
+| `baixas` (pagamentos e recebimentos, estornos) | Pagar / Receber | `/titulos/:id/baixas`, `/movimentacoes/:id/estornar` |
+| `movimentacoes` (livro, transferências, ajustes, saldos) | Bancário | `/movimentacoes`, `/transferencias`, `/contas/:id/saldos` |
+| `extratos` (importação e pré-visualização) | Bancário | `/importacoes`, `/extratos` |
+| `conciliacao` | Bancário | `/conciliacao` |
+| `intragrupo` (transferências e empréstimos) | Grupos | `/intragrupo` |
+| `aprovacoes` (regras, solicitações, decisões) | Aprovações | `/aprovacoes/regras`, `/aprovacoes` |
+| `recorrencias` | Pagar / Receber | `/recorrencias` |
+| `fluxo-de-caixa`, `dre`, `dashboard` | Fluxo / DRE | `/fluxo-de-caixa`, `/dre`, `/dashboard` (+ `/grupos/:id/...` consolidado) |
+| `relatorios`, `exportacoes` | Relatórios | `/relatorios/*`, `/exportacoes` |
+| `auditoria` | Auditoria | `/auditoria` |
+| `notas-fiscais` | Fiscal | `/titulos/:id/nota-fiscal` |
+| `cobrancas` | Cobrança | `/cobrancas`, `/webhooks/asaas` |
+| `plataforma` (organizações, grupos, planos, assinaturas, faturas, suporte) | Assinaturas | `/plataforma/*` |
+
+Anatomia de cada módulo, igual ao ZGo: só o `*.routes.ts` na raiz; `controllers/`, `services/`, `repositories/`, `mappers/`, `validators/`, `regras/`, `openapi/`, `__tests__/`. Um módulo fala com outro **só pelo service** dele.
+
+---
+
+## 4. Banco de dados
+
+### 4.1 Convenções (herdadas do ZGo)
+- Tabela no plural em `snake_case` pt-BR (`@@map`), campo `camelCase` no Prisma com `@map`.
+- `uuid` (UUIDv7 gerado na aplicação); `timestamptz` em UTC; datas de negócio (`competencia`, `vencimento`, `data_efetiva`) em `date`, interpretadas no fuso da organização.
+- **Dinheiro:** `numeric(15,2)` no banco → `Prisma.Decimal` → classe `Dinheiro` (centavos inteiros em `bigint`) no domínio → string decimal na API (`"1234.56"`). Ponto flutuante é recusado na entrada.
+- Estados em `text` + `CHECK` espelhando `src/domain/estados`.
+- Toda tabela de tenant tem `organizacao_id`, política RLS e **FK composta** `(organizacao_id, x_id)`.
+- Toda tabela mutável tem `versao int` (trava otimista) e `created_at`/`updated_at`.
+- Papel da aplicação (`zflow_app`) **sem DELETE** nas tabelas financeiras e operacionais; `movimentacoes`, `conciliacoes_eventos`, `aprovacao_decisoes` e `auditoria_logs` **sem UPDATE** também (trigger recusa).
+- Migration aplicada nunca é editada; SQL manual (RLS, GRANT, CHECK, trigger, índice parcial) dentro de `BEGIN; ... COMMIT;`.
+
+### 4.2 Tabelas por domínio
+
+**Plataforma e acesso** (adaptadas do ZGo)
+| Tabela | Campos principais |
+| --- | --- |
+| `usuarios`, `sessoes`, `tokens_senha`, `idempotencia` | Iguais ao ZGo |
+| `organizacoes` | `id`, `razao_social`, `nome_fantasia`, `documento` (CNPJ/CPF), endereço, `fuso`, `status` (`pendente`, `ativa`, `suspensa`, `rejeitada`), `grupo_id?` (coluna única: no máximo um grupo, D17), `origem_cadastro` (`plataforma`, `auto`) |
+| `organizacao_usuarios` | Igual ao ZGo: `papel`, `status`, `permissoes_extra[]`, `permissoes_negadas[]` |
+| `grupos_economicos` | `id`, `nome`, `titular_organizacao_id`, `status` |
+| `grupo_usuarios` | `grupo_id`, `usuario_id`, `papel` (`gestor_grupo`), `permissoes_extra[]`, `permissoes_negadas[]`, `status` |
+| `planos` · `plano_modulos` | `codigo`, `nome`, `mensalidade` · (`plano_id`, `modulo`) |
+| `assinaturas_plataforma` | Do ZGo, trocando `preco_por_entrega`/`franquia` por `plano_id` + `mensalidade` negociada + `modulos_extra[]`. **Titular:** `organizacao_id?` **ou** `grupo_id?` (`CHECK` de exatamente um, D16). Exclusion constraint impede duas vigências sobrepostas para o mesmo titular |
+| `faturas_plataforma` | Igual ao ZGo (com registro de NF), com o mesmo titular da assinatura (`organizacao_id?` ou `grupo_id?`). Fatura de grupo: a NF sai contra a empresa titular do grupo (`grupos_economicos.titular_organizacao_id`) |
+| `auditoria_logs`, `eventos_outbox`, `notificacoes`, `arquivos` | Iguais ao ZGo |
+
+**Cadastros**
+| Tabela | Campos principais |
+| --- | --- |
+| `pessoas` | `organizacao_id`, `tipo_pessoa` (PF/PJ), `documento?`, `nome`, `eh_cliente`, `eh_fornecedor`, contatos, dados bancários/Pix (cifrados), `organizacao_espelho_id?` (quando a pessoa é outra empresa do grupo), `ativo` |
+| `centros_custo` | `organizacao_id`, `codigo`, `nome`, `pai_id?`, `ativo` |
+| `modelo_categorias` · `modelo_linhas_dre` | Plano padrão Zanart (global, só a plataforma grava) |
+| `linhas_dre` | `organizacao_id`, `codigo`, `nome`, `ordem`, `tipo` (`soma`, `subtotal`), `sinal` |
+| `categorias` | `organizacao_id`, `codigo`, `nome`, `pai_id?`, `natureza` (`receita`, `deducao`, `custo`, `despesa`, `financeira`, `imposto_lucro`, `patrimonial`), `linha_dre_id?` (obrigatória se analítica e não patrimonial — CHECK), `analitica`, `ativo` |
+| `contas_financeiras` | `organizacao_id`, `tipo` (`banco`, `caixa`, `gateway`, `aplicacao`), `nome`, `banco_codigo?`, agência/conta, `saldo_inicial`, `data_saldo_inicial`, `saldo_atual` (materializado, §7), `ativo` |
+
+**Títulos (obrigações)**
+| Tabela | Campos principais |
+| --- | --- |
+| `titulos` | `organizacao_id`, `tipo` (`pagar`, `receber`), `pessoa_id`, `descricao`, `documento_numero?`, `linha_digitavel?`, `competencia` (date, 1º dia do mês), `valor_total`, `status`, `recorrencia_id?`, `operacao_intragrupo_id?`, `criado_por`, `aprovado_em?`, `cancelado_motivo?`, `versao` |
+| `parcelas` | `organizacao_id`, `titulo_id`, `numero`, `valor`, `vencimento`, `data_programada?`, `conta_prevista_id?`, `valor_baixado` (principal, materializado), `status`, regra de juros/multa/desconto (`multa_pct`, `juros_mes_pct`, `desconto_valor`, `desconto_ate`), `versao` |
+| `titulo_rateios` | `organizacao_id`, `titulo_id`, `categoria_id`, `centro_custo_id?`, `valor`, `percentual` — a soma fecha o total (verificado na transação) |
+| `titulo_anexos` | `titulo_id`, `arquivo_id`, `tipo` (`nf`, `boleto`, `comprovante`, `outro`) |
+| `notas_fiscais` | `titulo_id`, `numero`, `emitida_em`, `codigo_verificacao?`, `link?`, `pdf_arquivo_id?`, `xml_arquivo_id?` (padrão `nf_*` do ZGo) |
+
+Índices-chave:
+- `UNIQUE (organizacao_id, linha_digitavel) WHERE linha_digitavel IS NOT NULL AND status <> 'cancelado'` → **RN-07a no banco**.
+- `(organizacao_id, pessoa_id, valor, vencimento) WHERE status <> 'cancelada'` em `parcelas` → consulta da RN-07b.
+- `(organizacao_id, vencimento) WHERE status IN ('aberta','parcial')` → vencidos, fluxo previsto, inadimplência.
+
+**Livro de movimentações (dinheiro efetivo)**
+| Tabela | Campos principais |
+| --- | --- |
+| `movimentacoes` | `organizacao_id`, `conta_id`, `data_efetiva`, `valor` (sempre positivo), `sentido` (`entrada`, `saida`), `tipo` (`pagamento`, `recebimento`, `transferencia`, `intragrupo`, `tarifa`, `ajuste_saldo`, `estorno`), `descricao`, `estorno_de_id?` (UNIQUE: estorna uma vez só), `par_id?` (transferência / intragrupo), `contraparte_organizacao_id?`, `intragrupo` (bool), `origem` (`manual`, `conciliacao`, `provedor`, `recorrencia`), `chave_idempotencia` (UNIQUE por org), `criado_por` — **sem UPDATE e sem DELETE** |
+| `movimentacao_alocacoes` | `movimentacao_id`, `parcela_id`, `principal`, `juros`, `multa`, `desconto` — liga a baixa às parcelas (uma movimentação pode quitar várias parcelas) |
+| `movimentacao_classificacoes` | `movimentacao_id`, `categoria_id`, `centro_custo_id?`, `valor` — para movimentações sem título (tarifa, ajuste) e para juros/multa/desconto da baixa (RN-02) |
+
+**Bancário**
+| Tabela | Campos principais |
+| --- | --- |
+| `importacoes_extrato` | `organizacao_id`, `conta_id`, `arquivo_id`, `formato` (`ofx`, `csv`), `mapeamento_csv?`, `status`, `resumo` (novas, já importadas, possíveis duplicadas), `confirmada_por?` |
+| `importacao_linhas` | Linhas lidas na pré-visualização, com `situacao` (`nova`, `ja_importada`, `possivel_duplicada`) e `decisao` |
+| `extrato_linhas` | `organizacao_id`, `conta_id`, `importacao_id`, `data`, `valor` (com sinal), `descricao`, `documento?`, `fitid?`, `impressao_digital`, `situacao_conciliacao` (`nao_conciliada`, `parcial`, `conciliada`) — UNIQUE `(conta_id, fitid)` e `(conta_id, impressao_digital)` |
+| `conciliacoes` | `organizacao_id`, `status` (`ativa`, `desfeita`), `criada_por`, `desfeita_por?`, `justificativa_desfazer?` |
+| `conciliacao_itens` | `conciliacao_id`, `extrato_linha_id?`, `movimentacao_id?` (N:N; somas iguais — RN-20) |
+| `mapeamentos_csv` | Modelo de colunas por conta/banco |
+
+**Grupo econômico**
+| Tabela | Campos principais |
+| --- | --- |
+| `operacoes_intragrupo` | `grupo_id`, `tipo` (`transferencia`, `emprestimo`), `origem_organizacao_id`, `destino_organizacao_id`, `valor`, `data`, `status`, `mov_origem_id`, `mov_destino_id`, `titulo_credor_id?`, `titulo_devedor_id?`, `criado_por` — visível às duas empresas (política própria) |
+
+**Aprovações**
+| Tabela | Campos principais |
+| --- | --- |
+| `regras_aprovacao` | `organizacao_id`, `nome`, `prioridade`, `ativo`, condições: `valor_minimo?`, `valor_maximo?`, `categoria_ids[]`, `centro_custo_ids[]`, `tipo_titulo` |
+| `regra_niveis` | `regra_id`, `ordem`, `aprovacoes_minimas`, `aprovadores_usuario_ids[]`, `aprovadores_papel?` |
+| `solicitacoes_aprovacao` | `organizacao_id`, `titulo_id`, `regra_id`, `regra_snapshot` (jsonb: a regra como era), `nivel_atual`, `status`, `motivo` (`criacao`, `alteracao`, `excesso_na_baixa`) |
+| `aprovacao_decisoes` | `solicitacao_id`, `nivel`, `usuario_id`, `decisao` (`aprovar`, `rejeitar`), `justificativa?` — sem UPDATE/DELETE |
+
+**Recorrências**
+| Tabela | Campos principais |
+| --- | --- |
+| `recorrencias` | `organizacao_id`, `tipo_titulo`, `pessoa_id`, modelo (descrição, rateio, conta prevista, regra de juros), `frequencia` (`semanal`, `mensal`, `anual`, `personalizada`), `intervalo`, `unidade_intervalo`, `dia_referencia`, `inicio`, `fim?`, `ocorrencias_max?`, `ocorrencias_geradas`, `antecedencia_dias`, `proxima_data`, `status` |
+| `recorrencia_valores` | `recorrencia_id`, `valor`, `vigente_desde` — histórico de valor |
+| `recorrencia_geracoes` | `recorrencia_id`, `data_referencia`, `titulo_id` — UNIQUE `(recorrencia_id, data_referencia)` → **o job nunca gera duas vezes** |
+
+**Cobrança e integrações**
+| Tabela | Campos principais |
+| --- | --- |
+| `provedor_conexoes` | `organizacao_id`, `provedor` (`asaas`, futuro `sicoob`), `tipo` (`cobranca`, `pagamento`, `fiscal`), `conta_id` (conta gateway), `status`, `config` |
+| `provedor_credenciais_segredos` | Segredos cifrados (padrão `integracao_credenciais_segredos` do ZGo, FORCE RLS, só o sistema) |
+| `cobrancas` | `organizacao_id`, `parcela_id`, `provedor`, `provedor_cobranca_id` (UNIQUE), `forma` (`boleto`, `pix`, `boleto_pix`), `linha_digitavel?`, `pix_copia_cola?`, `url?`, `status`, `valor`, `vencimento` |
+| `integracao_eventos` | Inbox do ZGo: `provedor`, `evento_id` (UNIQUE), `payload`, `status` (`recebido`, `processado`, `ignorado`, `falhou`) |
+
+**Relatórios**
+| Tabela | Campos principais |
+| --- | --- |
+| `exportacoes` | `organizacao_id`, `usuario_id`, `relatorio`, `filtros`, `formato`, `status`, `arquivo_id?`, `expira_em` |
+
+### 4.3 Relacionamentos (núcleo)
+
+```mermaid
+erDiagram
+  GRUPOS_ECONOMICOS ||--o{ ORGANIZACOES : agrupa
+  ORGANIZACOES ||--o{ CONTAS_FINANCEIRAS : tem
+  ORGANIZACOES ||--o{ TITULOS : tem
+  PESSOAS ||--o{ TITULOS : "cliente/fornecedor"
+  TITULOS ||--|{ PARCELAS : divide
+  TITULOS ||--|{ TITULO_RATEIOS : classifica
+  CATEGORIAS ||--o{ TITULO_RATEIOS : ""
+  LINHAS_DRE ||--o{ CATEGORIAS : agrega
+  CONTAS_FINANCEIRAS ||--o{ MOVIMENTACOES : registra
+  MOVIMENTACOES ||--o{ MOVIMENTACAO_ALOCACOES : baixa
+  PARCELAS ||--o{ MOVIMENTACAO_ALOCACOES : ""
+  MOVIMENTACOES |o--o| MOVIMENTACOES : "estorno / par"
+  CONTAS_FINANCEIRAS ||--o{ EXTRATO_LINHAS : importa
+  CONCILIACOES ||--|{ CONCILIACAO_ITENS : liga
+  EXTRATO_LINHAS ||--o{ CONCILIACAO_ITENS : ""
+  MOVIMENTACOES ||--o{ CONCILIACAO_ITENS : ""
+  TITULOS ||--o{ SOLICITACOES_APROVACAO : passa
+  SOLICITACOES_APROVACAO ||--o{ APROVACAO_DECISOES : registra
+  RECORRENCIAS ||--o{ TITULOS : gera
+  OPERACOES_INTRAGRUPO ||--|{ MOVIMENTACOES : espelha
+```
+
+---
+
+## 5. Multiempresa, grupos e RLS
+
+### 5.1 Contextos de banco
+
+| Método | Define | Uso |
+| --- | --- | --- |
+| `comTenant(ator)` | `app.org_id`, `app.usuario_id` | Tudo que é de uma empresa (padrão) |
+| `comUsuario(usuarioId)` | só `app.usuario_id` | Login, troca de organização |
+| `comGrupo(ator)` | `app.grupo_id`, `app.usuario_id`, `app.somente_leitura = on` | **Consolidados** (só SELECT). O service ainda filtra pelas empresas do grupo |
+| `comIntragrupo(ator, {origem, destino})` | `app.org_id = origem`, `app.org_contraparte = destino`, `app.grupo_id` | Operação intragrupo: grava nas duas empresas na **mesma transação** |
+| `comAdmin(admin)` | `app.admin = on` | Plataforma (com auditoria) |
+| `comSistema()` | `app.sistema = on` | Worker (outbox, jobs, provedores) |
+
+### 5.2 Políticas
+- **Padrão** (todas as tabelas de tenant): `organizacao_id = app_org() OR app_admin() OR app_sistema()`.
+- **Leitura consolidada** (títulos, parcelas, rateios, movimentações, contas, categorias, linhas da DRE, operações intragrupo): `OR (app_grupo() IS NOT NULL AND organizacao_id IN (SELECT id FROM organizacoes WHERE grupo_id = app_grupo()) AND app_usuario_no_grupo())`. `app_usuario_no_grupo()` é `SECURITY DEFINER` e confere `grupo_usuarios` ativo — o grupo nunca vem do cliente.
+- **Escrita intragrupo** (`movimentacoes`, `titulos`, `parcelas`, `titulo_rateios`, `operacoes_intragrupo`): `INSERT` permitido em `app_org_contraparte()` **só** se as duas empresas forem do mesmo grupo (`app_mesmo_grupo(app_org(), app_org_contraparte())`). Nenhum `UPDATE` cruzado.
+- `comGrupo` com `app.somente_leitura = on` → políticas de `INSERT/UPDATE` recusam tudo.
+- **Segredos dos provedores:** `FORCE ROW LEVEL SECURITY`, só `app_sistema()`.
+- `auditoria_logs`: a empresa e o admin leem; inserção livre; sem alteração (como no ZGo).
+
+### 5.3 Defesa em camadas
+1. Middleware `contexto-org` / `contexto-grupo` resolve a empresa ou o grupo **da sessão**, validados contra `organizacao_usuarios` / `grupo_usuarios` a cada requisição.
+2. `exigir('<permissao>')` e `exigirModulo('<modulo>')`.
+3. Service filtra por empresa/grupo e confere o escopo do recurso.
+4. RLS devolve zero linhas se algo acima falhar. Recurso de outra empresa responde **404** (não revela existência).
+
+---
+
+## 6. Autenticação e autorização
+
+**Autenticação:** igual ao painel do ZGo — cookie `sid` opaco (`HttpOnly`, `Secure`, `SameSite=Lax`), CSRF double submit, Argon2id, bloqueio após 5 falhas, rate limit, redefinição por link de uso único. **2FA (TOTP) obrigatório** para admin da plataforma e recomendado (configurável como obrigatório) para quem tem `titulos.aprovar`, `baixas.registrar` ou `organizacao.gerenciar`.
+
+**Autorização:** permissões efetivas = (permissões do papel + `permissoes_extra` − `permissoes_negadas`) **∩ permissões dos módulos ativos no plano**. A rota declara `exigir()`; o service confere o escopo.
+
+### 6.1 Catálogo de permissões
+
+| Permissão | Módulo | Admin | Financeiro | Aprovador | Operador | Leitura |
+| --- | --- | :-: | :-: | :-: | :-: | :-: |
+| `organizacao.gerenciar` | núcleo | ✓ | | | | |
+| `equipe.gerenciar` | núcleo | ✓ | | | | |
+| `cadastros.gerenciar` (pessoas, categorias, centros, contas) | núcleo | ✓ | ✓ | | | |
+| `cadastros.ver` | núcleo | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `titulos.ver` | pagar/receber | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `titulos.criar` / `titulos.editar` | pagar/receber | ✓ | ✓ | | ✓ | |
+| `titulos.cancelar` | pagar/receber | ✓ | ✓ | | | |
+| `titulos.confirmar_duplicidade` | pagar/receber | ✓ | ✓ | | | |
+| `baixas.registrar` | pagar/receber | ✓ | ✓ | | | |
+| `baixas.estornar` | pagar/receber | ✓ | ✓ | | | |
+| `recorrencias.gerenciar` | pagar/receber | ✓ | ✓ | | | |
+| `bancario.movimentar` (transferência, ajuste, tarifa) | bancário | ✓ | ✓ | | | |
+| `extratos.importar` | bancário | ✓ | ✓ | | | |
+| `conciliacao.operar` / `conciliacao.desfazer` | bancário | ✓ | ✓ | | | |
+| `aprovacoes.configurar` | aprovações | ✓ | | | | |
+| `titulos.aprovar` | aprovações | ✓ | | ✓ | | |
+| `fluxo.ver` · `dre.ver` · `dashboard.ver` | fluxo / DRE | ✓ | ✓ | ✓ | | ✓ |
+| `relatorios.ver` · `relatorios.exportar` | relatórios | ✓ | ✓ | ✓ | | ✓ |
+| `auditoria.ver` | auditoria | ✓ | | | | ✓ |
+| `fiscal.registrar` | fiscal | ✓ | ✓ | | | |
+| `cobrancas.gerenciar` · `cobrancas.emitir` | cobrança | ✓ | ✓ | | | |
+| `integracoes.gerenciar` | cobrança | ✓ | | | | |
+| `grupo.consolidado.ver` | grupos (vínculo de grupo) | gestor do grupo |
+| `grupo.intragrupo.operar` | grupos (vínculo de grupo) | gestor do grupo, **e** `bancario.movimentar` nas duas empresas |
+
+O **admin da plataforma** segue o modelo do ZGo: `/plataforma/*` com `exigirAdminPlataforma`, `comAdmin()` e auditoria; leitura de dados de cliente só por `/plataforma/suporte/:id/*`, com motivo e `acesso_excepcional = true`.
+
+### 6.2 DTO por papel
+- Dados bancários e Pix de pessoas: só `cadastros.gerenciar`.
+- Valores no consolidado: só quem tem `grupo.consolidado.ver`.
+- Toda entidade com estado devolve `acoesPermitidas` (ex.: `aprovar`, `rejeitar`, `baixar`, `estornar`, `cancelar`, `desconciliar`), calculadas pela API com a permissão **e** o estado (o criador não recebe `aprovar`).
+
+---
+
+## 7. Livro de movimentações, saldos e concorrência
+
+- **Uma baixa** = uma transação: `SELECT ... FOR UPDATE` na conta e nas parcelas → valida (aprovação, saldo da parcela, RN-13) → insere `movimentacoes` + `movimentacao_alocacoes` + `movimentacao_classificacoes` (juros/multa/desconto) → atualiza `parcelas.valor_baixado` e o status pelo `ExecutorDeTransicao` → atualiza `contas_financeiras.saldo_atual` → `Auditor` → outbox → COMMIT.
+- **Ordem de lock fixa** (contas por `id`, depois parcelas por `id`) para evitar deadlock em operações com várias contas (transferências, intragrupo).
+- **Estorno** = nova movimentação com `sentido` invertido, `tipo = estorno` e `estorno_de_id` (UNIQUE): devolve as alocações, reabre a parcela e ajusta o saldo. O original nunca muda.
+- **Saldo materializado** (`saldo_atual`) para leitura rápida; o job `saldos.conferir` (diário) recalcula pelo livro e alerta qualquer divergência (Sentry). O saldo histórico por dia vem do livro (índice `(conta_id, data_efetiva)`).
+- **Trava otimista** (`versao`) em toda edição de título, parcela, regra e recorrência: a requisição envia a versão lida; divergiu → `409 estado_alterado`.
+- **Idempotência** em toda mutação (`Idempotency-Key`, como no ZGo) e chaves naturais únicas: `movimentacoes.chave_idempotencia`, `extrato_linhas (conta_id, fitid)`, `recorrencia_geracoes`, `cobrancas.provedor_cobranca_id`, `integracao_eventos.evento_id`.
+- Operação longa (importação grande, exportação, recálculo) vai para job — a transação da API não passa de 5 s.
+
+---
+
+## 8. Máquinas de estado
+
+Definidas em `src/domain/estados/*.maquina.ts`, executadas pelo `ExecutorDeTransicao` (`UPDATE ... WHERE status = :de`, `versao + 1`).
+
+**Título**
+```mermaid
+stateDiagram-v2
+  [*] --> aguardando_aprovacao: criar (pagar, com regra)
+  [*] --> aberto: criar (sem regra / receber)
+  aguardando_aprovacao --> aberto: aprovado em todos os níveis
+  aguardando_aprovacao --> rejeitado: rejeitar (justificativa)
+  rejeitado --> aguardando_aprovacao: corrigir e reenviar
+  aberto --> aguardando_aprovacao: editar campo sensível (P-07)
+  aberto --> liquidado: todas as parcelas liquidadas
+  liquidado --> aberto: estorno de baixa
+  aberto --> cancelado: cancelar sem baixas (motivo)
+  aguardando_aprovacao --> cancelado
+  rejeitado --> cancelado
+```
+
+**Parcela** — `aberta → parcial → liquidada`; `liquidada/parcial → aberta|parcial` por estorno; `aberta → cancelada` (com o título). **"Vencida" não é estado**: é `vencimento < hoje AND status IN (aberta, parcial)`, calculado na consulta (sem job que muda status por data).
+
+**Solicitação de aprovação** — `pendente(nivel n) → pendente(nivel n+1) → aprovada`; `pendente → rejeitada`; `pendente → cancelada` (título cancelado ou editado de novo).
+
+**Importação de extrato** — `processando → pre_visualizacao → confirmada | descartada`; `processando → falhou`.
+
+**Conciliação** — `ativa → desfeita` (justificativa). A linha do extrato deriva `nao_conciliada | parcial | conciliada` das conciliações ativas.
+
+**Recorrência** — `ativa ⇄ pausada`; `ativa|pausada → cancelada`; `ativa → encerrada` (fim ou máximo de ocorrências).
+
+**Cobrança** — `criando → pendente → paga | vencida | cancelada`; `pendente → falhou` (provedor recusou); `paga → estornada` (chargeback/estorno do provedor, gera estorno da baixa).
+
+**Operação intragrupo** — `efetivada → estornada` (estorna as duas movimentações juntas). O empréstimo acompanha o saldo pelos títulos espelhados.
+
+---
+
+## 9. Auditoria
+
+Reaproveita o `Auditor` do ZGo (mesma transação, só inserção). Catálogo de ações (verbo estável):
+
+`titulo.criar` · `titulo.editar` · `titulo.cancelar` · `titulo.confirmar_duplicidade` · `aprovacao.aprovar` · `aprovacao.rejeitar` · `aprovacao.regra_alterar` · `baixa.pagar` · `baixa.receber` · `baixa.estornar` · `movimentacao.transferir` · `movimentacao.ajustar_saldo` · `extrato.importar` · `extrato.descartar` · `conciliacao.conciliar` · `conciliacao.desfazer` · `intragrupo.transferir` · `intragrupo.emprestar` · `intragrupo.estornar` · `recorrencia.criar|alterar_valor|pausar|retomar|cancelar` · `categoria.*` · `conta.*` · `pessoa.*` · `nota_fiscal.registrar` · `cobranca.emitir|cancelar` · `integracao.conectar` · `exportacao.gerar` · `equipe.*` · `organizacao.*` · `plataforma.*` (com `acesso_excepcional` no suporte).
+
+Cada registro guarda: organização, usuário (ou sistema), ação, entidade, **antes/depois** (só os campos que mudaram), justificativa (dentro de `depois.justificativa`), IP, user agent e `requestId`. Na tela de detalhe, a aba **Histórico** lê a auditoria da entidade.
+
+---
+
+## 10. Jobs (pg-boss) e worker
+
+| Job | Quando | O que faz |
+| --- | --- | --- |
+| `outbox.publicar` / `outbox.monitorar` | Contínuo / 5 min | Igual ao ZGo |
+| `extratos.processar` | Por importação | Lê OFX/CSV, normaliza, calcula impressões digitais, marca duplicadas, grava a pré-visualização |
+| `extratos.confirmar` | Por confirmação | Grava `extrato_linhas` em lote e roda as sugestões de conciliação |
+| `conciliacao.sugerir` | Após importação e após novas baixas | Calcula sugestões com pontuação (valor, data, texto) |
+| `recorrencias.gerar` | Diário, 05h | Gera os títulos cujo `proxima_data − antecedencia ≤ hoje`; idempotente por `recorrencia_geracoes` |
+| `aprovacoes.lembrar` | Diário, 08h | Resumo de pendências para os aprovadores (painel + e-mail) |
+| `vencimentos.avisar` | Diário, 07h | Pagar hoje / vencidos ontem |
+| `saldos.conferir` | Diário, 03h | Saldo materializado × livro; divergência = alerta |
+| `exportacoes.gerar` · `exportacoes.limpar` | Sob demanda / diário | Gera xlsx/csv/pdf no storage; apaga as vencidas |
+| `cobrancas.triagem` · `cobrancas.conferir` | 1 s / diário 06h | Processa a inbox do provedor; confere cobranças pendentes para pegar webhook perdido |
+| `plataforma.faturar-mes` · `plataforma.faturas-vencidas` | Diário | Do ZGo, adaptados a planos |
+| `limpeza` | Diário, 04h | Do ZGo |
+
+---
+
+## 11. Integrações
+
+Portas no domínio, adaptadores em `infra/integracoes/<provedor>`. O resto do sistema só conhece a interface.
+
+```ts
+// Gera e acompanha cobranças (receber). Não paga nada.
+export interface ProvedorDeCobranca {
+  readonly codigo: 'asaas' | 'sicoob';
+  criar(entrada: NovaCobranca): Promise<CobrancaCriada>;
+  consultar(id: string): Promise<SituacaoDaCobranca>;
+  cancelar(id: string): Promise<void>;
+  interpretarEvento(corpo: unknown, cabecalhos: CabecalhosHttp): EventoDeCobranca; // valida assinatura/token
+}
+
+// Executa e acompanha pagamentos (pagar). Sem implementação no MVP (P-02).
+export interface ProvedorDePagamento {
+  readonly codigo: string;
+  agendar(entrada: NovoPagamento): Promise<PagamentoAgendado>;
+  consultar(id: string): Promise<SituacaoDoPagamento>;
+  cancelar(id: string): Promise<void>;
+  interpretarEvento(corpo: unknown, cabecalhos: CabecalhosHttp): EventoDePagamento;
+}
+
+// Fiscal: só a interface no MVP (D9).
+export interface ProvedorFiscal { emitir(...): ...; consultar(...): ...; cancelar(...): ...; }
+
+// Extratos: um leitor por formato.
+export interface LeitorDeExtrato { ler(arquivo: Buffer, mapeamento?: MapeamentoCsv): LinhaLida[]; }
+```
+
+**Fluxo de evento do provedor (molde do iFood no ZGo):**
+1. `POST /webhooks/asaas`: valida o token → `INSERT integracao_eventos (status recebido)` com `evento_id` único → responde 200 (sem regra de negócio na requisição).
+2. `cobrancas.triagem` (worker, `comSistema`): lê o evento → acha a cobrança → em uma transação, faz a baixa (RN-21), grava auditoria e outbox → marca `processado`.
+3. Evento repetido bate no UNIQUE e é ignorado; evento que falhar tenta de novo e, no limite, vira `falhou` com alerta.
+4. `cobrancas.conferir` consulta as pendentes no provedor uma vez por dia.
+
+A conta do gateway (saldo no Asaas) é uma `contas_financeiras` do tipo `gateway`. O saque para o banco é uma **transferência entre contas** da mesma empresa.
+
+---
+
+## 12. Fluxos principais
+
+**12.1 Contas a pagar**
+```mermaid
+flowchart LR
+  A[Criar título] --> B{Linha digitável repetida?}
+  B -- sim --> X[409/422 bloqueado RN-07a]
+  B -- não --> C{Fornecedor+valor+vencimento?}
+  C -- sim --> D[possivel_duplicidade: confirmar + justificativa] --> E
+  C -- não --> E{Regra de aprovação?}
+  E -- sim --> F[aguardando_aprovacao] --> G[Aprovadores por nível] --> H[aberto]
+  E -- não --> H
+  H --> I[Agendar data programada] --> J[Baixa total ou parcial]
+  J --> K[Movimentação no livro + saldo] --> L[Conciliação com o extrato]
+```
+
+**12.2 Contas a receber** — criar → (cobrança no provedor, se ativo) → recebimento manual **ou** confirmação do provedor → movimentação (bruto) + taxa como despesa (gateway) → parcela liquidada → conciliação.
+
+**12.3 Conciliação**
+```mermaid
+flowchart LR
+  A[Upload OFX/CSV] --> B[Job lê e marca: nova / já importada / possível duplicada]
+  B --> C[Pré-visualização] --> D{Confirmar?}
+  D -- não --> Z[descartada]
+  D -- sim --> E[extrato_linhas] --> F[Sugestões: valor, data ±3d, texto]
+  F --> G{Usuário}
+  G -- aceita --> H[Conciliação ativa]
+  G -- cria movimentação a partir da linha --> H
+  G -- liga manualmente N:N com soma igual --> H
+  H -- desconciliar + justificativa --> I[desfeita, linha volta a não conciliada]
+```
+
+**12.4 Transferência intragrupo** — usuário com `grupo.intragrupo.operar` e `bancario.movimentar` nas duas empresas → `comIntragrupo` → lock das duas contas (ordem por id) → saída na origem + entrada no destino com o mesmo `par_id`, `intragrupo = true`, contraparte preenchida → `operacoes_intragrupo` → auditoria nas **duas** empresas → COMMIT. Empréstimo: idem + título a receber (credora) e a pagar (devedora), espelhados, em categorias patrimoniais (e juros, quando houver, em categorias financeiras marcadas como intragrupo).
+
+**12.5 Consolidação** — `comGrupo` → busca DRE/fluxo de cada empresa do grupo → soma → **elimina** movimentações e rateios com `intragrupo = true` / contraparte do grupo → devolve total do grupo + colunas por empresa (comparativo). Nada é gravado: o consolidado é sempre calculado.
+
+---
+
+## 13. Erros (códigos novos)
+
+Formato igual ao ZGo (`{ erro: { codigo, mensagem, detalhes, requestId } }`).
+
+| HTTP | Códigos |
+| --- | --- |
+| 403 | `modulo_inativo`, `aprovador_e_criador`, `sem_vinculo_grupo`, `sem_permissao_contraparte` |
+| 409 | `estado_alterado`, `linha_digitavel_duplicada`, `extrato_ja_importado`, `estorno_existente` |
+| 422 | `possivel_duplicidade` (com `detalhes.existentes`), `aprovacao_pendente`, `rateio_nao_fecha`, `baixa_acima_do_saldo`, `baixa_acima_do_aprovado`, `conciliacao_soma_diferente`, `titulo_com_baixas`, `categoria_sem_linha_dre`, `contas_de_grupos_diferentes`, `justificativa_obrigatoria` |
+
+---
+
+## 14. Painel web (UI/UX igual ao ZGo)
+
+> Referência para quando o painel começar. Na criação do `zflow-web`, esta seção vira `zflow-web/docs/frontend/01` e `02`, copiados do ZGo e adaptados. A API não depende de nada daqui.
+
+- **Tokens:** cópia exata de `globals.css` e de `docs/frontend/01-identidade-visual.md` do ZGo (dark padrão, Signal Orange como único acento, Inter + JetBrains Mono, raio 12/16 px, profundidade por luminância). Componentes de `components/ui`, `data`, `form`, `layout`, `theme`.
+- **Padrões de tela** do ZGo: Lista (título + 1 ação primária → filtros → tabela → cursor), Detalhe (código mono, badge, `acoesPermitidas`, abas incluindo **Histórico**), Formulário (`Sheet` para criação rápida, página para título com parcelas e rateio), `DataView` (tabela vira cards < 768 px).
+- **Status financeiros pela regra de marca** (sem verde de sucesso, laranja = precisa de ação):
+
+| Situação | Badge | Ícone |
+| --- | --- | --- |
+| Aberto / a vencer | neutro | `clock` |
+| **Vencido · aguardando aprovação · possível duplicidade · não conciliado** | **attention (laranja)** | `alert-triangle`, `stamp`, `copy`, `git-compare-arrows` |
+| Parcial | neutro com borda | `circle-dashed` |
+| Liquidado / conciliado / aprovado | neutro | `check-circle-2` |
+| Cancelado / rejeitado / estornado | muted | `x-circle`, `undo-2` |
+| Erro | destructive | `alert-octagon` |
+
+- **Valores:** `tabular-nums`, alinhados à direita, `Intl.NumberFormat('pt-BR')`. **Negativo com sinal "−" ou entre parênteses, nunca em vermelho** (vermelho é só para erro e ação irreversível). O front nunca soma nem calcula saldo.
+- **Gráficos:** série principal laranja, demais em cinza (`--chart-*`); grid `#222`.
+- **Seletor no topo da sidebar:** empresa **ou** "Grupo: <nome>" (visão consolidada), quando o usuário tem vínculo de grupo.
+- **Menu** (montado por permissão e módulo, como o `nav-config.ts` do ZGo):
+
+| Grupo | Itens |
+| --- | --- |
+| Visão geral | Início (dashboard) |
+| Movimento | Contas a pagar · Contas a receber · Aprovações (contador) · Recorrências |
+| Bancário | Contas e saldos · Extratos · Conciliação (contador de não conciliadas) · Transferências |
+| Análise | Fluxo de caixa · DRE · Relatórios |
+| Grupo (no modo grupo) | Consolidado · Comparativo · Operações intragrupo |
+| Cobrança e fiscal | Cobranças · Notas fiscais |
+| Cadastros | Clientes e fornecedores · Plano de contas · Centros de custo |
+| Gestão | Equipe · Regras de aprovação · Integrações · Auditoria · Configurações · Minha assinatura |
+
+- "**Novo lançamento**" é o botão primário do header (abre pagar/receber), como "Nova entrega" no ZGo.
+- **Atalhos ⌘K:** ir para título por número/documento, nova conta a pagar, importar extrato.
+
+---
+
+## 15. Segurança (checklist do ZGo + financeiro)
+
+- [ ] RLS em todas as tabelas de tenant, falha fechada; testes com o papel `zflow_app`
+- [ ] Políticas de grupo e de intragrupo testadas (sem vínculo = 0 linhas; somente leitura no `comGrupo`)
+- [ ] `movimentacoes`, `aprovacao_decisoes`, `auditoria_logs` sem UPDATE/DELETE (trigger + GRANT)
+- [ ] Índice único da linha digitável (RN-07a)
+- [ ] Segregação criador ≠ aprovador no service **e** em `CHECK`/trigger da `aprovacao_decisoes`
+- [ ] Segredos de provedor cifrados com rotação de chave (como o ZGo)
+- [ ] Webhook com token/assinatura, inbox e idempotência
+- [ ] Upload de extrato: tamanho máximo, tipo, leitura em job (nunca na requisição), arquivo em bucket privado
+- [ ] Exportações com URL assinada curta e expiração
+- [ ] Logs com redação de documento, dados bancários e tokens
+- [ ] 2FA para plataforma e papéis críticos
+- [ ] Backup com PITR e teste de restauração
+
+---
+
+## 16. Testes
+
+- **Unidade (domínio):** `Dinheiro`, parcelamento, rateio, juros/multa/desconto, pontuação de conciliação, regras de aprovação (incluindo sobreposição), máquinas de estado, montagem da DRE e do fluxo, eliminação intragrupo.
+- **Integração (banco real, como o `test:int` do ZGo):** RLS (empresa, grupo, intragrupo), duplicidade, baixa concorrente na mesma parcela, estorno, importação repetida, recorrência rodando duas vezes, webhook repetido.
+- **Contrato:** `openapi:verificar` no CI.
+- Cada critério de aceite de `01-especificacao-produto.md` §9 tem pelo menos um teste nomeado com o código da regra (ex.: `RN-07a: recusa linha digitável repetida`).
+
+---
+
+## 17. Catálogo de rotas
+
+> Fonte para o painel. Prefixo `/api/v1`. Cada rota entra aqui **quando é implementada** (tarefa do [`03-plano-de-desenvolvimento.md`](03-plano-de-desenvolvimento.md)), com permissão, módulo, corpo, resposta e erros. O contrato completo e tipado é o `contrato/openapi.json`; este catálogo explica o comportamento que o contrato não mostra.
+
+**Formato de cada entrada (modelo):**
+
+| Método e rota | Permissão · módulo | Corpo / consulta | Resposta | Erros | Sprint |
+| --- | --- | --- | --- | --- | --- |
+| `POST /titulos` | `titulos.criar` · pagar/receber | tipo, pessoaId, competencia, parcelas[], rateio[], encargos?, linhaDigitavel?, confirmarDuplicidade?, justificativa? | `TituloDto` com `acoesPermitidas` | 409 `linha_digitavel_duplicada` · 422 `possivel_duplicidade` (com `detalhes.existentes`), `rateio_nao_fecha` | S4.3 |
+
+**Situação por área** (atualizada a cada portão de sprint):
+
+| Área | Prefixos | Sprint | Situação |
+| --- | --- | --- | --- |
+| Saúde | `/saude` | S0 | Planejada |
+| Autenticação e conta | `/auth/*` | S1 | Planejada |
+| Organização e equipe | `/organizacao`, `/equipe` | S1 | Planejada |
+| Plataforma | `/plataforma/*`, `/cadastro` | S2 | Planejada |
+| Arquivos e notificações | `/arquivos`, `/notificacoes` | S2 | Planejada |
+| Cadastros | `/pessoas`, `/categorias`, `/dre/estrutura`, `/centros-custo`, `/contas` | S3 | Planejada |
+| Títulos | `/titulos`, `/parcelas` | S4 | Planejada |
+| Aprovações | `/aprovacoes/*` | S5 | Planejada |
+| Livro e baixas | `/titulos/:id/baixas`, `/baixas`, `/movimentacoes`, `/transferencias`, `/contas/:id/extrato`, `/contas/saldos` | S6 | Planejada |
+| Extratos e conciliação | `/importacoes`, `/mapeamentos-csv`, `/extratos`, `/conciliacao` | S7 | Planejada |
+| Recorrências | `/recorrencias` | S8 | Planejada |
+| Grupos | `/auth/trocar-para-grupo`, `/intragrupo` | S9 | Planejada |
+| Fluxo, DRE e dashboard | `/fluxo-de-caixa`, `/dre`, `/dashboard`, `/grupos/atual/*` | S10 | Planejada |
+| Relatórios e auditoria | `/relatorios/*`, `/exportacoes`, `/auditoria` | S11 | Planejada |
+| Cobrança | `/integracoes/asaas`, `/cobrancas`, `/webhooks/asaas` | S12 | Planejada |
