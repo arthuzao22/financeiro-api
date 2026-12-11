@@ -1,0 +1,36 @@
+# Postgres 16 e Valkey para desenvolvimento e testes (Docker Desktop no Windows).
+# Usa as mesmas portas do ZGo: não suba os dois ambientes ao mesmo tempo.
+name: zflow
+
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: zflow_owner
+      POSTGRES_PASSWORD: dev
+      POSTGRES_DB: zflow
+    ports:
+      - '127.0.0.1:5432:5432' # só nesta máquina: as senhas de dev são fracas
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U zflow_owner -d zflow']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Estado efêmero: rate limit e adaptador do Socket.IO. Sem volume: tudo é descartável.
+  # Banco 0 para o dev (REDIS_URL), banco 1 para os testes de integração (TEST_REDIS_URL).
+  redis:
+    image: valkey/valkey:8-alpine
+    ports:
+      - '127.0.0.1:6379:6379' # só nesta máquina: o Valkey de dev não tem senha
+    healthcheck:
+      test: ['CMD', 'valkey-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pgdata:
