@@ -1,0 +1,2 @@
+# Finais de linha LF em todo o repositório (o Prettier exige LF; o Windows faria checkout em CRLF).
+* text=auto eol=lf

@@ -1,0 +1,9 @@
+dist
+node_modules
+contrato
+*.sql
+docs
+src/infra/db/generated
+prisma/migrations
+.claude
+CLAUDE.md

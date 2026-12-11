@@ -91,7 +91,7 @@ O nome real leva o carimbo de data do Prisma (`20261215000000_fundacao`).
 
 Objetivo: um repositório que roda, testa e publica o contrato, com a infraestrutura do ZGo adaptada e nenhum domínio ainda.
 
-- [ ] **S0.1 Repositório.** O repositório `C:\ProjetoFinanceiro\financeiro-api` já existe e é a raiz do projeto (D19). Copiar do ZGo a estrutura sem os módulos de domínio: `package.json` (nome `zflow-api`, mesmos scripts e versões), `tsconfig*`, `eslint.config.js`, `.prettierrc`, `vitest.config.ts`, `.gitignore`, `.npmrc`, `.github/dependabot.yml`. Trocar `motofrete`/`zgo` por `zflow` em nomes, papéis e prefixos.
+- [x] **S0.1 Repositório.** O repositório `C:\ProjetoFinanceiro\financeiro-api` já existe e é a raiz do projeto (D19). Copiar do ZGo a estrutura sem os módulos de domínio: `package.json` (nome `zflow-api`, mesmos scripts e versões), `tsconfig*`, `eslint.config.js`, `.prettierrc`, `vitest.config.ts`, `.gitignore`, `.npmrc`, `.github/dependabot.yml`. Trocar `motofrete`/`zgo` por `zflow` em nomes, papéis e prefixos.
 - [ ] **S0.2 Ambiente local.** `docker-compose.yml` (Postgres 16 na 5432, Valkey na 6379); `docker/init/01-usuario-da-api.sql` com `zflow_owner`, papel `zflow_app` (NOLOGIN) e usuário `zflow_api`, banco de teste e shadow; `.env.example` só com placeholders.
 - [ ] **S0.3 Servidor.** `config/env.ts` (Zod), logger pino com redação (senha, token, documento, dados bancários, cookie, CSRF), `App` com Helmet, limite de 100 kB, request-id, erros padronizados, 404 e JSON inválido; módulo `saude` (`GET /api/v1/saude`).
   - Testes: 4 testes HTTP do ZGo adaptados.

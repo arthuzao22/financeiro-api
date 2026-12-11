@@ -1,0 +1,11 @@
+node_modules/
+dist/
+coverage/
+.env
+*.log
+src/infra/db/generated/
+.env.docker
+.env.producao
+# Qualquer outro .env (local, teste, produção); só os modelos vão para o Git
+.env*
+!.env*.example
