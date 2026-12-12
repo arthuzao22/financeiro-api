@@ -377,14 +377,16 @@ Ao fechar uma parte com rotas: `contrato/openapi.json` regenerado e commitado + 
 | --- | --- |
 | Erros (`shared/errors`) | `AppError` (base abstrata: `status`, `codigo`, `detalhes`) → `ErroValidacao` 400 (`deZod()`), `ErroNaoAutenticado` 401, `ErroPermissao` 403, `ErroNaoEncontrado` 404, `ErroConflito` 409, `ErroRegra` 422, `ErroTransicao` 409 |
 | HTTP (`shared/http`) | `Resposta` (`ok`, `criado`, `lista`), `Requisicao<Corpo, Params>`, `StatusHttp`, `RotaDocumentada` (+ `modulo`, `regras`), `Cursor` (codificar/decodificar), `Origem`, `Solicitante` |
-| Validação (`shared/validators`) | `ValidadorEntrada<T>` (abstrata: `validar`, `paraOpenApi`), `Regra<C>` (interface), `ConjuntoDeRegras<C>`, `comCorpo` (`validators/com-corpo.ts`), `schemas-comuns` (`UuidSchema`, `DataSchema`, `CamposPeriodo` + `exigirInicioAteFim` para compor filtros, `PeriodoSchema`, `PaginacaoSchema`, `JustificativaSchema`, `VersaoSchema`, `EmailSchema`), `exigirJustificativa` (`validators/justificativa.ts`, 10 a 500 caracteres, D20). `DinheiroSchema`, `DocumentoSchema` e `CompetenciaSchema` entram na S0.7 (com `domain/valores`); `Solicitante` (em `shared/http`) entra na S1, pois depende de `Ator` |
-| Value objects (`domain/valores`) | `Dinheiro` (centavos `bigint`; `somar`, `subtrair`, `multiplicar(Percentual)`, `distribuir(n)` com resto na última, `paraDecimal()`), `Percentual`, `Documento` (CPF/CNPJ com DV), `Competencia`, `Periodo`, `DataDeNegocio` (fuso da organização) |
+| Validação (`shared/validators`) | `ValidadorEntrada<T>` (abstrata: `validar`, `paraOpenApi`), `Regra<C>` (interface), `ConjuntoDeRegras<C>`, `comCorpo` (`validators/com-corpo.ts`), `schemas-comuns` (`UuidSchema`, `DataSchema`, `CamposPeriodo` + `exigirInicioAteFim` para compor filtros, `PeriodoSchema`, `PaginacaoSchema`, `JustificativaSchema`, `VersaoSchema`, `EmailSchema`), `exigirJustificativa` (`validators/justificativa.ts`, 10 a 500 caracteres, D20), schemas de valor que conferem o formato e entregam o value object: `DinheiroSchema` (sem sinal, D22), `DinheiroComSinalSchema` (saldo inicial), `PercentualSchema` (D23), `DocumentoSchema` (D24), `CompetenciaSchema`. `Solicitante` (em `shared/http`) entra na S1, pois depende de `Ator` |
+| Value objects (`domain/valores`) | `Dinheiro` (centavos `bigint`; `somar`, `subtrair`, `multiplicar(Percentual)` com arredondamento half-even, `distribuir(n)` com base truncada e resto na última (D21), teto técnico `MAXIMO_PARTES = 1000`, `deTexto`/`deTextoComSinal`/`deNumeric`, `paraDecimal()`), `Percentual` (1% = `10000n`, até 4 casas), `Documento` (CPF/CNPJ alfanumérico com DV, normalizado, mascarado em `toString`/`toJSON`), `Competencia` (`AAAA-MM`, ano ≥ 2000: proposta, rever com P-14), `Periodo` (inclusivo nas duas pontas), `DataDeNegocio` (fuso padrão `America/Sao_Paulo`) |
 | Estados (`domain/estados`) | `MaquinaDeEstados<E, A, C>` (objeto `{ nome, estados, finais, transicoes }`; `acoesPermitidas`, `estado(valor)`), `Guard<C>` (interface) |
 | Transições (`infra/transicoes`) | `ExecutorDeTransicao` (guard + `UPDATE ... WHERE status` + `versao + 1` + auditoria + outbox), `EstadoRepository`, `PedidoTransicao`, `TABELAS_COM_ESTADO` (lista fechada, cresce a cada parte) |
 
 **Diferença do ZGo:** no ZGo o executor grava em tabelas `*_historicos`; no ZFlow o histórico é a **auditoria** (`Auditor`), então o executor recebe o `Auditor` no construtor.
 
 **Testes:** `Dinheiro.distribuir` (R$ 100 em 3 = 33,33 + 33,33 + 33,34 — RN-06), recusa de ponto flutuante, CNPJ inválido, máquina de exemplo (transição válida, inválida, guard que recusa).
+
+**Nota para a S4:** o limite de parcelas da regra precisa ser ≤ 1000 (`MAXIMO_PARTES`); o estorno espelha as linhas originais, não redistribui o valor.
 
 ### P03 — Banco, contexto e RLS
 

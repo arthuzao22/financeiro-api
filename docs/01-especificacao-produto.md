@@ -44,6 +44,10 @@ O ZFlow já nasce como um ERP financeiro completo na estrutura: contas a pagar e
 | D18 | **Só reais (BRL)** no MVP (P-13) | Decisão de 11/12/2026 |
 | D19 | **Raiz do projeto = repositório `financeiro-api`** (`C:\ProjetoFinanceiro\financeiro-api`, remoto `arthuzao22/financeiro-api`). Ele guarda o código da API, `docs/`, `CLAUDE.md` e `.claude/`. A API continua se chamando `zflow-api` (pacote, contrato, serviço no Render). O painel `zflow-web` será um repositório separado | Decidido em 11/12/2026 |
 | D20 | **Justificativa das operações críticas (RN-17):** toda operação da RN-17 exige justificativa de **10 a 500 caracteres**, contados depois de aparar os espaços. Ausente ou curta → 422 `justificativa_obrigatoria`; acima de 500 → 400 `validacao` | Decidido em 11/12/2026 |
+| D21 | **Divisão em partes iguais (RN-06)** (parcelas, rateio por valor): cada parte recebe a base **truncada** e a última leva todo o resto (R$ 2,00 em 3 = 0,66 + 0,66 + 0,68) | Decidido em 11/12/2026 |
+| D22 | **Dinheiro na entrada da API:** string decimal **sem sinal**, com ponto e até 2 casas, até 9.999.999.999.999,99; mais de 2 casas é recusado (sem arredondar). O sentido vem de campo próprio. Internamente o valor pode ser negativo (saldo, resultado). Exceção: saldo inicial de conta aceita sinal (schema próprio) | Decidido em 11/12/2026 |
+| D23 | **Percentual:** até 4 casas no ponto percentual (ex.: 0,0333%), de 0 a 999,9999%; o limite de cada uso é da regra (rateio: 0 a 100%). No banco, `numeric(7,4)` | Decidido em 11/12/2026 |
+| D24 | **CPF e CNPJ:** aceita o CNPJ alfanumérico da Receita (desde julho/2026): 12 primeiras posições letras ou dígitos, 2 DV numéricos, minúscula vira maiúscula. Documento guardado como texto normalizado; em log e texto aparece mascarado | Decidido em 11/12/2026 |
 
 ---
 
@@ -227,7 +231,7 @@ Todos filtráveis e **exportáveis em Excel (.xlsx), CSV e PDF**. Exportações 
 - **RN-03 — Caixa no fluxo.** O fluxo de caixa realizado e os saldos usam só movimentações efetivas, pela data efetiva. Título pendente nunca é dinheiro disponível.
 - **RN-04 — Livro imutável.** Uma movimentação efetivada nunca é editada nem apagada. Correção = estorno (movimentação inversa ligada à original) seguido, se for o caso, de uma nova movimentação correta.
 - **RN-05 — Sem exclusão física.** Títulos, parcelas, movimentações, conciliações, aprovações e auditoria nunca são apagados. Título sem baixa pode ser **cancelado** (com motivo); título com baixa precisa ter as baixas estornadas antes.
-- **RN-06 — Valores.** Dinheiro em decimal (nunca ponto flutuante), duas casas, arredondamento bancário só onde houver divisão (rateio, parcelamento), com a diferença de centavos na última parcela/linha.
+- **RN-06 — Valores.** Dinheiro em decimal (nunca ponto flutuante), duas casas, arredondamento bancário só onde houver divisão (rateio, parcelamento), com a diferença de centavos na última parcela/linha. Detalhes da divisão, da entrada e do percentual em D21–D23.
 
 **Duplicidade**
 - **RN-07a — Linha digitável.** Não pode existir dois títulos **não cancelados** com a mesma linha digitável na mesma empresa. O banco de dados bloqueia (índice único parcial).

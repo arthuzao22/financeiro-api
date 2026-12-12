@@ -1,0 +1,103 @@
+import { ErroValidacao } from '../../shared/errors/index.js';
+import { diasNoMes } from './calendario.js';
+
+const CODIGO_ERRO = 'data_invalida';
+const FORMATO = /^(\d{4})-(\d{2})-(\d{2})$/;
+const TAMANHO_ANO = 4;
+const TAMANHO_MES_DIA = 2;
+const ANO_MAXIMO = 9999;
+
+/** Fuso usado quando a organização não define outro. */
+export const FUSO_PADRAO = 'America/Sao_Paulo';
+
+/** Um formatador por fuso (criar `Intl.DateTimeFormat` é caro); só fusos válidos entram. */
+const FORMATADORES = new Map<string, Intl.DateTimeFormat>();
+
+/**
+ * Data de negócio sem hora ("AAAA-MM-DD"): vencimento, competência, data efetiva. Imutável.
+ * O texto compara direto (ordem lexicográfica = ordem cronológica). O dia vira à meia-noite do
+ * fuso da organização (sem corte operacional).
+ */
+export class DataDeNegocio {
+  private constructor(
+    readonly ano: number,
+    readonly mes: number,
+    readonly dia: number,
+  ) {}
+
+  static deTexto(valor: string): DataDeNegocio {
+    const [, ano = '', mes = '', dia = ''] = FORMATO.exec(valor) ?? [];
+    return DataDeNegocio.deCampos(Number(ano), Number(mes), Number(dia));
+  }
+
+  /** Ano de 1 a 9999, mês 1 a 12 e dia existente no mês (29/02 só em ano bissexto). */
+  static deCampos(ano: number, mes: number, dia: number): DataDeNegocio {
+    if (!DataDeNegocio.camposValidos(ano, mes, dia)) throw new ErroValidacao(CODIGO_ERRO);
+    return new DataDeNegocio(ano, mes, dia);
+  }
+
+  static ehValida(valor: string): boolean {
+    const [, ano = '', mes = '', dia = ''] = FORMATO.exec(valor) ?? [];
+    return DataDeNegocio.camposValidos(Number(ano), Number(mes), Number(dia));
+  }
+
+  /**
+   * O dia de hoje no fuso (IANA) da organização. Fuso inválido → `fuso_invalido` (400).
+   * `Date` inválida é erro de programação (o relógio vem do servidor): `Error` simples (500).
+   */
+  static hoje(agora: Date, fuso: string = FUSO_PADRAO): DataDeNegocio {
+    if (Number.isNaN(agora.getTime())) throw new Error('DataDeNegocio.hoje: Date inválida.');
+    const partes = DataDeNegocio.formatador(fuso).formatToParts(agora);
+    const campo = (tipo: string): number => Number(partes.find((parte) => parte.type === tipo)?.value);
+    return DataDeNegocio.deCampos(campo('year'), campo('month'), campo('day'));
+  }
+
+  private static formatador(fuso: string): Intl.DateTimeFormat {
+    const guardado = FORMATADORES.get(fuso);
+    if (guardado !== undefined) return guardado;
+    const novo = DataDeNegocio.criarFormatador(fuso);
+    FORMATADORES.set(fuso, novo);
+    return novo;
+  }
+
+  private static criarFormatador(fuso: string): Intl.DateTimeFormat {
+    try {
+      const opcoes = { timeZone: fuso, year: 'numeric', month: '2-digit', day: '2-digit' } as const;
+      return new Intl.DateTimeFormat('en-US', opcoes);
+    } catch {
+      throw new ErroValidacao('fuso_invalido');
+    }
+  }
+
+  private static camposValidos(ano: number, mes: number, dia: number): boolean {
+    if (!Number.isInteger(ano) || !Number.isInteger(dia) || ano < 1 || ano > ANO_MAXIMO) return false;
+    return dia >= 1 && dia <= diasNoMes(ano, mes);
+  }
+
+  igual(outra: DataDeNegocio): boolean {
+    return this.paraTexto() === outra.paraTexto();
+  }
+
+  maiorQue(outra: DataDeNegocio): boolean {
+    return this.paraTexto() > outra.paraTexto();
+  }
+
+  menorQue(outra: DataDeNegocio): boolean {
+    return this.paraTexto() < outra.paraTexto();
+  }
+
+  /** "AAAA-MM-DD" (formato do banco `date` e da API). */
+  paraTexto(): string {
+    const ano = String(this.ano).padStart(TAMANHO_ANO, '0');
+    const mes = String(this.mes).padStart(TAMANHO_MES_DIA, '0');
+    return `${ano}-${mes}-${String(this.dia).padStart(TAMANHO_MES_DIA, '0')}`;
+  }
+
+  toJSON(): string {
+    return this.paraTexto();
+  }
+
+  toString(): string {
+    return this.paraTexto();
+  }
+}

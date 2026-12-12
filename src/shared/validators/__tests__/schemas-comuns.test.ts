@@ -1,12 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import { z, type ZodType } from 'zod';
+import { Competencia } from '../../../domain/valores/competencia.js';
+import { Dinheiro } from '../../../domain/valores/dinheiro.js';
+import { Documento } from '../../../domain/valores/documento.js';
+import { Percentual } from '../../../domain/valores/percentual.js';
+import { ErroValidacao } from '../../errors/index.js';
 import {
   CamposPeriodo,
+  CompetenciaSchema,
   DataSchema,
+  DinheiroComSinalSchema,
+  DinheiroSchema,
+  DocumentoSchema,
   exigirInicioAteFim,
   EmailSchema,
   JustificativaSchema,
   PaginacaoSchema,
+  PercentualSchema,
   PeriodoSchema,
   UuidSchema,
   VersaoSchema,
@@ -185,5 +195,186 @@ describe('EmailSchema', () => {
 
   it.each(['nao-e-email', 'fulano@', '@exemplo.com', '', 'a b@exemplo.com'])('recusa %s', (email) => {
     expect(aceita(EmailSchema, email)).toBe(false);
+  });
+});
+
+/** Valida como o `ValidadorEntrada` faz: falha do Zod vira `ErroValidacao.deZod` (400 `validacao`). */
+function erroDoCorpo(schema: ZodType, corpo: unknown): ErroValidacao {
+  const resultado = schema.safeParse(corpo);
+  if (resultado.success) throw new Error('deveria ter recusado o corpo');
+  return ErroValidacao.deZod(resultado.error);
+}
+
+describe('DinheiroSchema (RN-06: só string decimal sem sinal, até 2 casas)', () => {
+  it.each([
+    ['1234.56', 123456n],
+    ['1234.5', 123450n],
+    ['0.01', 1n],
+    ['9999999999999.99', 999999999999999n],
+  ])('RN-06: "%s" vira Dinheiro de %s centavos', (texto, centavos) => {
+    const valor = DinheiroSchema.parse(texto);
+    expect(valor).toBeInstanceOf(Dinheiro);
+    expect(valor.centavos).toBe(centavos);
+  });
+
+  it.each([12.5, 12, 0.1 + 0.2, null, undefined, true])('RN-06: recusa JSON %s (não é string)', (valor) => {
+    expect(aceita(DinheiroSchema, valor)).toBe(false);
+  });
+
+  it.each([
+    '1234.567',
+    '1234.560',
+    '-1.00',
+    '+1.00',
+    '1,50',
+    '1e3',
+    '',
+    '10000000000000.00',
+    '0.30000000000000004',
+  ])('RN-06: recusa "%s" sem arredondar', (texto) => {
+    expect(aceita(DinheiroSchema, texto)).toBe(false);
+  });
+});
+
+describe('DinheiroComSinalSchema (saldo inicial)', () => {
+  it.each([
+    ['-1234.56', -123456n],
+    ['1234.56', 123456n],
+    ['-0.00', 0n],
+  ])('RN-06: "%s" vira Dinheiro de %s centavos', (texto, centavos) => {
+    const valor = DinheiroComSinalSchema.parse(texto);
+    expect(valor).toBeInstanceOf(Dinheiro);
+    expect(valor.centavos).toBe(centavos);
+  });
+
+  it.each([-12.5, '-1.234', '--1.00', '+1.00', '−1.00'])('RN-06: recusa %s', (valor) => {
+    expect(aceita(DinheiroComSinalSchema, valor)).toBe(false);
+  });
+});
+
+describe('PercentualSchema', () => {
+  it.each([
+    ['2', 20000n],
+    ['12.5', 125000n],
+    ['0.0333', 333n],
+    ['999.9999', 9999999n],
+  ])('"%s" vira Percentual de %s unidades', (texto, unidades) => {
+    const valor = PercentualSchema.parse(texto);
+    expect(valor).toBeInstanceOf(Percentual);
+    expect(valor.unidades).toBe(unidades);
+  });
+
+  it.each([2.5, 2, '0.00001', '-1', '1000', '12,5'])('recusa %s', (valor) => {
+    expect(aceita(PercentualSchema, valor)).toBe(false);
+  });
+});
+
+describe('DocumentoSchema', () => {
+  it.each([
+    ['529.982.247-25', 'cpf', '52998224725'],
+    ['11.222.333/0001-81', 'cnpj', '11222333000181'],
+    ['12.abc.345/01de-35', 'cnpj', '12ABC34501DE35'],
+  ])('"%s" vira Documento %s normalizado', (texto, tipo, normalizado) => {
+    const valor = DocumentoSchema.parse(texto);
+    expect(valor).toBeInstanceOf(Documento);
+    expect(valor.tipo).toBe(tipo);
+    expect(valor.valor).toBe(normalizado);
+  });
+
+  it.each([52998224725, '529.982.247-26', '11.222.333/0001-82', '12ABC34501DEA5', ''])(
+    'recusa %s sem lançar dentro do Zod',
+    (valor) => {
+      expect(aceita(DocumentoSchema, valor)).toBe(false);
+    },
+  );
+
+  it('recusa texto com mais de 18 caracteres (teto da forma mascarada)', () => {
+    expect(aceita(DocumentoSchema, '12.ABC.345/01DE-35')).toBe(true);
+    const resultado = DocumentoSchema.safeParse(` 12.ABC.345/01DE-35`);
+    expect(resultado.success).toBe(false);
+    expect(resultado.error?.issues).toHaveLength(1);
+    expect(aceita(DocumentoSchema, '1'.repeat(10_000))).toBe(false);
+  });
+
+  it('o erro 400 aponta o campo e não repete o documento', () => {
+    const erro = erroDoCorpo(z.object({ documento: DocumentoSchema }), { documento: '529.982.247-26' });
+    expect(erro.status).toBe(400);
+    expect(erro.codigo).toBe('validacao');
+    expect(erro.detalhes).toEqual({ campos: [{ caminho: 'documento', mensagem: 'CPF ou CNPJ inválido' }] });
+    expect(JSON.stringify(erro.detalhes)).not.toContain('52998224726');
+    expect(JSON.stringify(erro.detalhes)).not.toContain('529.982.247-26');
+  });
+});
+
+describe('CompetenciaSchema', () => {
+  it('RN-02: "2027-03" vira Competencia', () => {
+    const valor = CompetenciaSchema.parse('2027-03');
+    expect(valor).toBeInstanceOf(Competencia);
+    expect(valor.paraTexto()).toBe('2027-03');
+  });
+
+  it.each(['2027-13', '2027-00', '2027-3', '27-03', '2027/03', '2027-03-01', '1999-12', 202703])(
+    'RN-02: recusa %s sem lançar dentro do Zod',
+    (valor) => {
+      expect(aceita(CompetenciaSchema, valor)).toBe(false);
+    },
+  );
+});
+
+describe('CompetenciaSchema: uma issue por campo', () => {
+  it.each(['2027-13', '2027/03', '1999-12'])('"%s" gera uma única issue', (valor) => {
+    expect(CompetenciaSchema.safeParse(valor).error?.issues).toHaveLength(1);
+  });
+});
+
+describe('schemas de valor no corpo: 400 validacao com o caminho do campo', () => {
+  const Corpo = z
+    .object({
+      valor: DinheiroSchema,
+      saldoInicial: DinheiroComSinalSchema,
+      juros: PercentualSchema,
+      competencia: CompetenciaSchema,
+      parcelas: z.array(z.object({ valor: DinheiroSchema })),
+    })
+    .strict();
+  const valido = {
+    valor: '100.00',
+    saldoInicial: '-50.00',
+    juros: '2',
+    competencia: '2027-03',
+    parcelas: [{ valor: '33.33' }, { valor: '66.67' }],
+  };
+
+  it('corpo válido sai com os value objects', () => {
+    const corpo = Corpo.parse(valido);
+    expect(corpo.valor.centavos).toBe(10000n);
+    expect(corpo.saldoInicial.centavos).toBe(-5000n);
+    expect(corpo.juros.unidades).toBe(20000n);
+    expect(corpo.competencia.paraTexto()).toBe('2027-03');
+    expect(corpo.parcelas.map((parcela) => parcela.valor.centavos)).toEqual([3333n, 6667n]);
+  });
+
+  it('RN-06: um campo por problema, com o caminho (inclusive dentro da lista)', () => {
+    const erro = erroDoCorpo(Corpo, {
+      ...valido,
+      valor: 100,
+      saldoInicial: '-50.001',
+      juros: '-2',
+      competencia: '2027-13',
+      parcelas: [{ valor: '33.33' }, { valor: '-66.67' }],
+    });
+    expect(erro.status).toBe(400);
+    expect(erro.codigo).toBe('validacao');
+    const caminhos = z
+      .object({ campos: z.array(z.object({ caminho: z.string() })) })
+      .parse(erro.detalhes)
+      .campos.map((campo) => campo.caminho);
+    expect([...caminhos].sort()).toEqual([
+      'competencia',
+      'juros',
+      'parcelas.1.valor',
+      'saldoInicial',
+      'valor',
+    ]);
   });
 });

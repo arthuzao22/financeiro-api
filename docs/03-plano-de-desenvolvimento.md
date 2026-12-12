@@ -99,7 +99,7 @@ Objetivo: um repositório que roda, testa e publica o contrato, com a infraestru
 - [x] **S0.5 Migration 01 `fundacao`.** Ver a tabela de migrations.
   - Testes: integração — sem contexto, uma tabela com RLS devolve 0 linhas (falha fechada); `auditoria_logs` recusa UPDATE e DELETE.
 - [x] **S0.6 Base compartilhada.** `shared/errors` (classes e códigos), `shared/http` (resposta `{dados, meta}`), `shared/validators` (`ValidadorEntrada`, `comCorpo`, schemas comuns, `.strict()`).
-- [ ] **S0.7 Value objects financeiros.** `domain/valores`: `Dinheiro` (centavos em `bigint`; soma, subtração, divisão com arredondamento e distribuição de resto), `Percentual`, `Documento` (CPF/CNPJ com dígito verificador), `Competencia` (mês/ano), `DataDeNegocio` (data no fuso da organização).
+- [x] **S0.7 Value objects financeiros.** `domain/valores`: `Dinheiro` (centavos em `bigint`; soma, subtração, divisão com arredondamento e distribuição de resto), `Percentual`, `Documento` (CPF/CNPJ com dígito verificador), `Competencia` (mês/ano), `DataDeNegocio` (data no fuso da organização).
   - Testes: unidade — distribuição de R$ 100,00 em 3 parcelas dá 33,33 + 33,33 + 33,34 (RN-06); recusa ponto flutuante; CNPJ inválido.
 - [ ] **S0.8 Estados e transições.** Copiar `MaquinaDeEstados`, `ExecutorDeTransicao`, `EstadoRepository` e `tabelas-com-estado` (lista vazia).
   - Testes: unidade da máquina (do ZGo, adaptados a uma máquina de exemplo).

@@ -127,7 +127,9 @@ Anatomia de cada módulo, igual ao ZGo: só o `*.routes.ts` na raiz; `controller
 ### 4.1 Convenções (herdadas do ZGo)
 - Tabela no plural em `snake_case` pt-BR (`@@map`), campo `camelCase` no Prisma com `@map`.
 - `uuid` (UUIDv7 gerado na aplicação); `timestamptz` em UTC; datas de negócio (`competencia`, `vencimento`, `data_efetiva`) em `date`, interpretadas no fuso da organização.
-- **Dinheiro:** `numeric(15,2)` no banco → `Prisma.Decimal` → classe `Dinheiro` (centavos inteiros em `bigint`) no domínio → string decimal na API (`"1234.56"`). Ponto flutuante é recusado na entrada.
+- **Dinheiro:** `numeric(15,2)` no banco → `Prisma.Decimal` → classe `Dinheiro` (centavos inteiros em `bigint`) no domínio → string decimal na API (`"1234.56"`). Ponto flutuante é recusado na entrada. `Dinheiro.deNumeric` é só para colunas `numeric(15,2)`; a entrada da API passa por `DinheiroSchema` (sem sinal) ou `DinheiroComSinalSchema` (D22).
+- **Percentual:** `numeric(7,4)` (0 a 999,9999 pontos percentuais, D23) → classe `Percentual` (1% = `10000n`) → string decimal na API (`"12.5"`).
+- **Documento (CPF/CNPJ):** `text` com o valor normalizado (só dígitos e letras maiúsculas; CNPJ alfanumérico aceito, D24). Em log e texto sai mascarado (`Documento.toString()`/`toJSON()`).
 - Estados em `text` + `CHECK` espelhando `src/domain/estados`.
 - Toda tabela de tenant tem `organizacao_id`, política RLS e **FK composta** `(organizacao_id, x_id)`.
 - Toda tabela mutável tem `versao int` (trava otimista) e `created_at`/`updated_at`.
@@ -489,7 +491,7 @@ Formato igual ao ZGo (`{ erro: { codigo, mensagem, detalhes, requestId } }`).
 
 | HTTP | Códigos |
 | --- | --- |
-| 400 | `validacao` (`ErroValidacao.deZod`, com `detalhes.campos`; inclui justificativa acima de 500 caracteres), `cursor_invalido` (cursor de listagem adulterado ou ilegível) |
+| 400 | `validacao` (`ErroValidacao.deZod`, com `detalhes.campos`; inclui justificativa acima de 500 caracteres), `cursor_invalido` (cursor de listagem adulterado ou ilegível), `dinheiro_invalido`, `percentual_invalido`, `documento_invalido`, `competencia_invalida`, `data_invalida`, `periodo_invalido`, `fuso_invalido` (lançados como `ErroValidacao` pelos value objects de `domain/valores`; nos schemas da API a entrada é conferida antes e o erro sai como `validacao` com o caminho do campo) |
 | 401 | `nao_autenticado` (`ErroNaoAutenticado`) |
 | 403 | `modulo_inativo`, `aprovador_e_criador`, `sem_vinculo_grupo`, `sem_permissao_contraparte` |
 | 409 | `estado_alterado` (`ErroConflito`; o cliente relê e tenta de novo), `transicao_invalida` (`ErroTransicao`), `linha_digitavel_duplicada`, `extrato_ja_importado`, `estorno_existente` |
