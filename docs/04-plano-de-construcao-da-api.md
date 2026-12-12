@@ -395,9 +395,9 @@ Ao fechar uma parte com rotas: `contrato/openapi.json` regenerado e commitado + 
 | `ContextoBanco` | Tipo do contexto (`organizacaoId`, `usuarioId`, `grupoId`, `contraparteId`, `sistema`, `admin`, `somenteLeitura`) |
 | `identificador()` (`infra/db/sql.ts`) | Nome de tabela/coluna de lista fechada para SQL cru |
 
-**Banco — migration 01 `fundacao`:** extensões `pgcrypto` e `citext`; funções `app_org()`, `app_usuario()`, `app_admin()`, `app_sistema()`, `app_grupo()`, `app_org_contraparte()`, `app_somente_leitura()`; tabelas `idempotencia`, `eventos_outbox`, `auditoria_logs` (trigger recusa UPDATE/DELETE); `GRANT` base para `zflow_app`.
+**Banco — migration 01 `fundacao`:** extensões `pgcrypto` e `citext`; funções `app_org()`, `app_usuario()`, `app_admin()`, `app_sistema()`, `app_grupo()`, `app_org_contraparte()`, `app_somente_leitura()`; tabelas `idempotencia`, `eventos_outbox`, `auditoria_logs` (trigger `recusar_alteracao()` recusa UPDATE/DELETE/TRUNCATE); RLS das três (`idempotencia` por usuário; outbox só o sistema lê); `REVOKE CREATE ON SCHEMA public`; `GRANT` base para `zflow_app`.
 
-**Testes (integração):** sem contexto, tabela com RLS devolve 0 linhas; `auditoria_logs` recusa UPDATE e DELETE; `set_config` não vaza entre transações.
+**Testes (integração):** sem contexto, tabela com RLS devolve 0 linhas; `auditoria_logs` recusa UPDATE, DELETE e TRUNCATE; `set_config` não vaza entre transações; escrita só na própria empresa e usuário; outbox e idempotência por contexto (`fundacao.int.test.ts`).
 
 ### P04 — Infra transversal
 

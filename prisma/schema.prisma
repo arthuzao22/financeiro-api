@@ -11,3 +11,65 @@ generator client {
 datasource db {
   provider = "postgresql"
 }
+
+// ---------------------------------------------------------------------------
+// Migration 01 fundacao: tabelas técnicas (iguais ao ZGo, docs/02 §4.2)
+// ---------------------------------------------------------------------------
+
+/// Resposta guardada por `Idempotency-Key` (por usuário). A FK para `usuarios` entra na migration 02.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model Idempotencia {
+  usuarioId  String   @map("usuario_id") @db.Uuid
+  chave      String
+  metodoRota String   @map("metodo_rota")
+  hashCorpo  String   @map("hash_corpo")
+  statusHttp Int?     @map("status_http")
+  resposta   Json?
+  criadoEm   DateTime @default(now()) @map("criado_em") @db.Timestamptz(6)
+  expiraEm   DateTime @default(dbgenerated("(now() + '48:00:00'::interval)")) @map("expira_em") @db.Timestamptz(6)
+
+  @@id([usuarioId, chave])
+  @@index([expiraEm], map: "idempotencia_expira_ix")
+  @@map("idempotencia")
+}
+
+/// Outbox transacional: gravado na transação da ação, publicado pelo worker (contexto de sistema).
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model EventoOutbox {
+  id            BigInt    @id @default(autoincrement())
+  organizacaoId String?   @map("organizacao_id") @db.Uuid
+  tipo          String
+  agregadoTipo  String    @map("agregado_tipo")
+  agregadoId    String    @map("agregado_id") @db.Uuid
+  payload       Json
+  criadoEm      DateTime  @default(now()) @map("criado_em") @db.Timestamptz(6)
+  processadoEm  DateTime? @map("processado_em") @db.Timestamptz(6)
+  tentativas    Int       @default(0)
+  ultimoErro    String?   @map("ultimo_erro")
+
+  @@index([id], map: "eventos_outbox_pendentes_ix", where: raw("(processado_em IS NULL)"))
+  @@index([processadoEm], map: "eventos_outbox_processados_ix", where: raw("(processado_em IS NOT NULL)"))
+  @@map("eventos_outbox")
+}
+
+/// Trilha de auditoria: só inserção (trigger recusa UPDATE e DELETE; zflow_app sem GRANT de UPDATE/DELETE).
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model AuditoriaLog {
+  id                BigInt   @id @default(autoincrement())
+  organizacaoId     String?  @map("organizacao_id") @db.Uuid
+  usuarioId         String?  @map("usuario_id") @db.Uuid
+  acao              String
+  entidadeTipo      String   @map("entidade_tipo")
+  entidadeId        String?  @map("entidade_id") @db.Uuid
+  antes             Json?
+  depois            Json?
+  acessoExcepcional Boolean  @default(false) @map("acesso_excepcional")
+  ip                String?  @db.Inet
+  userAgent         String?  @map("user_agent")
+  requestId         String?  @map("request_id")
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([entidadeTipo, entidadeId], map: "auditoria_logs_entidade_ix")
+  @@index([organizacaoId, createdAt(sort: Desc)], map: "auditoria_logs_org_ix")
+  @@map("auditoria_logs")
+}

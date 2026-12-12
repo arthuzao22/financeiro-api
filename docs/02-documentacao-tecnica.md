@@ -60,6 +60,10 @@ Entregas, rotas, ofertas, motoboys, turnos, caixa do motoboy, parcerias, localiz
 | Tenant | Organização | Organização **+ grupo econômico** | D7 |
 | Disponibilidade de função | Por tipo de organização | **Por módulo do plano** | D4 |
 | Livro financeiro | `lancamentos` (cálculo de entregas) | `movimentacoes` imutável + `titulos`/`parcelas` | RN-01, RN-04 |
+| `idempotencia` | Sem RLS | **RLS por usuário** (`usuario_id = app_usuario()`); o sistema lê e apaga, não grava | A resposta guardada pode conter dados; só o dono a lê |
+| `app_admin()` | Inclui `app_sistema()` | **Funções separadas**; toda política lista `OR app_sistema()` explicitamente; o admin **não** lê o outbox | O admin da plataforma não herda os acessos do worker |
+| `eventos_outbox` | DELETE e UPDATE amplos | DELETE só de evento processado (política `sistema_apaga_processado`); UPDATE só em `processado_em`, `tentativas`, `ultimo_erro` | O evento em si não muda nem some antes de publicado |
+| Gravação de auditoria e outbox | Com `RETURNING` | **Sem `RETURNING`** (`createMany` ou INSERT simples) no `Auditor` e no outbox | O `RETURNING` passa pela política de SELECT e falha fora do contexto de sistema |
 
 ---
 
@@ -127,7 +131,9 @@ Anatomia de cada módulo, igual ao ZGo: só o `*.routes.ts` na raiz; `controller
 - Estados em `text` + `CHECK` espelhando `src/domain/estados`.
 - Toda tabela de tenant tem `organizacao_id`, política RLS e **FK composta** `(organizacao_id, x_id)`.
 - Toda tabela mutável tem `versao int` (trava otimista) e `created_at`/`updated_at`.
-- Papel da aplicação (`zflow_app`) **sem DELETE** nas tabelas financeiras e operacionais; `movimentacoes`, `conciliacoes_eventos`, `aprovacao_decisoes` e `auditoria_logs` **sem UPDATE** também (trigger recusa).
+- Papel da aplicação (`zflow_app`) **sem DELETE** nas tabelas financeiras e operacionais; `movimentacoes`, `conciliacoes_eventos`, `aprovacao_decisoes` e `auditoria_logs` **sem UPDATE** também (trigger recusa). As tabelas técnicas `idempotencia` e `eventos_outbox` têm DELETE restrito por RLS, só para a limpeza do worker (§2.3).
+- Imutabilidade por trigger genérico `recusar_alteracao()` (migration 01), reaproveitado nas migrations 07 e 08; em `auditoria_logs` ele recusa UPDATE, DELETE e também TRUNCATE (trigger de comando).
+- `REVOKE CREATE ON SCHEMA public FROM PUBLIC`: só o dono do schema cria objetos.
 - Migration aplicada nunca é editada; SQL manual (RLS, GRANT, CHECK, trigger, índice parcial) dentro de `BEGIN; ... COMMIT;`.
 
 ### 4.2 Tabelas por domínio
@@ -266,7 +272,9 @@ erDiagram
 - **Escrita intragrupo** (`movimentacoes`, `titulos`, `parcelas`, `titulo_rateios`, `operacoes_intragrupo`): `INSERT` permitido em `app_org_contraparte()` **só** se as duas empresas forem do mesmo grupo (`app_mesmo_grupo(app_org(), app_org_contraparte())`). Nenhum `UPDATE` cruzado.
 - `comGrupo` com `app.somente_leitura = on` → políticas de `INSERT/UPDATE` recusam tudo.
 - **Segredos dos provedores:** `FORCE ROW LEVEL SECURITY`, só `app_sistema()`.
-- `auditoria_logs`: a empresa e o admin leem; inserção livre; sem alteração (como no ZGo).
+- `auditoria_logs`: leem a empresa dona, o admin e o sistema. INSERT só com `organizacao_id` da própria empresa (ou NULL, ex.: login, troca de organização) e `usuario_id` do próprio usuário (ou NULL), salvo admin/sistema (o sistema grava em nome de qualquer usuário). Aceita gravação com `app_somente_leitura()`. Sem alteração (trigger + GRANT).
+- `eventos_outbox`: INSERT só da própria empresa (ou sistema/admin) e nunca com `app_somente_leitura()`; só o sistema lê, atualiza e apaga (§2.3).
+- A gravação na empresa contraparte (`app_org_contraparte()`) nessas duas tabelas entra na migration 11 (S9.1).
 
 ### 5.3 Defesa em camadas
 1. Middleware `contexto-org` / `contexto-grupo` resolve a empresa ou o grupo **da sessão**, validados contra `organizacao_usuarios` / `grupo_usuarios` a cada requisição.

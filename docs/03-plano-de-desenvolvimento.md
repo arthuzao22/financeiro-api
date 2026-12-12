@@ -64,7 +64,7 @@ Cada migration nasce com `npm run db:migrate:criar -- --name <nome>` e é comple
 
 | # | Migration | Sprint | Conteúdo |
 | --- | --- | --- | --- |
-| 01 | `fundacao` | S0.5 | Extensões (`pgcrypto`, `citext`), funções de contexto (`app_org`, `app_usuario`, `app_admin`, `app_sistema`, `app_grupo`, `app_org_contraparte`, `app_somente_leitura`), `idempotencia`, `eventos_outbox`, `auditoria_logs` (trigger sem UPDATE/DELETE), papel `zflow_app`, `GRANT`s base |
+| 01 | `fundacao` | S0.5 | Extensões (`pgcrypto`, `citext`), funções de contexto (`app_org`, `app_usuario`, `app_admin`, `app_sistema`, `app_grupo`, `app_org_contraparte`, `app_somente_leitura`), `idempotencia`, `eventos_outbox`, `auditoria_logs` (trigger `recusar_alteracao()` sem UPDATE/DELETE/TRUNCATE), RLS das três tabelas, papel `zflow_app`, `GRANT`s base |
 | 02 | `identidade` | S1.1 | `usuarios`, `sessoes`, `tokens_senha`, `grupos_economicos`, `organizacoes`, `organizacao_usuarios`, `grupo_usuarios`; RLS; `app_usuario_no_grupo()` e `app_mesmo_grupo()` (`SECURITY DEFINER`) |
 | 03 | `plataforma_planos` | S2.1 | `planos`, `plano_modulos`, `assinaturas_plataforma`, `faturas_plataforma` (+ sequência do número), `notificacoes`, `arquivos` |
 | 04 | `cadastros` | S3.1 | `modelo_linhas_dre`, `modelo_categorias`, `linhas_dre`, `categorias` (CHECK linha DRE), `centros_custo`, `pessoas` |
@@ -74,7 +74,7 @@ Cada migration nasce com `npm run db:migrate:criar -- --name <nome>` e é comple
 | 08 | `livro_movimentacoes` | S6.2 | `movimentacoes` (sem UPDATE/DELETE), `movimentacao_alocacoes`, `movimentacao_classificacoes`; `estorno_de_id` único; `chave_idempotencia` única; índices `(conta_id, data_efetiva)` |
 | 09 | `extratos_conciliacao` | S7.2 | `mapeamentos_csv`, `importacoes_extrato`, `importacao_linhas`, `extrato_linhas` (únicos por FITID e impressão digital), `conciliacoes`, `conciliacao_itens` |
 | 10 | `recorrencias` | S8.2 | `recorrencias`, `recorrencia_valores`, `recorrencia_geracoes` (único por data) |
-| 11 | `grupos_rls_consolidado` | S9.1 | Políticas de leitura consolidada e de escrita intragrupo nas tabelas financeiras; `operacoes_intragrupo`; `pessoas.organizacao_espelho_id` |
+| 11 | `grupos_rls_consolidado` | S9.1 | Políticas de leitura consolidada e de escrita intragrupo nas tabelas financeiras e na contraparte de `auditoria_logs` e `eventos_outbox` (§5.2 do 02); `operacoes_intragrupo`; `pessoas.organizacao_espelho_id` |
 | 12 | `indices_leitura` | S10.1 | Índices de cobertura para fluxo, DRE e dashboard (com `organizacao_id` à frente) |
 | 13 | `exportacoes` | S11.1 | `exportacoes` |
 | 14 | `cobranca_integracoes` | S12.2 | `provedor_conexoes`, `provedor_credenciais_segredos` (FORCE RLS), `cobrancas`, `integracao_eventos` |
@@ -96,7 +96,7 @@ Objetivo: um repositório que roda, testa e publica o contrato, com a infraestru
 - [x] **S0.3 Servidor.** `config/env.ts` (Zod), logger pino com redação (senha, token, documento, dados bancários, cookie, CSRF), `App` com Helmet, limite de 100 kB, request-id, erros padronizados, 404 e JSON inválido; módulo `saude` (`GET /api/v1/saude`).
   - Testes: 4 testes HTTP do ZGo adaptados.
 - [x] **S0.4 Banco.** `infra/db/banco.ts` com `comTenant`, `comUsuario`, `comAdmin`, `comSistema`, `comContexto` (os de grupo entram na S9); `infra/db/sql.ts` (`identificador()` de lista fechada); `prisma.config.ts`.
-- [ ] **S0.5 Migration 01 `fundacao`.** Ver a tabela de migrations.
+- [x] **S0.5 Migration 01 `fundacao`.** Ver a tabela de migrations.
   - Testes: integração — sem contexto, uma tabela com RLS devolve 0 linhas (falha fechada); `auditoria_logs` recusa UPDATE e DELETE.
 - [ ] **S0.6 Base compartilhada.** `shared/errors` (classes e códigos), `shared/http` (resposta `{dados, meta}`), `shared/validators` (`ValidadorEntrada`, `comCorpo`, schemas comuns, `.strict()`).
 - [ ] **S0.7 Value objects financeiros.** `domain/valores`: `Dinheiro` (centavos em `bigint`; soma, subtração, divisão com arredondamento e distribuição de resto), `Percentual`, `Documento` (CPF/CNPJ com dígito verificador), `Competencia` (mês/ano), `DataDeNegocio` (data no fuso da organização).
