@@ -1,0 +1,17 @@
+export const StatusHttp = {
+  OK: 200,
+  CRIADO: 201,
+  REQUISICAO_INVALIDA: 400,
+  NAO_AUTENTICADO: 401,
+  PROIBIDO: 403,
+  NAO_ENCONTRADO: 404,
+  CONFLITO: 409,
+  CORPO_GRANDE: 413,
+  REGRA_VIOLADA: 422,
+  APP_DESATUALIZADO: 426,
+  LIMITE_EXCEDIDO: 429,
+  ERRO_INTERNO: 500,
+  INDISPONIVEL: 503,
+} as const;
+
+export type StatusHttp = (typeof StatusHttp)[keyof typeof StatusHttp];

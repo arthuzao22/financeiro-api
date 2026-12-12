@@ -561,6 +561,14 @@ Formato igual ao ZGo (`{ erro: { codigo, mensagem, detalhes, requestId } }`).
 | --- | --- | --- | --- | --- | --- |
 | `POST /titulos` | `titulos.criar` · pagar/receber | tipo, pessoaId, competencia, parcelas[], rateio[], encargos?, linhaDigitavel?, confirmarDuplicidade?, justificativa? | `TituloDto` com `acoesPermitidas` | 409 `linha_digitavel_duplicada` · 422 `possivel_duplicidade` (com `detalhes.existentes`), `rateio_nao_fecha` | S4.3 |
 
+**Erros comuns a todas as rotas** (formato `{ erro: { codigo, mensagem, detalhes, requestId } }`; o `x-request-id` volta no cabeçalho): 400 `json_invalido` · 404 `rota_inexistente` · 413 `corpo_grande` (limite 100 kB) · 500 `erro_interno` (sem detalhe).
+
+**Saúde**
+
+| Método e rota | Permissão · módulo | Corpo / consulta | Resposta | Erros | Sprint |
+| --- | --- | --- | --- | --- | --- |
+| `GET /saude` | pública · — | — | `{ status: 'ok' \| 'degradado', banco: boolean, redis: boolean \| null, versao }`. Só o banco fora derruba o status (500 com `degradado`); Valkey fora mantém 200 com `redis: false`; `null` sem `REDIS_URL` | — | S0.3 |
+
 **Situação por área** (atualizada a cada portão de sprint):
 
 | Área | Prefixos | Sprint | Situação |
