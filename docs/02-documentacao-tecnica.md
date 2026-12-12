@@ -346,6 +346,21 @@ O **admin da plataforma** segue o modelo do ZGo: `/plataforma/*` com `exigirAdmi
 
 Definidas em `src/domain/estados/*.maquina.ts`, executadas pelo `ExecutorDeTransicao` (`UPDATE ... WHERE status = :de`, `versao + 1`).
 
+**Núcleo (S0.8).** `MaquinaDeEstados` (`src/domain/estados/maquina-de-estados.ts`) é declarativa e não acessa banco: decide se a ação vale e qual é o destino, e calcula `acoesPermitidas`. Checagens, nesta ordem:
+
+| # | Checagem | Erro |
+| --- | --- | --- |
+| 1 | Ação existe na máquina | 400 `acao_desconhecida` |
+| 2 | Estado lido do banco é conhecido | 400 `estado_desconhecido` |
+| 3 | Estado atual está em `de` da transição | 409 `transicao_invalida` (`ErroTransicao`) |
+| 4 | Origem (`painel`, `sistema`, `integracao`) aceita pela transição | 403 `origem_nao_permitida` |
+| 5 | Permissão do ator (conferida **só** com origem `painel`) | 403 `sem_permissao` (`detalhes.permissao`) |
+| 6 | Guards | 422 com o `codigo` do guard que recusou |
+
+`ExecutorDeTransicao` (`src/infra/transicoes/executor-de-transicao.ts`) é o único caminho para mudar status, tudo na transação recebida: lê a linha (404 se não existe ou é de outra empresa) → confere a `versao` enviada pelo cliente (409 `estado_alterado`) → máquina → justificativa quando a transição `exigeJustificativa` (RN-17/D20, 422 `justificativa_obrigatoria`) → **um único UPDATE** com trava otimista (`WHERE status = :de AND versao = :lida`; grava `status`, `versao = versao + 1`, `updated_at = now()` e as colunas extras da lista fechada da tabela, ex.: `valor_baixado`; nenhuma linha alterada → 409 `estado_alterado`) → auditoria (§9) → outbox `<maquina>.status_alterado` com payload `{ acao, de, para }`. Devolve `{ de, para, versao }` (versão nova).
+
+Toda tabela com estado precisa de `id`, `organizacao_id`, `status`, `versao` e `updated_at`, e entra em `TABELAS_COM_ESTADO` (`src/infra/transicoes/tabelas-com-estado.ts`; nasce vazia, `titulos` e `parcelas` entram na P11). Colunas reservadas (`id`, `organizacao_id`, `status`, `versao`, `updated_at`, `created_at`) nunca vão em colunas extras.
+
 **Título**
 ```mermaid
 stateDiagram-v2
@@ -385,6 +400,8 @@ Reaproveita o `Auditor` do ZGo (mesma transação, só inserção). Catálogo de
 `titulo.criar` · `titulo.editar` · `titulo.cancelar` · `titulo.confirmar_duplicidade` · `aprovacao.aprovar` · `aprovacao.rejeitar` · `aprovacao.regra_alterar` · `baixa.pagar` · `baixa.receber` · `baixa.estornar` · `movimentacao.transferir` · `movimentacao.ajustar_saldo` · `extrato.importar` · `extrato.descartar` · `conciliacao.conciliar` · `conciliacao.desfazer` · `intragrupo.transferir` · `intragrupo.emprestar` · `intragrupo.estornar` · `recorrencia.criar|alterar_valor|pausar|retomar|cancelar` · `categoria.*` · `conta.*` · `pessoa.*` · `nota_fiscal.registrar` · `cobranca.emitir|cancelar` · `integracao.conectar` · `exportacao.gerar` · `equipe.*` · `organizacao.*` · `plataforma.*` (com `acesso_excepcional` no suporte).
 
 Cada registro guarda: organização, usuário (ou sistema), ação, entidade, **antes/depois** (só os campos que mudaram), justificativa (dentro de `depois.justificativa`), IP, user agent e `requestId`. Na tela de detalhe, a aba **Histórico** lê a auditoria da entidade.
+
+**Auditoria das transições (S0.8).** O nome da máquina é o prefixo e a ação é o verbo do catálogo (`titulo` + `cancelar` = `titulo.cancelar`). O registro gravado pelo `ExecutorDeTransicao` **é** o registro do catálogo: o service não audita de novo a mesma entidade. `antes` = `{ status, versao }`; `depois` = `{ status, versao, origem, justificativa?, ...colunas extras }` (datas em ISO). Operação que mexe em várias entidades gera um registro por entidade. Pendente na P11: `titulo.editar` com campo sensível (P-07) — decidir entre gravar os campos como colunas extras ou enriquecer a auditoria.
 
 ---
 
@@ -491,9 +508,9 @@ Formato igual ao ZGo (`{ erro: { codigo, mensagem, detalhes, requestId } }`).
 
 | HTTP | Códigos |
 | --- | --- |
-| 400 | `validacao` (`ErroValidacao.deZod`, com `detalhes.campos`; inclui justificativa acima de 500 caracteres), `cursor_invalido` (cursor de listagem adulterado ou ilegível), `dinheiro_invalido`, `percentual_invalido`, `documento_invalido`, `competencia_invalida`, `data_invalida`, `periodo_invalido`, `fuso_invalido` (lançados como `ErroValidacao` pelos value objects de `domain/valores`; nos schemas da API a entrada é conferida antes e o erro sai como `validacao` com o caminho do campo) |
+| 400 | `validacao` (`ErroValidacao.deZod`, com `detalhes.campos`; inclui justificativa acima de 500 caracteres), `cursor_invalido` (cursor de listagem adulterado ou ilegível), `dinheiro_invalido`, `percentual_invalido`, `documento_invalido`, `competencia_invalida`, `data_invalida`, `periodo_invalido`, `fuso_invalido` (lançados como `ErroValidacao` pelos value objects de `domain/valores`; nos schemas da API a entrada é conferida antes e o erro sai como `validacao` com o caminho do campo), `acao_desconhecida` (ação que a máquina não tem), `estado_desconhecido` (status gravado fora da máquina) (§8) |
 | 401 | `nao_autenticado` (`ErroNaoAutenticado`) |
-| 403 | `modulo_inativo`, `aprovador_e_criador`, `sem_vinculo_grupo`, `sem_permissao_contraparte` |
+| 403 | `sem_permissao` (`ErroPermissao`, `detalhes.permissao`), `origem_nao_permitida` (transição não aceita a origem; §8), `modulo_inativo`, `aprovador_e_criador`, `sem_vinculo_grupo`, `sem_permissao_contraparte` |
 | 409 | `estado_alterado` (`ErroConflito`; o cliente relê e tenta de novo), `transicao_invalida` (`ErroTransicao`), `linha_digitavel_duplicada`, `extrato_ja_importado`, `estorno_existente` |
 | 422 | `possivel_duplicidade` (com `detalhes.existentes`), `aprovacao_pendente`, `rateio_nao_fecha`, `baixa_acima_do_saldo`, `baixa_acima_do_aprovado`, `conciliacao_soma_diferente`, `titulo_com_baixas`, `categoria_sem_linha_dre`, `contas_de_grupos_diferentes`, `justificativa_obrigatoria` (RN-17/D20: ausente ou com menos de 10 caracteres após aparar; `detalhes.minimo`) |
 

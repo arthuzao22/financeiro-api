@@ -101,7 +101,7 @@ Objetivo: um repositório que roda, testa e publica o contrato, com a infraestru
 - [x] **S0.6 Base compartilhada.** `shared/errors` (classes e códigos), `shared/http` (resposta `{dados, meta}`), `shared/validators` (`ValidadorEntrada`, `comCorpo`, schemas comuns, `.strict()`).
 - [x] **S0.7 Value objects financeiros.** `domain/valores`: `Dinheiro` (centavos em `bigint`; soma, subtração, divisão com arredondamento e distribuição de resto), `Percentual`, `Documento` (CPF/CNPJ com dígito verificador), `Competencia` (mês/ano), `DataDeNegocio` (data no fuso da organização).
   - Testes: unidade — distribuição de R$ 100,00 em 3 parcelas dá 33,33 + 33,33 + 33,34 (RN-06); recusa ponto flutuante; CNPJ inválido.
-- [ ] **S0.8 Estados e transições.** Copiar `MaquinaDeEstados`, `ExecutorDeTransicao`, `EstadoRepository` e `tabelas-com-estado` (lista vazia).
+- [x] **S0.8 Estados e transições.** Copiar `MaquinaDeEstados`, `ExecutorDeTransicao`, `EstadoRepository` e `tabelas-com-estado` (lista vazia).
   - Testes: unidade da máquina (do ZGo, adaptados a uma máquina de exemplo).
 - [ ] **S0.9 Infra transversal.** `Auditor`, `OutboxPublisher`, middleware de idempotência, `worker.ts` com pg-boss (sem jobs), `RastreadorDeErros` (Sentry opcional), `infra/limpeza` (esqueleto).
 - [ ] **S0.10 Contrato.** `openapi/` (`RotaDocumentada`, `gerar.ts`, `contrato.ts`), `npm run openapi` e `openapi:verificar`; `contrato/openapi.json` só com `saude`.
@@ -120,6 +120,7 @@ Objetivo: um repositório que roda, testa e publica o contrato, com a infraestru
   - Testes: login certo e errado, bloqueio, sessão expirada, CSRF ausente.
 - [ ] **S1.4 Senha e convite.** `POST /auth/esqueci-senha`, `POST /auth/redefinir-senha`, aceitar convite; `EnviadorDeEmail` (SMTP; em dev, no log).
 - [ ] **S1.5 Middlewares de acesso.** `autenticar`, `csrf`, `contextoOrg` (empresa da sessão validada contra o vínculo), `exigir(permissao)`. `contextoGrupo` fica pronto aqui e é usado a partir da S9.
+  - Observação (S0.8): o `Solicitante` fixa a origem `painel` nas transições das rotas (hoje é parâmetro livre); o worker usa ator de sistema próprio.
 - [ ] **S1.6 Organização.** `GET/PATCH /organizacao` (dados da própria empresa, fuso).
 - [ ] **S1.7 Equipe.** `GET /equipe`, `POST /equipe/convites`, `PATCH /equipe/:id` (papel, extras, negadas), `POST /equipe/:id/suspender` (revoga sessões), reativar. Auditoria `equipe.*`.
 - [ ] **S1.8 Seed local.** Admin da plataforma, 1 grupo, 2 empresas do grupo + 1 empresa avulsa, um usuário por papel. Idempotente; só no banco local.

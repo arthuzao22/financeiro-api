@@ -384,6 +384,12 @@ Ao fechar uma parte com rotas: `contrato/openapi.json` regenerado e commitado + 
 
 **Diferença do ZGo:** no ZGo o executor grava em tabelas `*_historicos`; no ZFlow o histórico é a **auditoria** (`Auditor`), então o executor recebe o `Auditor` no construtor.
 
+**Como ficou (S0.8).** `TABELAS_COM_ESTADO` é um mapa tabela → colunas extras permitidas no UPDATE do status (nasce `{}`); o `EstadoRepository` recebe o mapa no construtor. As portas `RepositorioDeEstado`, `RegistradorDeAuditoria` e `PublicadorDeEventos` ficam em `infra/transicoes/portas.ts`, com os tipos `RegistroDeAuditoria`, `DadoAuditado` e `EventoDeDominio`; o `Auditor` e o `OutboxPublisher` da S0.9 implementam essas portas reaproveitando esses tipos (sem duplicar) e gravam sem RETURNING (o RLS aplica a política de SELECT ao RETURNING). Ordem das checagens e erros: `docs/02` §8; auditoria: `docs/02` §9.
+
+**Nota para a S1:** a origem (`painel` | `sistema` | `integracao`) hoje é parâmetro livre do pedido; o `Solicitante` vai fixar `painel` nas rotas, e o worker terá ator de sistema próprio.
+
+**Nota para a P11:** teste de integração da trava otimista (409 `estado_alterado` em corrida) e do RLS do `EstadoRepository` quando `titulos` e `parcelas` entrarem em `TABELAS_COM_ESTADO`.
+
 **Testes:** `Dinheiro.distribuir` (R$ 100 em 3 = 33,33 + 33,33 + 33,34 — RN-06), recusa de ponto flutuante, CNPJ inválido, máquina de exemplo (transição válida, inválida, guard que recusa).
 
 **Nota para a S4:** o limite de parcelas da regra precisa ser ≤ 1000 (`MAXIMO_PARTES`); o estorno espelha as linhas originais, não redistribui o valor.
