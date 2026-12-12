@@ -117,6 +117,8 @@ Objetivo: um repositório que roda, testa e publica o contrato, com a infraestru
 
 **Portão S0:** `npm run dev` responde em `/api/v1/saude`; CI verde no GitHub; RLS falha fechada comprovada.
 
+Portão S0: aprovado em 12/12/2026, com ressalva. `/api/v1/saude` respondeu `ok` com o banco local (subido com `tsx src/server.ts` e as variáveis do ambiente, porque o `npm run dev` exige um `.env`); RLS falha fechada comprovada em `fundacao.int.test.ts`; verificação completa verde no `main` (798 unidade, 103 integração). **CI verde no GitHub fica pendente até o primeiro push** (decisão do usuário). Pendências registradas para antes do deploy: S0.9 (a)-(c), S0.11 (a)-(d) e P-18.
+
 ### S1 — Identidade, empresas, grupos e permissões
 
 - [ ] **S1.1 Migration 02 `identidade`.** Ver a tabela. Regras: `organizacoes.grupo_id` com no máximo um grupo (D17); `documento` único; status em `CHECK`.

@@ -642,7 +642,7 @@ Usada pelo health check da hospedagem: `versao` é `VERSAO_API` (`src/config/ver
 
 | Área | Prefixos | Sprint | Situação |
 | --- | --- | --- | --- |
-| Saúde | `/saude` | S0 | Planejada |
+| Saúde | `/saude` | S0 | Pronta |
 | Autenticação e conta | `/auth/*` | S1 | Planejada |
 | Organização e equipe | `/organizacao`, `/equipe` | S1 | Planejada |
 | Plataforma | `/plataforma/*`, `/cadastro` | S2 | Planejada |
