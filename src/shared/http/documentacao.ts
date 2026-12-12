@@ -1,0 +1,61 @@
+import type { ZodType } from 'zod';
+import type { StatusHttp } from './status-http.js';
+
+/** Status de sucesso que o contrato documenta. */
+export type StatusDeSucesso = typeof StatusHttp.OK | typeof StatusHttp.CRIADO;
+
+export type MetodoHttp = 'get' | 'post' | 'patch' | 'put' | 'delete';
+
+/**
+ * publica: sem sessão. sessao: cookie `sid` (mutações com X-CSRF-Token).
+ * admin_plataforma: sessão de um admin da plataforma (rotas /plataforma).
+ */
+export type Acesso = 'publica' | 'sessao' | 'admin_plataforma';
+
+/** Código de regra de negócio do `docs/01` §6 (ex.: `RN-07a`). Vira `x-regras`. */
+export type CodigoDeRegra = `RN-${string}`;
+
+/**
+ * Como uma rota aparece no contrato OpenAPI (`contrato/openapi.json`).
+ * Cada módulo declara as suas num `*.openapi.ts`, usando os mesmos schemas Zod da validação.
+ *
+ * `permissao` e `modulo` são texto até existirem os catálogos (`Permissao` na S1, `Modulo` na S2.2);
+ * nesses passos o tipo passa a ser o do catálogo.
+ */
+export interface RotaDocumentada {
+  readonly metodo: MetodoHttp;
+  /** Relativo a /api/v1, no formato do Express (ex.: /titulos/:id). */
+  readonly caminho: string;
+  /** Nome estável da operação, usado pelos clientes gerados (ex.: titulos.criar). */
+  readonly operacao: string;
+  readonly tag: string;
+  readonly resumo: string;
+  readonly acesso: Acesso;
+  /** Vira `x-permissao`. */
+  readonly permissao?: string;
+  /** Módulo do plano que a rota exige (`exigirModulo`). Vira `x-modulo`. */
+  readonly modulo?: string;
+  /** Regras de negócio que a rota aplica. Vira `x-regras`. */
+  readonly regras?: readonly CodigoDeRegra[];
+  /** Schema de entrada do corpo: `validador.paraOpenApi()`. */
+  readonly corpo?: ZodType;
+  /** Schema dos parâmetros de caminho que não são UUID (o padrão). */
+  readonly parametros?: ZodType;
+  /** Schema da query string (filtros, cursor, limite). */
+  readonly consulta?: ZodType;
+  /** Listagem com `meta.proximoCursor` (Resposta.lista). */
+  readonly paginada?: boolean;
+  /** Exige o header Idempotency-Key. Vira `x-idempotente`. Toda mutação declara `true`. */
+  readonly idempotente?: boolean;
+  /** Schema do campo `dados` da resposta de sucesso. */
+  readonly resposta: ZodType;
+  /** Status da resposta de sucesso (padrão 200; criação usa 201). */
+  readonly sucesso?: StatusDeSucesso;
+  /** Status de erro que a rota pode devolver, além de 500. */
+  readonly erros: readonly number[];
+  /**
+   * Status não 2xx que a rota devolve com o envelope `{ dados }` (ex.: 500 da saúde com `degradado`).
+   * O contrato descreve esses status como `oneOf` do envelope e do `Erro` (uma exceção ainda vira `Erro`).
+   */
+  readonly respostasComDados?: readonly number[];
+}

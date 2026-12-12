@@ -235,7 +235,7 @@ O `src/openapi/contrato.ts` junta as listas de todos os módulos; `gerador-opena
 
 | Item | Convenção |
 | --- | --- |
-| `info.title` / `version` | `zflow-api` / versão do `package.json`. Descrição: envelope `{ dados, meta }`, erro `{ erro: { codigo, mensagem, detalhes, requestId } }`, cookie `sid` + `X-CSRF-Token` nas mutações, "gerado por `npm run openapi`; não edite à mão" |
+| `info.title` / `version` | `zflow-api` / `VERSAO_API` (`src/config/versao.ts`, a mesma do health check). Descrição: envelope `{ dados, meta }`, erro `{ erro: { codigo, mensagem, detalhes, requestId } }`, cookie `sid` + `X-CSRF-Token` nas mutações, "gerado por `npm run openapi`; não edite à mão" |
 | `servers` | `/api/v1` |
 | `tags` | Por área, em pt-BR: `Saúde`, `Autenticação`, `Organização`, `Equipe`, `Plataforma: empresas`, `Plataforma: planos e assinaturas`, `Arquivos`, `Notificações`, `Cadastros: pessoas`, `Cadastros: plano de contas`, `Cadastros: centros de custo`, `Contas`, `Títulos`, `Aprovações`, `Baixas`, `Movimentações`, `Extratos`, `Conciliação`, `Recorrências`, `Grupo econômico`, `Fluxo de caixa`, `DRE`, `Dashboard`, `Relatórios`, `Exportações`, `Auditoria`, `Cobranças` |
 | `operationId` | `<area>.<acao>` em camelCase, estável: `titulos.criar`, `titulos.listar`, `baixas.registrar`, `conciliacao.desfazer`, `plataforma.organizacoes.aprovar` |
@@ -442,6 +442,8 @@ Ao fechar uma parte com rotas: `contrato/openapi.json` regenerado e commitado + 
 | Teste do catálogo | Toda rota registrada no Express está no contrato e vice-versa; toda mutação tem `idempotente: true` (teste do ZGo) |
 
 **Pronto quando:** `contrato/openapi.json` com `saude` e o CI recusando contrato desatualizado.
+
+**Como ficou (S0.10).** A `RotaDocumentada` (`src/shared/http/documentacao.ts`) ganhou `sucesso` (200 padrão, 201 na criação) e `respostasComDados` (status fora de 2xx que devolvem `{ dados }`, descritos como `oneOf` do envelope e do `Erro`; hoje só o 500 da saúde); `regras` é tipada como `RN-${string}`. O `GeradorOpenApi` recusa `operationId` e método + caminho repetidos e não suporta caminhos opcionais nem curingas do Express 5. `gerar.ts` normaliza CRLF ao comparar (`--verificar`). O teste do catálogo (`src/openapi/__tests__/contrato.test.ts`) percorre a pilha do Express 5 com registro de prefixo na montagem (`rotas-do-express.ts`): sub-router montado fora do registro faz o teste falhar. Saíram do ZGo: `bearerApp`, `X-App-Version` e o 426 (o ZFlow não tem app). `info.version` vem de `VERSAO_API`. Uso do JSON pelo painel: `contrato/README.md`; convenções do gerador: `src/openapi/README.md`.
 
 ### P06 — Identidade e acesso
 

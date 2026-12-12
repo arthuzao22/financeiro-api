@@ -1,0 +1,184 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "zflow-api",
+    "version": "0.1.0",
+    "description": "API do ZFlow, ERP financeiro da Zanart. Respostas de sucesso vêm em { dados, meta? }, erros em { erro: { codigo, mensagem, detalhes, requestId } }.\n\nPainel web: cookie sid + header X-CSRF-Token nas mutações; toda mutação exige Idempotency-Key.\n\nExtensões: x-permissao, x-modulo (módulo do plano), x-idempotente, x-regras (RN-xx) e x-somente-admin-plataforma.\n\nGerado por npm run openapi a partir dos schemas Zod. Não edite à mão."
+  },
+  "servers": [
+    {
+      "url": "/api/v1"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Saúde"
+    }
+  ],
+  "paths": {
+    "/saude": {
+      "get": {
+        "operationId": "saude.verificar",
+        "tags": [
+          "Saúde"
+        ],
+        "summary": "Health check: responde 500 com status degradado se o banco estiver fora",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "object",
+                      "properties": {
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "ok",
+                            "degradado"
+                          ]
+                        },
+                        "banco": {
+                          "type": "boolean"
+                        },
+                        "redis": {
+                          "description": "true pronto, false fora (não muda o status HTTP), null sem Valkey configurado",
+                          "type": [
+                            "boolean",
+                            "null"
+                          ]
+                        },
+                        "versao": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "status",
+                        "banco",
+                        "redis",
+                        "versao"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro interno (erro_interno); o detalhe fica no log com o requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "dados"
+                      ],
+                      "properties": {
+                        "dados": {
+                          "type": "object",
+                          "properties": {
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "ok",
+                                "degradado"
+                              ]
+                            },
+                            "banco": {
+                              "type": "boolean"
+                            },
+                            "redis": {
+                              "description": "true pronto, false fora (não muda o status HTTP), null sem Valkey configurado",
+                              "type": [
+                                "boolean",
+                                "null"
+                              ]
+                            },
+                            "versao": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "status",
+                            "banco",
+                            "redis",
+                            "versao"
+                          ],
+                          "additionalProperties": false
+                        }
+                      }
+                    },
+                    {
+                      "$ref": "#/components/schemas/Erro"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Erro": {
+        "type": "object",
+        "required": [
+          "erro"
+        ],
+        "properties": {
+          "erro": {
+            "type": "object",
+            "required": [
+              "codigo",
+              "mensagem",
+              "detalhes",
+              "requestId"
+            ],
+            "properties": {
+              "codigo": {
+                "type": "string",
+                "description": "Estável, em snake_case: decida a mensagem por ele"
+              },
+              "mensagem": {
+                "type": "string"
+              },
+              "detalhes": {
+                "type": "object",
+                "additionalProperties": true
+              },
+              "requestId": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "cookieSessao": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "sid",
+        "description": "Sessão do painel web"
+      },
+      "csrf": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-CSRF-Token",
+        "description": "Mutações com cookie"
+      }
+    }
+  }
+}

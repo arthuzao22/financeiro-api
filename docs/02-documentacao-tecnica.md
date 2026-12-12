@@ -606,7 +606,9 @@ Formato igual ao ZGo (`{ erro: { codigo, mensagem, detalhes, requestId } }`).
 
 | Método e rota | Permissão · módulo | Corpo / consulta | Resposta | Erros | Sprint |
 | --- | --- | --- | --- | --- | --- |
-| `GET /saude` | pública · — | — | `{ status: 'ok' \| 'degradado', banco: boolean, redis: boolean \| null, versao }`. Só o banco fora derruba o status (500 com `degradado`); Valkey fora mantém 200 com `redis: false`; `null` sem `REDIS_URL` | — | S0.3 |
+| `GET /saude` (`saude.verificar`, tag `Saúde`) | pública · — | — | 200 `{ dados: { status: 'ok' \| 'degradado', banco: boolean, redis: boolean \| null, versao } }`. Só o banco fora derruba o status (500 com o mesmo envelope e `status: 'degradado'`); Valkey fora mantém 200 com `redis: false`; `null` sem `REDIS_URL` | 500: `{ dados }` com `degradado` ou, em exceção, `Erro` (`oneOf` no contrato) | S0.3 · contrato S0.10 |
+
+Usada pelo health check da hospedagem: `versao` é `VERSAO_API` (`src/config/versao.ts`), a mesma do `info.version` do contrato. Sem sessão, sem auditoria.
 
 **Situação por área** (atualizada a cada portão de sprint):
 

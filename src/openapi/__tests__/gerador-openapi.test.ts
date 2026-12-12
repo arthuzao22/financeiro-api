@@ -1,0 +1,325 @@
+import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
+import type { RotaDocumentada } from '../../shared/http/documentacao.js';
+import { GeradorOpenApi } from '../gerador-openapi.js';
+
+const Resposta = z.object({ id: z.uuid() });
+
+const ROTAS: readonly RotaDocumentada[] = [
+  {
+    metodo: 'get',
+    caminho: '/publica',
+    operacao: 'teste.publica',
+    tag: 'Teste',
+    resumo: 'Pública',
+    acesso: 'publica',
+    resposta: Resposta,
+    erros: [],
+  },
+  {
+    metodo: 'get',
+    caminho: '/titulos',
+    operacao: 'titulos.listar',
+    tag: 'Títulos',
+    resumo: 'Lista paginada',
+    acesso: 'sessao',
+    consulta: z.object({ cursor: z.string().optional(), limite: z.string() }),
+    paginada: true,
+    resposta: z.array(Resposta),
+    erros: [401, 403],
+  },
+  {
+    metodo: 'post',
+    caminho: '/titulos/:id/baixar',
+    operacao: 'titulos.baixar',
+    tag: 'Títulos',
+    resumo: 'Baixa',
+    acesso: 'sessao',
+    permissao: 'titulos.baixar',
+    modulo: 'contas_a_pagar',
+    regras: ['RN-13', 'RN-07a'],
+    corpo: z.object({ valor: z.string() }).strict(),
+    idempotente: true,
+    resposta: Resposta,
+    erros: [400, 404, 409, 422],
+  },
+  {
+    metodo: 'patch',
+    caminho: '/plataforma/empresas/:id',
+    operacao: 'plataforma.alterarEmpresa',
+    tag: 'Plataforma',
+    resumo: 'Admin',
+    acesso: 'admin_plataforma',
+    idempotente: true,
+    resposta: Resposta,
+    erros: [],
+  },
+  {
+    metodo: 'get',
+    caminho: '/competencias/:competencia',
+    operacao: 'competencias.obter',
+    tag: 'Títulos',
+    resumo: 'Parâmetro não UUID',
+    acesso: 'sessao',
+    parametros: z.object({ competencia: z.string().regex(/^\d{4}-\d{2}$/) }),
+    resposta: Resposta,
+    erros: [],
+  },
+];
+
+const Documento = z.object({
+  paths: z.record(z.string(), z.record(z.string(), z.record(z.string(), z.unknown()))),
+});
+
+const documento: unknown = new GeradorOpenApi({ titulo: 'teste', versao: '0.0.0', descricao: 'd' }).gerar(
+  ROTAS,
+);
+
+function operacao(caminho: string, metodo: string): Record<string, unknown> {
+  const encontrada = Documento.parse(documento).paths[caminho]?.[metodo];
+  if (encontrada === undefined) throw new Error(`${metodo} ${caminho} ausente`);
+  return encontrada;
+}
+
+describe('GeradorOpenApi', () => {
+  it('monta o cabeçalho OpenAPI 3.1 com servidor /api/v1, tags e esquemas de segurança', () => {
+    expect(documento).toMatchObject({
+      openapi: '3.1.0',
+      info: { title: 'teste', version: '0.0.0', description: 'd' },
+      servers: [{ url: '/api/v1' }],
+      tags: [{ name: 'Teste' }, { name: 'Títulos' }, { name: 'Plataforma' }],
+      components: {
+        securitySchemes: {
+          cookieSessao: { type: 'apiKey', in: 'cookie', name: 'sid' },
+          csrf: { type: 'apiKey', in: 'header', name: 'X-CSRF-Token' },
+        },
+      },
+    });
+  });
+
+  it('rota pública não exige segurança', () => {
+    expect(operacao('/publica', 'get').security).toEqual([]);
+  });
+
+  it('leitura com sessão exige só o cookie; mutação exige cookie e CSRF', () => {
+    expect(operacao('/titulos', 'get').security).toEqual([{ cookieSessao: [] }]);
+    expect(operacao('/titulos/{id}/baixar', 'post').security).toEqual([{ cookieSessao: [], csrf: [] }]);
+  });
+
+  it('admin_plataforma vira x-somente-admin-plataforma, com cookie e CSRF na mutação', () => {
+    const op = operacao('/plataforma/empresas/{id}', 'patch');
+    expect(op['x-somente-admin-plataforma']).toBe(true);
+    expect(op.security).toEqual([{ cookieSessao: [], csrf: [] }]);
+  });
+
+  it('emite x-permissao, x-modulo, x-regras e x-idempotente quando declarados', () => {
+    expect(operacao('/titulos/{id}/baixar', 'post')).toMatchObject({
+      operationId: 'titulos.baixar',
+      tags: ['Títulos'],
+      'x-permissao': 'titulos.baixar',
+      'x-modulo': 'contas_a_pagar',
+      'x-regras': ['RN-13', 'RN-07a'],
+      'x-idempotente': true,
+    });
+  });
+
+  it('não emite extensões que a rota não declarou', () => {
+    const op = operacao('/publica', 'get');
+    for (const extensao of [
+      'x-permissao',
+      'x-modulo',
+      'x-regras',
+      'x-idempotente',
+      'x-somente-admin-plataforma',
+    ]) {
+      expect(op).not.toHaveProperty(extensao);
+    }
+    expect(op).not.toHaveProperty('parameters');
+    expect(op).not.toHaveProperty('requestBody');
+  });
+
+  it('mutação idempotente leva o header Idempotency-Key obrigatório', () => {
+    expect(operacao('/titulos/{id}/baixar', 'post').parameters).toContainEqual(
+      expect.objectContaining({ name: 'Idempotency-Key', in: 'header', required: true }),
+    );
+  });
+
+  it('parâmetro de caminho é uuid por padrão e usa o schema declarado quando há', () => {
+    expect(operacao('/titulos/{id}/baixar', 'post').parameters).toContainEqual({
+      name: 'id',
+      in: 'path',
+      required: true,
+      schema: { type: 'string', format: 'uuid' },
+    });
+    expect(operacao('/competencias/{competencia}', 'get').parameters).toMatchObject([
+      {
+        name: 'competencia',
+        in: 'path',
+        required: true,
+        schema: { type: 'string', pattern: '^\\d{4}-\\d{2}$' },
+      },
+    ]);
+  });
+
+  it('consulta vira parâmetros de query, com required conforme o schema', () => {
+    const parametros = operacao('/titulos', 'get').parameters;
+    expect(parametros).toContainEqual(
+      expect.objectContaining({ name: 'cursor', in: 'query', required: false }),
+    );
+    expect(parametros).toContainEqual(
+      expect.objectContaining({ name: 'limite', in: 'query', required: true }),
+    );
+  });
+
+  it('corpo .strict() gera additionalProperties: false e é obrigatório', () => {
+    expect(operacao('/titulos/{id}/baixar', 'post').requestBody).toMatchObject({
+      required: true,
+      content: { 'application/json': { schema: { type: 'object', additionalProperties: false } } },
+    });
+  });
+
+  it('listagem paginada devolve { dados, meta: { proximoCursor } }', () => {
+    expect(operacao('/titulos', 'get').responses).toMatchObject({
+      200: {
+        content: {
+          'application/json': {
+            schema: {
+              required: ['dados', 'meta'],
+              properties: {
+                dados: { type: 'array' },
+                meta: {
+                  required: ['proximoCursor'],
+                  properties: { proximoCursor: { type: ['string', 'null'] } },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+  });
+
+  it('resposta não paginada devolve só { dados }', () => {
+    const resposta = operacao('/publica', 'get').responses;
+    expect(resposta).toMatchObject({
+      200: { content: { 'application/json': { schema: { required: ['dados'] } } } },
+    });
+    expect(JSON.stringify(resposta)).not.toContain('proximoCursor');
+  });
+
+  it('cada erro declarado, mais o 500, aponta para #/components/schemas/Erro', () => {
+    const respostas = z
+      .record(z.string(), z.unknown())
+      .parse(operacao('/titulos/{id}/baixar', 'post').responses);
+    expect(Object.keys(respostas).sort()).toEqual(['200', '400', '404', '409', '422', '500']);
+    for (const status of ['400', '404', '409', '422', '500']) {
+      expect(respostas[status]).toMatchObject({
+        content: { 'application/json': { schema: { $ref: '#/components/schemas/Erro' } } },
+      });
+    }
+  });
+
+  it('o esquema Erro exige codigo, mensagem, detalhes e requestId', () => {
+    expect(documento).toMatchObject({
+      components: {
+        schemas: {
+          Erro: {
+            required: ['erro'],
+            properties: { erro: { required: ['codigo', 'mensagem', 'detalhes', 'requestId'] } },
+          },
+        },
+      },
+    });
+  });
+
+  it('dois métodos no mesmo caminho ficam na mesma entrada de paths', () => {
+    const leitura: RotaDocumentada = {
+      metodo: 'get',
+      caminho: '/itens',
+      operacao: 'itens.listar',
+      tag: 'Teste',
+      resumo: 'Lista',
+      acesso: 'sessao',
+      resposta: Resposta,
+      erros: [],
+    };
+    const criacao: RotaDocumentada = {
+      ...leitura,
+      metodo: 'post',
+      operacao: 'itens.criar',
+      idempotente: true,
+    };
+    const dois = new GeradorOpenApi({ titulo: 't', versao: '0', descricao: 'd' }).gerar([leitura, criacao]);
+    expect(Object.keys(Documento.parse(dois).paths['/itens'] ?? {})).toEqual(['get', 'post']);
+  });
+
+  describe('status de sucesso, respostas com dados e unicidade', () => {
+    const base: RotaDocumentada = {
+      metodo: 'post',
+      caminho: '/itens',
+      operacao: 'itens.criar',
+      tag: 'Teste',
+      resumo: 'Cria',
+      acesso: 'sessao',
+      idempotente: true,
+      resposta: Resposta,
+      erros: [400],
+    };
+    const gerador = new GeradorOpenApi({ titulo: 't', versao: '0', descricao: 'd' });
+
+    function gerarCom(rotas: readonly RotaDocumentada[]): () => unknown {
+      return () => gerador.gerar(rotas);
+    }
+
+    function respostasDe(rota: RotaDocumentada): Record<string, unknown> {
+      const doc = Documento.parse(gerador.gerar([rota]));
+      return z.record(z.string(), z.unknown()).parse(doc.paths['/itens']?.post?.responses);
+    }
+
+    it('sucesso: 201 vira a chave da resposta de sucesso, sem 200', () => {
+      const respostas = respostasDe({ ...base, sucesso: 201 });
+      expect(Object.keys(respostas).sort()).toEqual(['201', '400', '500']);
+      expect(respostas['201']).toMatchObject({
+        content: { 'application/json': { schema: { required: ['dados'] } } },
+      });
+    });
+
+    it('sem sucesso declarado, a resposta de sucesso é 200', () => {
+      expect(Object.keys(respostasDe(base)).sort()).toEqual(['200', '400', '500']);
+    });
+
+    it('respostasComDados: o status vira oneOf [envelope { dados }, Erro]; os demais só Erro', () => {
+      const respostas = respostasDe({ ...base, respostasComDados: [500] });
+      expect(respostas['500']).toMatchObject({
+        content: {
+          'application/json': {
+            schema: {
+              oneOf: [{ type: 'object', required: ['dados'] }, { $ref: '#/components/schemas/Erro' }],
+            },
+          },
+        },
+      });
+      expect(respostas['400']).toMatchObject({
+        content: { 'application/json': { schema: { $ref: '#/components/schemas/Erro' } } },
+      });
+    });
+
+    it('respostasComDados fora de erros também entra nas respostas', () => {
+      expect(Object.keys(respostasDe({ ...base, erros: [], respostasComDados: [503] })).sort()).toEqual([
+        '200',
+        '500',
+        '503',
+      ]);
+    });
+
+    it('recusa operationId repetido', () => {
+      const outra: RotaDocumentada = { ...base, caminho: '/outros' };
+      expect(gerarCom([base, outra])).toThrow(/operationId repetido no contrato: itens\.criar/);
+    });
+
+    it('recusa método + caminho repetidos com operationId diferente', () => {
+      const outra: RotaDocumentada = { ...base, operacao: 'itens.criarDeNovo' };
+      expect(gerarCom([base, outra])).toThrow(/rota repetida no contrato: post \/itens/);
+    });
+  });
+});
