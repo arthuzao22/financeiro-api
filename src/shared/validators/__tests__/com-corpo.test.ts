@@ -1,9 +1,9 @@
 import express from 'express';
 import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
-import { criarLogger } from '../../../infra/logger.js';
 import { requestId } from '../../../middlewares/request-id.js';
 import { tratarErros } from '../../../middlewares/erros.js';
+import { RastreadorEmMemoria } from '../../../infra/observabilidade/__tests__/rastreador-em-memoria.js';
 import { comCorpo, type AcaoComCorpo } from '../com-corpo.js';
 import { ValidadorDeExemplo, type CorpoExemplo } from './validador-de-exemplo.js';
 
@@ -13,7 +13,7 @@ const montar = (acao: AcaoComCorpo<CorpoExemplo>): express.Express =>
     .use(requestId())
     .use(express.json())
     .post('/', comCorpo(new ValidadorDeExemplo(), acao))
-    .use(tratarErros(criarLogger('silent')));
+    .use(tratarErros(new RastreadorEmMemoria()));
 
 describe('comCorpo', () => {
   it('corpo válido chama a ação com o corpo já validado', async () => {

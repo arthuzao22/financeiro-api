@@ -425,6 +425,13 @@ Ao fechar uma parte com rotas: `contrato/openapi.json` regenerado e commitado + 
 **Contrato:** tag `Saúde`, `saude.verificar`.
 **Testes:** 4 testes HTTP do ZGo (saúde, 404, JSON inválido, erro padronizado); idempotência (repetição, conflito).
 
+**Como ficou (S0.9).** Entregues: `Auditor` (+ `mascararRegistro`), `OutboxPublisher`, `OutboxRepository`, `DespachanteDoOutbox`, `DestinoNoLog`; `IdempotenciaRepository` (porta `ArmazemDeIdempotencia`) e o middleware `idempotencia`; `AgendadorDeJobs`, `Job`, `VarreduraPeriodica`, `src/worker.ts` e `composicao/worker.ts` (sem jobs, só a varredura do outbox); `RastreadorDeErros` com `SentryRastreador`, `LogRastreador` e `filtrarEventoDoSentry`; `LimpezaDeRegistrosService` + `RegistrosVencidosRepository` (esqueleto); `Banco.comSistema` aceita `timeoutMs`. Comportamento: `docs/02` §10 e §13; pendências: `docs/03` S0.9.
+
+- `Solicitante` mínimo (`usuarioId`, `organizacaoId`) nasceu aqui, em `src/shared/http/requisicao.ts` (`req.solicitante`, lido por `solicitanteDa` em `src/shared/http/solicitante.ts`, que responde 401 sem ele); a S1 completa (Ator, origem `painel`).
+- Ficaram do ZGo para depois: `MonitorDoOutbox` e `AlertasEspacados` (com as integrações); `recorteAuditavel` (no primeiro módulo que edita registro, adaptado a `bigint`); `FilaDeTrabalho`/`enfileirar` (S7, `extratos.processar`).
+- `DestinoNoLog` é provisório, até o primeiro consumidor real do outbox (tempo real, notificações).
+- A máscara da auditoria usa a lista `CAMPOS_SENSIVEIS` do logger, que inclui `banco` e `conta`. Se a S3 precisar auditar esses valores, separar as duas listas.
+
 ### P05 — Contrato JSON
 
 | Classe/arquivo | Faz |

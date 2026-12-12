@@ -12,6 +12,7 @@ async function encerrar(sinal: string): Promise<void> {
   container.logger.info({ sinal }, 'encerrando');
   servidor.close();
   await container.banco.encerrar();
+  await container.rastreador.encerrar();
 }
 
 process.once('SIGTERM', () => void encerrar('SIGTERM'));

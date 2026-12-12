@@ -1,9 +1,35 @@
-import type { ErrorRequestHandler, RequestHandler } from 'express';
-import type { Logger } from '../infra/logger.js';
+import type { ErrorRequestHandler, Request, RequestHandler } from 'express';
+import { z } from 'zod';
+import type { RastreadorDeErros } from '../infra/observabilidade/rastreador-de-erros.js';
 import { AppError } from '../shared/errors/index.js';
 import { Resposta } from '../shared/http/resposta.js';
 import { StatusHttp } from '../shared/http/status-http.js';
 import '../shared/http/requisicao.js';
+
+const RotaDoExpress = z.object({ path: z.string() });
+const ROTA_DESCONHECIDA = 'desconhecida';
+
+/** Segmento de prefixo que pode ir ao log: só nome fixo de rota (`api`, `v1`, `contas-a-pagar`). */
+const SEGMENTO_FIXO = /^[a-z][a-z0-9-]*$/;
+
+/**
+ * Molde da rota (`/api/v1/titulos/:id`), nunca o caminho real: ids e valores ficam de fora.
+ * No tratador de erros do app o Express já restaurou `req.baseUrl` (vazio) ao sair do Router;
+ * por isso o prefixo sai do `originalUrl` sem os segmentos que o molde da rota cobre, e
+ * qualquer segmento do prefixo que não seja nome fixo vira `:param`.
+ */
+function moldeDaRota(req: Request): string {
+  const rota = RotaDoExpress.safeParse(req.route);
+  if (!rota.success) return ROTA_DESCONHECIDA;
+  const caminho = req.originalUrl.split('?')[0] ?? '';
+  const segmentos = caminho.split('/').filter(Boolean);
+  const daRota = rota.data.path.split('/').filter(Boolean).length;
+  const prefixo = segmentos
+    .slice(0, Math.max(0, segmentos.length - daRota))
+    .map((segmento) => (SEGMENTO_FIXO.test(segmento) ? segmento : ':param'));
+  const molde = rota.data.path === '/' ? '' : rota.data.path;
+  return `/${prefixo.join('/')}${molde}`.replace(/\/{2,}/g, '/') || '/';
+}
 
 /** Rota inexistente: mesmo formato de erro do resto da API. */
 export function rotaInexistente(): RequestHandler {
@@ -21,10 +47,11 @@ function corpoGrandeDemais(erro: unknown): boolean {
 }
 
 /**
- * Converte qualquer erro na resposta padronizada. Detalhe de erro interno nunca vai ao cliente.
- * O envio ao rastreador de erros (Sentry) entra na S0.9.
+ * Converte qualquer erro na resposta padronizada. Detalhe de erro interno nunca vai ao cliente;
+ * o erro inesperado (500) vai ao rastreador (log e, com `SENTRY_DSN`, Sentry), só com ids e o
+ * molde da rota.
  */
-export function tratarErros(logger: Logger): ErrorRequestHandler {
+export function tratarErros(rastreador: RastreadorDeErros): ErrorRequestHandler {
   return (erro: unknown, req, res, _next) => {
     if (erro instanceof AppError) {
       const contexto = { detalhes: erro.detalhes, requestId: req.requestId };
@@ -45,7 +72,8 @@ export function tratarErros(logger: Logger): ErrorRequestHandler {
         .json(Resposta.erro('json_invalido', 'JSON malformado.', contexto));
       return;
     }
-    logger.error({ err: erro, requestId: req.requestId }, 'erro não tratado');
+    // O rastreador registra no log (`erro inesperado`) e, com DSN, envia ao Sentry.
+    rastreador.capturar(erro, { requestId: req.requestId, metodo: req.method, caminho: moldeDaRota(req) });
     const contexto = { detalhes: {}, requestId: req.requestId };
     res.status(StatusHttp.ERRO_INTERNO).json(Resposta.erro('erro_interno', 'Erro interno.', contexto));
   };

@@ -1,10 +1,23 @@
 import type { Request } from 'express';
 
+/**
+ * Quem fez a requisição, no mínimo que a infraestrutura transversal (idempotência) precisa.
+ * Quem preenche é o módulo de identidade (S1: `autenticar` + `contextoOrg`); a sessão e o `Ator`
+ * completos chegam junto e satisfazem esta forma.
+ */
+export interface Solicitante {
+  readonly usuarioId: string;
+  /** Empresa ativa da sessão (null antes de escolher uma ou nas rotas sem empresa). */
+  readonly organizacaoId: string | null;
+}
+
 // Campos que os middlewares acrescentam à requisição do Express.
 // A sessão, o ator e o admin da plataforma entram com o módulo de identidade (S1).
 declare module 'express-serve-static-core' {
   interface Request {
     requestId: string;
+    /** Preenchido pela autenticação (S1); ausente em rota pública. */
+    solicitante?: Solicitante;
   }
 }
 

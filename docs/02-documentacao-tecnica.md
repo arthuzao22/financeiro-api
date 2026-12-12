@@ -422,6 +422,14 @@ Cada registro guarda: organização, usuário (ou sistema), ação, entidade, **
 | `plataforma.faturar-mes` · `plataforma.faturas-vencidas` | Diário | Do ZGo, adaptados a planos |
 | `limpeza` | Diário, 04h | Do ZGo |
 
+**Como ficou (S0.9).** O worker (`npm run worker`, `src/worker.ts`) sobe sem jobs agendados; o pg-boss usa por enquanto a conexão de migração (papel próprio pendente: `docs/03` S0.9). `outbox.monitorar` e `limpeza` ainda não estão agendados (mesma nota).
+
+- **Outbox.** Não é job do pg-boss: é uma varredura de 1 s (`VarreduraPeriodica`) que esvazia o outbox enquanto houver entrega. Lote de 20 com `FOR UPDATE SKIP LOCKED`, transação de no máximo 15 s, em contexto de sistema. Falha soma uma tentativa e grava em `ultimo_erro` só `Nome` ou `Nome:codigo` (até 300 caracteres, nunca a mensagem). Na 10ª tentativa o evento sai da fila e o rastreador alerta (`evento do outbox desistido`). Um evento pode sair duas vezes (COMMIT falhou depois da entrega): o destino tolera repetição. O destino atual é o log (`DestinoNoLog`), até existir consumidor real.
+- **Idempotência.** A chave vale por usuário + empresa ativa + método + URL com a query; o corpo entra por hash SHA-256 do JSON com as chaves ordenadas. Validade de 48 h. Resposta 5xx libera a chave (o cliente pode repetir). Por isso a chave do header não basta para dinheiro: toda escrita financeira tem também uma chave natural única no banco (§7). Códigos em §13.
+- **Limpeza** (`LimpezaDeRegistrosService`, esqueleto): apaga em lotes de 5.000, em contexto de sistema, eventos do outbox processados há mais de 30 dias (o desistido fica) e chaves de idempotência vencidas. Nunca toca dado financeiro nem auditoria.
+- **Observabilidade.** `RastreadorDeErros`: `SentryRastreador` só quando `SENTRY_DSN` existe; sem ele, `LogRastreador` (log com `alerta: true`). Erro 500 da API e falha de job vão ao rastreador com ids e o molde da rota (`/api/v1/titulos/:id`), nunca o caminho real. O `beforeSend` troca a mensagem de erro do Prisma/Postgres por `nome código` e só deixa passar os extras `requestId`, `metodo`, `caminho`, `job`, `varredura`, `eventoId`, `tipo` e `codigo`.
+- **Auditoria** (§9): o `Auditor` troca por `[redigido]` o valor de todo campo sensível de `antes`/`depois`, em qualquer nível (mesma lista da redação do logger), e corta o `user_agent` em 512 caracteres.
+
 ---
 
 ## 11. Integrações
@@ -508,11 +516,13 @@ Formato igual ao ZGo (`{ erro: { codigo, mensagem, detalhes, requestId } }`).
 
 | HTTP | Códigos |
 | --- | --- |
-| 400 | `validacao` (`ErroValidacao.deZod`, com `detalhes.campos`; inclui justificativa acima de 500 caracteres), `cursor_invalido` (cursor de listagem adulterado ou ilegível), `dinheiro_invalido`, `percentual_invalido`, `documento_invalido`, `competencia_invalida`, `data_invalida`, `periodo_invalido`, `fuso_invalido` (lançados como `ErroValidacao` pelos value objects de `domain/valores`; nos schemas da API a entrada é conferida antes e o erro sai como `validacao` com o caminho do campo), `acao_desconhecida` (ação que a máquina não tem), `estado_desconhecido` (status gravado fora da máquina) (§8) |
+| 400 | `validacao` (`ErroValidacao.deZod`, com `detalhes.campos`; inclui justificativa acima de 500 caracteres), `cursor_invalido` (cursor de listagem adulterado ou ilegível), `dinheiro_invalido`, `percentual_invalido`, `documento_invalido`, `competencia_invalida`, `data_invalida`, `periodo_invalido`, `fuso_invalido` (lançados como `ErroValidacao` pelos value objects de `domain/valores`; nos schemas da API a entrada é conferida antes e o erro sai como `validacao` com o caminho do campo), `acao_desconhecida` (ação que a máquina não tem), `estado_desconhecido` (status gravado fora da máquina) (§8), `idempotency_key_obrigatoria` (mutação sem o header `Idempotency-Key` ou fora do formato `^[\w-]{8,100}$`) |
 | 401 | `nao_autenticado` (`ErroNaoAutenticado`) |
-| 403 | `sem_permissao` (`ErroPermissao`, `detalhes.permissao`), `origem_nao_permitida` (transição não aceita a origem; §8), `modulo_inativo`, `aprovador_e_criador`, `sem_vinculo_grupo`, `sem_permissao_contraparte` |
-| 409 | `estado_alterado` (`ErroConflito`; o cliente relê e tenta de novo), `transicao_invalida` (`ErroTransicao`), `linha_digitavel_duplicada`, `extrato_ja_importado`, `estorno_existente` |
+| 403 | `sem_permissao` (`ErroPermissao`, `detalhes.permissao`), `sem_organizacao_ativa` (rota de empresa sem empresa ativa na sessão), `origem_nao_permitida` (transição não aceita a origem; §8), `modulo_inativo`, `aprovador_e_criador`, `sem_vinculo_grupo`, `sem_permissao_contraparte` |
+| 409 | `estado_alterado` (`ErroConflito`; o cliente relê e tenta de novo), `idempotencia_conflito` (mesma `Idempotency-Key` com outro corpo, URL ou empresa), `requisicao_em_andamento` (a primeira requisição com a chave ainda não terminou; tente de novo em instantes), `transicao_invalida` (`ErroTransicao`), `linha_digitavel_duplicada`, `extrato_ja_importado`, `estorno_existente` |
 | 422 | `possivel_duplicidade` (com `detalhes.existentes`), `aprovacao_pendente`, `rateio_nao_fecha`, `baixa_acima_do_saldo`, `baixa_acima_do_aprovado`, `conciliacao_soma_diferente`, `titulo_com_baixas`, `categoria_sem_linha_dre`, `contas_de_grupos_diferentes`, `justificativa_obrigatoria` (RN-17/D20: ausente ou com menos de 10 caracteres após aparar; `detalhes.minimo`) |
+
+**Repetição idempotente (S0.9).** A mesma `Idempotency-Key` com o mesmo corpo devolve o status e o corpo da primeira resposta, com o header `idempotent-replayed: true`. Regras da chave em §10.
 
 ---
 

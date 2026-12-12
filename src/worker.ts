@@ -1,0 +1,25 @@
+// npm run worker: processo separado da API que roda os jobs agendados e as varreduras (outbox).
+import { montarWorker } from './composicao/worker.js';
+import { Env } from './config/env.js';
+import { montarContainer } from './container.js';
+
+const env = Env.carregar(process.env);
+const container = montarContainer(env);
+const { logger, banco, rastreador } = container;
+const { agendador, jobs, varreduras } = montarWorker(container);
+
+await agendador.iniciar(jobs);
+for (const varredura of varreduras) varredura.iniciar();
+logger.info({ jobs: jobs.length, varreduras: varreduras.length }, 'worker no ar');
+
+async function encerrar(sinal: string): Promise<void> {
+  logger.info({ sinal }, 'encerrando worker');
+  for (const varredura of varreduras) await varredura.parar();
+  await agendador.parar();
+  await banco.encerrar();
+  await rastreador.encerrar();
+  logger.info('worker encerrado');
+}
+
+process.once('SIGTERM', () => void encerrar('SIGTERM'));
+process.once('SIGINT', () => void encerrar('SIGINT'));

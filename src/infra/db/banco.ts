@@ -5,6 +5,12 @@ import { PrismaClient, type Prisma } from './generated/client.js';
 export type Tx = Prisma.TransactionClient;
 export type { AdminNoBanco, AtorNoBanco, ContextoBanco };
 
+/** Limites da transação (padrão do Prisma: 2 s para pegar conexão, 5 s de duração). */
+export interface OpcoesDeTransacao {
+  /** Duração máxima; passado disso, o Prisma desfaz a transação. */
+  readonly timeoutMs?: number;
+}
+
 const LIGADO = 'on';
 const DESLIGADO = '';
 
@@ -17,7 +23,11 @@ export class Banco {
   private readonly prisma: PrismaClient;
 
   constructor(urlConexao: string) {
-    this.prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: urlConexao }) });
+    // Mensagem mínima: sem o trecho do código nem os argumentos da consulta no `message`.
+    this.prisma = new PrismaClient({
+      adapter: new PrismaPg({ connectionString: urlConexao }),
+      errorFormat: 'minimal',
+    });
   }
 
   /** Tudo que é de uma empresa (o padrão dos services). */
@@ -41,15 +51,20 @@ export class Banco {
   }
 
   /** Só no worker: outbox, jobs e provedores. Nunca numa requisição. */
-  async comSistema<T>(operacao: (tx: Tx) => Promise<T>): Promise<T> {
-    return this.comContexto({ organizacaoId: null, usuarioId: null, sistema: true }, operacao);
+  async comSistema<T>(operacao: (tx: Tx) => Promise<T>, opcoes: OpcoesDeTransacao = {}): Promise<T> {
+    return this.comContexto({ organizacaoId: null, usuarioId: null, sistema: true }, operacao, opcoes);
   }
 
-  async comContexto<T>(contexto: ContextoBanco, operacao: (tx: Tx) => Promise<T>): Promise<T> {
+  async comContexto<T>(
+    contexto: ContextoBanco,
+    operacao: (tx: Tx) => Promise<T>,
+    opcoes: OpcoesDeTransacao = {},
+  ): Promise<T> {
+    const limites = opcoes.timeoutMs === undefined ? {} : { timeout: opcoes.timeoutMs };
     return this.prisma.$transaction(async (tx) => {
       await this.definirContexto(tx, contexto);
       return operacao(tx);
-    });
+    }, limites);
   }
 
   /** Banco fora ou lento responde `false`: quem decide o status HTTP é o health check. */

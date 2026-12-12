@@ -2,9 +2,10 @@ import { pino, type DestinationStream, type Logger } from 'pino';
 
 /**
  * Campos sensíveis do ZFlow: credenciais, documentos e dados bancários.
- * Redigidos na raiz do objeto logado e até dois níveis abaixo.
+ * Redigidos na raiz do objeto logado e até dois níveis abaixo; o `Auditor` mascara os mesmos
+ * em `antes`/`depois`.
  */
-const CAMPOS_SENSIVEIS = [
+export const CAMPOS_SENSIVEIS: readonly string[] = [
   // Credenciais e sessão
   'senha',
   'senhaAtual',
@@ -44,9 +45,12 @@ const CAMPOS_REDIGIDOS = [
   ...CAMPOS_SENSIVEIS.flatMap((campo) => [campo, `*.${campo}`, `*.*.${campo}`]),
 ];
 
+/** Texto que substitui o valor de um campo sensível (log e auditoria). */
+export const VALOR_REDIGIDO = '[redigido]';
+
 /** `destino` só nos testes; sem ele, o log vai para a saída padrão. */
 export function criarLogger(nivel: string, destino?: DestinationStream): Logger {
-  const opcoes = { level: nivel, redact: { paths: CAMPOS_REDIGIDOS, censor: '[redigido]' } };
+  const opcoes = { level: nivel, redact: { paths: CAMPOS_REDIGIDOS, censor: VALOR_REDIGIDO } };
   return destino === undefined ? pino(opcoes) : pino(opcoes, destino);
 }
 

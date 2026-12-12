@@ -20,7 +20,7 @@ export class App {
     app.use(express.json({ limit: LIMITE_CORPO }));
     app.use('/api/v1', this.rotasV1());
     app.use(rotaInexistente());
-    app.use(tratarErros(this.container.logger));
+    app.use(tratarErros(this.container.rastreador));
     return app;
   }
 
