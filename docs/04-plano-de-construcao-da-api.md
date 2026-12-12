@@ -52,7 +52,7 @@ flowchart LR
 
 | Camada | Tecnologia (versão de referência do ZGo em 11/12/2026) | Papel |
 | --- | --- | --- |
-| Runtime | Node `>=22` (CI e Render em 24), ESM (`"type": "module"`) | — |
+| Runtime | Node `>=22` (CI, imagem e Render em 22), ESM (`"type": "module"`) | — |
 | Linguagem | TypeScript `~5.9`, `strict` + `noUncheckedIndexedAccess` | Tipos sem brecha |
 | HTTP | Express `^5.1`, Helmet `^8`, cookie-parser, express-rate-limit `^8` + rate-limit-redis | Servidor e segurança HTTP |
 | Validação | Zod `^4` | Entrada, respostas e contrato (o mesmo schema serve aos três) |
@@ -368,6 +368,8 @@ Ao fechar uma parte com rotas: `contrato/openapi.json` regenerado e commitado + 
 - `CLAUDE.md` e `.claude/` adaptados (protocolo de execução do 03).
 
 **Pronto quando:** `npm install`, `npm run lint`, `npm run typecheck` passam; CI verde com zero testes de domínio.
+
+**Como ficou (S0.11).** CI com dois jobs (`verificar`, com Postgres 16 e Valkey 8 e o `docker/init` local; `imagem`, só `docker build --target runtime`), `Dockerfile` em dois alvos (`ferramentas`, `runtime`) em Node 22 e `render.yaml` sem deploy, com a URL da aplicação derivada de `DATABASE_URL_MIGRACAO` + `APP_DB_USUARIO`/`APP_DB_SENHA` no `env.ts`. Detalhes: `docs/02` §1.1; bloqueantes do deploy: `docs/03` S0.11.
 
 ### P02 — Núcleo OO compartilhado
 

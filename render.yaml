@@ -1,0 +1,143 @@
+# Blueprint do Render (modelo do ZGo; docs/04 A.2 e P20). ESCRITO NA S0.11, SEM DEPLOY: este arquivo
+# só vale quando alguém criar o Blueprint no painel do Render, e isso é do P20, com confirmação.
+# API e worker no mesmo commit; o Postgres e o Key Value só aceitam conexão pela rede privada.
+# Subdomínio da API a confirmar (api-zflow.zanart.com.br): configurar no painel quando houver deploy.
+# O painel zflow-web ainda não existe; o serviço dele entra aqui quando o repositório existir.
+#
+# ANTES DO PRIMEIRO DEPLOY (bloqueantes, docs/03 S0.9 e S0.11):
+#   1. `npm run db:papeis` aponta para src/garantir-papeis.ts, que ainda não existe: o preDeploy
+#      abaixo falha até ele ser escrito (cria ou atualiza zflow_app e o login zflow_api com APP_DB_SENHA).
+#   2. O pg-boss do worker usa hoje DATABASE_URL_MIGRACAO (o dono do schema). O zflow-worker NÃO vai
+#      para produção antes do papel zflow_jobs (dono só do schema pgboss) e de DATABASE_URL_JOBS.
+#      Quando existirem: no worker, troque DATABASE_URL_MIGRACAO por DATABASE_URL_JOBS (sync: false) e
+#      DATABASE_URL (sync: false, usuário zflow_api) e remova o preDeployCommand dele (a API migra).
+#
+# Planos do piloto (IDs atuais do Blueprint), preço de lista por mês sem a taxa do workspace:
+#   zflow-db      0.1c-256mb  US$ 6 + disco 15 GB x US$ 0,30 = US$ 10,50
+#   zflow-kv      256mb       US$ 10
+#   zflow-api     0.5c-512mb  US$ 7
+#   zflow-worker  0.5c-512mb  US$ 7
+#   total aproximado          US$ 34,50
+# Para crescer: banco em 0.5c-1g sem perder dado; o disco só aumenta.
+databases:
+  - name: zflow-db
+    # Pago (o free expira em 30 dias e não tem backup): PITR de 3 dias no workspace Hobby, 7 no Pro,
+    # e backup lógico diário guardado por 7 dias.
+    plan: 0.1c-256mb
+    region: virginia
+    postgresMajorVersion: '16'
+    databaseName: zflow
+    user: zflow_owner # dono do schema: só migrations, papéis e (por enquanto) o pg-boss
+    ipAllowList: [] # sem acesso externo; liberar um IP por vez para o teste de restauração
+
+envVarGroups:
+  - name: zflow-comum
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: '22'
+      - key: COOKIE_SEGREDO
+        generateValue: true
+      # Senha do login zflow_api (RLS). `npm run db:papeis` cria ou atualiza o papel a cada deploy.
+      # Sem DATABASE_URL, o env.ts monta a URL da aplicação a partir de DATABASE_URL_MIGRACAO
+      # trocando usuário e senha por APP_DB_USUARIO (padrão zflow_api) e APP_DB_SENHA.
+      - key: APP_DB_SENHA
+        generateValue: true
+
+services:
+  # Key Value (Valkey): rate limit e adaptador do Socket.IO. Estado efêmero: perder as chaves não
+  # perde dado de negócio. Pago: o workspace só admite um Key Value free e ele já é de outro projeto.
+  - type: keyvalue
+    name: zflow-kv
+    plan: 256mb
+    region: virginia # a mesma da API e do worker: rede privada
+    maxmemoryPolicy: volatile-lru # só despeja chaves com TTL (todas as da API têm)
+    ipAllowList: [] # só rede privada do Render
+
+  - type: web
+    name: zflow-api
+    runtime: node
+    # Pago: o preDeployCommand (migrations) só roda em instância paga, e o free hiberna
+    plan: 0.5c-512mb
+    region: virginia
+    branch: main
+    autoDeployTrigger: checksPass # só publica depois do CI verde (jobs verificar e imagem)
+    buildCommand: npm ci --include=dev && npm run build
+    # Papéis antes das migrations: as migrations dão GRANT para zflow_app. Ambos com o dono.
+    preDeployCommand: npm run db:papeis && npm run db:migrate
+    startCommand: npm start
+    healthCheckPath: /api/v1/saude
+    envVars:
+      - fromGroup: zflow-comum
+      # Dono do schema: preDeploy (papéis e migrations). Em tempo de execução a API conecta como
+      # zflow_api (URL derivada no env.ts), mas a variável fica no ambiente do processo.
+      - key: DATABASE_URL_MIGRACAO
+        fromDatabase:
+          name: zflow-db
+          property: connectionString
+      - key: REDIS_URL # obrigatória em produção: rate limit e adaptador do Socket.IO
+        fromService:
+          type: keyvalue
+          name: zflow-kv
+          property: connectionString
+      - key: PROXIES_CONFIAVEIS
+        value: '1'
+      - key: WEB_ORIGEM # endereço do painel zflow-web (CORS e cookie da sessão)
+        sync: false
+      - key: SMTP_URL # obrigatória em produção
+        sync: false
+      - key: EMAIL_REMETENTE
+        sync: false
+      - key: SENTRY_DSN
+        sync: false
+      - key: BLOB_READ_WRITE_TOKEN # store privado do Vercel Blob (arquivos)
+        sync: false
+      # Chave dos segredos dos provedores (Asaas): 32 bytes em base64, o MESMO valor na API e no
+      # worker (grupo de ambiente não aceita sync: false, por isso fica repetida nos dois serviços).
+      - key: INTEGRACOES_CHAVE_CIFRA
+        sync: false
+      - key: INTEGRACOES_CHAVE_CIFRA_ANTERIOR # só na rotação; remover 24 h depois da troca
+        sync: false
+
+  # NÃO PUBLICAR antes do papel zflow_jobs + DATABASE_URL_JOBS (ver o cabeçalho, item 2).
+  - type: worker
+    name: zflow-worker
+    runtime: node
+    plan: 0.5c-512mb # worker não tem plano free
+    region: virginia
+    branch: main
+    autoDeployTrigger: checksPass
+    buildCommand: npm ci --include=dev && npm run build
+    # Idempotente e com trava do Prisma: se o worker subir antes da API, o banco já está em dia.
+    # Sai daqui junto com DATABASE_URL_MIGRACAO quando o papel zflow_jobs existir.
+    preDeployCommand: npm run db:papeis && npm run db:migrate
+    startCommand: npm run start:worker # dist/worker.js (o `npm run worker` é o de desenvolvimento, com tsx)
+    envVars:
+      - fromGroup: zflow-comum
+      # Provisório: pg-boss e preDeploy com o dono do schema (achado de segurança da S0.9).
+      - key: DATABASE_URL_MIGRACAO
+        fromDatabase:
+          name: zflow-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: zflow-kv
+          property: connectionString
+      - key: WEB_ORIGEM # links nos e-mails dos jobs
+        sync: false
+      - key: SMTP_URL # obrigatória em produção (o env.ts exige também no worker)
+        sync: false
+      - key: EMAIL_REMETENTE
+        sync: false
+      - key: SENTRY_DSN
+        sync: false
+      - key: BLOB_READ_WRITE_TOKEN # exportações geradas pelo worker
+        sync: false
+      # Chave dos segredos dos provedores (Asaas): 32 bytes em base64, o MESMO valor na API e no
+      # worker (grupo de ambiente não aceita sync: false, por isso fica repetida nos dois serviços).
+      - key: INTEGRACOES_CHAVE_CIFRA
+        sync: false
+      - key: INTEGRACOES_CHAVE_CIFRA_ANTERIOR # só na rotação; remover 24 h depois da troca
+        sync: false

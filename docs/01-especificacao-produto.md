@@ -307,6 +307,7 @@ Todos filtráveis e **exportáveis em Excel (.xlsx), CSV e PDF**. Exportações 
 | P-16 | Empresa que entra num grupo com assinatura já tendo assinatura própria; consolidado de grupo sem assinatura de grupo | Ao entrar no grupo com assinatura vigente, a assinatura própria é encerrada no fim do mês pago (sem cobrança dupla). Grupo **sem** assinatura própria: o consolidado só fica disponível se **todas** as empresas do grupo tiverem o módulo Grupos no plano |
 | P-14 | Planilha Gbox do primeiro cliente | Necessária para validar o plano de contas padrão e o importador histórico |
 | P-15 | Retenção e LGPD dos dados de pessoas (clientes/fornecedores PF) | Dados de PF mantidos enquanto houver título; anonimização sob pedido, preservando os valores |
+| P-18 | Região dos dados (LGPD): o Render não tem região no Brasil (o `render.yaml` usa `virginia`, EUA) e o Vercel Blob (arquivos) também fica fora do país; guardar ali dados de clientes, fornecedores e usuários é transferência internacional (LGPD art. 33) | Duas saídas: **(a)** aceitar e registrar a base legal do art. 33 e as cláusulas de proteção de dados do Render e do Vercel (contrato e política de privacidade do ZFlow); **(b)** trocar por provedor com região no Brasil (banco, Key Value, API, worker e arquivos). Sem proposta fechada: **decisão sua antes do P20 (S13.4, primeiro deploy)** |
 
 ---
 

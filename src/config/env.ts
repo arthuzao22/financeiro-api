@@ -95,8 +95,15 @@ export class Env {
 
   private static exigirEmProducao(valores: ValoresEnv): void {
     const faltando = OBRIGATORIAS_EM_PRODUCAO.filter((nome) => valores[nome] === undefined);
-    if (faltando.length === 0) return;
-    const campos = faltando.map((caminho) => ({ caminho, mensagem: 'Obrigatória em produção' }));
+    const campos: { caminho: string; mensagem: string }[] = faltando.map((caminho) => ({
+      caminho,
+      mensagem: 'Obrigatória em produção',
+    }));
+    // Sem WEB_ORIGEM o padrão é o localhost do Vite: em produção o painel precisa ser https.
+    if (new URL(valores.WEB_ORIGEM).protocol !== 'https:') {
+      campos.push({ caminho: 'WEB_ORIGEM', mensagem: 'Em produção, a origem do painel precisa ser https' });
+    }
+    if (campos.length === 0) return;
     throw new ErroValidacao('validacao', campos);
   }
 

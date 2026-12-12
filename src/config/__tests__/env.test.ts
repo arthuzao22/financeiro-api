@@ -9,7 +9,12 @@ const CHAVE = Buffer.alloc(32, 7).toString('base64');
 const OUTRA_CHAVE = Buffer.alloc(32, 9).toString('base64');
 
 const base = { ...SEGREDOS, DATABASE_URL: 'postgresql://a:b@c:5432/d' };
-const producao = { ...base, NODE_ENV: 'production', SMTP_URL: 'smtp://u:s@smtp.interno:587' };
+const producao = {
+  ...base,
+  NODE_ENV: 'production',
+  SMTP_URL: 'smtp://u:s@smtp.interno:587',
+  WEB_ORIGEM: 'https://painel.zflow.test',
+};
 
 const camposDoErro = (carregar: () => unknown): unknown => {
   try {
@@ -80,13 +85,24 @@ describe('Env: REDIS_URL', () => {
     expect(Env.carregar(base).valores.REDIS_URL).toBeUndefined();
   });
 
-  it('em produção sem SMTP_URL nem REDIS_URL, lista as duas', () => {
+  it('em produção sem SMTP_URL, REDIS_URL nem WEB_ORIGEM https, lista as três', () => {
     expect(camposDoErro(() => Env.carregar({ ...base, NODE_ENV: 'production' }))).toEqual({
       campos: [
         { caminho: 'SMTP_URL', mensagem: 'Obrigatória em produção' },
         { caminho: 'REDIS_URL', mensagem: 'Obrigatória em produção' },
+        { caminho: 'WEB_ORIGEM', mensagem: 'Em produção, a origem do painel precisa ser https' },
       ],
     });
+  });
+
+  it('em produção recusa WEB_ORIGEM http (inclusive o localhost padrão) e aceita https', () => {
+    const comRedis = { ...producao, REDIS_URL: 'redis://redis.interno:6379/0' };
+    expect(camposDoErro(() => Env.carregar({ ...comRedis, WEB_ORIGEM: 'http://painel.zflow.test' }))).toEqual(
+      {
+        campos: [{ caminho: 'WEB_ORIGEM', mensagem: 'Em produção, a origem do painel precisa ser https' }],
+      },
+    );
+    expect(Env.carregar(comRedis).valores.WEB_ORIGEM).toBe('https://painel.zflow.test');
   });
 
   it('aceita redis:// e rediss:// e recusa outro esquema', () => {

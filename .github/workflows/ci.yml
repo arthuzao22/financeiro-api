@@ -1,0 +1,80 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# O token do GitHub só lê o repositório: nenhum job publica, comenta ou escreve.
+permissions:
+  contents: read
+
+# Um push novo na mesma branch cancela a execução anterior (o resultado dela não vale mais).
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verificar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      # Mesmo Postgres do docker-compose.yml: dono zflow_owner, banco zflow. O passo "Papéis e
+      # bancos" roda o docker/init (papéis zflow_app e zflow_api, bancos zflow_teste e zflow_shadow).
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: zflow_owner
+          POSTGRES_PASSWORD: dev
+          POSTGRES_DB: zflow
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U zflow_owner -d zflow"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: valkey/valkey:8-alpine
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "valkey-cli ping"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    # Senhas "dev" só existem neste contêiner descartável (as mesmas do .env.example).
+    env:
+      TEST_DATABASE_URL: postgres://zflow_api:dev@localhost:5432/zflow_teste
+      TEST_DATABASE_URL_MIGRACAO: postgres://zflow_owner:dev@localhost:5432/zflow_teste
+      SHADOW_DATABASE_URL: postgres://zflow_owner:dev@localhost:5432/zflow_shadow
+      TEST_REDIS_URL: redis://localhost:6379/1
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci # legacy-peer-deps vem do .npmrc; o postinstall roda prisma generate
+      - name: Papéis e bancos (o mesmo docker/init do ambiente local)
+        run: psql -v ON_ERROR_STOP=1 postgres://zflow_owner:dev@localhost:5432/zflow -f docker/init/01-usuario-da-api.sql
+      - name: schema.prisma em dia com as migrations
+        run: npm run db:verificar
+      - name: Dependências de produção sem vulnerabilidade alta ou crítica
+        run: npm run audit
+      - run: npm run lint
+      - run: npm run typecheck
+      - name: contrato/openapi.json em dia com o código
+        run: npm run openapi:verificar
+      - run: npx prettier --check .
+      - run: npm test
+      - run: npm run test:int
+      - run: npm run build
+
+  # A imagem (Dockerfile, alvo runtime) constrói. Sem push. O Render não usa esta imagem
+  # (runtime node), mas o autoDeployTrigger checksPass espera este job também: Dockerfile
+  # quebrado segura o deploy.
+  imagem:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: docker build --target runtime -t zflow-api:ci .

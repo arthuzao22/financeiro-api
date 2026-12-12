@@ -109,7 +109,9 @@ Objetivo: um repositório que roda, testa e publica o contrato, com a infraestru
 - [x] **S0.10 Contrato.** `openapi/` (`RotaDocumentada`, `gerar.ts`, `contrato.ts`), `npm run openapi` e `openapi:verificar`; `contrato/openapi.json` só com `saude`.
   - Verificação: verde (`db:verificar`, `audit`, `lint`, `typecheck`, `openapi:verificar`, `prettier`, `test` 797, `test:int` 103, `build`). Como ficou: `docs/04` P05; uso do JSON: `contrato/README.md`.
   - Ficou para depois: (a) `permissao` e `modulo` da `RotaDocumentada` são `string` até os catálogos (`Permissao` na S1, `Modulo` na S2.2), quando passam ao tipo do catálogo. (b) Servir `GET /api/v1/openapi.json` não foi feito (não pedido); se for querido, só em dev ou atrás de sessão.
-- [ ] **S0.11 CI e empacotamento.** `.github/workflows/ci.yml` (mesma ordem do ZGo, com serviços Postgres e Valkey), `Dockerfile`, `test/preparar-banco-de-teste.ts`. `render.yaml` escrito, **sem deploy**.
+- [x] **S0.11 CI e empacotamento.** `.github/workflows/ci.yml` (mesma ordem do ZGo, com serviços Postgres e Valkey), `Dockerfile`, `test/preparar-banco-de-teste.ts`. `render.yaml` escrito, **sem deploy**.
+  - Verificação: verde (`db:verificar`, `audit`, `lint`, `typecheck`, `openapi:verificar`, `prettier`, `test` 798, `test:int` 103, `build`). A sequência do CI foi simulada localmente com Postgres 16 e Valkey descartáveis; `docker build` ok e `/api/v1/saude` 200 no contêiner. O `render.yaml` só foi escrito (sem deploy); o CI no GitHub só roda no primeiro push, que é seu. Configuração e serviços: `docs/02` §1.1; como ficou: `docs/04` P01.
+  - Ficou para depois (bloqueantes do deploy, P20/S13.4): (a) os scripts `db:papeis` (`src/garantir-papeis.ts`), `db:conferir` e `plataforma:admin` apontam para arquivos que não existem: o `preDeployCommand` falharia. (b) O worker não vai a produção antes do papel `zflow_jobs` e de `DATABASE_URL_JOBS` (S0.9 b). (c) A credencial do dono fica no ambiente da API em tempo de execução (o `env.ts` deriva `DATABASE_URL` de `DATABASE_URL_MIGRACAO`): exige passo de migração separado ou decisão. (d) Fixar as actions por SHA e as imagens por digest; validar `PROXIES_CONFIAVEIS=1` no primeiro deploy; planos e região do Render a confirmar (região: P-18).
 - [ ] **S0.12 Regras para agentes.** `CLAUDE.md` na raiz (modelo do ZGo + o protocolo de execução acima) e `.claude/` adaptado (agentes, `rules/api.md`, `rules/banco-de-dados.md` com as regras financeiras, `rules/testes.md`, hook de bash só leitura). Docs `01`, `02` e `03` em `docs/`.
 
 **Portão S0:** `npm run dev` responde em `/api/v1/saude`; CI verde no GitHub; RLS falha fechada comprovada.
@@ -320,6 +322,7 @@ Objetivo: um repositório que roda, testa e publica o contrato, com a infraestru
 | P-06 (vencidos na projeção), P-11 (inadimplência) | S10 | Você |
 | P-03 (cobrança no MVP) e conta sandbox Asaas | S12 | Você |
 | P-02 (provedor de pagamento), P-08 (fechamento de período) | Depois do MVP | Você |
+| P-18 (região dos dados e LGPD: Render e Vercel Blob fora do Brasil) | S13.4 (antes do primeiro deploy) | Você |
 
 ## Definição de pronto
 

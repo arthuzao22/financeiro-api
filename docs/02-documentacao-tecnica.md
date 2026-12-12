@@ -25,6 +25,34 @@
 
 **Bancos separados (D1):** o ZFlow tem banco, papéis de banco, Redis e storage próprios. Nenhuma tabela é compartilhada com o ZGo. O que se reaproveita é **código**, não dados.
 
+### 1.1 Configuração, CI e deploy (S0.11)
+
+**Variáveis de ambiente.** A lista completa, com comentários, está no `.env.example`; o esquema validado na subida é o `src/config/env.ts` (se faltar algo, a API e o worker não iniciam). Comportamentos que não aparecem no exemplo:
+
+| Variável | Regra |
+| --- | --- |
+| `DATABASE_URL` | Login `zflow_api` (membro de `zflow_app`, sujeito ao RLS). Explícita, sempre vence |
+| `APP_DB_USUARIO`, `APP_DB_SENHA` | **Só no Render.** Sem `DATABASE_URL`, o `env.ts` monta a URL da aplicação a partir de `DATABASE_URL_MIGRACAO`, trocando usuário e senha por estes (usuário padrão `zflow_api`; senha com no mínimo 24 caracteres, gerada pelo Render). Localmente ficam comentadas |
+| `WEB_ORIGEM` | Em produção precisa ser `https` (o padrão é o localhost do Vite, que é recusado) |
+| `SMTP_URL`, `REDIS_URL` | Obrigatórias em produção (API e worker) |
+| `PROXIES_CONFIAVEIS` | `1` no Render (um proxy na frente da API); `0` em desenvolvimento |
+| `NODE_VERSION` | `22` no Render (grupo `zflow-comum`) |
+| Variável vazia | Vale como não definida (o painel do Render cria opcionais com `""`) |
+
+**CI** (`.github/workflows/ci.yml`, em `pull_request` e push na `main`; token só de leitura). Job `verificar`, com serviços Postgres 16 e Valkey 8 e o mesmo `docker/init/01-usuario-da-api.sql` do ambiente local, na ordem do `CLAUDE.md`: `db:verificar` · `audit` · `lint` · `typecheck` · `openapi:verificar` · `prettier --check` · `test` · `test:int` · `build`. Job `imagem`: `docker build --target runtime` (sem push). O `Dockerfile` tem os alvos `ferramentas` (dependências completas, build) e `runtime` (só produção, usuário `node`, health check em `/api/v1/saude`); o Render não usa a imagem.
+
+**Render** (`render.yaml`, escrito na S0.11, **sem deploy**; o deploy é da S13.4, com sua confirmação). Tudo em `virginia` (região: P-18 do `docs/01`), deploy só com o CI verde (`autoDeployTrigger: checksPass`):
+
+| Serviço | O que é |
+| --- | --- |
+| `zflow-db` | Postgres 16 pago (PITR), usuário `zflow_owner` (dono do schema), `ipAllowList` vazio (só rede privada) |
+| `zflow-kv` | Key Value (Valkey) pago, `volatile-lru`, só rede privada |
+| `zflow-api` | Web service Node: `healthCheckPath` `/api/v1/saude`, `preDeployCommand` `npm run db:papeis && npm run db:migrate`, `npm start` |
+| `zflow-worker` | Background worker: `npm run start:worker` (`dist/worker.js`). Não publicar antes do papel `zflow_jobs` |
+| `zflow-comum` | Grupo de variáveis: `NODE_ENV`, `NODE_VERSION`, `COOKIE_SEGREDO` e `APP_DB_SENHA` (geradas) |
+
+Bloqueantes antes do primeiro deploy: `docs/03` S0.11 ("Ficou para depois").
+
 ---
 
 ## 2. O que vem do ZGo
