@@ -22,6 +22,7 @@
     "test": "node --env-file-if-exists=.env node_modules/vitest/vitest.mjs run --project unit",
     "test:int": "node --env-file-if-exists=.env node_modules/vitest/vitest.mjs run --project integracao",
     "test:all": "node --env-file-if-exists=.env node_modules/vitest/vitest.mjs run",
+    "postinstall": "prisma generate",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate deploy",
     "db:papeis": "tsx --env-file-if-exists=.env src/garantir-papeis.ts",

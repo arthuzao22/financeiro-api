@@ -2,7 +2,7 @@ import type { Request, Response } from 'express';
 import { Resposta } from '../../../shared/http/resposta.js';
 import { StatusHttp } from '../../../shared/http/status-http.js';
 
-/** O que o health check precisa saber do banco. A classe Banco implementa (S0.4); até lá, a ConexaoPostgres. */
+/** O que o health check precisa saber do banco. A classe Banco implementa. */
 export interface VerificadorDeConexao {
   verificarConexao(): Promise<boolean>;
 }

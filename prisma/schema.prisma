@@ -1,0 +1,13 @@
+// Schema do ZFlow. Os modelos entram a cada migration (docs/03, tabela de migrations);
+// o SQL de RLS, GRANT, CHECK e trigger fica só no migration.sql (o Prisma não o representa).
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/infra/db/generated"
+  previewFeatures     = ["partialIndexes"]
+  importFileExtension = "js"
+  moduleFormat        = "esm"
+}
+
+datasource db {
+  provider = "postgresql"
+}
