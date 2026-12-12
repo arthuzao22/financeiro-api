@@ -43,6 +43,7 @@ O ZFlow já nasce como um ERP financeiro completo na estrutura: contas a pagar e
 | D17 | **Uma empresa pertence a no máximo um grupo** (P-12) | Decisão de 11/12/2026 |
 | D18 | **Só reais (BRL)** no MVP (P-13) | Decisão de 11/12/2026 |
 | D19 | **Raiz do projeto = repositório `financeiro-api`** (`C:\ProjetoFinanceiro\financeiro-api`, remoto `arthuzao22/financeiro-api`). Ele guarda o código da API, `docs/`, `CLAUDE.md` e `.claude/`. A API continua se chamando `zflow-api` (pacote, contrato, serviço no Render). O painel `zflow-web` será um repositório separado | Decidido em 11/12/2026 |
+| D20 | **Justificativa das operações críticas (RN-17):** toda operação da RN-17 exige justificativa de **10 a 500 caracteres**, contados depois de aparar os espaços. Ausente ou curta → 422 `justificativa_obrigatoria`; acima de 500 → 400 `validacao` | Decidido em 11/12/2026 |
 
 ---
 
@@ -249,7 +250,7 @@ Todos filtráveis e **exportáveis em Excel (.xlsx), CSV e PDF**. Exportações 
 - **RN-16 — Acesso consolidado.** Só vê o consolidado quem tem vínculo ativo com o grupo **e** a permissão `grupo.consolidado.ver`. Uma operação intragrupo exige permissão nas **duas** empresas. Nunca há acesso cruzado sem autorização explícita.
 
 **Auditoria**
-- **RN-17 — Operações críticas** exigem justificativa: rejeitar, estornar, cancelar título com valor, desconciliar, confirmar possível duplicidade, editar título aprovado, ajuste manual de saldo, acesso de suporte da plataforma.
+- **RN-17 — Operações críticas** exigem justificativa: rejeitar, estornar, cancelar título com valor, desconciliar, confirmar possível duplicidade, editar título aprovado, ajuste manual de saldo, acesso de suporte da plataforma. A justificativa tem **no mínimo 10 e no máximo 500 caracteres**, contados depois de aparar os espaços (D20): ausente ou curta recusa com 422 `justificativa_obrigatoria`; acima de 500 recusa com 400 `validacao`.
 - **RN-18 — Auditoria na mesma transação.** Se a ação desfaz, o registro também desfaz. Se a ação confirma, o registro existe.
 
 **Conciliação**

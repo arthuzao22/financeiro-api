@@ -489,9 +489,11 @@ Formato igual ao ZGo (`{ erro: { codigo, mensagem, detalhes, requestId } }`).
 
 | HTTP | Códigos |
 | --- | --- |
+| 400 | `validacao` (`ErroValidacao.deZod`, com `detalhes.campos`; inclui justificativa acima de 500 caracteres), `cursor_invalido` (cursor de listagem adulterado ou ilegível) |
+| 401 | `nao_autenticado` (`ErroNaoAutenticado`) |
 | 403 | `modulo_inativo`, `aprovador_e_criador`, `sem_vinculo_grupo`, `sem_permissao_contraparte` |
-| 409 | `estado_alterado`, `linha_digitavel_duplicada`, `extrato_ja_importado`, `estorno_existente` |
-| 422 | `possivel_duplicidade` (com `detalhes.existentes`), `aprovacao_pendente`, `rateio_nao_fecha`, `baixa_acima_do_saldo`, `baixa_acima_do_aprovado`, `conciliacao_soma_diferente`, `titulo_com_baixas`, `categoria_sem_linha_dre`, `contas_de_grupos_diferentes`, `justificativa_obrigatoria` |
+| 409 | `estado_alterado` (`ErroConflito`; o cliente relê e tenta de novo), `transicao_invalida` (`ErroTransicao`), `linha_digitavel_duplicada`, `extrato_ja_importado`, `estorno_existente` |
+| 422 | `possivel_duplicidade` (com `detalhes.existentes`), `aprovacao_pendente`, `rateio_nao_fecha`, `baixa_acima_do_saldo`, `baixa_acima_do_aprovado`, `conciliacao_soma_diferente`, `titulo_com_baixas`, `categoria_sem_linha_dre`, `contas_de_grupos_diferentes`, `justificativa_obrigatoria` (RN-17/D20: ausente ou com menos de 10 caracteres após aparar; `detalhes.minimo`) |
 
 ---
 

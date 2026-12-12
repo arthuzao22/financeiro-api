@@ -127,10 +127,11 @@ financeiro-api/
     │   └── integracoes/     provedor-de-cobranca · provedor-de-pagamento · provedor-fiscal (interfaces)
     ├── shared/
     │   ├── errors/          app-error · erro-validacao · erro-regra · erro-transicao · erro-conflito
-    │   │                    erro-permissao · erro-nao-encontrado · index
+    │   │                    erro-permissao · erro-nao-encontrado · erro-nao-autenticado · index
     │   ├── http/            resposta · requisicao · status-http · documentacao (RotaDocumentada) · cursor
     │   │                    cookies · origem · solicitante
-    │   └── validators/      validador-entrada · regra (Regra + ConjuntoDeRegras) · schemas-comuns
+    │   └── validators/      validador-entrada · regra · conjunto-de-regras · schemas-comuns · justificativa
+    │                        com-corpo (comCorpo)
     ├── infra/
     │   ├── db/              banco · contexto-banco · sql · generated/ (fora do git) · seed/
     │   ├── transicoes/      executor-de-transicao · estado.repository · pedido-transicao · tabelas-com-estado
@@ -146,7 +147,7 @@ financeiro-api/
     │   ├── observabilidade/ rastreador-de-erros · sentry.rastreador
     │   ├── redis/ · limpeza/ · logger.ts
     ├── middlewares/         request-id · autenticar · csrf · contexto-org · contexto-grupo · exigir
-    │                        exigir-modulo · validar (comCorpo/comConsulta) · idempotencia · rate-limit · erros
+    │                        exigir-modulo · validar (comConsulta) · idempotencia · rate-limit · erros
     ├── openapi/             contrato.ts · gerador-openapi.ts · gerar.ts
     ├── jobs/                uma classe por job (<nome>.job.ts)
     ├── realtime/            socket-gateway · publicador-de-eventos
@@ -374,9 +375,9 @@ Ao fechar uma parte com rotas: `contrato/openapi.json` regenerado e commitado + 
 
 | Camada | Classes / arquivos |
 | --- | --- |
-| Erros (`shared/errors`) | `AppError` (base abstrata: `status`, `codigo`, `detalhes`) → `ErroValidacao` 400 (`deZod()`), `ErroPermissao` 403, `ErroNaoEncontrado` 404, `ErroConflito` 409, `ErroRegra` 422, `ErroTransicao` 409 |
+| Erros (`shared/errors`) | `AppError` (base abstrata: `status`, `codigo`, `detalhes`) → `ErroValidacao` 400 (`deZod()`), `ErroNaoAutenticado` 401, `ErroPermissao` 403, `ErroNaoEncontrado` 404, `ErroConflito` 409, `ErroRegra` 422, `ErroTransicao` 409 |
 | HTTP (`shared/http`) | `Resposta` (`ok`, `criado`, `lista`), `Requisicao<Corpo, Params>`, `StatusHttp`, `RotaDocumentada` (+ `modulo`, `regras`), `Cursor` (codificar/decodificar), `Origem`, `Solicitante` |
-| Validação (`shared/validators`) | `ValidadorEntrada<T>` (abstrata: `validar`, `paraOpenApi`), `Regra<C>` (interface), `ConjuntoDeRegras<C>`, `schemas-comuns` (`UuidSchema`, `DinheiroSchema`, `DocumentoSchema`, `CompetenciaSchema`, `DataSchema`, `PeriodoSchema`, `PaginacaoSchema`, `JustificativaSchema`, `VersaoSchema`) |
+| Validação (`shared/validators`) | `ValidadorEntrada<T>` (abstrata: `validar`, `paraOpenApi`), `Regra<C>` (interface), `ConjuntoDeRegras<C>`, `comCorpo` (`validators/com-corpo.ts`), `schemas-comuns` (`UuidSchema`, `DataSchema`, `CamposPeriodo` + `exigirInicioAteFim` para compor filtros, `PeriodoSchema`, `PaginacaoSchema`, `JustificativaSchema`, `VersaoSchema`, `EmailSchema`), `exigirJustificativa` (`validators/justificativa.ts`, 10 a 500 caracteres, D20). `DinheiroSchema`, `DocumentoSchema` e `CompetenciaSchema` entram na S0.7 (com `domain/valores`); `Solicitante` (em `shared/http`) entra na S1, pois depende de `Ator` |
 | Value objects (`domain/valores`) | `Dinheiro` (centavos `bigint`; `somar`, `subtrair`, `multiplicar(Percentual)`, `distribuir(n)` com resto na última, `paraDecimal()`), `Percentual`, `Documento` (CPF/CNPJ com DV), `Competencia`, `Periodo`, `DataDeNegocio` (fuso da organização) |
 | Estados (`domain/estados`) | `MaquinaDeEstados<E, A, C>` (objeto `{ nome, estados, finais, transicoes }`; `acoesPermitidas`, `estado(valor)`), `Guard<C>` (interface) |
 | Transições (`infra/transicoes`) | `ExecutorDeTransicao` (guard + `UPDATE ... WHERE status` + `versao + 1` + auditoria + outbox), `EstadoRepository`, `PedidoTransicao`, `TABELAS_COM_ESTADO` (lista fechada, cresce a cada parte) |
