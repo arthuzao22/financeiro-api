@@ -1257,6 +1257,573 @@
           }
         }
       }
+    },
+    "/auth/esqueci-senha": {
+      "post": {
+        "operationId": "auth.esqueciSenha",
+        "tags": [
+          "Autenticação"
+        ],
+        "summary": "Pede o link de redefinição de senha. Responde sempre igual, exista o e-mail ou não; a conta ativa recebe o link por e-mail (válido por 30 min, uso único; um pedido novo anula o anterior)",
+        "security": [],
+        "x-idempotente": false,
+        "x-sem-idempotencia": "sem sessão; a resposta é sempre a mesma e repetir só manda outro link",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "maxLength": 254
+                  }
+                },
+                "required": [
+                  "email"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "object",
+                      "properties": {
+                        "solicitado": {
+                          "type": "boolean",
+                          "const": true,
+                          "description": "Sempre true, exista o e-mail ou não; o link (se houver conta ativa) chega por e-mail"
+                        }
+                      },
+                      "required": [
+                        "solicitado"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos (validacao, json_invalido). Códigos desta rota: validacao",
+            "x-codigos": [
+              "validacao"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas (limite_excedido). Códigos desta rota: limite_excedido",
+            "x-codigos": [
+              "limite_excedido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro interno (erro_interno); o detalhe fica no log com o requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Serviço indisponível no momento. Códigos desta rota: limite_indisponivel",
+            "x-codigos": [
+              "limite_indisponivel"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/redefinir-senha": {
+      "post": {
+        "operationId": "auth.redefinirSenha",
+        "tags": [
+          "Autenticação"
+        ],
+        "summary": "Define a senha nova com o token do link. Desbloqueia a conta, marca o e-mail como verificado e encerra todas as sessões do usuário; não faz login",
+        "security": [],
+        "x-idempotente": false,
+        "x-sem-idempotencia": "sem sessão para compor a chave; o token do link é de uso único",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "token": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "description": "Token do link do e-mail (parâmetro token da URL)"
+                  },
+                  "senha": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1024,
+                    "description": "Senha nova: 8 a 200 caracteres, fora da lista de senhas comuns (senão 422 senha_fraca)"
+                  }
+                },
+                "required": [
+                  "token",
+                  "senha"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "object",
+                      "properties": {
+                        "senhaAlterada": {
+                          "type": "boolean",
+                          "const": true
+                        }
+                      },
+                      "required": [
+                        "senhaAlterada"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos (validacao, json_invalido). Códigos desta rota: validacao",
+            "x-codigos": [
+              "validacao"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra de negócio recusou (regra_violada e códigos específicos). Códigos desta rota: senha_fraca, token_invalido",
+            "x-codigos": [
+              "senha_fraca",
+              "token_invalido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas (limite_excedido). Códigos desta rota: limite_excedido",
+            "x-codigos": [
+              "limite_excedido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro interno (erro_interno); o detalhe fica no log com o requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Serviço indisponível no momento. Códigos desta rota: limite_indisponivel",
+            "x-codigos": [
+              "limite_indisponivel"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/aceitar-convite": {
+      "post": {
+        "operationId": "auth.aceitarConvite",
+        "tags": [
+          "Autenticação"
+        ],
+        "summary": "Conta nova: define a senha com o token do convite e ativa o vínculo com a empresa; não faz login. Quem já tem senha recebe 422 convite_exige_login e usa aceitar-convite-logado",
+        "security": [],
+        "x-idempotente": false,
+        "x-sem-idempotencia": "sem sessão para compor a chave; o token do link é de uso único",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "token": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "description": "Token do link do e-mail (parâmetro token da URL)"
+                  },
+                  "senha": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1024,
+                    "description": "Senha nova: 8 a 200 caracteres, fora da lista de senhas comuns (senão 422 senha_fraca)"
+                  }
+                },
+                "required": [
+                  "token",
+                  "senha"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "object",
+                      "properties": {
+                        "conviteAceito": {
+                          "type": "boolean",
+                          "const": true
+                        },
+                        "organizacaoId": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                          "description": "Empresa do convite; o vínculo passou a ativo"
+                        }
+                      },
+                      "required": [
+                        "conviteAceito",
+                        "organizacaoId"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos (validacao, json_invalido). Códigos desta rota: validacao",
+            "x-codigos": [
+              "validacao"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra de negócio recusou (regra_violada e códigos específicos). Códigos desta rota: senha_fraca, token_invalido, convite_exige_login",
+            "x-codigos": [
+              "senha_fraca",
+              "token_invalido",
+              "convite_exige_login"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas (limite_excedido). Códigos desta rota: limite_excedido",
+            "x-codigos": [
+              "limite_excedido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro interno (erro_interno); o detalhe fica no log com o requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Serviço indisponível no momento. Códigos desta rota: limite_indisponivel",
+            "x-codigos": [
+              "limite_indisponivel"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/aceitar-convite-logado": {
+      "post": {
+        "operationId": "auth.aceitarConviteLogado",
+        "tags": [
+          "Autenticação"
+        ],
+        "summary": "Quem já tem senha aceita o convite logado, sem trocar a senha: o token precisa ser do usuário da sessão (senão 422 token_invalido). Não muda a empresa ativa (use trocar-organizacao)",
+        "security": [
+          {
+            "cookieSessao": [],
+            "csrf": []
+          }
+        ],
+        "x-idempotente": true,
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Chave única por ação (8 a 100 caracteres). Repetir com o mesmo corpo devolve a mesma resposta; com corpo diferente, 409 idempotencia_conflito.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 100
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "token": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "description": "Token do link do e-mail (parâmetro token da URL)"
+                  }
+                },
+                "required": [
+                  "token"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "object",
+                      "properties": {
+                        "conviteAceito": {
+                          "type": "boolean",
+                          "const": true
+                        },
+                        "organizacaoId": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                          "description": "Empresa do convite; o vínculo passou a ativo"
+                        }
+                      },
+                      "required": [
+                        "conviteAceito",
+                        "organizacaoId"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos (validacao, json_invalido). Códigos desta rota: validacao, idempotency_key_obrigatoria",
+            "x-codigos": [
+              "validacao",
+              "idempotency_key_obrigatoria"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou sessão expirada (nao_autenticado). Códigos desta rota: nao_autenticado, sessao_invalida",
+            "x-codigos": [
+              "nao_autenticado",
+              "sessao_invalida"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão (sem_permissao, csrf_invalido, sem_organizacao_ativa, modulo_inativo e códigos específicos). Códigos desta rota: csrf_invalido",
+            "x-codigos": [
+              "csrf_invalido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Estado alterado por outra requisição ou chave de idempotência reutilizada. Códigos desta rota: requisicao_em_andamento, idempotencia_conflito",
+            "x-codigos": [
+              "requisicao_em_andamento",
+              "idempotencia_conflito"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra de negócio recusou (regra_violada e códigos específicos). Códigos desta rota: token_invalido",
+            "x-codigos": [
+              "token_invalido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas (limite_excedido). Códigos desta rota: limite_excedido",
+            "x-codigos": [
+              "limite_excedido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro interno (erro_interno); o detalhe fica no log com o requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {

@@ -73,6 +73,15 @@ export class SessoesRepository {
     });
   }
 
+  /** Senha redefinida: derruba todas as sessões abertas do usuário. Devolve quantas. */
+  async revogarTodas(tx: Tx, usuarioId: string): Promise<number> {
+    const { count } = await tx.sessao.updateMany({
+      where: { usuarioId, revogadaEm: null },
+      data: { revogadaEm: new Date() },
+    });
+    return count;
+  }
+
   /** `false` se a sessão foi revogada no meio do caminho (corrida com o logout). */
   async definirOrganizacao(tx: Tx, troca: TrocaDeOrganizacao): Promise<boolean> {
     const { count } = await tx.sessao.updateMany({

@@ -7,11 +7,11 @@ import { cookieDa } from '../shared/http/cookies.js';
 import { StatusHttp } from '../shared/http/status-http.js';
 
 const MS_POR_MINUTO = 60_000;
-const MINUTOS_JANELA_LOGIN = 15;
-const JANELA_LOGIN_MS = MINUTOS_JANELA_LOGIN * MS_POR_MINUTO;
+const MINUTOS_DA_JANELA = 15;
+const JANELA_MS = MINUTOS_DA_JANELA * MS_POR_MINUTO;
 /** Valores do ZGo (`limitarLogin`): 30 tentativas por IP e 10 por e-mail a cada 15 min. */
-const LOGINS_POR_IP = 30;
-const LOGINS_POR_EMAIL = 10;
+const TENTATIVAS_POR_IP = 30;
+const TENTATIVAS_POR_EMAIL = 10;
 /** Tamanho máximo de um e-mail (RFC 5321): o resto não muda o balde. */
 const TAMANHO_MAXIMO_EMAIL = 254;
 
@@ -95,19 +95,58 @@ function limite(regra: Limite, armazem: ArmazemDeLimites | null): RequestHandler
   return armazem === null ? limitador : semStore(limitador, armazem.logger, modo);
 }
 
+const baseDaJanela = { windowMs: JANELA_MS, semStore: 'bloquear' } as const;
+const porIpDoCliente = (req: Request): string => ipKeyGenerator(req.ip ?? '');
+const porEmailDoCorpo = (req: Request): string => `email:${emailDoCorpo(req)}`;
+
+/** Dois baldes, por IP e por e-mail do corpo, com os valores do login (30 e 10 a cada 15 min). */
+function porIpEEmail(prefixo: string, armazem: ArmazemDeLimites | null): RequestHandler[] {
+  return [
+    limite(
+      { ...baseDaJanela, nome: `${prefixo}-ip`, limit: TENTATIVAS_POR_IP, keyGenerator: porIpDoCliente },
+      armazem,
+    ),
+    limite(
+      {
+        ...baseDaJanela,
+        nome: `${prefixo}-email`,
+        limit: TENTATIVAS_POR_EMAIL,
+        keyGenerator: porEmailDoCorpo,
+      },
+      armazem,
+    ),
+  ];
+}
+
 /**
  * Rate limit do login (`docs/02` §6): por IP e por e-mail, somados ao bloqueio da conta.
  * Estourado, 429 `limite_excedido`; Valkey fora, 503 `limite_indisponivel` (fechado). Vem antes
  * da validação do corpo (o e-mail é lido cru).
  */
 export function limitarLogin(armazem: ArmazemDeLimites | null = null): RequestHandler[] {
-  const base = { windowMs: JANELA_LOGIN_MS, semStore: 'bloquear' } as const;
-  const porIp = (req: Request): string => ipKeyGenerator(req.ip ?? '');
-  const porEmail = (req: Request): string => `email:${emailDoCorpo(req)}`;
-  return [
-    limite({ ...base, nome: 'login-ip', limit: LOGINS_POR_IP, keyGenerator: porIp }, armazem),
-    limite({ ...base, nome: 'login-email', limit: LOGINS_POR_EMAIL, keyGenerator: porEmail }, armazem),
-  ];
+  return porIpEEmail('login', armazem);
+}
+
+/**
+ * Esqueci a senha (S1.4): os mesmos valores do login, em baldes próprios (`esqueci-ip`,
+ * `esqueci-email`), contra disparo de e-mail em massa. Valkey fora: 503 (fechado).
+ */
+export function limitarEsqueciSenha(armazem: ArmazemDeLimites | null = null): RequestHandler[] {
+  return porIpEEmail('esqueci', armazem);
+}
+
+/**
+ * Rotas com o token do link (redefinir senha, aceitar convite): só por IP (o corpo não tem
+ * e-mail; um balde por e-mail vazio juntaria todo mundo). 30 a cada 15 min; o token tem 256 bits.
+ */
+export function limitarLinkDeSenha(armazem: ArmazemDeLimites | null = null): RequestHandler[] {
+  const regra = {
+    ...baseDaJanela,
+    nome: 'link-senha-ip',
+    limit: TENTATIVAS_POR_IP,
+    keyGenerator: porIpDoCliente,
+  };
+  return [limite(regra, armazem)];
 }
 
 const ipDe = (req: Request): string => `ip:${ipKeyGenerator(req.ip ?? '')}`;

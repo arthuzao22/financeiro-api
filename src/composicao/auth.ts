@@ -1,6 +1,7 @@
 import { PoliticaDeBloqueio } from '../domain/autenticacao/politica-de-bloqueio.js';
 import { PoliticaDeSessao } from '../domain/autenticacao/politica-de-sessao.js';
 import { Auditor } from '../infra/auditoria/auditor.js';
+import { OutboxPublisher } from '../infra/outbox/outbox-publisher.js';
 import { AssinadorCsrf } from '../infra/seguranca/assinador-csrf.js';
 import { HasherDeSenha } from '../infra/seguranca/hasher-de-senha.js';
 import { WebAuthController } from '../modules/auth/controllers/web-auth.controller.js';
@@ -37,6 +38,7 @@ export function montarAuth(base: Base): PecasAuth {
     usuarios,
     hasher: new HasherDeSenha(),
     bloqueio: new PoliticaDeBloqueio(),
+    outbox: new OutboxPublisher(),
   });
   const csrf = new AssinadorCsrf(env.valores.COOKIE_SEGREDO);
   const mapper = new MeMapper();

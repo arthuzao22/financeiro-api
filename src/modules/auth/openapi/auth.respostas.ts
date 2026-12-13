@@ -42,3 +42,16 @@ export const MeComCsrfSchema = MeSchema.extend({
 }) satisfies z.ZodType<MeComCsrfDto>;
 
 export const SaiuSchema = z.object({ saiu: z.literal(true) });
+
+export const SolicitadoSchema = z.object({
+  solicitado: z
+    .literal(true)
+    .describe('Sempre true, exista o e-mail ou não; o link (se houver conta ativa) chega por e-mail'),
+});
+
+export const SenhaAlteradaSchema = z.object({ senhaAlterada: z.literal(true) });
+
+export const ConviteAceitoSchema = z.object({
+  conviteAceito: z.literal(true),
+  organizacaoId: z.uuid().describe('Empresa do convite; o vínculo passou a ativo'),
+});

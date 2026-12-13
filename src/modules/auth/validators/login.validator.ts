@@ -1,10 +1,9 @@
 import { z } from 'zod';
-import { EmailSchema } from '../../../shared/validators/schemas-comuns.js';
+import { TAMANHO_MAXIMO_SENHA } from '../../../domain/autenticacao/politica-de-senha.js';
+import { EmailDeEntradaSchema } from '../../../shared/validators/schemas-comuns.js';
 import { ValidadorEntrada } from '../../../shared/validators/validador-entrada.js';
 
-/** Teto só contra corpo abusivo (Argon2 de texto enorme); a política de senha é da S1.4. */
-const TAMANHO_MAXIMO_SENHA = 200;
-const TAMANHO_MAXIMO_EMAIL = 254;
+// Senha: o teto da `PoliticaDeSenha` (contra Argon2 de texto enorme); o login não aplica o resto.
 
 export interface EntradaLogin {
   email: string;
@@ -14,7 +13,7 @@ export interface EntradaLogin {
 export class LoginValidator extends ValidadorEntrada<EntradaLogin> {
   protected readonly schema = z
     .object({
-      email: z.string().max(TAMANHO_MAXIMO_EMAIL).pipe(EmailSchema),
+      email: EmailDeEntradaSchema,
       senha: z.string().min(1).max(TAMANHO_MAXIMO_SENHA),
     })
     .strict();

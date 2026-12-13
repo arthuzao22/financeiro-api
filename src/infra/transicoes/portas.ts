@@ -58,7 +58,8 @@ export interface RegistradorDeAuditoria<X> {
 
 /** Linha de `eventos_outbox`; o worker publica depois do COMMIT. */
 export interface EventoDeDominio {
-  readonly organizacaoId: string;
+  /** Null em evento de identidade, sem empresa (ex.: pedido de redefinição de senha). */
+  readonly organizacaoId: string | null;
   readonly tipo: string;
   readonly agregadoTipo: string;
   readonly agregadoId: string;

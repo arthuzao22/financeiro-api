@@ -1,10 +1,14 @@
 import { AgendadorDeJobs } from '../infra/jobs/agendador-de-jobs.js';
 import type { Job } from '../infra/jobs/job.js';
+import type { TarefaDaFila } from '../infra/jobs/tarefa-da-fila.js';
 import { type ControleDaVarredura, VarreduraPeriodica } from '../infra/jobs/varredura-periodica.js';
 import { DespachanteDoOutbox } from '../infra/outbox/despachante-do-outbox.js';
 import { DestinoNoLog } from '../infra/outbox/destino-no-log.js';
+import { DestinoPorTipo } from '../infra/outbox/destino-por-tipo.js';
 import { OutboxRepository } from '../infra/outbox/outbox.repository.js';
+import type { DestinoDeEventos } from '../infra/outbox/evento-do-outbox.js';
 import type { Base } from './base.js';
+import { montarEmails } from './emails.js';
 
 const INTERVALO_OUTBOX_MS = 1000;
 
@@ -13,20 +17,27 @@ export interface PecasDoWorker {
   readonly agendador: AgendadorDeJobs;
   /** Cada `*.job.ts` registrado aqui; vazio até a primeira sprint com job (S0.9: sem jobs). */
   readonly jobs: readonly Job[];
+  /** Filas sob demanda (com retentativa), ex.: `auth.enviar-email` (S1.4). */
+  readonly tarefas: readonly TarefaDaFila[];
   readonly varreduras: readonly VarreduraPeriodica[];
 }
 
 /**
  * Esvazia o outbox enquanto houver evento entregue; parado, confere de novo a cada segundo. Uma
  * falha no lote encerra a rodada (o evento volta no próximo intervalo, sem queimar tentativas em
- * sequência), e `parar()` interrompe entre um lote e outro. O destino é o log até existir
- * consumidor real (tempo real e notificações).
+ * sequência), e `parar()` interrompe entre um lote e outro. O destino é escolhido pelo tipo do
+ * evento (e-mails de identidade, S1.4: só enfileiram o job); os demais vão ao log até existir
+ * consumidor real. As filas precisam estar iniciadas antes da varredura (`worker.ts`).
  */
-function montarVarreduraDoOutbox({ banco, logger, rastreador }: Base): VarreduraPeriodica {
+function montarVarreduraDoOutbox(
+  base: Base,
+  destinos: ReadonlyMap<string, DestinoDeEventos>,
+): VarreduraPeriodica {
+  const { banco, logger, rastreador } = base;
   const despachante = new DespachanteDoOutbox({
     banco,
     outbox: new OutboxRepository(),
-    destino: new DestinoNoLog(logger),
+    destino: new DestinoPorTipo(destinos, new DestinoNoLog(logger)),
     logger,
     rastreador,
   });
@@ -43,9 +54,12 @@ function montarVarreduraDoOutbox({ banco, logger, rastreador }: Base): Varredura
 /** Só a `Base`: o worker não monta rotas, limitadores nem o Valkey da API. */
 export function montarWorker(container: Base): PecasDoWorker {
   const { env, logger, rastreador } = container;
+  const agendador = new AgendadorDeJobs(env.urlDeMigracao(), logger, rastreador);
+  const { destinos, tarefas } = montarEmails(container, agendador);
   return {
-    agendador: new AgendadorDeJobs(env.urlDeMigracao(), logger, rastreador),
+    agendador,
     jobs: [],
-    varreduras: [montarVarreduraDoOutbox(container)],
+    tarefas,
+    varreduras: [montarVarreduraDoOutbox(container, destinos)],
   };
 }

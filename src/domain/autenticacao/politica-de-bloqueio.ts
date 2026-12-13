@@ -15,6 +15,15 @@ export class PoliticaDeBloqueio {
     return falhasSeguidas >= MAXIMO_FALHAS;
   }
 
+  /** Para o texto do aviso de bloqueio (D28). */
+  get maximoDeFalhas(): number {
+    return MAXIMO_FALHAS;
+  }
+
+  get minutosDeBloqueio(): number {
+    return MINUTOS_BLOQUEIO;
+  }
+
   bloqueioAte(agora: Date): Date {
     return new Date(agora.getTime() + MINUTOS_BLOQUEIO * MS_POR_MINUTO);
   }

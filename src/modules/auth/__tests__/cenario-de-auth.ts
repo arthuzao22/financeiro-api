@@ -8,6 +8,7 @@ import type { PecasAuth } from '../../../composicao/auth.js';
 import { montarBase, type Base } from '../../../composicao/base.js';
 import { montarMiddlewares } from '../../../composicao/middlewares.js';
 import { montarSaude } from '../../../composicao/saude.js';
+import { montarSenha } from '../../../composicao/senha.js';
 import { montarContainer, type Container } from '../../../container.js';
 import { PoliticaDeBloqueio } from '../../../domain/autenticacao/politica-de-bloqueio.js';
 import { PoliticaDeSessao } from '../../../domain/autenticacao/politica-de-sessao.js';
@@ -15,6 +16,7 @@ import type { Papel, PermissaoDaEmpresa, PermissaoDoGrupo } from '../../../domai
 import { Banco } from '../../../infra/db/banco.js';
 import { novoUuidV7 } from '../../../infra/ids/uuid-v7.js';
 import { Auditor } from '../../../infra/auditoria/auditor.js';
+import { OutboxPublisher } from '../../../infra/outbox/outbox-publisher.js';
 import { AssinadorCsrf } from '../../../infra/seguranca/assinador-csrf.js';
 import { HasherDeSenha } from '../../../infra/seguranca/hasher-de-senha.js';
 import { nomesDeCookies } from '../../../shared/http/cookies.js';
@@ -86,7 +88,8 @@ function montarAuthCom(base: Base, subst: Substitutos): PecasAuth {
   const sessoes = new SessoesService({ banco: pool, sessoes: new SessoesRepository(), vinculos, politica });
   const hasher = new HasherDeSenha();
   const bloqueio = new PoliticaDeBloqueio();
-  const autenticador = new AutenticadorDeCredenciais({ banco: pool, usuarios, hasher, bloqueio });
+  const outbox = new OutboxPublisher();
+  const autenticador = new AutenticadorDeCredenciais({ banco: pool, usuarios, hasher, bloqueio, outbox });
   const csrf = new AssinadorCsrf(env.valores.COOKIE_SEGREDO);
   const deps = {
     banco: pool,
@@ -111,7 +114,7 @@ export function novaAppCom(subst: Substitutos): Express {
   const container: Container = {
     ...base,
     redis: null,
-    controllers: { saude: montarSaude(base.banco, null), auth: auth.controller },
+    controllers: { saude: montarSaude(base.banco, null), auth: auth.controller, senha: montarSenha(base) },
     middlewares: montarMiddlewares(base, auth, null),
   };
   return new App(container).montar();

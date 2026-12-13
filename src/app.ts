@@ -34,6 +34,6 @@ export class App {
     const { controllers, middlewares } = this.container;
     return Router()
       .use('/saude', rotasSaude(controllers.saude))
-      .use('/auth', rotasAuth(controllers.auth, middlewares));
+      .use('/auth', rotasAuth({ web: controllers.auth, senha: controllers.senha }, middlewares));
   }
 }

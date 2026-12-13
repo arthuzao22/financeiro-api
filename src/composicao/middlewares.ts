@@ -6,7 +6,13 @@ import { autenticar } from '../middlewares/autenticar.js';
 import { permitirSoOPainel } from '../middlewares/cors.js';
 import { exigirCsrf } from '../middlewares/csrf.js';
 import { idempotencia } from '../middlewares/idempotencia.js';
-import { type ArmazemDeLimites, limitarGeral, limitarLogin } from '../middlewares/rate-limit.js';
+import {
+  type ArmazemDeLimites,
+  limitarEsqueciSenha,
+  limitarGeral,
+  limitarLinkDeSenha,
+  limitarLogin,
+} from '../middlewares/rate-limit.js';
 import type { PecasAuth } from './auth.js';
 import type { Base } from './base.js';
 
@@ -23,6 +29,9 @@ export interface MiddlewaresContainer {
   /** Rotas de identidade (sem empresa ativa): a chave vale para o usuário. */
   readonly idempotenciaDeIdentidade: RequestHandler;
   readonly limitarLogin: readonly RequestHandler[];
+  readonly limitarEsqueciSenha: readonly RequestHandler[];
+  /** Redefinir senha e aceitar convite (token do link). */
+  readonly limitarLinkDeSenha: readonly RequestHandler[];
 }
 
 /** Com Valkey, a contagem é compartilhada entre as instâncias; sem ele, fica na memória. */
@@ -46,5 +55,7 @@ export function montarMiddlewares(
     csrf: exigirCsrf(auth.csrf),
     idempotenciaDeIdentidade: idempotencia(new IdempotenciaRepository(banco), { exigeEmpresa: false }),
     limitarLogin: limitarLogin(armazem),
+    limitarEsqueciSenha: limitarEsqueciSenha(armazem),
+    limitarLinkDeSenha: limitarLinkDeSenha(armazem),
   };
 }

@@ -1,18 +1,27 @@
 import PgBoss from 'pg-boss';
 import type { Logger } from '../logger.js';
 import type { RastreadorDeErros } from '../observabilidade/rastreador-de-erros.js';
+import { uuidDaChave } from '../ids/uuid-de-chave.js';
 import type { Job } from './job.js';
+import type {
+  EnfileiradorDeJobs,
+  PedidoDeJob,
+  PoliticaDeRetentativa,
+  TarefaDaFila,
+} from './tarefa-da-fila.js';
 
 /** Todo agendamento do ZFlow segue o horário de Brasília (vencimentos, fechamento do dia). */
 export const FUSO_DOS_JOBS = 'America/Sao_Paulo';
 
 /**
- * Jobs recorrentes no pg-boss. O pg-boss cria e mantém o próprio schema, o que o usuário da API
- * (com RLS) não pode fazer: a conexão é a de migração. Os jobs em si abrem as próprias transações
- * pelo `Banco` (contexto de sistema).
+ * Jobs recorrentes e filas sob demanda (`TarefaDaFila`, com retentativa) no pg-boss. O pg-boss
+ * cria e mantém o próprio schema, o que o usuário da API (com RLS) não pode fazer: a conexão é a
+ * de migração. Os jobs em si abrem as próprias transações pelo `Banco`, no contexto de que
+ * precisam (sistema ou o usuário do pedido).
  */
-export class AgendadorDeJobs {
+export class AgendadorDeJobs implements EnfileiradorDeJobs {
   private readonly boss: PgBoss;
+  private readonly retentativas = new Map<string, PoliticaDeRetentativa>();
 
   constructor(
     urlConexao: string,
@@ -25,9 +34,24 @@ export class AgendadorDeJobs {
     });
   }
 
-  async iniciar(jobs: readonly Job[]): Promise<void> {
+  async iniciar(jobs: readonly Job[], tarefas: readonly TarefaDaFila[] = []): Promise<void> {
     await this.boss.start();
     for (const job of jobs) await this.registrar(job);
+    for (const tarefa of tarefas) await this.registrarTarefa(tarefa);
+  }
+
+  /**
+   * Enfileira com o id derivado da `chaveUnica` (o pg-boss ignora o id repetido) e a retentativa
+   * da fila (vale também se a fila já existia com outra configuração). Só depois do `iniciar`.
+   */
+  async enfileirar(pedido: PedidoDeJob): Promise<void> {
+    const { fila, dados, chaveUnica } = pedido;
+    const retentativa = this.retentativas.get(fila);
+    await this.boss.send(fila, dados, {
+      id: uuidDaChave(`${fila}:${chaveUnica}`),
+      singletonKey: chaveUnica,
+      ...(retentativa === undefined ? {} : opcoesDeRetentativa(retentativa)),
+    });
   }
 
   /** Espera os jobs em curso terminarem antes de soltar a conexão. */
@@ -43,8 +67,18 @@ export class AgendadorDeJobs {
     });
   }
 
+  private async registrarTarefa(tarefa: TarefaDaFila): Promise<void> {
+    const { fila, retentativa } = tarefa;
+    this.retentativas.set(fila, retentativa);
+    await this.boss.createQueue(fila, { name: fila, ...opcoesDeRetentativa(retentativa) });
+    const executar = async (dados: unknown): Promise<void> => tarefa.executar(dados);
+    await this.boss.work(fila, async (lote) => {
+      for (const item of lote) await this.executar({ nome: fila, executar: async () => executar(item.data) });
+    });
+  }
+
   /** Falha vai ao log e ao rastreador e é relançada: o pg-boss marca a falha e refaz. */
-  private async executar(job: Job): Promise<void> {
+  private async executar(job: Pick<Job, 'nome' | 'executar'>): Promise<void> {
     try {
       await job.executar();
     } catch (erro) {
@@ -53,4 +87,12 @@ export class AgendadorDeJobs {
       throw erro;
     }
   }
+}
+
+function opcoesDeRetentativa(retentativa: PoliticaDeRetentativa): PgBoss.RetryOptions {
+  return {
+    retryLimit: retentativa.tentativas,
+    retryDelay: retentativa.intervaloSegundos,
+    retryBackoff: true,
+  };
 }

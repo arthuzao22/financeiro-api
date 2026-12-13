@@ -104,3 +104,9 @@ export const VersaoSchema = z.number().int().min(1);
 
 /** E-mail normalizado: sem espaços e em minúsculas. */
 export const EmailSchema = z.string().trim().toLowerCase().meta({ format: 'email' }).pipe(z.email());
+
+/** Tamanho máximo de um e-mail (RFC 5321). */
+const TAMANHO_MAXIMO_EMAIL = 254;
+
+/** E-mail recebido no corpo (login, esqueci a senha): teto antes de normalizar e conferir. */
+export const EmailDeEntradaSchema = z.string().max(TAMANHO_MAXIMO_EMAIL).pipe(EmailSchema);

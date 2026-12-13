@@ -47,7 +47,13 @@ function operacoesDoJson(): { chave: string; metodo: string; operacao: z.infer<t
  * auth.login (sem sessão antes do login; a resposta traz o csrfToken) e auth.trocarOrganizacao
  * (naturalmente idempotente; a troca muda a empresa que compõe a chave).
  */
-const MUTACOES_SEM_IDEMPOTENCIA: readonly string[] = ['auth.login', 'auth.trocarOrganizacao'];
+const MUTACOES_SEM_IDEMPOTENCIA: readonly string[] = [
+  'auth.login',
+  'auth.trocarOrganizacao',
+  'auth.esqueciSenha',
+  'auth.redefinirSenha',
+  'auth.aceitarConvite',
+];
 
 function cabecalhoDeIdempotencia(operacao: z.infer<typeof Operacao>): z.infer<typeof Parametro> | undefined {
   return operacao.parameters?.find((p) => p.name === 'Idempotency-Key' && p.in === 'header');

@@ -1,17 +1,21 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { criarLogger } from '../../logger.js';
 import { RastreadorEmMemoria } from '../../observabilidade/__tests__/rastreador-em-memoria.js';
+import { uuidDaChave } from '../../ids/uuid-de-chave.js';
 import { AgendadorDeJobs, FUSO_DOS_JOBS } from '../agendador-de-jobs.js';
 import type { Job } from '../job.js';
+import type { TarefaDaFila } from '../tarefa-da-fila.js';
 
-type Trabalho = () => Promise<void>;
+type Trabalho = (lote?: readonly { data: unknown }[]) => Promise<void>;
 
 /** Estado do pg-boss falso: o que foi chamado e o trabalho registrado por fila. */
 const boss = vi.hoisted(() => ({
   url: '',
   chamadas: new Array<string>(),
-  trabalhos: new Map<string, () => Promise<void>>(),
+  trabalhos: new Map<string, Trabalho>(),
   ouvintes: new Map<string, (erro: unknown) => void>(),
+  filas: new Map<string, unknown>(),
+  enviados: new Array<{ fila: string; dados: unknown; opcoes: unknown }>(),
 }));
 
 // Nada de Postgres: o pg-boss é trocado por um registro do que o agendador pede.
@@ -30,9 +34,15 @@ vi.mock('pg-boss', () => ({
         boss.chamadas.push(`stop ${JSON.stringify(opcoes)}`);
         await Promise.resolve();
       },
-      createQueue: async (nome: string) => {
+      createQueue: async (nome: string, opcoes?: unknown) => {
         boss.chamadas.push(`createQueue ${nome}`);
+        boss.filas.set(nome, opcoes);
         await Promise.resolve();
+      },
+      send: async (fila: string, dados: unknown, opcoes: unknown) => {
+        boss.enviados.push({ fila, dados, opcoes });
+        await Promise.resolve();
+        return null;
       },
       schedule: async (...argumentos: unknown[]) => {
         boss.chamadas.push(`schedule ${JSON.stringify(argumentos)}`);
@@ -51,6 +61,8 @@ afterEach(() => {
   boss.chamadas.length = 0;
   boss.trabalhos.clear();
   boss.ouvintes.clear();
+  boss.filas.clear();
+  boss.enviados.length = 0;
 });
 
 const job = (nome: string, executar: Job['executar']): Job => ({ nome, agenda: '0 5 * * *', executar });
@@ -119,5 +131,117 @@ describe('AgendadorDeJobs (pg-boss falso)', () => {
     montar();
 
     expect(() => boss.ouvintes.get('error')?.(new Error('conexão caiu'))).not.toThrow();
+  });
+});
+
+const RETENTATIVA = { tentativas: 3, intervaloSegundos: 150 };
+const OPCOES_DE_RETENTATIVA = { retryLimit: 3, retryDelay: 150, retryBackoff: true };
+
+/** Tarefa que guarda os dados recebidos; com `erro`, falha. */
+function tarefa(fila: string, erro?: Error): TarefaDaFila & { recebidos: unknown[] } {
+  const recebidos: unknown[] = [];
+  return {
+    fila,
+    retentativa: RETENTATIVA,
+    recebidos,
+    executar: async (dados: unknown) => {
+      await Promise.resolve();
+      if (erro !== undefined) throw erro;
+      recebidos.push(dados);
+    },
+  };
+}
+
+describe('AgendadorDeJobs: filas sob demanda (TarefaDaFila, S1.4)', () => {
+  it('iniciar cria a fila com a retentativa e registra o work de cada tarefa, depois dos jobs', async () => {
+    const { agendador } = montar();
+
+    await agendador.iniciar(
+      [job('a', async () => Promise.resolve())],
+      [tarefa('auth.enviar-email'), tarefa('b')],
+    );
+
+    expect(boss.chamadas.slice(-4)).toEqual([
+      'createQueue auth.enviar-email',
+      'work auth.enviar-email',
+      'createQueue b',
+      'work b',
+    ]);
+    expect(boss.filas.get('auth.enviar-email')).toEqual({
+      name: 'auth.enviar-email',
+      ...OPCOES_DE_RETENTATIVA,
+    });
+  });
+
+  it('o work executa a tarefa com o data de cada item do lote, em ordem', async () => {
+    const { agendador } = montar();
+    const fila = tarefa('auth.enviar-email');
+    await agendador.iniciar([], [fila]);
+
+    await boss.trabalhos.get('auth.enviar-email')?.([{ data: { n: 1 } }, { data: { n: 2 } }]);
+
+    expect(fila.recebidos).toEqual([{ n: 1 }, { n: 2 }]);
+  });
+
+  it('falha da tarefa vai ao rastreador com { job: fila } e é relançada', async () => {
+    const { agendador, rastreador } = montar();
+    const erro = new Error('smtp fora');
+    await agendador.iniciar([], [tarefa('auth.enviar-email', erro)]);
+
+    await expect(boss.trabalhos.get('auth.enviar-email')?.([{ data: {} }])).rejects.toBe(erro);
+
+    expect(rastreador.erros).toEqual([{ erro, contexto: { job: 'auth.enviar-email' } }]);
+  });
+
+  it('enfileirar manda com id determinístico da fila+chave, singletonKey e a retentativa da fila', async () => {
+    const { agendador } = montar();
+    await agendador.iniciar([], [tarefa('auth.enviar-email')]);
+    const pedido = { fila: 'auth.enviar-email', dados: { tipo: 'redefinicao' }, chaveUnica: 'outbox:7' };
+
+    await agendador.enfileirar(pedido);
+    await agendador.enfileirar(pedido);
+
+    expect(boss.enviados).toHaveLength(2);
+    const [primeiro, segundo] = boss.enviados;
+    expect(primeiro).toEqual({
+      fila: 'auth.enviar-email',
+      dados: { tipo: 'redefinicao' },
+      opcoes: {
+        id: uuidDaChave('auth.enviar-email:outbox:7'),
+        singletonKey: 'outbox:7',
+        ...OPCOES_DE_RETENTATIVA,
+      },
+    });
+    expect(segundo).toEqual(primeiro);
+  });
+
+  it('enfileirar em fila sem tarefa registrada vai sem retentativa', async () => {
+    const { agendador } = montar();
+    await agendador.iniciar([]);
+
+    await agendador.enfileirar({ fila: 'x', dados: {}, chaveUnica: 'k' });
+
+    expect(boss.enviados[0]?.opcoes).toEqual({ id: uuidDaChave('x:k'), singletonKey: 'k' });
+  });
+
+  it('chaves diferentes dão ids diferentes', async () => {
+    const { agendador } = montar();
+    await agendador.iniciar([]);
+    await agendador.enfileirar({ fila: 'x', dados: {}, chaveUnica: 'outbox:1' });
+    await agendador.enfileirar({ fila: 'x', dados: {}, chaveUnica: 'outbox:2' });
+    const [a, b] = boss.enviados.map((e) => JSON.stringify(e.opcoes));
+    expect(a).not.toBe(b);
+  });
+
+  it('sem tarefas, iniciar se comporta como antes (só os jobs)', async () => {
+    const { agendador } = montar();
+    await agendador.iniciar([job('recorrencias.gerar', async () => Promise.resolve())]);
+    expect(boss.chamadas).toEqual([
+      'start',
+      'createQueue recorrencias.gerar',
+      'schedule ["recorrencias.gerar","0 5 * * *",{},{"tz":"America/Sao_Paulo"}]',
+      'work recorrencias.gerar',
+    ]);
+    expect(boss.filas.get('recorrencias.gerar')).toBeUndefined();
   });
 });

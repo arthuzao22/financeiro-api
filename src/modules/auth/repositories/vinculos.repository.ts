@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import {
   ehPapel,
   ehPapelDoGrupo,
@@ -50,6 +51,8 @@ interface LinhaDeGrupo {
   grupo: { nome: string };
 }
 
+const LinhaId = z.object({ id: z.uuid() });
+
 const ATIVO_EM_EMPRESA_ATIVA = { status: 'ativo', organizacao: { status: 'ativa' } } as const;
 
 /**
@@ -92,6 +95,23 @@ export class VinculosRepository {
       orderBy: { createdAt: 'asc' },
     });
     return linhas.flatMap((linha) => this.deGrupo(linha));
+  }
+
+  /**
+   * Aceite: o vínculo `convidado` passa a `ativo`, em `comTenant` da empresa do convite com o
+   * próprio convidado no contexto (o trigger só deixa ele). Só em empresa `ativa`. Devolve o id
+   * do vínculo; null se não havia convite pendente (aceito, suspenso) ou a empresa não está ativa.
+   */
+  async aceitarConvite(tx: Tx, chave: ChaveVinculo): Promise<string | null> {
+    const linhas = await tx.$queryRaw<unknown[]>`
+      UPDATE organizacao_usuarios SET status = 'ativo', versao = versao + 1, updated_at = now()
+       WHERE organizacao_id = ${chave.organizacaoId}::uuid AND usuario_id = ${chave.usuarioId}::uuid
+         AND status = 'convidado'
+         AND EXISTS (SELECT 1 FROM organizacoes o
+                      WHERE o.id = organizacao_usuarios.organizacao_id AND o.status = 'ativa')
+      RETURNING id`;
+    if (linhas.length === 0) return null;
+    return LinhaId.parse(linhas[0]).id;
   }
 
   private deEmpresa(linha: LinhaDeEmpresa): VinculoDeEmpresa[] {
