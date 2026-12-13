@@ -65,7 +65,7 @@ Cada migration nasce com `npm run db:migrate:criar -- --name <nome>` e é comple
 | # | Migration | Sprint | Conteúdo |
 | --- | --- | --- | --- |
 | 01 | `fundacao` | S0.5 | Extensões (`pgcrypto`, `citext`), funções de contexto (`app_org`, `app_usuario`, `app_admin`, `app_sistema`, `app_grupo`, `app_org_contraparte`, `app_somente_leitura`), `idempotencia`, `eventos_outbox`, `auditoria_logs` (trigger `recusar_alteracao()` sem UPDATE/DELETE/TRUNCATE), RLS das três tabelas, papel `zflow_app`, `GRANT`s base |
-| 02 | `identidade` | S1.1 | `usuarios`, `sessoes`, `tokens_senha`, `grupos_economicos`, `organizacoes`, `organizacao_usuarios`, `grupo_usuarios`; RLS; `app_usuario_no_grupo()` e `app_mesmo_grupo()` (`SECURITY DEFINER`) |
+| 02 | `identidade` (+ `identidade_protecoes`, `identidade_convite`) | S1.1 | `usuarios`, `sessoes`, `tokens_senha`, `grupos_economicos`, `organizacoes`, `organizacao_usuarios`, `grupo_usuarios`; RLS; `app_usuario_no_grupo()` e `app_mesmo_grupo()` (`SECURITY DEFINER`) |
 | 03 | `plataforma_planos` | S2.1 | `planos`, `plano_modulos`, `assinaturas_plataforma`, `faturas_plataforma` (+ sequência do número), `notificacoes`, `arquivos` |
 | 04 | `cadastros` | S3.1 | `modelo_linhas_dre`, `modelo_categorias`, `linhas_dre`, `categorias` (CHECK linha DRE), `centros_custo`, `pessoas` |
 | 05 | `contas_financeiras` | S3.6 | `contas_financeiras` |
@@ -121,8 +121,10 @@ Portão S0: aprovado em 12/12/2026, com ressalva. `/api/v1/saude` respondeu `ok`
 
 ### S1 — Identidade, empresas, grupos e permissões
 
-- [ ] **S1.1 Migration 02 `identidade`.** Ver a tabela. Regras: `organizacoes.grupo_id` com no máximo um grupo (D17); `documento` único; status em `CHECK`.
+- [x] **S1.1 Migration 02 `identidade`.** Ver a tabela. Regras: `organizacoes.grupo_id` com no máximo um grupo (D17); `documento` único; status em `CHECK`.
   - Testes: integração — usuário da empresa A não lê a B; usuário sem vínculo com o grupo não lê o grupo.
+  - Verificação: verde (`db:verificar`, `lint`, `typecheck`, `prettier`, `test` 798, `test:int` 160, `build`). Migrations `identidade`, `identidade_protecoes` e `identidade_convite` (aplicadas só no local). Tabelas: `docs/02` §4.2; RLS, funções, triggers e caminhos da autenticação: `docs/02` §5.4; titular do grupo: D25; como ficou: `docs/04` P06.
+  - Ficou para depois: (a) FK `idempotencia.usuario_id → usuarios` (migration curta); os testes de idempotência e de limpeza passam a usar usuários reais. (b) SELECT por coluna em `usuarios` não foi feito; decisão: política de colega restrita + DTO sem `senha_hash`. (c) S1.4/S1.7: o aceite de convite só define a senha quando o `senha_hash` tem o marcador de senha inutilizável `'!'` (o convite sempre cria o usuário assim); quem já tem senha aceita logado, sem trocá-la; a marcação de e-mail verificado vai na mesma transação do consumo do token, sem savepoint; o link do convite nunca volta no corpo da resposta, só por e-mail. (d) S1.3: `senha_hash` com o marcador `'!'` é recusado como credencial inválida sem chamar o Argon2; sha256 do cookie antes de `auth_sessao_por_token`; resposta uniforme e Argon2 fictício para e-mail inexistente; `HasherDeSenha` tolerante a hash inválido. (e) S1.5: `contextoOrg` valida o vínculo antes de tocar a sessão. (f) Seed (S1.8) e `plataforma:admin` gravam com `comSistema`. (g) Autocadastro (S2.5): reserva e enumeração de CNPJ exigem rate limit e fluxo de contestação. (h) `ExecutorDeTransicao` exige `organizacao_id`: `organizacoes` e `grupos_economicos` (S2) vão precisar de adaptação.
 - [ ] **S1.2 Catálogo de permissões e papéis.** `domain/permissoes`: `PERMISSOES` (`02` §6.1), `PAPEIS` (admin_empresa, financeiro, aprovador, operador, leitura), `PERMISSOES_POR_PAPEL`, permissões de grupo e `Ator` (papel + extras − negadas; a interseção com módulos entra na S2.2).
   - Testes: unidade da resolução de permissões.
 - [ ] **S1.3 Login web.** `modules/auth`: `POST /auth/login`, `POST /auth/logout`, `GET /auth/me` (usuário, empresa ativa, papel, permissões, módulos, vínculos de empresa e grupo), `POST /auth/trocar-organizacao`. Cookie `sid` + CSRF, Argon2id, bloqueio após 5 falhas, rate limit por IP e e-mail.
@@ -319,6 +321,7 @@ Portão S0: aprovado em 12/12/2026, com ressalva. `/api/v1/saude` respondeu `ok`
 | Subdomínios (`zflow.zanart.com.br`, `api-zflow.zanart.com.br`) | S13.4 | Você |
 | ~~P-04, P-12, P-13~~ | Decididas em 11/12/2026 (D16, D17, D18) | — |
 | P-01 (planos e módulos), P-16 (assinatura própria × do grupo) | S2 | Você |
+| P-19 (2FA do admin da plataforma sem tarefa; proposta: junto da S2.4) | S2 (antes da primeira rota `admin_plataforma`) | Você |
 | P-14 planilha Gbox (plano de contas padrão) | S3.2 | Você manda a planilha |
 | P-05 (encargos sugeridos), P-07, P-09, P-10 | S5 / S6 | Você |
 | Arquivos OFX/CSV reais (Sicoob e mais um banco) | S7.1 | Você manda |

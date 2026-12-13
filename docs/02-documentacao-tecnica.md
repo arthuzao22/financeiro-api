@@ -92,6 +92,8 @@ Entregas, rotas, ofertas, motoboys, turnos, caixa do motoboy, parcerias, localiz
 | `app_admin()` | Inclui `app_sistema()` | **Funções separadas**; toda política lista `OR app_sistema()` explicitamente; o admin **não** lê o outbox | O admin da plataforma não herda os acessos do worker |
 | `eventos_outbox` | DELETE e UPDATE amplos | DELETE só de evento processado (política `sistema_apaga_processado`); UPDATE só em `processado_em`, `tentativas`, `ultimo_erro` | O evento em si não muda nem some antes de publicado |
 | Gravação de auditoria e outbox | Com `RETURNING` | **Sem `RETURNING`** (`createMany` ou INSERT simples) no `Auditor` e no outbox | O `RETURNING` passa pela política de SELECT e falha fora do contexto de sistema |
+| `sessoes` | `tipo` (painel/app), `dispositivo_id`, `substituida_por` (rotação do app) | **Só sessão web** (cookie `sid`): sem `tipo`, `dispositivo_id` nem `substituida_por` | O ZFlow não tem app |
+| Tabelas de identidade (`usuarios`, `sessoes`, `tokens_senha`, `organizacoes`, vínculos, grupos) | Sem RLS | **Com RLS** (§5.4). A leitura antes de existir usuário no contexto (login, cookie, link de senha ou convite) passa só pelas funções `auth_*` (`SECURITY DEFINER`, retorno mínimo) | Nenhuma política precisa abrir identidade sem contexto, e a aplicação não usa `comSistema` numa requisição |
 
 ---
 
@@ -171,11 +173,14 @@ Anatomia de cada módulo, igual ao ZGo: só o `*.routes.ts` na raiz; `controller
 **Plataforma e acesso** (adaptadas do ZGo)
 | Tabela | Campos principais |
 | --- | --- |
-| `usuarios`, `sessoes`, `tokens_senha`, `idempotencia` | Iguais ao ZGo |
-| `organizacoes` | `id`, `razao_social`, `nome_fantasia`, `documento` (CNPJ/CPF), endereço, `fuso`, `status` (`pendente`, `ativa`, `suspensa`, `rejeitada`), `grupo_id?` (coluna única: no máximo um grupo, D17), `origem_cadastro` (`plataforma`, `auto`) |
-| `organizacao_usuarios` | Igual ao ZGo: `papel`, `status`, `permissoes_extra[]`, `permissoes_negadas[]` |
-| `grupos_economicos` | `id`, `nome`, `titular_organizacao_id`, `status` |
-| `grupo_usuarios` | `grupo_id`, `usuario_id`, `papel` (`gestor_grupo`), `permissoes_extra[]`, `permissoes_negadas[]`, `status` |
+| `usuarios` | Identidade global (sem `organizacao_id`; o papel fica nos vínculos): `nome`, `email` (`citext`, único sem diferença de caixa), `telefone?`, `senha_hash` (começando com `'!'` = **senha inutilizável**: o usuário criado pelo convite nasce assim; nenhum hash Argon2id começa com `'!'`), `admin_plataforma` (fora do GRANT de UPDATE: a aplicação nunca promove ninguém), `ativo`, `email_verificado_em?` (trocar o e-mail zera; §5.4), `ultimo_login_em?`, `falhas_login` (≥ 0), `bloqueado_ate?`, `versao` |
+| `sessoes` | Sessão web (cookie `sid`, §2.3): `usuario_id`, `token_hash` (único; sha256 do cookie), `organizacao_ativa_id?`, `user_agent?`, `ip?` (`inet`), `criada_em`, `ultimo_uso_em`, `expira_em` (> `criada_em`), `revogada_em?`. Índices parciais das sessões abertas por usuário e por empresa; índice de `expira_em` para a limpeza |
+| `tokens_senha` | `usuario_id`, `organizacao_id?`, `finalidade` (`redefinir_senha`, `convite`, `verificar_email`), `token_hash` (único), `expira_em`, `usado_em?` (uso único). `organizacao_id` só no `convite` (CHECK), com **FK composta** `(organizacao_id, usuario_id)` → vínculo em `organizacao_usuarios`: o convite existe só para um vínculo da empresa |
+| `idempotencia` | Igual ao ZGo, com RLS por usuário (§2.3) |
+| `organizacoes` | `id`, `razao_social`, `nome_fantasia`, `documento` (CNPJ/CPF normalizado, NOT NULL, **único na plataforma**, CHECK de formato D24), contato e endereço (`uf` com 2 letras maiúsculas), `fuso` (padrão `America/Sao_Paulo`), `status` (`pendente`, `ativa`, `suspensa`, `rejeitada`; padrão `pendente`), `grupo_id?` (coluna única: no máximo um grupo, D17), `origem_cadastro` (`plataforma`, `auto`), `aprovado_por?`, `aprovado_em?`, `versao`. `status`, `grupo_id`, `documento`, `origem_cadastro` e aprovação só mudam pela plataforma ou pelo sistema (trigger, §5.4) |
+| `organizacao_usuarios` | `organizacao_id`, `usuario_id` (único por par), `papel` (`admin_empresa`, `financeiro`, `aprovador`, `operador`, `leitura`), `status` (`convidado`, `ativo`, `suspenso`; só o próprio convidado sai de `convidado`, e nenhum vínculo volta a `convidado`, §5.4), `permissoes_extra[]`, `permissoes_negadas[]` (nunca nulos), `versao` |
+| `grupos_economicos` | `id`, `nome`, `titular_organizacao_id?`, `status` (`ativo`, `inativo`), `versao`. Grupo ativo **sempre** tem titular, e a titular é membro do grupo (FK composta `(titular_organizacao_id, id)` → `organizacoes (id, grupo_id)`, adiável até o COMMIT); só o grupo inativo (dissolvido) fica sem titular (D25) |
+| `grupo_usuarios` | `grupo_id`, `usuario_id` (único por par), `papel` (`gestor_grupo`), `status` (`ativo`, `suspenso`), `permissoes_extra[]`, `permissoes_negadas[]`, `versao` |
 | `planos` · `plano_modulos` | `codigo`, `nome`, `mensalidade` · (`plano_id`, `modulo`) |
 | `assinaturas_plataforma` | Do ZGo, trocando `preco_por_entrega`/`franquia` por `plano_id` + `mensalidade` negociada + `modulos_extra[]`. **Titular:** `organizacao_id?` **ou** `grupo_id?` (`CHECK` de exatamente um, D16). Exclusion constraint impede duas vigências sobrepostas para o mesmo titular |
 | `faturas_plataforma` | Igual ao ZGo (com registro de NF), com o mesmo titular da assinatura (`organizacao_id?` ou `grupo_id?`). Fatura de grupo: a NF sai contra a empresa titular do grupo (`grupos_economicos.titular_organizacao_id`) |
@@ -312,11 +317,57 @@ erDiagram
 3. Service filtra por empresa/grupo e confere o escopo do recurso.
 4. RLS devolve zero linhas se algo acima falhar. Recurso de outra empresa responde **404** (não revela existência).
 
+### 5.4 Identidade (migrations `identidade`, `identidade_protecoes` e `identidade_convite`, S1.1)
+
+Todas as tabelas de identidade têm RLS (sem `FORCE`, como na fundação) e toda política lista `app_admin()` e `app_sistema()` explicitamente. GRANTs para `zflow_app`: SELECT e INSERT, UPDATE só nas colunas que mudam; **DELETE só em `sessoes` e `tokens_senha`**, e a política restringe ao sistema apagando o que já encerrou (limpeza).
+
+**Políticas (resumo)**
+
+| Tabela | Lê | Cria | Altera |
+| --- | --- | --- | --- |
+| `usuarios` | o próprio; colegas com vínculo **não convidado** na empresa ativa; admin; sistema | fora de admin/sistema, só usuário "zerado" (ativo, sem e-mail verificado, login, falha nem bloqueio): o próprio id (autocadastro, com a senha que ele define) ou a empresa ativa (convite, só com a senha inutilizável `'!'`); admin; sistema. `admin_plataforma = true` só pelo sistema | o próprio, admin, sistema |
+| `sessoes` | o dono; a empresa ativa da sessão; admin; sistema | o dono (ou sistema), com empresa ativa só se o usuário tem vínculo **ativo** nela | o dono; a empresa ativa (só para revogar); admin; sistema. Empresa ativa nova exige vínculo ativo |
+| `tokens_senha` | o próprio usuário; a empresa do convite; admin; sistema | idem | idem |
+| `grupos_economicos` | quem tem vínculo **ativo** no grupo (RN-16: ser usuário de empresa do grupo não basta); admin; sistema | admin, sistema | admin, sistema |
+| `organizacoes` | a empresa ativa; empresas com vínculo do usuário **não suspenso**; empresas dos grupos **ativos** em que ele é gestor ativo; admin; sistema | admin; sistema; autocadastro em `comTenant` com o id novo, só `pendente`, `auto`, sem grupo e sem aprovação | a própria empresa (colunas protegidas pelo trigger), admin, sistema; nunca em `app_somente_leitura()` |
+| `organizacao_usuarios` | a empresa ativa; o próprio usuário; admin; sistema | a empresa ativa, admin, sistema; nunca em somente leitura | idem |
+| `grupo_usuarios` | o próprio usuário; o gestor ativo, no grupo do contexto (`comGrupo`); admin; sistema | admin, sistema | admin, sistema |
+
+**Funções** (`SECURITY DEFINER`, `search_path` fixo com `pg_temp` por último; `EXECUTE` revogado de `PUBLIC` e concedido só a `zflow_app`):
+
+| Função | Devolve |
+| --- | --- |
+| `app_usuario_no_grupo()` | O usuário do contexto tem vínculo ativo com o grupo do contexto, e o grupo está ativo. Sem contexto, `false` |
+| `app_mesmo_grupo(a, b)` | `a` e `b` são empresas **diferentes**, ambas `ativa`, do mesmo grupo ativo (escrita intragrupo, migration 11) |
+| `auth_usuario_por_email(email)` | `id`, `senha_hash`, `ativo`, `falhas_login`, `bloqueado_ate` (login, esqueci a senha, convite) |
+| `auth_sessao_por_token(token_hash)` | `id`, `usuario_id`, `organizacao_ativa_id`, `expira_em`, `ultimo_uso_em`, só de sessão aberta, válida e de usuário ativo (usuário desativado perde a sessão na hora) |
+| `auth_token_senha_por_hash(token_hash)` | `id`, `usuario_id`, `organizacao_id`, `finalidade`, `expira_em`, só de token não usado, válido e de usuário ativo. O consumo (`UPDATE usado_em ... WHERE usado_em IS NULL`) é na aplicação |
+
+**Triggers de proteção** (recusam com SQLSTATE `42501`; todos com `search_path` fixo; os de `organizacao_usuarios` e `usuarios` são `SECURITY DEFINER`, para ler `organizacoes`, vínculos e `tokens_senha` sem depender do RLS do contexto):
+
+- `organizacoes`: `status`, `grupo_id`, `documento`, `origem_cadastro`, `aprovado_por` e `aprovado_em` só mudam com `app_admin()` ou `app_sistema()`.
+- `organizacao_usuarios`: fora de admin/sistema, vínculo novo nasce `convidado`. O vínculo não convidado do próprio usuário do contexto só é aceito no autocadastro: empresa `pendente` com origem `auto` e sem nenhum outro vínculo. Só o próprio convidado tira o vínculo de `convidado` (aceite), e ninguém volta um vínculo para `convidado`. O próprio usuário não muda papel nem permissões, e de status só faz o aceite (`convidado` → `ativo`); o admin da empresa segue suspendendo, reativando e mudando o papel dos outros membros.
+- `sessoes`: sessão revogada não muda mais (para ninguém); quem não é o dono só preenche `revogada_em`.
+- `tokens_senha`: token usado não muda mais (para ninguém).
+- `usuarios` (fora de admin/sistema): `ativo` não muda; trocar o `email` zera `email_verificado_em`; `email_verificado_em` só passa de nulo a preenchido, com o mesmo e-mail, se **a mesma transação** consumiu um token do usuário (`verificar_email`, `convite` ou `redefinir_senha`; a regra compara o `xmin` da linha do token com a transação atual, então o consumo e a marcação não podem estar separados por savepoint). Qualquer outra mudança dessa coluna é recusada.
+
+**Efeito prático:** correção manual no banco, o seed local (S1.8) e o comando `plataforma:admin` escrevem com `comSistema` (o admin da plataforma só nasce assim).
+
+**Caminho de banco de cada operação de autenticação**
+
+| Operação | Caminho |
+| --- | --- |
+| Login | `auth_usuario_por_email` (sem contexto) → `senha_hash` com o marcador `'!'` é recusado como credencial inválida **sem chamar o Argon2** → confere senha, bloqueio e `ativo` na aplicação → `comUsuario` grava a sessão e lê os vínculos |
+| Autenticar a requisição | sha256 do cookie `sid` → `auth_sessao_por_token` |
+| Convite | `comTenant` da empresa: usuário novo (senha inutilizável `'!'`), vínculo `convidado` e token com `createMany` (sem `RETURNING`: a linha nova ainda não é visível ao contexto) |
+| Aceitar convite | `auth_token_senha_por_hash` → `comTenant` com a empresa do token (`organizacao_id`) para consumir o token, ativar o vínculo (só o próprio convidado); se marcar o e-mail como verificado, é na mesma transação, sem savepoint. Define a senha **só** se o `senha_hash` atual tem o marcador `'!'`; quem já tem senha (convidado para outra empresa) aceita sem trocá-la |
+| Autocadastro (S2.5) | `comTenant` com os ids novos (empresa e usuário) gerados na aplicação: empresa `pendente`/`auto`, usuário "zerado" e o vínculo próprio como primeiro e único da empresa |
+
 ---
 
 ## 6. Autenticação e autorização
 
-**Autenticação:** igual ao painel do ZGo — cookie `sid` opaco (`HttpOnly`, `Secure`, `SameSite=Lax`), CSRF double submit, Argon2id, bloqueio após 5 falhas, rate limit, redefinição por link de uso único. **2FA (TOTP) obrigatório** para admin da plataforma e recomendado (configurável como obrigatório) para quem tem `titulos.aprovar`, `baixas.registrar` ou `organizacao.gerenciar`.
+**Autenticação:** igual ao painel do ZGo — cookie `sid` opaco (`HttpOnly`, `Secure`, `SameSite=Lax`), CSRF double submit, Argon2id, bloqueio após 5 falhas, rate limit, redefinição por link de uso único. **2FA (TOTP) obrigatório** para admin da plataforma e recomendado (configurável como obrigatório) para quem tem `titulos.aprovar`, `baixas.registrar` ou `organizacao.gerenciar`. Ainda sem tarefa no plano: P-19 (`docs/01` §8).
 
 **Autorização:** permissões efetivas = (permissões do papel + `permissoes_extra` − `permissoes_negadas`) **∩ permissões dos módulos ativos no plano**. A rota declara `exigir()`; o service confere o escopo.
 

@@ -48,6 +48,7 @@ O ZFlow já nasce como um ERP financeiro completo na estrutura: contas a pagar e
 | D22 | **Dinheiro na entrada da API:** string decimal **sem sinal**, com ponto e até 2 casas, até 9.999.999.999.999,99; mais de 2 casas é recusado (sem arredondar). O sentido vem de campo próprio. Internamente o valor pode ser negativo (saldo, resultado). Exceção: saldo inicial de conta aceita sinal (schema próprio) | Decidido em 11/12/2026 |
 | D23 | **Percentual:** até 4 casas no ponto percentual (ex.: 0,0333%), de 0 a 999,9999%; o limite de cada uso é da regra (rateio: 0 a 100%). No banco, `numeric(7,4)` | Decidido em 11/12/2026 |
 | D24 | **CPF e CNPJ:** aceita o CNPJ alfanumérico da Receita (desde julho/2026): 12 primeiras posições letras ou dígitos, 2 DV numéricos, minúscula vira maiúscula. Documento guardado como texto normalizado; em log e texto aparece mascarado | Decidido em 11/12/2026 |
+| D25 | **Titular do grupo econômico:** grupo econômico dissolvido (inativo) pode ficar sem titular; grupo ativo sempre tem titular, que é membro do grupo | Decidido em 13/12/2026 |
 
 ---
 
@@ -308,6 +309,7 @@ Todos filtráveis e **exportáveis em Excel (.xlsx), CSV e PDF**. Exportações 
 | P-14 | Planilha Gbox do primeiro cliente | Necessária para validar o plano de contas padrão e o importador histórico |
 | P-15 | Retenção e LGPD dos dados de pessoas (clientes/fornecedores PF) | Dados de PF mantidos enquanto houver título; anonimização sob pedido, preservando os valores |
 | P-18 | Região dos dados (LGPD): o Render não tem região no Brasil (o `render.yaml` usa `virginia`, EUA) e o Vercel Blob (arquivos) também fica fora do país; guardar ali dados de clientes, fornecedores e usuários é transferência internacional (LGPD art. 33) | Duas saídas: **(a)** aceitar e registrar a base legal do art. 33 e as cláusulas de proteção de dados do Render e do Vercel (contrato e política de privacidade do ZFlow); **(b)** trocar por provedor com região no Brasil (banco, Key Value, API, worker e arquivos). Sem proposta fechada: **decisão sua antes do P20 (S13.4, primeiro deploy)** |
+| P-19 | 2FA (TOTP) obrigatório para o admin da plataforma (`docs/02` §6 e §15) não tem tarefa no plano | Entrar na S2, junto da plataforma (S2.4), antes de qualquer rota `admin_plataforma` |
 
 ---
 

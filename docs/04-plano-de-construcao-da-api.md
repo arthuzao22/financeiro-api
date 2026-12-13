@@ -463,6 +463,8 @@ Ao fechar uma parte com rotas: `contrato/openapi.json` regenerado e commitado + 
 
 **Testes:** login certo/errado, bloqueio após 5 falhas, CSRF ausente (403), sessão expirada (401), usuário suspenso perde a sessão, 404 entre empresas.
 
+**Como ficou (S1.1).** O banco saiu em duas migrations: `20261212180426_identidade` (tabelas, CHECKs, índices, FKs, RLS, GRANTs, `app_usuario_no_grupo`, `app_mesmo_grupo` e as funções `auth_*`) e `20261212181643_identidade_protecoes` (triggers de proteção de vínculo, sessão, token e `ativo`; políticas endurecidas; titular opcional só no grupo inativo, D25) e `20261213133514_identidade_convite` (só o convidado aceita o convite; senha inutilizável `'!'` no usuário criado pela empresa contra o pré-sequestro de conta; autocadastro restrito; e-mail verificado só consumindo token na mesma transação). Sem código de aplicação ainda: o S1.3 lê a identidade sem contexto só pelas funções `auth_*`. Detalhes: `docs/02` §4.2 e §5.4; testes em `src/infra/db/__tests__/identidade.int.test.ts`; pendências: `docs/03` S1.1.
+
 ### P07 — Organização e equipe
 
 | Módulo | Classes |

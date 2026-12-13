@@ -73,3 +73,179 @@ model AuditoriaLog {
   @@index([organizacaoId, createdAt(sort: Desc)], map: "auditoria_logs_org_ix")
   @@map("auditoria_logs")
 }
+
+// ---------------------------------------------------------------------------
+// Migration 02 identidade (S1.1, docs/04 P06): usuários, sessões, tokens, empresas, grupos e vínculos
+// ---------------------------------------------------------------------------
+
+/// Identidade global (sem empresa). O papel fica no vínculo (organizacao_usuarios / grupo_usuarios).
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model Usuario {
+  id                String    @id @db.Uuid
+  nome              String
+  email             String    @unique(map: "usuarios_email_uk") @db.Citext
+  telefone          String?
+  /// Argon2id. Nunca sai da API.
+  senhaHash         String    @map("senha_hash")
+  adminPlataforma   Boolean   @default(false) @map("admin_plataforma")
+  ativo             Boolean   @default(true)
+  emailVerificadoEm DateTime? @map("email_verificado_em") @db.Timestamptz(6)
+  ultimoLoginEm     DateTime? @map("ultimo_login_em") @db.Timestamptz(6)
+  falhasLogin       Int       @default(0) @map("falhas_login")
+  bloqueadoAte      DateTime? @map("bloqueado_ate") @db.Timestamptz(6)
+  versao            Int       @default(1)
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  sessoes               Sessao[]
+  tokensSenha           TokenSenha[]
+  vinculosOrganizacao   OrganizacaoUsuario[]
+  vinculosGrupo         GrupoUsuario[]
+  organizacoesAprovadas Organizacao[]        @relation("organizacoes_aprovado_por")
+
+  @@map("usuarios")
+}
+
+/// Sessão web (cookie `sid`): só o hash SHA-256 do token opaco é guardado.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model Sessao {
+  id                 String       @id @db.Uuid
+  usuarioId          String       @map("usuario_id") @db.Uuid
+  tokenHash          String       @unique(map: "sessoes_token_hash_uk") @map("token_hash")
+  organizacaoAtivaId String?      @map("organizacao_ativa_id") @db.Uuid
+  userAgent          String?      @map("user_agent")
+  ip                 String?      @db.Inet
+  criadaEm           DateTime     @default(now()) @map("criada_em") @db.Timestamptz(6)
+  ultimoUsoEm        DateTime     @default(now()) @map("ultimo_uso_em") @db.Timestamptz(6)
+  expiraEm           DateTime     @map("expira_em") @db.Timestamptz(6)
+  revogadaEm         DateTime?    @map("revogada_em") @db.Timestamptz(6)
+  usuario            Usuario      @relation(fields: [usuarioId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "sessoes_usuario_fk")
+  organizacaoAtiva   Organizacao? @relation(fields: [organizacaoAtivaId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "sessoes_organizacao_ativa_fk")
+
+  @@index([usuarioId], map: "sessoes_usuario_ativas_ix", where: raw("(revogada_em IS NULL)"))
+  @@index([organizacaoAtivaId], map: "sessoes_organizacao_ativas_ix", where: raw("(revogada_em IS NULL)"))
+  @@index([expiraEm], map: "sessoes_expira_ix")
+  @@map("sessoes")
+}
+
+/// Token de uso único (redefinir senha, convite, verificar e-mail): só o hash é guardado.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model TokenSenha {
+  id            String              @id @db.Uuid
+  usuarioId     String              @map("usuario_id") @db.Uuid
+  /// Só no convite para uma empresa: aceitar o convite roda em comTenant dessa empresa.
+  organizacaoId String?             @map("organizacao_id") @db.Uuid
+  finalidade    String
+  tokenHash     String              @unique(map: "tokens_senha_token_hash_uk") @map("token_hash")
+  expiraEm      DateTime            @map("expira_em") @db.Timestamptz(6)
+  usadoEm       DateTime?           @map("usado_em") @db.Timestamptz(6)
+  createdAt     DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  usuario       Usuario             @relation(fields: [usuarioId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "tokens_senha_usuario_fk")
+  vinculo       OrganizacaoUsuario? @relation(fields: [organizacaoId, usuarioId], references: [organizacaoId, usuarioId], onDelete: NoAction, onUpdate: NoAction, map: "tokens_senha_vinculo_fk")
+
+  @@index([usuarioId], map: "tokens_senha_usuario_pendentes_ix", where: raw("(usado_em IS NULL)"))
+  @@index([expiraEm], map: "tokens_senha_expira_ix")
+  @@map("tokens_senha")
+}
+
+/// Grupo econômico (D7). A empresa titular é membro do grupo (FK composta adiável no migration.sql);
+/// sem titular só o grupo inativo (dissolvido), que assim libera a empresa.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model GrupoEconomico {
+  id                   String         @id @db.Uuid
+  nome                 String
+  titularOrganizacaoId String?        @map("titular_organizacao_id") @db.Uuid
+  status               String         @default("ativo")
+  versao               Int            @default(1)
+  createdAt            DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  titular              Organizacao?   @relation("grupos_titular", fields: [titularOrganizacaoId, id], references: [id, grupoId], onDelete: NoAction, onUpdate: NoAction, map: "grupos_economicos_titular_fk")
+  organizacoes         Organizacao[]  @relation("organizacoes_grupo")
+  usuarios             GrupoUsuario[]
+
+  @@index([titularOrganizacaoId], map: "grupos_economicos_titular_ix")
+  @@map("grupos_economicos")
+}
+
+/// Empresa (tenant). `grupo_id` é coluna única: no máximo um grupo por empresa (D17).
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model Organizacao {
+  id             String    @id @db.Uuid
+  razaoSocial    String    @map("razao_social")
+  nomeFantasia   String    @map("nome_fantasia")
+  /// CPF (11 dígitos) ou CNPJ (12 alfanuméricos + 2 DV), normalizado (D24).
+  documento      String    @unique(map: "organizacoes_documento_uk")
+  email          String?   @db.Citext
+  telefone       String?
+  cep            String?
+  logradouro     String?
+  numero         String?
+  complemento    String?
+  bairro         String?
+  cidade         String?
+  uf             String?   @db.Char(2)
+  fuso           String    @default("America/Sao_Paulo")
+  status         String    @default("pendente")
+  grupoId        String?   @map("grupo_id") @db.Uuid
+  origemCadastro String    @map("origem_cadastro")
+  aprovadoPor    String?   @map("aprovado_por") @db.Uuid
+  aprovadoEm     DateTime? @map("aprovado_em") @db.Timestamptz(6)
+  versao         Int       @default(1)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  grupo              GrupoEconomico?      @relation("organizacoes_grupo", fields: [grupoId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "organizacoes_grupo_fk")
+  aprovadoPorUsuario Usuario?             @relation("organizacoes_aprovado_por", fields: [aprovadoPor], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "organizacoes_aprovado_por_fk")
+  gruposTitular      GrupoEconomico[]     @relation("grupos_titular")
+  usuarios           OrganizacaoUsuario[]
+  sessoesAtivas      Sessao[]
+
+  /// Alvo da FK composta grupos_economicos (titular_organizacao_id, id).
+  @@unique([id, grupoId], map: "organizacoes_id_grupo_uk")
+  @@index([grupoId], map: "organizacoes_grupo_ix", where: raw("(grupo_id IS NOT NULL)"))
+  @@index([status], map: "organizacoes_status_ix")
+  @@map("organizacoes")
+}
+
+/// Vínculo usuário × empresa com papel (catálogo em src/domain/permissoes, S1.2).
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model OrganizacaoUsuario {
+  id                String       @id @db.Uuid
+  organizacaoId     String       @map("organizacao_id") @db.Uuid
+  usuarioId         String       @map("usuario_id") @db.Uuid
+  papel             String
+  status            String       @default("ativo")
+  permissoesExtra   String[]     @default([]) @map("permissoes_extra")
+  permissoesNegadas String[]     @default([]) @map("permissoes_negadas")
+  versao            Int          @default(1)
+  createdAt         DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  organizacao       Organizacao  @relation(fields: [organizacaoId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "organizacao_usuarios_organizacao_fk")
+  usuario           Usuario      @relation(fields: [usuarioId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "organizacao_usuarios_usuario_fk")
+  convites          TokenSenha[]
+
+  @@unique([organizacaoId, usuarioId], map: "organizacao_usuarios_uk")
+  @@index([usuarioId], map: "organizacao_usuarios_usuario_ix")
+  @@map("organizacao_usuarios")
+}
+
+/// Vínculo usuário × grupo econômico (gestor do grupo): dá acesso ao consolidado (RN-16).
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model GrupoUsuario {
+  id                String         @id @db.Uuid
+  grupoId           String         @map("grupo_id") @db.Uuid
+  usuarioId         String         @map("usuario_id") @db.Uuid
+  papel             String         @default("gestor_grupo")
+  status            String         @default("ativo")
+  permissoesExtra   String[]       @default([]) @map("permissoes_extra")
+  permissoesNegadas String[]       @default([]) @map("permissoes_negadas")
+  versao            Int            @default(1)
+  createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  grupo             GrupoEconomico @relation(fields: [grupoId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "grupo_usuarios_grupo_fk")
+  usuario           Usuario        @relation(fields: [usuarioId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "grupo_usuarios_usuario_fk")
+
+  @@unique([grupoId, usuarioId], map: "grupo_usuarios_uk")
+  @@index([usuarioId], map: "grupo_usuarios_usuario_ix")
+  @@map("grupo_usuarios")
+}
