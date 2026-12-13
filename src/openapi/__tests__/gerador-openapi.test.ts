@@ -212,8 +212,10 @@ describe('GeradorOpenApi', () => {
     const respostas = z
       .record(z.string(), z.unknown())
       .parse(operacao('/titulos/{id}/baixar', 'post').responses);
-    expect(Object.keys(respostas).sort()).toEqual(['200', '400', '404', '409', '422', '500']);
-    for (const status of ['400', '404', '409', '422', '500']) {
+    // `permissao` declarada → o gerador acrescenta o 403 do contexto de acesso (S1.5).
+    expect(Object.keys(respostas).sort()).toEqual(['200', '400', '403', '404', '409', '422', '500']);
+    expect(respostas['403']).toMatchObject({ 'x-codigos': ['sem_organizacao_ativa', 'sem_permissao'] });
+    for (const status of ['400', '403', '404', '409', '422', '500']) {
       expect(respostas[status]).toMatchObject({
         content: { 'application/json': { schema: { $ref: '#/components/schemas/Erro' } } },
       });
@@ -301,6 +303,66 @@ describe('GeradorOpenApi', () => {
     it('recusa codigos com status fora de erros', () => {
       const fora: RotaDocumentada = { ...comCodigos, codigos: { 404: ['nao_encontrado'] } };
       expect(gerarSo(fora)).toThrow(/codigos com status fora de erros em teste\.entrarComCodigos: 404/);
+    });
+  });
+
+  describe('403 do contexto de acesso em rota com permissao (S1.5)', () => {
+    const base: RotaDocumentada = {
+      metodo: 'get',
+      caminho: '/acesso',
+      operacao: 'teste.acesso',
+      tag: 'Teste',
+      resumo: 'Acesso',
+      acesso: 'sessao',
+      resposta: Resposta,
+      erros: [404],
+    };
+    const gerador = new GeradorOpenApi({ titulo: 't', versao: '0', descricao: 'd' });
+
+    function respostas(rota: RotaDocumentada): Record<string, unknown> {
+      const doc = Documento.parse(gerador.gerar([rota]));
+      return z.record(z.string(), z.unknown()).parse(doc.paths[rota.caminho]?.[rota.metodo]?.responses);
+    }
+
+    it('permissão de empresa: 403 com x-codigos sem_organizacao_ativa e sem_permissao', () => {
+      expect(respostas({ ...base, permissao: 'titulos.ver' })['403']).toMatchObject({
+        'x-codigos': ['sem_organizacao_ativa', 'sem_permissao'],
+        content: { 'application/json': { schema: { $ref: '#/components/schemas/Erro' } } },
+      });
+    });
+
+    it('grupo.intragrupo.operar: só sem_organizacao_ativa e sem_permissao (conferência da S9)', () => {
+      const resposta = respostas({ ...base, permissao: 'grupo.intragrupo.operar' })['403'];
+      expect(resposta).toMatchObject({ 'x-codigos': ['sem_organizacao_ativa', 'sem_permissao'] });
+      expect(JSON.stringify(resposta)).not.toContain('sem_vinculo_grupo');
+    });
+
+    it('grupo.consolidado.ver: 403 com x-codigos sem_organizacao_ativa, sem_vinculo_grupo e sem_permissao', () => {
+      expect(respostas({ ...base, permissao: 'grupo.consolidado.ver' })['403']).toMatchObject({
+        'x-codigos': ['sem_organizacao_ativa', 'sem_vinculo_grupo', 'sem_permissao'],
+      });
+    });
+
+    it('403 e códigos já declarados pela rota se juntam sem repetir', () => {
+      const rota: RotaDocumentada = {
+        ...base,
+        permissao: 'titulos.ver',
+        erros: [403, 404],
+        codigos: { 403: ['sem_permissao', 'modulo_inativo'] },
+      };
+      expect(respostas(rota)['403']).toMatchObject({
+        'x-codigos': ['sem_organizacao_ativa', 'sem_permissao', 'modulo_inativo'],
+      });
+      expect(Object.keys(respostas(rota)).sort()).toEqual(['200', '403', '404', '500']);
+    });
+
+    it('rota sem permissao não ganha 403', () => {
+      expect(Object.keys(respostas(base)).sort()).toEqual(['200', '404', '500']);
+    });
+
+    it('rota sem permissao que declara 403 mantém só os próprios códigos', () => {
+      const rota: RotaDocumentada = { ...base, erros: [403], codigos: { 403: ['csrf_invalido'] } };
+      expect(respostas(rota)['403']).toMatchObject({ 'x-codigos': ['csrf_invalido'] });
     });
   });
 

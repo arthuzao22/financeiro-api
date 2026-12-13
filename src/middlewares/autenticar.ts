@@ -6,17 +6,17 @@ import type { ValidadorDeSessao } from '../shared/http/validador-de-sessao.js';
 
 /**
  * Exige o cookie de sessão (`sid`, ou `__Host-sid` com `Secure`) com sessão válida e preenche
- * `req.sessao` e `req.solicitante` (`organizacaoId` = empresa ativa da sessão, com vínculo ativo
- * conferido). Sem cookie, 401 `nao_autenticado`; sessão inválida, 401 `sessao_invalida`.
- *
- * Mínimo da S1.3: o `contextoOrg` (vínculo + `Ator`) e o `exigir` completos são da S1.5.
+ * `req.sessao`, `req.solicitante` (`organizacaoId` = empresa ativa da sessão, com vínculo ativo
+ * conferido) e `req.vinculoDaSessao` (o vínculo lido nessa conferência, que o `contextoOrg`
+ * reaproveita). Sem cookie, 401 `nao_autenticado`; sessão inválida, 401 `sessao_invalida`.
  */
 export function autenticar(validador: ValidadorDeSessao, cookieDeSessao: string): RequestHandler {
   return async (req, _res, next) => {
     const token = cookieDa(req, cookieDeSessao);
     if (token === '') throw new ErroNaoAutenticado();
-    const sessao = await validador.validar(token);
+    const { sessao, vinculo } = await validador.validar(token);
     req.sessao = sessao;
+    req.vinculoDaSessao = vinculo;
     req.solicitante = { usuarioId: sessao.usuarioId, organizacaoId: sessao.organizacaoAtivaId };
     next();
   };

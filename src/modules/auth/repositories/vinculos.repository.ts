@@ -35,6 +35,11 @@ export interface ChaveVinculo {
   readonly organizacaoId: string;
 }
 
+export interface ChaveVinculoDeGrupo {
+  readonly usuarioId: string;
+  readonly grupoId: string;
+}
+
 interface LinhaDeEmpresa {
   organizacaoId: string;
   papel: string;
@@ -54,6 +59,23 @@ interface LinhaDeGrupo {
 const LinhaId = z.object({ id: z.uuid() });
 
 const ATIVO_EM_EMPRESA_ATIVA = { status: 'ativo', organizacao: { status: 'ativa' } } as const;
+const ATIVO_EM_GRUPO_ATIVO = { status: 'ativo', grupo: { status: 'ativo' } } as const;
+
+const CAMPOS_DE_EMPRESA = {
+  organizacaoId: true,
+  papel: true,
+  permissoesExtra: true,
+  permissoesNegadas: true,
+  organizacao: { select: { nomeFantasia: true, grupoId: true } },
+} as const;
+
+const CAMPOS_DE_GRUPO = {
+  grupoId: true,
+  papel: true,
+  permissoesExtra: true,
+  permissoesNegadas: true,
+  grupo: { select: { nome: true } },
+} as const;
 
 /**
  * Vínculos do próprio usuário, em `comUsuario` (o RLS mostra só os dele). Convites pendentes e
@@ -64,34 +86,38 @@ export class VinculosRepository {
   async listarDeEmpresa(tx: Tx, usuarioId: string): Promise<VinculoDeEmpresa[]> {
     const linhas = await tx.organizacaoUsuario.findMany({
       where: { usuarioId, ...ATIVO_EM_EMPRESA_ATIVA },
-      select: {
-        organizacaoId: true,
-        papel: true,
-        permissoesExtra: true,
-        permissoesNegadas: true,
-        organizacao: { select: { nomeFantasia: true, grupoId: true } },
-      },
+      select: CAMPOS_DE_EMPRESA,
       orderBy: { createdAt: 'asc' },
     });
     return linhas.flatMap((linha) => this.deEmpresa(linha));
   }
 
-  /** O vínculo ativo do usuário na empresa ativa (troca de organização, `autenticar`). */
-  async temAtivo(tx: Tx, chave: ChaveVinculo): Promise<boolean> {
-    const total = await tx.organizacaoUsuario.count({ where: { ...chave, ...ATIVO_EM_EMPRESA_ATIVA } });
-    return total === 1;
+  /**
+   * O vínculo ativo do usuário na empresa, com papel e permissões (`autenticar` e troca de
+   * empresa, S1.5).
+   * null sem vínculo ativo, com a empresa fora de `ativa` ou com papel fora do catálogo.
+   */
+  async obterAtivo(tx: Tx, chave: ChaveVinculo): Promise<VinculoDeEmpresa | null> {
+    const linha = await tx.organizacaoUsuario.findFirst({
+      where: { ...chave, ...ATIVO_EM_EMPRESA_ATIVA },
+      select: CAMPOS_DE_EMPRESA,
+    });
+    return linha === null ? null : (this.deEmpresa(linha)[0] ?? null);
+  }
+
+  /** O vínculo ativo do usuário com o grupo (ativo) da empresa ativa; null sem ele. */
+  async obterDeGrupo(tx: Tx, chave: ChaveVinculoDeGrupo): Promise<VinculoDeGrupo | null> {
+    const linha = await tx.grupoUsuario.findFirst({
+      where: { ...chave, ...ATIVO_EM_GRUPO_ATIVO },
+      select: CAMPOS_DE_GRUPO,
+    });
+    return linha === null ? null : (this.deGrupo(linha)[0] ?? null);
   }
 
   async listarDeGrupo(tx: Tx, usuarioId: string): Promise<VinculoDeGrupo[]> {
     const linhas = await tx.grupoUsuario.findMany({
-      where: { usuarioId, status: 'ativo', grupo: { status: 'ativo' } },
-      select: {
-        grupoId: true,
-        papel: true,
-        permissoesExtra: true,
-        permissoesNegadas: true,
-        grupo: { select: { nome: true } },
-      },
+      where: { usuarioId, ...ATIVO_EM_GRUPO_ATIVO },
+      select: CAMPOS_DE_GRUPO,
       orderBy: { createdAt: 'asc' },
     });
     return linhas.flatMap((linha) => this.deGrupo(linha));

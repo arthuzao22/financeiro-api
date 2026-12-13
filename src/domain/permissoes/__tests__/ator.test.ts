@@ -241,3 +241,20 @@ describe('Ator: imutabilidade', () => {
     expect(alvo.listarPermissoes()).not.toContain('organizacao.gerenciar');
   });
 });
+
+describe('Ator.noBanco (S1.5: banco.comTenant(ator.noBanco(), ...))', () => {
+  it('devolve só o usuário e a empresa do vínculo', () => {
+    expect(ator({ grupo: { grupoId: GRUPO, papel: 'gestor_grupo' } }).noBanco()).toEqual({
+      usuarioId: USUARIO,
+      organizacaoId: EMPRESA,
+    });
+  });
+
+  it('ator de sistema lança (o worker usa comSistema)', () => {
+    expect(() => Ator.sistema(EMPRESA).noBanco()).toThrow(/ator de sistema/);
+  });
+
+  it('ator sem empresa lança', () => {
+    expect(() => ator({ organizacaoId: '' }).noBanco()).toThrow(/sem empresa/);
+  });
+});

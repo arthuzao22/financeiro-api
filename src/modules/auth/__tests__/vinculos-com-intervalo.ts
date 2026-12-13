@@ -8,7 +8,10 @@ import {
 export interface Intervalos {
   /** Roda uma vez, depois da primeira listagem de vínculos (login: antes do INSERT da sessão). */
   readonly depoisDeListar?: () => Promise<void>;
-  /** Roda depois de `temAtivo` responder `true` para a empresa `organizacaoId`. */
+  /**
+   * Roda depois de `obterAtivo` achar o vínculo ativo com a empresa `organizacaoId` (o
+   * `autenticar` e a troca de empresa conferem por ele).
+   */
   readonly depoisDeConferir?: { readonly organizacaoId: string; readonly acao: () => Promise<void> };
 }
 
@@ -32,10 +35,10 @@ export class VinculosComIntervalo extends VinculosRepository {
     return vinculos;
   }
 
-  override async temAtivo(tx: Tx, chave: ChaveVinculo): Promise<boolean> {
-    const ativo = await super.temAtivo(tx, chave);
+  override async obterAtivo(tx: Tx, chave: ChaveVinculo): Promise<VinculoDeEmpresa | null> {
+    const vinculo = await super.obterAtivo(tx, chave);
     const depois = this.intervalos.depoisDeConferir;
-    if (ativo && depois?.organizacaoId === chave.organizacaoId) await depois.acao();
-    return ativo;
+    if (vinculo !== null && depois?.organizacaoId === chave.organizacaoId) await depois.acao();
+    return vinculo;
   }
 }

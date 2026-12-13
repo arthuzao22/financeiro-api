@@ -6,6 +6,7 @@ import type {
 } from '../infra/idempotencia/armazem-de-idempotencia.js';
 import { ErroConflito, ErroPermissao, ErroValidacao } from '../shared/errors/index.js';
 import { solicitanteDa } from '../shared/http/solicitante.js';
+import { registrarPapel } from './permissao-da-rota.js';
 
 const HEADER_CHAVE = 'idempotency-key';
 const HEADER_REPETIDA = 'idempotent-replayed';
@@ -89,5 +90,5 @@ export function idempotencia(
     gravarAntesDeResponder(res, armazem, pedido);
     next();
   };
-  return exigirIdempotencia;
+  return registrarPapel(exigirIdempotencia, 'idempotencia');
 }

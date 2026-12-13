@@ -15,6 +15,15 @@ export interface RotaRegistrada {
   readonly caminho: string;
 }
 
+/**
+ * Rota com a cadeia que a atende, na ordem: middlewares de `use` (sem sub-router) que vêm antes
+ * dela em cada router acima, e depois os manipuladores da própria rota. Serve ao teste do
+ * catálogo de permissões (S1.5: `permissaoExigidaPor`).
+ */
+export interface RotaComCadeia extends RotaRegistrada {
+  readonly cadeia: readonly unknown[];
+}
+
 const Camada = z.custom<object>((valor) => typeof valor === 'object' && valor !== null);
 const Pilha = z.array(Camada);
 const Funcao = z.custom<(...argumentos: unknown[]) => unknown>((valor) => typeof valor === 'function');
@@ -59,12 +68,17 @@ export function comRegistroDeMontagem<T>(montar: () => T): T {
   }
 }
 
-function rotasDaCamada(camada: object, prefixo: string): RotaRegistrada[] {
+function cadeiaDaRota(camada: object): unknown[] {
+  return pilhaDe(Reflect.get(camada, 'route')).map((item): unknown => Reflect.get(item, 'handle'));
+}
+
+function rotasDaCamada(camada: object, prefixo: string, antes: readonly unknown[]): RotaComCadeia[] {
   const rota = RotaDaCamada.safeParse(Reflect.get(camada, 'route'));
   if (rota.success) {
+    const cadeia = [...antes, ...cadeiaDaRota(camada)];
     return Object.entries(rota.data.methods)
       .filter(([, ativo]) => ativo === true)
-      .map(([metodo]) => ({ metodo, caminho: juntar(prefixo, rota.data.path) }));
+      .map(([metodo]) => ({ metodo, caminho: juntar(prefixo, rota.data.path), cadeia }));
   }
   const manipulador: unknown = Reflect.get(camada, 'handle');
   if (pilhaDe(manipulador).length === 0) return [];
@@ -72,14 +86,29 @@ function rotasDaCamada(camada: object, prefixo: string): RotaRegistrada[] {
   if (montado === undefined) {
     throw new Error(`sub-router em ${prefixo} montado fora de comRegistroDeMontagem: prefixo desconhecido`);
   }
-  return percorrer(manipulador, juntar(prefixo, montado));
+  return percorrer(manipulador, juntar(prefixo, montado), antes);
 }
 
-function percorrer(router: unknown, prefixo: string): RotaRegistrada[] {
-  return pilhaDe(router).flatMap((camada) => rotasDaCamada(camada, prefixo));
+/** Middleware de `use` (sem rota e sem sub-router): entra na cadeia de tudo que vem depois. */
+function ehMiddlewareSolto(camada: object): boolean {
+  return Reflect.get(camada, 'route') === undefined && pilhaDe(Reflect.get(camada, 'handle')).length === 0;
+}
+
+function percorrer(router: unknown, prefixo: string, herdada: readonly unknown[]): RotaComCadeia[] {
+  const antes = [...herdada];
+  return pilhaDe(router).flatMap((camada) => {
+    const rotas = rotasDaCamada(camada, prefixo, [...antes]);
+    if (ehMiddlewareSolto(camada)) antes.push(Reflect.get(camada, 'handle'));
+    return rotas;
+  });
+}
+
+/** Rotas registradas no app com a cadeia de manipuladores de cada uma. */
+export function rotasComCadeia(app: Express): RotaComCadeia[] {
+  return percorrer(Reflect.get(app, 'router'), '/', []);
 }
 
 /** Rotas registradas no app (método em minúsculas, caminho completo no formato do Express). */
 export function rotasRegistradas(app: Express): RotaRegistrada[] {
-  return percorrer(Reflect.get(app, 'router'), '/');
+  return rotasComCadeia(app).map(({ metodo, caminho }) => ({ metodo, caminho }));
 }

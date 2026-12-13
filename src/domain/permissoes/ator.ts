@@ -29,6 +29,15 @@ export interface DadosAtor {
   readonly grupo?: DadosDoVinculoDeGrupo;
 }
 
+/**
+ * Quem age numa transação de empresa (`banco.comTenant`): forma estrutural compatível com o
+ * `AtorNoBanco` da infra, sem o domínio importar a infra.
+ */
+export interface AtorDoTenant {
+  readonly usuarioId: string;
+  readonly organizacaoId: string;
+}
+
 interface EstadoAtor {
   readonly usuarioId: string | null;
   readonly organizacaoId: string;
@@ -107,6 +116,19 @@ export class Ator {
     const negadas: ReadonlySet<string> = new Set((ajustes.negadas ?? []).filter(ajustes.doEscopo));
     const extras = (ajustes.extras ?? []).filter(ajustes.doEscopo);
     return [...ajustes.doPapel, ...extras].filter((permissao) => !negadas.has(permissao));
+  }
+
+  /**
+   * Usuário e empresa para `banco.comTenant(ator.noBanco(), ...)`. O ator de sistema não tem
+   * usuário e nunca abre transação de requisição (o worker usa `comSistema`): chamar aqui é erro
+   * de programação e lança.
+   */
+  noBanco(): AtorDoTenant {
+    if (this.usuarioId === null || this.ehSistema()) {
+      throw new Error('ator de sistema não abre transação de empresa: use comSistema');
+    }
+    if (this.organizacaoId === '') throw new Error('ator sem empresa não abre transação de empresa');
+    return { usuarioId: this.usuarioId, organizacaoId: this.organizacaoId };
   }
 
   pode(permissao: Permissao): boolean {

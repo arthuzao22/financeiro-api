@@ -1,10 +1,13 @@
 import type { RequestHandler } from 'express';
+import type { PermissaoDaEmpresa } from '../domain/permissoes/catalogo.js';
 import { IdempotenciaRepository } from '../infra/idempotencia/idempotencia.repository.js';
 import type { ConexaoRedis } from '../infra/redis/conexao-redis.js';
 import { StoreDeLimiteRedis } from '../infra/redis/store-de-limite-redis.js';
 import { autenticar } from '../middlewares/autenticar.js';
+import { contextoGrupo, contextoOrg } from '../middlewares/contexto-org.js';
 import { permitirSoOPainel } from '../middlewares/cors.js';
 import { exigirCsrf } from '../middlewares/csrf.js';
+import { exigir } from '../middlewares/exigir.js';
 import { idempotencia } from '../middlewares/idempotencia.js';
 import {
   type ArmazemDeLimites,
@@ -18,14 +21,24 @@ import type { Base } from './base.js';
 
 /**
  * Middlewares da API que dependem de services e da infraestrutura. Só o container da API os
- * monta (o worker não): os limitadores com Valkey abrem o socket já na montagem. Cresce na S1.5
- * (`contextoOrg`, `exigir`).
+ * monta (o worker não): os limitadores com Valkey abrem o socket já na montagem.
+ *
+ * Cadeia de uma rota de empresa (`.claude/rules/api.md`):
+ * `autenticar → csrf → contextoOrg → exigirModulo('<modulo>') → exigir('<permissao>') → idempotencia`.
+ * `exigirModulo` entra na S2.2, entre `contextoOrg` e `exigir`. Leitura consolidada (S9) troca
+ * `contextoOrg` por `contextoGrupo`.
  */
 export interface MiddlewaresContainer {
   readonly cors: RequestHandler;
   readonly limitarGeral: RequestHandler;
   readonly autenticar: RequestHandler;
   readonly csrf: RequestHandler;
+  /** `Ator` da empresa ativa em `req.ator` (S1.5); sem empresa ativa, 403 `sem_organizacao_ativa`. */
+  readonly contextoOrg: RequestHandler;
+  /** Leitura consolidada (S9): vínculo com o grupo + `grupo.consolidado.ver`; `req.grupoId`. */
+  readonly contextoGrupo: RequestHandler;
+  /** 403 `sem_permissao` sem a permissão de empresa; depois de `contextoOrg`. */
+  readonly exigir: (permissao: PermissaoDaEmpresa) => RequestHandler;
   /** Rotas de identidade (sem empresa ativa): a chave vale para o usuário. */
   readonly idempotenciaDeIdentidade: RequestHandler;
   readonly limitarLogin: readonly RequestHandler[];
@@ -53,6 +66,9 @@ export function montarMiddlewares(
     limitarGeral: limitarGeral(geral, armazem),
     autenticar: autenticar(auth.sessoes, auth.cookies.sessao),
     csrf: exigirCsrf(auth.csrf),
+    contextoOrg: contextoOrg(),
+    contextoGrupo: contextoGrupo(),
+    exigir,
     idempotenciaDeIdentidade: idempotencia(new IdempotenciaRepository(banco), { exigeEmpresa: false }),
     limitarLogin: limitarLogin(armazem),
     limitarEsqueciSenha: limitarEsqueciSenha(armazem),

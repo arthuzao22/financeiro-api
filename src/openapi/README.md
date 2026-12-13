@@ -23,6 +23,11 @@ e dos mesmos schemas Zod da validação.
   chave).
 - `codigos`: os `erro.codigo` de cada status de `erros` (ex.: `{ 401: ['credenciais_invalidas'] }`). Vira
   `x-codigos` na resposta daquele status e entra na descrição. Status fora de `erros` faz o gerador lançar erro.
+- `permissao`: vira `x-permissao` e faz o gerador acrescentar o 403 a `erros` e, em `codigos[403]`,
+  `sem_organizacao_ativa` e `sem_permissao` (com `grupo.consolidado.ver`, também `sem_vinculo_grupo`).
+  A rota precisa ter `exigir(permissao)` (ou o `contextoGrupo`) na cadeia. **Rota com `contextoOrg` e sem
+  `permissao`** não ganha nada automático: declare o 403 em `erros` e `sem_organizacao_ativa` em
+  `codigos[403]`.
 - `operationId` e o par método + caminho são únicos: o gerador lança erro se houver repetição.
 - Caminhos no formato do Express com parâmetros simples (`/titulos/:id`). Caminhos opcionais
   (`{/:x}`) e curingas (`*splat`) do Express 5 **não são suportados** pelo gerador.

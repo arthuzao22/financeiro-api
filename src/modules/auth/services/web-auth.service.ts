@@ -80,7 +80,7 @@ export class WebAuthService {
     const { sessao, organizacaoId, origem } = pedido;
     const { usuarioId } = sessao;
     return this.deps.banco.comUsuario(usuarioId, async (tx) => {
-      if (!(await this.deps.vinculos.temAtivo(tx, { usuarioId, organizacaoId }))) {
+      if ((await this.deps.vinculos.obterAtivo(tx, { usuarioId, organizacaoId })) === null) {
         throw organizacaoNaoEncontrada();
       }
       const alvo = { sessaoId: sessao.id, usuarioId, organizacaoId };

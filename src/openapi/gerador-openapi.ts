@@ -112,6 +112,31 @@ function conferirCodigos(rotas: readonly RotaDocumentada[]): void {
   }
 }
 
+/** 403 de quem passa por `contextoOrg` + `exigir` (permissão de empresa). */
+const CODIGOS_DE_EMPRESA: readonly string[] = ['sem_organizacao_ativa', 'sem_permissao'];
+/**
+ * 403 de quem passa por `contextoGrupo`: só `grupo.consolidado.ver`. As demais permissões, inclusive
+ * `grupo.intragrupo.operar` (conferência da S9, que acrescenta os códigos dela), ficam com os de empresa.
+ */
+const CODIGOS_DO_CONSOLIDADO: readonly string[] = [
+  'sem_organizacao_ativa',
+  'sem_vinculo_grupo',
+  'sem_permissao',
+];
+
+/**
+ * Rota com `permissao`: o 403 entra em `erros` e os códigos do contexto de acesso entram em
+ * `codigos[403]`, antes dos que a rota declarou (sem repetir). A rota não precisa listá-los.
+ */
+function comCodigosDeAcesso(rota: RotaDocumentada): RotaDocumentada {
+  if (rota.permissao === undefined) return rota;
+  const { PROIBIDO } = StatusHttp;
+  const deAcesso = rota.permissao === 'grupo.consolidado.ver' ? CODIGOS_DO_CONSOLIDADO : CODIGOS_DE_EMPRESA;
+  const proibido = [...new Set([...deAcesso, ...(rota.codigos?.[PROIBIDO] ?? [])])];
+  const erros = rota.erros.includes(PROIBIDO) ? rota.erros : [...rota.erros, PROIBIDO];
+  return { ...rota, erros, codigos: { ...rota.codigos, [PROIBIDO]: proibido } };
+}
+
 /** Resposta de erro: descrição padrão do status e, se a rota declarou, os códigos (`x-codigos`). */
 function respostaDeErro(rota: RotaDocumentada, status: number, schema: Json): Json {
   const descricao = DESCRICOES_ERRO[status] ?? 'Erro';
@@ -128,7 +153,8 @@ function respostaDeErro(rota: RotaDocumentada, status: number, schema: Json): Js
 export class GeradorOpenApi {
   constructor(private readonly info: InfoContrato) {}
 
-  gerar(rotas: readonly RotaDocumentada[]): Json {
+  gerar(documentadas: readonly RotaDocumentada[]): Json {
+    const rotas = documentadas.map(comCodigosDeAcesso);
     conferirUnicidade(rotas);
     conferirCodigos(rotas);
     const { titulo: title, versao: version, descricao: description } = this.info;
