@@ -49,6 +49,7 @@ O ZFlow já nasce como um ERP financeiro completo na estrutura: contas a pagar e
 | D23 | **Percentual:** até 4 casas no ponto percentual (ex.: 0,0333%), de 0 a 999,9999%; o limite de cada uso é da regra (rateio: 0 a 100%). No banco, `numeric(7,4)` | Decidido em 11/12/2026 |
 | D24 | **CPF e CNPJ:** aceita o CNPJ alfanumérico da Receita (desde julho/2026): 12 primeiras posições letras ou dígitos, 2 DV numéricos, minúscula vira maiúscula. Documento guardado como texto normalizado; em log e texto aparece mascarado | Decidido em 11/12/2026 |
 | D25 | **Titular do grupo econômico:** grupo econômico dissolvido (inativo) pode ficar sem titular; grupo ativo sempre tem titular, que é membro do grupo | Decidido em 13/12/2026 |
+| D26 | **Anexos de título:** anexar e remover anexo de título é coberto por `titulos.criar` e `titulos.editar` (módulo `titulos`); não há permissão própria de anexo. Quem tem `titulos.editar` negado também não anexa | Decidido em 13/12/2026 |
 
 ---
 

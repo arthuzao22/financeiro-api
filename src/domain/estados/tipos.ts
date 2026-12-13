@@ -1,3 +1,5 @@
+import type { Permissao } from '../permissoes/catalogo.js';
+
 /**
  * De onde veio a ação. A permissão do papel só é conferida em `painel`: `sistema` (worker, jobs)
  * e `integracao` (evento de provedor, ex.: cobrança paga) já passaram por outro controle. Vai
@@ -9,13 +11,13 @@
 export type Origem = 'painel' | 'sistema' | 'integracao';
 
 /**
- * O que a máquina precisa de quem pede a ação. A classe `Ator` (S1) satisfaz esta forma; até lá
- * a permissão é um texto (o catálogo `Permissao` da S1 estreita o tipo).
+ * O que a máquina precisa de quem pede a ação. A classe `Ator` (`domain/permissoes/ator.ts`, S1.2)
+ * satisfaz esta forma; a permissão é a do catálogo (`domain/permissoes/catalogo.ts`).
  */
 export interface AtorDaTransicao {
   /** Quem fez (null para o sistema). */
   readonly usuarioId: string | null;
-  pode(permissao: string): boolean;
+  pode(permissao: Permissao): boolean;
 }
 
 /** Regra pura avaliada antes de uma transição. `codigo` vira o código do erro 422. */
@@ -28,7 +30,8 @@ export interface Transicao<E extends string, C> {
   readonly de: readonly E[];
   readonly para: E;
   readonly origens: readonly Origem[];
-  readonly permissao?: string;
+  /** Permissão do catálogo exigida quando a origem é `painel`. */
+  readonly permissao?: Permissao;
   readonly guards?: readonly Guard<C>[];
   /** Operação crítica (RN-17): o executor exige a justificativa antes de gravar. */
   readonly exigeJustificativa?: boolean;

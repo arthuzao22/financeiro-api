@@ -400,6 +400,8 @@ Todas as tabelas de identidade têm RLS (sem `FORCE`, como na fundação) e toda
 | `grupo.consolidado.ver` | grupos (vínculo de grupo) | gestor do grupo |
 | `grupo.intragrupo.operar` | grupos (vínculo de grupo) | gestor do grupo, **e** `bancario.movimentar` nas duas empresas |
 
+Anexos de título entram em `titulos.criar`/`titulos.editar` (D26). No código (S1.2), o catálogo fica em `src/domain/permissoes/catalogo.ts` e o `Ator` em `ator.ts`: permissões = papel + extras − negadas (negada vence); extras e negadas de empresa e de grupo são escopos separados e texto fora do catálogo é descartado (falha fechada); o vínculo de grupo dá `grupoId`, mas o acesso é sempre por `pode()`.
+
 O **admin da plataforma** segue o modelo do ZGo: `/plataforma/*` com `exigirAdminPlataforma`, `comAdmin()` e auditoria; leitura de dados de cliente só por `/plataforma/suporte/:id/*`, com motivo e `acesso_excepcional = true`.
 
 ### 6.2 DTO por papel

@@ -35,7 +35,7 @@ const ROTAS: readonly RotaDocumentada[] = [
     tag: 'Títulos',
     resumo: 'Baixa',
     acesso: 'sessao',
-    permissao: 'titulos.baixar',
+    permissao: 'baixas.registrar',
     modulo: 'contas_a_pagar',
     regras: ['RN-13', 'RN-07a'],
     corpo: z.object({ valor: z.string() }).strict(),
@@ -116,7 +116,7 @@ describe('GeradorOpenApi', () => {
     expect(operacao('/titulos/{id}/baixar', 'post')).toMatchObject({
       operationId: 'titulos.baixar',
       tags: ['Títulos'],
-      'x-permissao': 'titulos.baixar',
+      'x-permissao': 'baixas.registrar',
       'x-modulo': 'contas_a_pagar',
       'x-regras': ['RN-13', 'RN-07a'],
       'x-idempotente': true,

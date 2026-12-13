@@ -19,7 +19,7 @@ import { ALVO, EXEMPLO_ID, ORGANIZACAO_ID, portasEmMemoria, tx } from './portas-
 
 type Pedido = PedidoTransicao<EstadoExemplo, AcaoExemplo, ContextoExemplo, 'exemplos'>;
 
-const gestor = atorCom('exemplos.fechar', 'exemplos.cancelar');
+const gestor = atorCom('titulos.editar', 'titulos.cancelar');
 const requisicao: OrigemRequisicao = { ip: '10.0.0.1', userAgent: 'vitest', requestId: 'req-1' };
 const JUSTIFICATIVA = 'lançamento em duplicidade';
 

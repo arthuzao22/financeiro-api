@@ -12,7 +12,7 @@ import {
   type AcaoExemplo,
 } from './maquina-de-exemplo.js';
 
-const gestor = atorCom('exemplos.fechar', 'exemplos.cancelar');
+const gestor = atorCom('titulos.editar', 'titulos.cancelar');
 const semPermissoes = atorCom();
 const painel = { ator: gestor, origem: 'painel', contexto: SEM_PENDENCIAS } as const;
 
@@ -95,7 +95,7 @@ describe('MaquinaDeEstados (máquina de exemplo)', () => {
     const erro = capturarAppError(() =>
       maquinaExemplo.destino({
         ...painel,
-        ator: atorCom('exemplos.fechar'),
+        ator: atorCom('titulos.editar'),
         acao: 'cancelar',
         estado: 'aberto',
       }),
@@ -103,7 +103,7 @@ describe('MaquinaDeEstados (máquina de exemplo)', () => {
     expect(erro).toBeInstanceOf(ErroPermissao);
     expect(erro.status).toBe(403);
     expect(erro.codigo).toBe('sem_permissao');
-    expect(erro.detalhes).toEqual({ permissao: 'exemplos.cancelar' });
+    expect(erro.detalhes).toEqual({ permissao: 'titulos.cancelar' });
   });
 
   it('destino: origem sistema ignora a permissão do papel', () => {

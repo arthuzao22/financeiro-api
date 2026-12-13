@@ -1,4 +1,5 @@
 import type { ZodType } from 'zod';
+import type { Permissao } from '../../domain/permissoes/catalogo.js';
 import type { StatusHttp } from './status-http.js';
 
 /** Status de sucesso que o contrato documenta. */
@@ -19,8 +20,8 @@ export type CodigoDeRegra = `RN-${string}`;
  * Como uma rota aparece no contrato OpenAPI (`contrato/openapi.json`).
  * Cada módulo declara as suas num `*.openapi.ts`, usando os mesmos schemas Zod da validação.
  *
- * `permissao` e `modulo` são texto até existirem os catálogos (`Permissao` na S1, `Modulo` na S2.2);
- * nesses passos o tipo passa a ser o do catálogo.
+ * `permissao` vem do catálogo (`domain/permissoes/catalogo.ts`, S1.2). `modulo` é texto até existir
+ * o catálogo de módulos (`Modulo`, S2.2).
  */
 export interface RotaDocumentada {
   readonly metodo: MetodoHttp;
@@ -32,7 +33,7 @@ export interface RotaDocumentada {
   readonly resumo: string;
   readonly acesso: Acesso;
   /** Vira `x-permissao`. */
-  readonly permissao?: string;
+  readonly permissao?: Permissao;
   /** Módulo do plano que a rota exige (`exigirModulo`). Vira `x-modulo`. */
   readonly modulo?: string;
   /** Regras de negócio que a rota aplica. Vira `x-regras`. */

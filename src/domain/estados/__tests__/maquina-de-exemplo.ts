@@ -1,9 +1,11 @@
 import { MaquinaDeEstados } from '../maquina-de-estados.js';
+import type { Permissao } from '../../permissoes/catalogo.js';
 import type { AtorDaTransicao, Guard } from '../tipos.js';
 
 /**
  * Máquina neutra só para testar o mecanismo (S0.8). As máquinas reais (título, parcela...)
- * nascem nas partes do docs/04 e terão os próprios testes.
+ * nascem nas partes do docs/04 e terão os próprios testes. As permissões são do catálogo (S1.2)
+ * só porque o tipo exige: titulos.editar faz o papel de "fechar" e titulos.cancelar o de "cancelar".
  *
  * aberto --fechar--> fechado --reabrir--> aberto
  * aberto --cancelar (justificativa)--> cancelado
@@ -34,7 +36,7 @@ export const maquinaExemplo = new MaquinaDeEstados<EstadoExemplo, AcaoExemplo, C
         de: ['aberto'],
         para: 'fechado',
         origens: ['painel', 'sistema'],
-        permissao: 'exemplos.fechar',
+        permissao: 'titulos.editar',
         guards: [semPendencias],
       },
     ],
@@ -44,7 +46,7 @@ export const maquinaExemplo = new MaquinaDeEstados<EstadoExemplo, AcaoExemplo, C
         de: ['aberto', 'fechado'],
         para: 'cancelado',
         origens: ['painel'],
-        permissao: 'exemplos.cancelar',
+        permissao: 'titulos.cancelar',
         exigeJustificativa: true,
       },
     ],
@@ -55,7 +57,7 @@ export const maquinaExemplo = new MaquinaDeEstados<EstadoExemplo, AcaoExemplo, C
 });
 
 /** Ator do painel com as permissões dadas. */
-export function atorCom(...permissoes: string[]): AtorDaTransicao {
+export function atorCom(...permissoes: Permissao[]): AtorDaTransicao {
   return { usuarioId: 'usuario-1', pode: (permissao) => permissoes.includes(permissao) };
 }
 
