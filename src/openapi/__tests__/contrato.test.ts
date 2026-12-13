@@ -23,7 +23,9 @@ const CorpoErro = z.object({ erro: z.object({ codigo: z.string() }) }).partial()
 
 const Parametro = z.object({ name: z.string(), in: z.string() });
 const Operacao = z.object({
+  operationId: z.string(),
   'x-idempotente': z.boolean().optional(),
+  'x-sem-idempotencia': z.string().optional(),
   parameters: z.array(Parametro).optional(),
   requestBody: z
     .object({
@@ -38,6 +40,17 @@ function operacoesDoJson(): { chave: string; metodo: string; operacao: z.infer<t
   return Object.entries(paths).flatMap(([chave, metodos]) =>
     Object.entries(metodos).map(([metodo, operacao]) => ({ chave, metodo, operacao })),
   );
+}
+
+/**
+ * Lista fechada de mutações sem Idempotency-Key. Entrar nela exige decisão registrada (P06):
+ * auth.login (sem sessão antes do login; a resposta traz o csrfToken) e auth.trocarOrganizacao
+ * (naturalmente idempotente; a troca muda a empresa que compõe a chave).
+ */
+const MUTACOES_SEM_IDEMPOTENCIA: readonly string[] = ['auth.login', 'auth.trocarOrganizacao'];
+
+function cabecalhoDeIdempotencia(operacao: z.infer<typeof Operacao>): z.infer<typeof Parametro> | undefined {
+  return operacao.parameters?.find((p) => p.name === 'Idempotency-Key' && p.in === 'header');
 }
 
 function chave(metodo: string, caminho: string): string {
@@ -76,17 +89,49 @@ describe('Contrato OpenAPI (P05)', () => {
     expect([...new Set(registradas)].sort()).toEqual([...new Set(documentadas)].sort());
   });
 
-  it('toda mutação declara idempotente: true', () => {
+  it('toda mutação declara idempotente: true, salvo as da lista fechada de exceções', () => {
     const semChave = ROTAS_DOCUMENTADAS.filter((rota) => rota.metodo !== 'get' && rota.idempotente !== true);
-    expect(semChave.map((rota) => chave(rota.metodo, rota.caminho))).toEqual([]);
+    expect(semChave.map((rota) => rota.operacao).sort()).toEqual([...MUTACOES_SEM_IDEMPOTENCIA].sort());
   });
 
-  it('no JSON, toda mutação tem x-idempotente e o header Idempotency-Key', () => {
-    const mutacoes = operacoesDoJson().filter(({ metodo }) => metodo !== 'get');
+  it('cada exceção da lista fechada declara semIdempotencia com o motivo e não declara idempotente', () => {
+    for (const operacao of MUTACOES_SEM_IDEMPOTENCIA) {
+      const rota = ROTAS_DOCUMENTADAS.find((r) => r.operacao === operacao);
+      expect(rota, operacao).toBeDefined();
+      expect(rota?.metodo, operacao).not.toBe('get');
+      expect(rota?.semIdempotencia?.trim().length ?? 0, operacao).toBeGreaterThan(0);
+      expect(rota?.idempotente, operacao).toBeUndefined();
+    }
+  });
+
+  it('semIdempotencia só aparece nas operações da lista fechada', () => {
+    const comExcecao = ROTAS_DOCUMENTADAS.filter((rota) => rota.semIdempotencia !== undefined);
+    expect(comExcecao.map((rota) => rota.operacao).sort()).toEqual([...MUTACOES_SEM_IDEMPOTENCIA].sort());
+  });
+
+  it('no JSON, toda mutação fora da lista tem x-idempotente: true e o header Idempotency-Key', () => {
+    const mutacoes = operacoesDoJson().filter(
+      ({ metodo, operacao }) => metodo !== 'get' && !MUTACOES_SEM_IDEMPOTENCIA.includes(operacao.operationId),
+    );
+    expect(mutacoes.length).toBeGreaterThan(0);
     for (const { chave: caminho, metodo, operacao } of mutacoes) {
-      const cabecalho = operacao.parameters?.find((p) => p.name === 'Idempotency-Key' && p.in === 'header');
       expect(operacao['x-idempotente'], `${metodo} ${caminho}`).toBe(true);
-      expect(cabecalho, `${metodo} ${caminho}`).toBeDefined();
+      expect(operacao, `${metodo} ${caminho}`).not.toHaveProperty('x-sem-idempotencia');
+      expect(cabecalhoDeIdempotencia(operacao), `${metodo} ${caminho}`).toBeDefined();
+    }
+  });
+
+  it('no JSON, as exceções têm x-idempotente: false, x-sem-idempotencia e nenhum header Idempotency-Key', () => {
+    const excecoes = operacoesDoJson().filter(({ operacao }) =>
+      MUTACOES_SEM_IDEMPOTENCIA.includes(operacao.operationId),
+    );
+    expect(excecoes.map(({ operacao }) => operacao.operationId).sort()).toEqual(
+      [...MUTACOES_SEM_IDEMPOTENCIA].sort(),
+    );
+    for (const { chave: caminho, metodo, operacao } of excecoes) {
+      expect(operacao['x-idempotente'], `${metodo} ${caminho}`).toBe(false);
+      expect(operacao['x-sem-idempotencia']?.trim().length ?? 0, `${metodo} ${caminho}`).toBeGreaterThan(0);
+      expect(cabecalhoDeIdempotencia(operacao), `${metodo} ${caminho}`).toBeUndefined();
     }
   });
 

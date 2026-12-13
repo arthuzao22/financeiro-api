@@ -11,13 +11,23 @@ export interface Solicitante {
   readonly organizacaoId: string | null;
 }
 
+/** Sessão web válida (cookie `sid`), preenchida pelo `autenticar` (S1.3). */
+export interface SessaoAutenticada {
+  readonly id: string;
+  readonly usuarioId: string;
+  /** Empresa ativa, com vínculo ativo conferido pelo `autenticar`; null antes de escolher uma. */
+  readonly organizacaoAtivaId: string | null;
+}
+
 // Campos que os middlewares acrescentam à requisição do Express.
-// A sessão, o ator e o admin da plataforma entram com o módulo de identidade (S1).
+// O ator (permissões) entra com o `contextoOrg` (S1.5).
 declare module 'express-serve-static-core' {
   interface Request {
     requestId: string;
-    /** Preenchido pela autenticação (S1); ausente em rota pública. */
+    /** Preenchido pelo `autenticar` (S1.3); ausente em rota pública. */
     solicitante?: Solicitante;
+    /** Preenchida pelo `autenticar` (S1.3); ausente em rota pública. */
+    sessao?: SessaoAutenticada;
   }
 }
 

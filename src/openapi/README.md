@@ -5,7 +5,8 @@ e dos mesmos schemas Zod da validação.
 
 - `contrato.ts`: lista de rotas (`ROTAS_DOCUMENTADAS`). Módulo novo entra aqui.
 - `gerador-openapi.ts`: monta o documento (`z.toJSONSchema`, envelope `{ dados }`, erros, segurança e as
-  extensões `x-permissao`, `x-modulo`, `x-idempotente`, `x-regras`, `x-somente-admin-plataforma`).
+  extensões `x-permissao`, `x-modulo`, `x-idempotente`, `x-sem-idempotencia`, `x-regras`,
+  `x-somente-admin-plataforma` e, nas respostas de erro, `x-codigos`).
 - `gerar.ts`: `npm run openapi` grava `contrato/openapi.json`; `npm run openapi:verificar` só confere (CI).
 
 ## Convenções da `RotaDocumentada`
@@ -14,6 +15,14 @@ e dos mesmos schemas Zod da validação.
 - `respostasComDados`: status fora de 2xx que a rota devolve com o envelope `{ dados }` (ex.: o 500 da
   saúde com `status: 'degradado'`). O contrato descreve esses status como `oneOf` do envelope e do `Erro`,
   porque uma exceção na mesma rota ainda responde no formato `Erro`.
+- `idempotente: true` em toda mutação (header `Idempotency-Key`, `x-idempotente: true`). A exceção é
+  `semIdempotencia: '<motivo>'`: vira `x-idempotente: false` e `x-sem-idempotencia` com o motivo, sem o
+  header. As duas juntas fazem o gerador lançar erro. Só para operações da lista fechada do teste do
+  catálogo (`__tests__/contrato.test.ts`); hoje `auth.login` (sem sessão antes do login; a resposta traz o
+  `csrfToken`) e `auth.trocarOrganizacao` (naturalmente idempotente; a troca muda a empresa que compõe a
+  chave).
+- `codigos`: os `erro.codigo` de cada status de `erros` (ex.: `{ 401: ['credenciais_invalidas'] }`). Vira
+  `x-codigos` na resposta daquele status e entra na descrição. Status fora de `erros` faz o gerador lançar erro.
 - `operationId` e o par método + caminho são únicos: o gerador lança erro se houver repetição.
 - Caminhos no formato do Express com parâmetros simples (`/titulos/:id`). Caminhos opcionais
   (`{/:x}`) e curingas (`*splat`) do Express 5 **não são suportados** pelo gerador.

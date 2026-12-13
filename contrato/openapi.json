@@ -3,7 +3,7 @@
   "info": {
     "title": "zflow-api",
     "version": "0.1.0",
-    "description": "API do ZFlow, ERP financeiro da Zanart. Respostas de sucesso vêm em { dados, meta? }, erros em { erro: { codigo, mensagem, detalhes, requestId } }.\n\nPainel web: cookie sid + header X-CSRF-Token nas mutações; toda mutação exige Idempotency-Key.\n\nExtensões: x-permissao, x-modulo (módulo do plano), x-idempotente, x-regras (RN-xx) e x-somente-admin-plataforma.\n\nGerado por npm run openapi a partir dos schemas Zod. Não edite à mão."
+    "description": "API do ZFlow, ERP financeiro da Zanart. Respostas de sucesso vêm em { dados, meta? }, erros em { erro: { codigo, mensagem, detalhes, requestId } }.\n\nPainel web: cookie de sessão (sid; __Host-sid fora de desenvolvimento) + header X-CSRF-Token nas mutações. Toda mutação exige Idempotency-Key, salvo as marcadas com x-idempotente: false e x-sem-idempotencia (o motivo).\n\nExtensões: x-permissao, x-modulo (módulo do plano), x-idempotente, x-sem-idempotencia, x-regras (RN-xx), x-somente-admin-plataforma e, nas respostas de erro, x-codigos (os erro.codigo possíveis naquele status).\n\nGerado por npm run openapi a partir dos schemas Zod. Não edite à mão."
   },
   "servers": [
     {
@@ -13,6 +13,9 @@
   "tags": [
     {
       "name": "Saúde"
+    },
+    {
+      "name": "Autenticação"
     }
   ],
   "paths": {
@@ -72,6 +75,19 @@
               }
             }
           },
+          "429": {
+            "description": "Muitas tentativas (limite_excedido). Códigos desta rota: limite_excedido",
+            "x-codigos": [
+              "limite_excedido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Erro interno (erro_interno); o detalhe fica no log com o requestId",
             "content": {
@@ -122,6 +138,1119 @@
                       "$ref": "#/components/schemas/Erro"
                     }
                   ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/login": {
+      "post": {
+        "operationId": "auth.login",
+        "tags": [
+          "Autenticação"
+        ],
+        "summary": "Login do painel: grava os cookies de sessão (HttpOnly) e CSRF e revoga a sessão anterior do navegador. Credencial errada, e-mail inexistente, conta inativa ou bloqueada: o mesmo 401",
+        "security": [],
+        "x-idempotente": false,
+        "x-sem-idempotencia": "sem sessão antes do login; a resposta traz o csrfToken (segredo)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "maxLength": 254
+                  },
+                  "senha": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  }
+                },
+                "required": [
+                  "email",
+                  "senha"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "object",
+                      "properties": {
+                        "usuario": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "nome": {
+                              "type": "string"
+                            },
+                            "email": {
+                              "type": "string",
+                              "format": "email",
+                              "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                            },
+                            "adminPlataforma": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "nome",
+                            "email",
+                            "adminPlataforma"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "organizacaoAtiva": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "organizacaoId": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                "nome": {
+                                  "type": "string",
+                                  "description": "Nome fantasia"
+                                },
+                                "papel": {
+                                  "type": "string",
+                                  "enum": [
+                                    "admin_empresa",
+                                    "financeiro",
+                                    "aprovador",
+                                    "operador",
+                                    "leitura"
+                                  ]
+                                },
+                                "grupoId": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "Grupo econômico da empresa (null se avulsa)"
+                                },
+                                "permissoes": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "enum": [
+                                      "organizacao.gerenciar",
+                                      "equipe.gerenciar",
+                                      "cadastros.gerenciar",
+                                      "cadastros.ver",
+                                      "titulos.ver",
+                                      "titulos.criar",
+                                      "titulos.editar",
+                                      "titulos.cancelar",
+                                      "titulos.confirmar_duplicidade",
+                                      "baixas.registrar",
+                                      "baixas.estornar",
+                                      "recorrencias.gerenciar",
+                                      "bancario.movimentar",
+                                      "extratos.importar",
+                                      "conciliacao.operar",
+                                      "conciliacao.desfazer",
+                                      "aprovacoes.configurar",
+                                      "titulos.aprovar",
+                                      "fluxo.ver",
+                                      "dre.ver",
+                                      "dashboard.ver",
+                                      "relatorios.ver",
+                                      "relatorios.exportar",
+                                      "auditoria.ver",
+                                      "fiscal.registrar",
+                                      "cobrancas.gerenciar",
+                                      "cobrancas.emitir",
+                                      "integracoes.gerenciar",
+                                      "grupo.consolidado.ver",
+                                      "grupo.intragrupo.operar"
+                                    ]
+                                  },
+                                  "description": "Efetivas: papel + extras − negadas (e as do grupo, se a empresa for do grupo do usuário)"
+                                },
+                                "modulos": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  },
+                                  "description": "Módulos do plano; vazio até a S2.2 (catálogo de módulos)"
+                                }
+                              },
+                              "required": [
+                                "organizacaoId",
+                                "nome",
+                                "papel",
+                                "grupoId",
+                                "permissoes",
+                                "modulos"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Null sem vínculo ativo em empresa ativa"
+                        },
+                        "vinculos": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "organizacaoId": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "nome": {
+                                "type": "string",
+                                "description": "Nome fantasia"
+                              },
+                              "papel": {
+                                "type": "string",
+                                "enum": [
+                                  "admin_empresa",
+                                  "financeiro",
+                                  "aprovador",
+                                  "operador",
+                                  "leitura"
+                                ]
+                              },
+                              "grupoId": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "Grupo econômico da empresa (null se avulsa)"
+                              }
+                            },
+                            "required": [
+                              "organizacaoId",
+                              "nome",
+                              "papel",
+                              "grupoId"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "Só vínculos ativos em empresas ativas (sem convites)"
+                        },
+                        "grupos": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "grupoId": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "nome": {
+                                "type": "string"
+                              },
+                              "papel": {
+                                "type": "string",
+                                "enum": [
+                                  "gestor_grupo"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "grupoId",
+                              "nome",
+                              "papel"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "Vínculos ativos com grupos ativos"
+                        },
+                        "csrfToken": {
+                          "type": "string",
+                          "description": "Enviar no header X-CSRF-Token nas mutações (também no cookie csrf)"
+                        }
+                      },
+                      "required": [
+                        "usuario",
+                        "organizacaoAtiva",
+                        "vinculos",
+                        "grupos",
+                        "csrfToken"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos (validacao, json_invalido). Códigos desta rota: validacao",
+            "x-codigos": [
+              "validacao"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou sessão expirada (nao_autenticado). Códigos desta rota: credenciais_invalidas",
+            "x-codigos": [
+              "credenciais_invalidas"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas (limite_excedido). Códigos desta rota: limite_excedido",
+            "x-codigos": [
+              "limite_excedido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro interno (erro_interno); o detalhe fica no log com o requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Serviço indisponível no momento. Códigos desta rota: limite_indisponivel",
+            "x-codigos": [
+              "limite_indisponivel"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/me": {
+      "get": {
+        "operationId": "auth.me",
+        "tags": [
+          "Autenticação"
+        ],
+        "summary": "Usuário, empresa ativa com papel, permissões e módulos, vínculos de empresa e de grupo",
+        "security": [
+          {
+            "cookieSessao": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "object",
+                      "properties": {
+                        "usuario": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "nome": {
+                              "type": "string"
+                            },
+                            "email": {
+                              "type": "string",
+                              "format": "email",
+                              "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                            },
+                            "adminPlataforma": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "nome",
+                            "email",
+                            "adminPlataforma"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "organizacaoAtiva": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "organizacaoId": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                "nome": {
+                                  "type": "string",
+                                  "description": "Nome fantasia"
+                                },
+                                "papel": {
+                                  "type": "string",
+                                  "enum": [
+                                    "admin_empresa",
+                                    "financeiro",
+                                    "aprovador",
+                                    "operador",
+                                    "leitura"
+                                  ]
+                                },
+                                "grupoId": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "Grupo econômico da empresa (null se avulsa)"
+                                },
+                                "permissoes": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "enum": [
+                                      "organizacao.gerenciar",
+                                      "equipe.gerenciar",
+                                      "cadastros.gerenciar",
+                                      "cadastros.ver",
+                                      "titulos.ver",
+                                      "titulos.criar",
+                                      "titulos.editar",
+                                      "titulos.cancelar",
+                                      "titulos.confirmar_duplicidade",
+                                      "baixas.registrar",
+                                      "baixas.estornar",
+                                      "recorrencias.gerenciar",
+                                      "bancario.movimentar",
+                                      "extratos.importar",
+                                      "conciliacao.operar",
+                                      "conciliacao.desfazer",
+                                      "aprovacoes.configurar",
+                                      "titulos.aprovar",
+                                      "fluxo.ver",
+                                      "dre.ver",
+                                      "dashboard.ver",
+                                      "relatorios.ver",
+                                      "relatorios.exportar",
+                                      "auditoria.ver",
+                                      "fiscal.registrar",
+                                      "cobrancas.gerenciar",
+                                      "cobrancas.emitir",
+                                      "integracoes.gerenciar",
+                                      "grupo.consolidado.ver",
+                                      "grupo.intragrupo.operar"
+                                    ]
+                                  },
+                                  "description": "Efetivas: papel + extras − negadas (e as do grupo, se a empresa for do grupo do usuário)"
+                                },
+                                "modulos": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  },
+                                  "description": "Módulos do plano; vazio até a S2.2 (catálogo de módulos)"
+                                }
+                              },
+                              "required": [
+                                "organizacaoId",
+                                "nome",
+                                "papel",
+                                "grupoId",
+                                "permissoes",
+                                "modulos"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Null sem vínculo ativo em empresa ativa"
+                        },
+                        "vinculos": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "organizacaoId": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "nome": {
+                                "type": "string",
+                                "description": "Nome fantasia"
+                              },
+                              "papel": {
+                                "type": "string",
+                                "enum": [
+                                  "admin_empresa",
+                                  "financeiro",
+                                  "aprovador",
+                                  "operador",
+                                  "leitura"
+                                ]
+                              },
+                              "grupoId": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "Grupo econômico da empresa (null se avulsa)"
+                              }
+                            },
+                            "required": [
+                              "organizacaoId",
+                              "nome",
+                              "papel",
+                              "grupoId"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "Só vínculos ativos em empresas ativas (sem convites)"
+                        },
+                        "grupos": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "grupoId": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "nome": {
+                                "type": "string"
+                              },
+                              "papel": {
+                                "type": "string",
+                                "enum": [
+                                  "gestor_grupo"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "grupoId",
+                              "nome",
+                              "papel"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "Vínculos ativos com grupos ativos"
+                        },
+                        "csrfToken": {
+                          "type": "string",
+                          "description": "Enviar no header X-CSRF-Token nas mutações (também no cookie csrf)"
+                        }
+                      },
+                      "required": [
+                        "usuario",
+                        "organizacaoAtiva",
+                        "vinculos",
+                        "grupos",
+                        "csrfToken"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou sessão expirada (nao_autenticado). Códigos desta rota: nao_autenticado, sessao_invalida",
+            "x-codigos": [
+              "nao_autenticado",
+              "sessao_invalida"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas (limite_excedido). Códigos desta rota: limite_excedido",
+            "x-codigos": [
+              "limite_excedido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro interno (erro_interno); o detalhe fica no log com o requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/logout": {
+      "post": {
+        "operationId": "auth.logout",
+        "tags": [
+          "Autenticação"
+        ],
+        "summary": "Revoga a sessão atual e apaga os cookies de sessão e CSRF. Repetir com a mesma Idempotency-Key depois do logout responde 401 sessao_invalida (a sessão já acabou; a autenticação vem antes da idempotência)",
+        "security": [
+          {
+            "cookieSessao": [],
+            "csrf": []
+          }
+        ],
+        "x-idempotente": true,
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Chave única por ação (8 a 100 caracteres). Repetir com o mesmo corpo devolve a mesma resposta; com corpo diferente, 409 idempotencia_conflito.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "object",
+                      "properties": {
+                        "saiu": {
+                          "type": "boolean",
+                          "const": true
+                        }
+                      },
+                      "required": [
+                        "saiu"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos (validacao, json_invalido). Códigos desta rota: idempotency_key_obrigatoria",
+            "x-codigos": [
+              "idempotency_key_obrigatoria"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou sessão expirada (nao_autenticado). Códigos desta rota: nao_autenticado, sessao_invalida",
+            "x-codigos": [
+              "nao_autenticado",
+              "sessao_invalida"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão (sem_permissao, csrf_invalido, sem_organizacao_ativa, modulo_inativo e códigos específicos). Códigos desta rota: csrf_invalido",
+            "x-codigos": [
+              "csrf_invalido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Estado alterado por outra requisição ou chave de idempotência reutilizada. Códigos desta rota: requisicao_em_andamento, idempotencia_conflito",
+            "x-codigos": [
+              "requisicao_em_andamento",
+              "idempotencia_conflito"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas (limite_excedido). Códigos desta rota: limite_excedido",
+            "x-codigos": [
+              "limite_excedido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro interno (erro_interno); o detalhe fica no log com o requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/trocar-organizacao": {
+      "post": {
+        "operationId": "auth.trocarOrganizacao",
+        "tags": [
+          "Autenticação"
+        ],
+        "summary": "Muda a empresa ativa da sessão para outra com vínculo ativo (e empresa ativa); senão 404. O token CSRF não muda",
+        "security": [
+          {
+            "cookieSessao": [],
+            "csrf": []
+          }
+        ],
+        "x-idempotente": false,
+        "x-sem-idempotencia": "naturalmente idempotente; a própria troca muda a empresa que compõe a chave",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "organizacaoId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  }
+                },
+                "required": [
+                  "organizacaoId"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "object",
+                      "properties": {
+                        "usuario": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "nome": {
+                              "type": "string"
+                            },
+                            "email": {
+                              "type": "string",
+                              "format": "email",
+                              "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                            },
+                            "adminPlataforma": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "nome",
+                            "email",
+                            "adminPlataforma"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "organizacaoAtiva": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "organizacaoId": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                "nome": {
+                                  "type": "string",
+                                  "description": "Nome fantasia"
+                                },
+                                "papel": {
+                                  "type": "string",
+                                  "enum": [
+                                    "admin_empresa",
+                                    "financeiro",
+                                    "aprovador",
+                                    "operador",
+                                    "leitura"
+                                  ]
+                                },
+                                "grupoId": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "Grupo econômico da empresa (null se avulsa)"
+                                },
+                                "permissoes": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "enum": [
+                                      "organizacao.gerenciar",
+                                      "equipe.gerenciar",
+                                      "cadastros.gerenciar",
+                                      "cadastros.ver",
+                                      "titulos.ver",
+                                      "titulos.criar",
+                                      "titulos.editar",
+                                      "titulos.cancelar",
+                                      "titulos.confirmar_duplicidade",
+                                      "baixas.registrar",
+                                      "baixas.estornar",
+                                      "recorrencias.gerenciar",
+                                      "bancario.movimentar",
+                                      "extratos.importar",
+                                      "conciliacao.operar",
+                                      "conciliacao.desfazer",
+                                      "aprovacoes.configurar",
+                                      "titulos.aprovar",
+                                      "fluxo.ver",
+                                      "dre.ver",
+                                      "dashboard.ver",
+                                      "relatorios.ver",
+                                      "relatorios.exportar",
+                                      "auditoria.ver",
+                                      "fiscal.registrar",
+                                      "cobrancas.gerenciar",
+                                      "cobrancas.emitir",
+                                      "integracoes.gerenciar",
+                                      "grupo.consolidado.ver",
+                                      "grupo.intragrupo.operar"
+                                    ]
+                                  },
+                                  "description": "Efetivas: papel + extras − negadas (e as do grupo, se a empresa for do grupo do usuário)"
+                                },
+                                "modulos": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  },
+                                  "description": "Módulos do plano; vazio até a S2.2 (catálogo de módulos)"
+                                }
+                              },
+                              "required": [
+                                "organizacaoId",
+                                "nome",
+                                "papel",
+                                "grupoId",
+                                "permissoes",
+                                "modulos"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Null sem vínculo ativo em empresa ativa"
+                        },
+                        "vinculos": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "organizacaoId": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "nome": {
+                                "type": "string",
+                                "description": "Nome fantasia"
+                              },
+                              "papel": {
+                                "type": "string",
+                                "enum": [
+                                  "admin_empresa",
+                                  "financeiro",
+                                  "aprovador",
+                                  "operador",
+                                  "leitura"
+                                ]
+                              },
+                              "grupoId": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "Grupo econômico da empresa (null se avulsa)"
+                              }
+                            },
+                            "required": [
+                              "organizacaoId",
+                              "nome",
+                              "papel",
+                              "grupoId"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "Só vínculos ativos em empresas ativas (sem convites)"
+                        },
+                        "grupos": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "grupoId": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "nome": {
+                                "type": "string"
+                              },
+                              "papel": {
+                                "type": "string",
+                                "enum": [
+                                  "gestor_grupo"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "grupoId",
+                              "nome",
+                              "papel"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "Vínculos ativos com grupos ativos"
+                        }
+                      },
+                      "required": [
+                        "usuario",
+                        "organizacaoAtiva",
+                        "vinculos",
+                        "grupos"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos (validacao, json_invalido). Códigos desta rota: validacao",
+            "x-codigos": [
+              "validacao"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou sessão expirada (nao_autenticado). Códigos desta rota: nao_autenticado, sessao_invalida",
+            "x-codigos": [
+              "nao_autenticado",
+              "sessao_invalida"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão (sem_permissao, csrf_invalido, sem_organizacao_ativa, modulo_inativo e códigos específicos). Códigos desta rota: csrf_invalido",
+            "x-codigos": [
+              "csrf_invalido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado, ou de outra empresa (nao_encontrado). Códigos desta rota: nao_encontrado",
+            "x-codigos": [
+              "nao_encontrado"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas (limite_excedido). Códigos desta rota: limite_excedido",
+            "x-codigos": [
+              "limite_excedido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro interno (erro_interno); o detalhe fica no log com o requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
                 }
               }
             }

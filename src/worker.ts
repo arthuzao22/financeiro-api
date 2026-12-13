@@ -1,10 +1,11 @@
 // npm run worker: processo separado da API que roda os jobs agendados e as varreduras (outbox).
+import { montarBase } from './composicao/base.js';
 import { montarWorker } from './composicao/worker.js';
 import { Env } from './config/env.js';
-import { montarContainer } from './container.js';
 
 const env = Env.carregar(process.env);
-const container = montarContainer(env);
+// Só a base (banco, log, rastreador): sem rotas, limitadores nem Valkey, nada abre socket além do banco.
+const container = montarBase(env);
 const { logger, banco, rastreador } = container;
 const { agendador, jobs, varreduras } = montarWorker(container);
 

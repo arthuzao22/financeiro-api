@@ -69,12 +69,20 @@ function json(schema: Json): Json {
   return { 'application/json': { schema } };
 }
 
+/** `x-idempotente: true`, ou `false` com o motivo da exceção (`x-sem-idempotencia`). */
+function idempotencia(rota: RotaDocumentada): Json {
+  if (rota.semIdempotencia !== undefined) {
+    return { 'x-idempotente': false, 'x-sem-idempotencia': rota.semIdempotencia };
+  }
+  return rota.idempotente === true ? { 'x-idempotente': true } : {};
+}
+
 /** Extensões do ZFlow: só entram no JSON quando a rota as declara. */
 function extensoes(rota: RotaDocumentada): Json {
   return {
     ...(rota.permissao === undefined ? {} : { 'x-permissao': rota.permissao }),
     ...(rota.modulo === undefined ? {} : { 'x-modulo': rota.modulo }),
-    ...(rota.idempotente === true ? { 'x-idempotente': true } : {}),
+    ...idempotencia(rota),
     ...(rota.regras === undefined || rota.regras.length === 0 ? {} : { 'x-regras': rota.regras }),
     ...(rota.acesso === 'admin_plataforma' ? { 'x-somente-admin-plataforma': true } : {}),
   };
@@ -90,6 +98,30 @@ function conferirUnicidade(rotas: readonly RotaDocumentada[]): void {
   if (operacao !== undefined) throw new Error(`operationId repetido no contrato: ${operacao}`);
   const rota = repetido(rotas.map(({ metodo, caminho }) => `${metodo} ${caminho}`));
   if (rota !== undefined) throw new Error(`rota repetida no contrato: ${rota}`);
+  const ambas = rotas.find((r) => r.idempotente === true && r.semIdempotencia !== undefined);
+  if (ambas !== undefined) throw new Error(`idempotente e semIdempotencia juntos: ${ambas.operacao}`);
+}
+
+/** `codigos` só para status que a rota declara em `erros` (senão o código ficaria sem resposta). */
+function conferirCodigos(rotas: readonly RotaDocumentada[]): void {
+  for (const rota of rotas) {
+    const fora = Object.keys(rota.codigos ?? {}).filter((status) => !rota.erros.includes(Number(status)));
+    if (fora.length > 0) {
+      throw new Error(`codigos com status fora de erros em ${rota.operacao}: ${fora.join(', ')}`);
+    }
+  }
+}
+
+/** Resposta de erro: descrição padrão do status e, se a rota declarou, os códigos (`x-codigos`). */
+function respostaDeErro(rota: RotaDocumentada, status: number, schema: Json): Json {
+  const descricao = DESCRICOES_ERRO[status] ?? 'Erro';
+  const codigos = rota.codigos?.[status];
+  if (codigos === undefined || codigos.length === 0) return { description: descricao, content: json(schema) };
+  return {
+    description: `${descricao}. Códigos desta rota: ${codigos.join(', ')}`,
+    'x-codigos': codigos,
+    content: json(schema),
+  };
 }
 
 /** Monta o documento OpenAPI 3.1 a partir das rotas documentadas e dos schemas Zod delas. */
@@ -98,6 +130,7 @@ export class GeradorOpenApi {
 
   gerar(rotas: readonly RotaDocumentada[]): Json {
     conferirUnicidade(rotas);
+    conferirCodigos(rotas);
     const { titulo: title, versao: version, descricao: description } = this.info;
     return {
       openapi: '3.1.0',
@@ -172,7 +205,7 @@ export class GeradorOpenApi {
     const comDados: ReadonlySet<number> = new Set(rota.respostasComDados ?? []);
     for (const status of new Set([...rota.erros, ...comDados, StatusHttp.ERRO_INTERNO])) {
       const schema = comDados.has(status) ? { oneOf: [envelope, REF_ERRO] } : REF_ERRO;
-      respostas[status] = { description: DESCRICOES_ERRO[status] ?? 'Erro', content: json(schema) };
+      respostas[status] = respostaDeErro(rota, status, schema);
     }
     return respostas;
   }

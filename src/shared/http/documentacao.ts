@@ -48,12 +48,24 @@ export interface RotaDocumentada {
   readonly paginada?: boolean;
   /** Exige o header Idempotency-Key. Vira `x-idempotente`. Toda mutação declara `true`. */
   readonly idempotente?: boolean;
+  /**
+   * Exceção à idempotência de mutação, com o motivo (vira `x-idempotente: false` e
+   * `x-sem-idempotencia`; sem o header Idempotency-Key). Nunca junto com `idempotente: true`
+   * (o gerador recusa). Só para rotas da lista fechada do teste do catálogo.
+   */
+  readonly semIdempotencia?: string;
   /** Schema do campo `dados` da resposta de sucesso. */
   readonly resposta: ZodType;
   /** Status da resposta de sucesso (padrão 200; criação usa 201). */
   readonly sucesso?: StatusDeSucesso;
   /** Status de erro que a rota pode devolver, além de 500. */
   readonly erros: readonly number[];
+  /**
+   * Códigos (`erro.codigo`) que a rota devolve em cada status de `erros` (ex.:
+   * `{ 401: ['credenciais_invalidas'] }`). Vira `x-codigos` na resposta e entra na descrição.
+   * Status fora de `erros` faz o gerador lançar erro.
+   */
+  readonly codigos?: Readonly<Partial<Record<number, readonly string[]>>>;
   /**
    * Status não 2xx que a rota devolve com o envelope `{ dados }` (ex.: 500 da saúde com `degradado`).
    * O contrato descreve esses status como `oneOf` do envelope e do `Erro` (uma exceção ainda vira `Erro`).

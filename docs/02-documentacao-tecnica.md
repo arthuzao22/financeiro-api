@@ -357,7 +357,7 @@ Todas as tabelas de identidade têm RLS (sem `FORCE`, como na fundação) e toda
 
 | Operação | Caminho |
 | --- | --- |
-| Login | `auth_usuario_por_email` (sem contexto) → `senha_hash` com o marcador `'!'` é recusado como credencial inválida **sem chamar o Argon2** → confere senha, bloqueio e `ativo` na aplicação → `comUsuario` grava a sessão e lê os vínculos |
+| Login | `auth_usuario_por_email` (sem contexto) → `senha_hash` com o marcador `'!'` é recusado como credencial inválida **sem conferir o hash real**: roda o Argon2 fictício, para o tempo ser o mesmo de uma senha errada (§6) → confere senha, bloqueio e `ativo` na aplicação → `comUsuario` grava a sessão e lê os vínculos |
 | Autenticar a requisição | sha256 do cookie `sid` → `auth_sessao_por_token` |
 | Convite | `comTenant` da empresa: usuário novo (senha inutilizável `'!'`), vínculo `convidado` e token com `createMany` (sem `RETURNING`: a linha nova ainda não é visível ao contexto) |
 | Aceitar convite | `auth_token_senha_por_hash` → `comTenant` com a empresa do token (`organizacao_id`) para consumir o token, ativar o vínculo (só o próprio convidado); se marcar o e-mail como verificado, é na mesma transação, sem savepoint. Define a senha **só** se o `senha_hash` atual tem o marcador `'!'`; quem já tem senha (convidado para outra empresa) aceita sem trocá-la |
@@ -368,6 +368,22 @@ Todas as tabelas de identidade têm RLS (sem `FORCE`, como na fundação) e toda
 ## 6. Autenticação e autorização
 
 **Autenticação:** igual ao painel do ZGo — cookie `sid` opaco (`HttpOnly`, `Secure`, `SameSite=Lax`), CSRF double submit, Argon2id, bloqueio após 5 falhas, rate limit, redefinição por link de uso único. **2FA (TOTP) obrigatório** para admin da plataforma e recomendado (configurável como obrigatório) para quem tem `titulos.aprovar`, `baixas.registrar` ou `organizacao.gerenciar`. Ainda sem tarefa no plano: P-19 (`docs/01` §8).
+
+**Como ficou a sessão web (S1.3).** Código em `src/modules/auth`, `src/middlewares/{autenticar,csrf,rate-limit,cors,sem-cache}.ts`, `src/infra/seguranca` e `src/domain/autenticacao`. Rotas no §17.
+
+- **Cookies.** Sessão `sid` (token opaco; o banco guarda só o sha256) com `HttpOnly`; CSRF `csrf`, legível pelo painel. Os dois com `SameSite=Lax`, `Path=/` e validade de 7 dias. Em produção (`NODE_ENV=production`) levam `Secure` e o prefixo `__Host-` (`__Host-sid`, `__Host-csrf`): o navegador só aceita com `Secure`, `Path=/` e sem `Domain`, e um subdomínio não os sobrescreve. Fora de produção (desenvolvimento em `http://localhost` e testes) ficam `sid` e `csrf`, sem `Secure`.
+- **CSRF (double submit assinado).** O token é o HMAC-SHA256 (base64url) de `'csrf:v1:' + sessaoId` com o `COOKIE_SEGREDO` (`AssinadorCsrf`). Vem no `csrfToken` do login e do `/auth/me` e no cookie `csrf`; toda mutação com sessão manda o header `X-CSRF-Token`. Ausente ou diferente → 403 `csrf_invalido`. A troca de empresa não muda o token. O **login não tem CSRF** (não há sessão antes): fica protegido por aceitar só corpo `application/json` (o navegador exige preflight) e pelo CORS de origem exata.
+- **Sessão.** Cai depois de **12 h sem uso** e dura **no máximo 7 dias** desde o login (`PoliticaDeSessao`). O último uso só é gravado **a cada 5 min**, para não fazer um UPDATE por requisição. Revogação e `expira_em` são conferidos no banco (`auth_sessao_por_token`).
+- **Login.** Revoga a sessão do cookie `sid` que o navegador já tinha (se ainda válida, de qualquer usuário). A empresa ativa da sessão nova é o **primeiro vínculo ativo** (ordem de criação) em empresa ativa; sem nenhum, `organizacaoAtiva: null`. `modulos` vem sempre `[]` até a S2.2 (catálogo de módulos).
+- **Resposta uniforme.** E-mail inexistente, usuário inativo, conta bloqueada, senha inutilizável (`'!'`) e senha errada respondem o mesmo 401 `credenciais_invalidas`. Quando o hash real não é conferido, roda um **Argon2 fictício** (gerado uma vez na montagem), para o tempo não revelar quais e-mails existem.
+- **Bloqueio.** Só senha errada de conta apta soma falha; a **5ª falha seguida bloqueia por 15 min** (`PoliticaDeBloqueio`) e zera a contagem. Conta bloqueada responde o mesmo 401, mesmo com a senha certa. A falha é gravada em transação própria, antes do erro. Sem corrida: somar falha, bloquear e registrar sucesso só alteram a linha se a conta **não estiver bloqueada naquele instante** (condição no próprio UPDATE); um bloqueio que chega entre a leitura e o sucesso vira 401 sem sessão. O login certo zera falhas e bloqueio. Risco de bloqueio provocado por terceiros: P-20 (`docs/01` §8).
+- **Rate limit do login.** **30 por IP** e **10 por e-mail** (o e-mail normalizado vira sha256 na chave) a cada **15 min**, além do bloqueio da conta. Estourado → 429 `limite_excedido`. Contagem no Valkey (`StoreDeLimiteRedis`, chaves `zflow:rl:<limitador>:`), compartilhada entre instâncias; sem `REDIS_URL`, na memória do processo (dev e testes). Com o Valkey configurado e fora, o login **fecha**: 503 `limite_indisponivel`.
+- **Limite geral.** `LIMITE_REQUISICOES_POR_MINUTO` por cliente: o cookie de sessão (em hash) ou, sem ele, o IP. Um segundo balde, por IP, conta só as respostas 401 (cookie aleatório a cada requisição não abre balde novo). Vale para todas as rotas, inclusive `/saude`; estourado → 429 `limite_excedido`. Com o Valkey fora, **libera**. O IP real atrás de proxy depende de `PROXIES_CONFIAVEIS` (`trust proxy`): P-21.
+- **CORS.** Só a origem exata de `WEB_ORIGEM` recebe os cabeçalhos, com credenciais (sem `*` e sem refletir a origem); `Vary: Origin` em toda resposta. Preflight aceita `content-type`, `x-csrf-token` e `idempotency-key`.
+- **Cache.** `Cache-Control: no-store` em tudo o que passa por `/api/v1` (sucesso, erro e repetição idempotente).
+- **`autenticar` (mínimo da S1.3).** Sem cookie → 401 `nao_autenticado`; sessão inexistente, revogada, vencida ou ociosa → 401 `sessao_invalida`. Se a empresa ativa da sessão não tem mais vínculo ativo (vínculo suspenso ou empresa fora de `ativa`), a **sessão inteira é revogada** e responde 401. Preenche `req.sessao` e `req.solicitante`. O `contextoOrg` (vínculo + `Ator`) e o `exigir(permissao)` entram na S1.5.
+- **Corrida com o RLS.** Se o vínculo é suspenso entre a conferência e a escrita, o RLS recusa com SQLSTATE `42501`; `convertendoRecusa` troca por erro de domínio, nunca 500: 401 `sessao_invalida` ao tocar a sessão, 401 `credenciais_invalidas` no login e 404 na troca de empresa.
+- **Auditoria.** Login, logout e troca de empresa são auditados (§9), sem `organizacao_id` e com `entidade_tipo = 'sessao'`. **Falhas de login não são auditadas** (ficam em `falhas_login`/`bloqueado_ate`).
 
 **Autorização:** permissões efetivas = (permissões do papel + `permissoes_extra` − `permissoes_negadas`) **∩ permissões dos módulos ativos no plano**. A rota declara `exigir()`; o service confere o escopo.
 
@@ -478,7 +494,7 @@ stateDiagram-v2
 
 Reaproveita o `Auditor` do ZGo (mesma transação, só inserção). Catálogo de ações (verbo estável):
 
-`titulo.criar` · `titulo.editar` · `titulo.cancelar` · `titulo.confirmar_duplicidade` · `aprovacao.aprovar` · `aprovacao.rejeitar` · `aprovacao.regra_alterar` · `baixa.pagar` · `baixa.receber` · `baixa.estornar` · `movimentacao.transferir` · `movimentacao.ajustar_saldo` · `extrato.importar` · `extrato.descartar` · `conciliacao.conciliar` · `conciliacao.desfazer` · `intragrupo.transferir` · `intragrupo.emprestar` · `intragrupo.estornar` · `recorrencia.criar|alterar_valor|pausar|retomar|cancelar` · `categoria.*` · `conta.*` · `pessoa.*` · `nota_fiscal.registrar` · `cobranca.emitir|cancelar` · `integracao.conectar` · `exportacao.gerar` · `equipe.*` · `organizacao.*` · `plataforma.*` (com `acesso_excepcional` no suporte).
+`titulo.criar` · `titulo.editar` · `titulo.cancelar` · `titulo.confirmar_duplicidade` · `aprovacao.aprovar` · `aprovacao.rejeitar` · `aprovacao.regra_alterar` · `baixa.pagar` · `baixa.receber` · `baixa.estornar` · `movimentacao.transferir` · `movimentacao.ajustar_saldo` · `extrato.importar` · `extrato.descartar` · `conciliacao.conciliar` · `conciliacao.desfazer` · `intragrupo.transferir` · `intragrupo.emprestar` · `intragrupo.estornar` · `recorrencia.criar|alterar_valor|pausar|retomar|cancelar` · `categoria.*` · `conta.*` · `pessoa.*` · `nota_fiscal.registrar` · `cobranca.emitir|cancelar` · `integracao.conectar` · `exportacao.gerar` · `equipe.*` · `organizacao.*` · `plataforma.*` (com `acesso_excepcional` no suporte) · `auth.login` · `auth.logout` · `auth.trocar_organizacao` (S1.3: `entidade_tipo = 'sessao'`, `entidade_id` = id da sessão, sem `organizacao_id`; login e troca guardam `organizacaoAtivaId` em `depois`, a troca também em `antes`; falhas de login não são auditadas, §6).
 
 Cada registro guarda: organização, usuário (ou sistema), ação, entidade, **antes/depois** (só os campos que mudaram), justificativa (dentro de `depois.justificativa`), IP, user agent e `requestId`. Na tela de detalhe, a aba **Histórico** lê a auditoria da entidade.
 
@@ -598,10 +614,14 @@ Formato igual ao ZGo (`{ erro: { codigo, mensagem, detalhes, requestId } }`).
 | HTTP | Códigos |
 | --- | --- |
 | 400 | `validacao` (`ErroValidacao.deZod`, com `detalhes.campos`; inclui justificativa acima de 500 caracteres), `cursor_invalido` (cursor de listagem adulterado ou ilegível), `dinheiro_invalido`, `percentual_invalido`, `documento_invalido`, `competencia_invalida`, `data_invalida`, `periodo_invalido`, `fuso_invalido` (lançados como `ErroValidacao` pelos value objects de `domain/valores`; nos schemas da API a entrada é conferida antes e o erro sai como `validacao` com o caminho do campo), `acao_desconhecida` (ação que a máquina não tem), `estado_desconhecido` (status gravado fora da máquina) (§8), `idempotency_key_obrigatoria` (mutação sem o header `Idempotency-Key` ou fora do formato `^[\w-]{8,100}$`) |
-| 401 | `nao_autenticado` (`ErroNaoAutenticado`) |
-| 403 | `sem_permissao` (`ErroPermissao`, `detalhes.permissao`), `sem_organizacao_ativa` (rota de empresa sem empresa ativa na sessão), `origem_nao_permitida` (transição não aceita a origem; §8), `modulo_inativo`, `aprovador_e_criador`, `sem_vinculo_grupo`, `sem_permissao_contraparte` |
+| 401 | `nao_autenticado` (`ErroNaoAutenticado`; sem cookie de sessão), `sessao_invalida` (sessão inexistente, revogada, vencida, ociosa ou sem vínculo ativo na empresa ativa; também a repetição do logout), `credenciais_invalidas` (login: e-mail, senha, conta inativa ou bloqueada, sempre a mesma resposta; §6) |
+| 403 | `sem_permissao` (`ErroPermissao`, `detalhes.permissao`), `csrf_invalido` (mutação com sessão sem o header `X-CSRF-Token` ou com token diferente), `sem_organizacao_ativa` (rota de empresa sem empresa ativa na sessão), `origem_nao_permitida` (transição não aceita a origem; §8), `modulo_inativo`, `aprovador_e_criador`, `sem_vinculo_grupo`, `sem_permissao_contraparte` |
 | 409 | `estado_alterado` (`ErroConflito`; o cliente relê e tenta de novo), `idempotencia_conflito` (mesma `Idempotency-Key` com outro corpo, URL ou empresa), `requisicao_em_andamento` (a primeira requisição com a chave ainda não terminou; tente de novo em instantes), `transicao_invalida` (`ErroTransicao`), `linha_digitavel_duplicada`, `extrato_ja_importado`, `estorno_existente` |
 | 422 | `possivel_duplicidade` (com `detalhes.existentes`), `aprovacao_pendente`, `rateio_nao_fecha`, `baixa_acima_do_saldo`, `baixa_acima_do_aprovado`, `conciliacao_soma_diferente`, `titulo_com_baixas`, `categoria_sem_linha_dre`, `contas_de_grupos_diferentes`, `justificativa_obrigatoria` (RN-17/D20: ausente ou com menos de 10 caracteres após aparar; `detalhes.minimo`) |
+| 429 | `limite_excedido` (`ErroLimiteExcedido`; rate limit do login ou limite geral por minuto; vale para todas as rotas; §6) |
+| 503 | `limite_indisponivel` (`ErroIndisponivel`; login com o Valkey configurado e fora: o rate limit fecha; §6) |
+
+**Códigos por rota no contrato (S1.3).** Cada resposta de erro do `contrato/openapi.json` pode trazer a extensão `x-codigos` com os `erro.codigo` que **aquela rota** devolve naquele status (ex.: `auth.login` → 401 `["credenciais_invalidas"]`); a mesma lista entra na `description`. Vem do campo `codigos` da `RotaDocumentada`, e o gerador recusa código num status que a rota não declara em `erros`.
 
 **Repetição idempotente (S0.9).** A mesma `Idempotency-Key` com o mesmo corpo devolve o status e o corpo da primeira resposta, com o header `idempotent-replayed: true`. Regras da chave em §10.
 
@@ -681,22 +701,38 @@ Formato igual ao ZGo (`{ erro: { codigo, mensagem, detalhes, requestId } }`).
 | --- | --- | --- | --- | --- | --- |
 | `POST /titulos` | `titulos.criar` · pagar/receber | tipo, pessoaId, competencia, parcelas[], rateio[], encargos?, linhaDigitavel?, confirmarDuplicidade?, justificativa? | `TituloDto` com `acoesPermitidas` | 409 `linha_digitavel_duplicada` · 422 `possivel_duplicidade` (com `detalhes.existentes`), `rateio_nao_fecha` | S4.3 |
 
-**Erros comuns a todas as rotas** (formato `{ erro: { codigo, mensagem, detalhes, requestId } }`; o `x-request-id` volta no cabeçalho): 400 `json_invalido` · 404 `rota_inexistente` · 413 `corpo_grande` (limite 100 kB) · 500 `erro_interno` (sem detalhe).
+**Erros comuns a todas as rotas** (formato `{ erro: { codigo, mensagem, detalhes, requestId } }`; o `x-request-id` volta no cabeçalho): 400 `json_invalido` · 404 `rota_inexistente` · 413 `corpo_grande` (limite 100 kB) · 500 `erro_interno` (sem detalhe). Desde a S1.3, também 429 `limite_excedido` (limite geral por minuto, §6); toda resposta de `/api/v1` sai com `Cache-Control: no-store`.
 
 **Saúde**
 
 | Método e rota | Permissão · módulo | Corpo / consulta | Resposta | Erros | Sprint |
 | --- | --- | --- | --- | --- | --- |
-| `GET /saude` (`saude.verificar`, tag `Saúde`) | pública · — | — | 200 `{ dados: { status: 'ok' \| 'degradado', banco: boolean, redis: boolean \| null, versao } }`. Só o banco fora derruba o status (500 com o mesmo envelope e `status: 'degradado'`); Valkey fora mantém 200 com `redis: false`; `null` sem `REDIS_URL` | 500: `{ dados }` com `degradado` ou, em exceção, `Erro` (`oneOf` no contrato) | S0.3 · contrato S0.10 |
+| `GET /saude` (`saude.verificar`, tag `Saúde`) | pública · — | — | 200 `{ dados: { status: 'ok' \| 'degradado', banco: boolean, redis: boolean \| null, versao } }`. Só o banco fora derruba o status (500 com o mesmo envelope e `status: 'degradado'`); Valkey fora mantém 200 com `redis: false`; `null` sem `REDIS_URL` | 429 `limite_excedido` (limite geral, S1.3) · 500: `{ dados }` com `degradado` ou, em exceção, `Erro` (`oneOf` no contrato) | S0.3 · contrato S0.10 |
 
 Usada pelo health check da hospedagem: `versao` é `VERSAO_API` (`src/config/versao.ts`), a mesma do `info.version` do contrato. Sem sessão, sem auditoria.
+
+**Autenticação** (tag `Autenticação`; regras de cookie, CSRF, sessão, bloqueio e rate limit no §6)
+
+| Método e rota | Permissão · módulo | Corpo / consulta | Resposta | Erros | Sprint |
+| --- | --- | --- | --- | --- | --- |
+| `POST /auth/login` (`auth.login`) | pública · — (rate limit 30/IP e 10/e-mail por 15 min) | `{ email, senha }` (e-mail até 254; senha de 1 a 200; campo a mais é recusado) | 200 `MeComCsrf`: `usuario { id, nome, email, adminPlataforma }`, `organizacaoAtiva { organizacaoId, nome, papel, grupoId, permissoes[], modulos[] } \| null`, `vinculos[]`, `grupos[]`, `csrfToken`. Grava os cookies `sid` e `csrf` | 400 `validacao` · 401 `credenciais_invalidas` · 429 `limite_excedido` · 503 `limite_indisponivel` | S1.3 |
+| `GET /auth/me` (`auth.me`) | autenticada (cookie `sid`) · — | — | 200 `MeComCsrf` (o mesmo do login); regrava o cookie `csrf` | 401 `nao_autenticado`, `sessao_invalida` · 429 `limite_excedido` | S1.3 |
+| `POST /auth/logout` (`auth.logout`) | autenticada + `X-CSRF-Token` · — | — (header `Idempotency-Key` obrigatório) | 200 `{ saiu: true }`. Revoga a sessão e apaga os cookies `sid` e `csrf` | 400 `idempotency_key_obrigatoria` · 401 `nao_autenticado`, `sessao_invalida` · 403 `csrf_invalido` · 409 `requisicao_em_andamento`, `idempotencia_conflito` · 429 `limite_excedido` | S1.3 |
+| `POST /auth/trocar-organizacao` (`auth.trocarOrganizacao`) | autenticada + `X-CSRF-Token` · — | `{ organizacaoId }` (uuid) | 200 `Me` (sem `csrfToken`: o token não muda) com a nova `organizacaoAtiva` | 400 `validacao` · 401 `nao_autenticado`, `sessao_invalida` · 403 `csrf_invalido` · 404 `nao_encontrado` · 429 `limite_excedido` | S1.3 |
+
+- **Sem `Idempotency-Key` no login e na troca** (`x-idempotente: false` com o motivo em `x-sem-idempotencia`). Login: não há sessão antes dele, e a resposta traz o `csrfToken`, um segredo que não pode ficar guardado para repetição. Troca: é naturalmente idempotente, e a própria troca muda a empresa que compõe a chave. Decisão: D27 (`docs/01` §2).
+- **Login.** E-mail inexistente, senha errada, usuário inativo, senha inutilizável (convite não aceito) e conta bloqueada: sempre 401 `credenciais_invalidas`, com tempo parecido. A 5ª falha seguida bloqueia por 15 min. Revoga a sessão anterior do navegador. A empresa ativa é o primeiro vínculo ativo; sem vínculo, `organizacaoAtiva: null`. `modulos` vem `[]` até a S2.2. Auditoria `auth.login` (só o sucesso). Exemplo de erro: `{ "erro": { "codigo": "credenciais_invalidas", "mensagem": "...", "requestId": "..." } }`.
+- **`vinculos`** lista só vínculos ativos em empresas ativas (sem convites); **`grupos`**, só vínculos ativos com grupos ativos. **`permissoes`** são as efetivas (papel + extras − negadas, e as do grupo se a empresa for do grupo do usuário).
+- **Logout repetido.** Repetir com a mesma `Idempotency-Key` depois do logout responde **401 `sessao_invalida`**, não a resposta guardada: a autenticação vem antes da idempotência e a sessão já acabou. O painel trata esse 401 como "já saiu". Auditoria `auth.logout`.
+- **Troca de organização.** Só para empresa `ativa` com vínculo `ativo` do usuário; qualquer outra (sem vínculo, convite, vínculo suspenso, empresa suspensa ou de outro cliente) → 404, sem revelar se a empresa existe. Logout concorrente → 401 `sessao_invalida`. Auditoria `auth.trocar_organizacao` (empresa antes e depois).
+- **Sessão inválida em qualquer rota autenticada:** se a empresa ativa da sessão deixou de ter vínculo ativo, a sessão é revogada e a resposta é 401 `sessao_invalida`; o painel volta ao login.
 
 **Situação por área** (atualizada a cada portão de sprint):
 
 | Área | Prefixos | Sprint | Situação |
 | --- | --- | --- | --- |
 | Saúde | `/saude` | S0 | Pronta |
-| Autenticação e conta | `/auth/*` | S1 | Planejada |
+| Autenticação e conta | `/auth/*` | S1 | Em construção |
 | Organização e equipe | `/organizacao`, `/equipe` | S1 | Planejada |
 | Plataforma | `/plataforma/*`, `/cadastro` | S2 | Planejada |
 | Arquivos e notificações | `/arquivos`, `/notificacoes` | S2 | Planejada |

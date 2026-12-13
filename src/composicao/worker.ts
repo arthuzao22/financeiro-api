@@ -1,10 +1,10 @@
-import type { Container } from '../container.js';
 import { AgendadorDeJobs } from '../infra/jobs/agendador-de-jobs.js';
 import type { Job } from '../infra/jobs/job.js';
 import { type ControleDaVarredura, VarreduraPeriodica } from '../infra/jobs/varredura-periodica.js';
 import { DespachanteDoOutbox } from '../infra/outbox/despachante-do-outbox.js';
 import { DestinoNoLog } from '../infra/outbox/destino-no-log.js';
 import { OutboxRepository } from '../infra/outbox/outbox.repository.js';
+import type { Base } from './base.js';
 
 const INTERVALO_OUTBOX_MS = 1000;
 
@@ -22,7 +22,7 @@ export interface PecasDoWorker {
  * sequência), e `parar()` interrompe entre um lote e outro. O destino é o log até existir
  * consumidor real (tempo real e notificações).
  */
-function montarVarreduraDoOutbox({ banco, logger, rastreador }: Container): VarreduraPeriodica {
+function montarVarreduraDoOutbox({ banco, logger, rastreador }: Base): VarreduraPeriodica {
   const despachante = new DespachanteDoOutbox({
     banco,
     outbox: new OutboxRepository(),
@@ -40,7 +40,8 @@ function montarVarreduraDoOutbox({ banco, logger, rastreador }: Container): Varr
   return new VarreduraPeriodica(definicao, logger, rastreador);
 }
 
-export function montarWorker(container: Container): PecasDoWorker {
+/** Só a `Base`: o worker não monta rotas, limitadores nem o Valkey da API. */
+export function montarWorker(container: Base): PecasDoWorker {
   const { env, logger, rastreador } = container;
   return {
     agendador: new AgendadorDeJobs(env.urlDeMigracao(), logger, rastreador),

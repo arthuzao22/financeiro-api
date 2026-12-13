@@ -1,8 +1,9 @@
 import { VERSAO_API } from '../config/versao.js';
+import type { ConexaoRedis } from '../infra/redis/conexao-redis.js';
 import { SaudeController } from '../modules/saude/controllers/saude.controller.js';
 import type { Base } from './base.js';
 
-/** O Valkey entra no health check quando a conexão existir (S1, com rate limit e sessão); até lá, `redis: null`. */
-export function montarSaude({ banco }: Pick<Base, 'banco'>): SaudeController {
-  return new SaudeController(banco, VERSAO_API);
+/** `redis: null` sem `REDIS_URL`; com ela, o health check mostra se o Valkey está pronto. */
+export function montarSaude(banco: Base['banco'], redis: ConexaoRedis | null): SaudeController {
+  return new SaudeController(banco, VERSAO_API, redis);
 }

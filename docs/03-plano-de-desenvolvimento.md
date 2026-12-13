@@ -128,8 +128,10 @@ Portão S0: aprovado em 12/12/2026, com ressalva. `/api/v1/saude` respondeu `ok`
 - [x] **S1.2 Catálogo de permissões e papéis.** `domain/permissoes`: `PERMISSOES` (`02` §6.1), `PAPEIS` (admin_empresa, financeiro, aprovador, operador, leitura), `PERMISSOES_POR_PAPEL`, permissões de grupo e `Ator` (papel + extras − negadas; a interseção com módulos entra na S2.2).
   - Testes: unidade da resolução de permissões.
   - Verificação: verde (`lint`, `typecheck`, `prettier`, `test` 852, `openapi:verificar`, `build`); a tabela papel × permissão do `docs/02` §6.1 é lida pelo teste e comparada com o código, e `PAPEIS` com os CHECKs da migration. `Transicao.permissao` e `RotaDocumentada.permissao` passaram ao tipo `Permissao`. Anexos: D26.
-- [ ] **S1.3 Login web.** `modules/auth`: `POST /auth/login`, `POST /auth/logout`, `GET /auth/me` (usuário, empresa ativa, papel, permissões, módulos, vínculos de empresa e grupo), `POST /auth/trocar-organizacao`. Cookie `sid` + CSRF, Argon2id, bloqueio após 5 falhas, rate limit por IP e e-mail.
+- [x] **S1.3 Login web.** `modules/auth`: `POST /auth/login`, `POST /auth/logout`, `GET /auth/me` (usuário, empresa ativa, papel, permissões, módulos, vínculos de empresa e grupo), `POST /auth/trocar-organizacao`. Cookie `sid` + CSRF, Argon2id, bloqueio após 5 falhas, rate limit por IP e e-mail.
   - Testes: login certo e errado, bloqueio, sessão expirada, CSRF ausente.
+  - Verificação: verde (`lint`, `typecheck`, `prettier`, `test` 943, `test:int` 237, `openapi:verificar`, `build`). Contrato: `auth.login`, `auth.logout`, `auth.me`, `auth.trocarOrganizacao`, com `x-codigos` e `x-sem-idempotencia`; 429 também na saúde. Rotas: `docs/02` §17; sessão, CSRF, bloqueio e rate limit: `docs/02` §6; decisões: D27; como ficou: `docs/04` P06; pendências novas: P-20 (bloqueio de conta como ataque) e P-21 (domínio e `trust proxy` antes do deploy).
+  - Ficou para depois: (a) duas transações por requisição autenticada (ler a sessão e conferir o vínculo); a S1.5 reaproveita a leitura no `contextoOrg`. (b) Porta `GeradorDeIds` (hoje `novoUuidV7` é chamado direto). (c) A ligação `NODE_ENV=production` → cookies `Secure`/`__Host-` não tem teste. (d) O Node local é 20 e a API exige 22. (e) Empresa suspensa revoga a sessão inteira, não só a troca de empresa (mantido de propósito).
 - [ ] **S1.4 Senha e convite.** `POST /auth/esqueci-senha`, `POST /auth/redefinir-senha`, aceitar convite; `EnviadorDeEmail` (SMTP; em dev, no log).
 - [ ] **S1.5 Middlewares de acesso.** `autenticar`, `csrf`, `contextoOrg` (empresa da sessão validada contra o vínculo), `exigir(permissao)`. `contextoGrupo` fica pronto aqui e é usado a partir da S9.
   - Observação (S0.8): o `Solicitante` fixa a origem `painel` nas transições das rotas (hoje é parâmetro livre); o worker usa ator de sistema próprio.
@@ -330,6 +332,8 @@ Portão S0: aprovado em 12/12/2026, com ressalva. `/api/v1/saude` respondeu `ok`
 | P-03 (cobrança no MVP) e conta sandbox Asaas | S12 | Você |
 | P-02 (provedor de pagamento), P-08 (fechamento de período) | Depois do MVP | Você |
 | P-18 (região dos dados e LGPD: Render e Vercel Blob fora do Brasil) | S13.4 (antes do primeiro deploy) | Você |
+| P-20 (bloqueio de conta usado como ataque: progressivo, aviso por e-mail ou destravar pela redefinição) | S1.4 | Você |
+| P-21 (painel e API no mesmo site registrável por causa do `SameSite=Lax`; `PROXIES_CONFIAVEIS` no Render) | S13 (antes do deploy) | Você |
 
 ## Definição de pronto
 

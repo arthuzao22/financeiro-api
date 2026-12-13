@@ -1,0 +1,123 @@
+import {
+  ehPapel,
+  ehPapelDoGrupo,
+  permissoesDaEmpresa,
+  permissoesDoGrupo,
+  type Papel,
+  type PapelDoGrupo,
+  type PermissaoDaEmpresa,
+  type PermissaoDoGrupo,
+} from '../../../domain/permissoes/catalogo.js';
+import type { Tx } from '../../../infra/db/banco.js';
+
+/** Vínculo ativo com uma empresa ativa (`organizacao_usuarios` + `organizacoes`). */
+export interface VinculoDeEmpresa {
+  readonly organizacaoId: string;
+  readonly nome: string;
+  readonly grupoId: string | null;
+  readonly papel: Papel;
+  readonly permissoesExtra: readonly PermissaoDaEmpresa[];
+  readonly permissoesNegadas: readonly PermissaoDaEmpresa[];
+}
+
+/** Vínculo ativo com um grupo ativo (`grupo_usuarios` + `grupos_economicos`). */
+export interface VinculoDeGrupo {
+  readonly grupoId: string;
+  readonly nome: string;
+  readonly papel: PapelDoGrupo;
+  readonly permissoesExtra: readonly PermissaoDoGrupo[];
+  readonly permissoesNegadas: readonly PermissaoDoGrupo[];
+}
+
+export interface ChaveVinculo {
+  readonly usuarioId: string;
+  readonly organizacaoId: string;
+}
+
+interface LinhaDeEmpresa {
+  organizacaoId: string;
+  papel: string;
+  permissoesExtra: string[];
+  permissoesNegadas: string[];
+  organizacao: { nomeFantasia: string; grupoId: string | null };
+}
+
+interface LinhaDeGrupo {
+  grupoId: string;
+  papel: string;
+  permissoesExtra: string[];
+  permissoesNegadas: string[];
+  grupo: { nome: string };
+}
+
+const ATIVO_EM_EMPRESA_ATIVA = { status: 'ativo', organizacao: { status: 'ativa' } } as const;
+
+/**
+ * Vínculos do próprio usuário, em `comUsuario` (o RLS mostra só os dele). Convites pendentes e
+ * vínculos suspensos ficam de fora; papel fora do catálogo é descartado e permissões
+ * desconhecidas, ignoradas (falha fechada).
+ */
+export class VinculosRepository {
+  async listarDeEmpresa(tx: Tx, usuarioId: string): Promise<VinculoDeEmpresa[]> {
+    const linhas = await tx.organizacaoUsuario.findMany({
+      where: { usuarioId, ...ATIVO_EM_EMPRESA_ATIVA },
+      select: {
+        organizacaoId: true,
+        papel: true,
+        permissoesExtra: true,
+        permissoesNegadas: true,
+        organizacao: { select: { nomeFantasia: true, grupoId: true } },
+      },
+      orderBy: { createdAt: 'asc' },
+    });
+    return linhas.flatMap((linha) => this.deEmpresa(linha));
+  }
+
+  /** O vínculo ativo do usuário na empresa ativa (troca de organização, `autenticar`). */
+  async temAtivo(tx: Tx, chave: ChaveVinculo): Promise<boolean> {
+    const total = await tx.organizacaoUsuario.count({ where: { ...chave, ...ATIVO_EM_EMPRESA_ATIVA } });
+    return total === 1;
+  }
+
+  async listarDeGrupo(tx: Tx, usuarioId: string): Promise<VinculoDeGrupo[]> {
+    const linhas = await tx.grupoUsuario.findMany({
+      where: { usuarioId, status: 'ativo', grupo: { status: 'ativo' } },
+      select: {
+        grupoId: true,
+        papel: true,
+        permissoesExtra: true,
+        permissoesNegadas: true,
+        grupo: { select: { nome: true } },
+      },
+      orderBy: { createdAt: 'asc' },
+    });
+    return linhas.flatMap((linha) => this.deGrupo(linha));
+  }
+
+  private deEmpresa(linha: LinhaDeEmpresa): VinculoDeEmpresa[] {
+    if (!ehPapel(linha.papel)) return [];
+    return [
+      {
+        organizacaoId: linha.organizacaoId,
+        nome: linha.organizacao.nomeFantasia,
+        grupoId: linha.organizacao.grupoId,
+        papel: linha.papel,
+        permissoesExtra: permissoesDaEmpresa(linha.permissoesExtra),
+        permissoesNegadas: permissoesDaEmpresa(linha.permissoesNegadas),
+      },
+    ];
+  }
+
+  private deGrupo(linha: LinhaDeGrupo): VinculoDeGrupo[] {
+    if (!ehPapelDoGrupo(linha.papel)) return [];
+    return [
+      {
+        grupoId: linha.grupoId,
+        nome: linha.grupo.nome,
+        papel: linha.papel,
+        permissoesExtra: permissoesDoGrupo(linha.permissoesExtra),
+        permissoesNegadas: permissoesDoGrupo(linha.permissoesNegadas),
+      },
+    ];
+  }
+}

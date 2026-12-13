@@ -1,17 +1,18 @@
 import { VERSAO_API } from '../config/versao.js';
+import { ROTAS_AUTH } from '../modules/auth/openapi/auth.openapi.js';
 import { ROTAS_SAUDE } from '../modules/saude/openapi/saude.openapi.js';
 import type { RotaDocumentada } from '../shared/http/documentacao.js';
 import { GeradorOpenApi } from './gerador-openapi.js';
 
 /** Todas as rotas da API. Módulo novo: acrescente aqui o ROTAS_* do seu `*.openapi.ts`. */
-export const ROTAS_DOCUMENTADAS: readonly RotaDocumentada[] = [...ROTAS_SAUDE];
+export const ROTAS_DOCUMENTADAS: readonly RotaDocumentada[] = [...ROTAS_SAUDE, ...ROTAS_AUTH];
 
 const INDENTACAO_JSON = 2;
 
 const DESCRICAO = [
   'API do ZFlow, ERP financeiro da Zanart. Respostas de sucesso vêm em { dados, meta? }, erros em { erro: { codigo, mensagem, detalhes, requestId } }.',
-  'Painel web: cookie sid + header X-CSRF-Token nas mutações; toda mutação exige Idempotency-Key.',
-  'Extensões: x-permissao, x-modulo (módulo do plano), x-idempotente, x-regras (RN-xx) e x-somente-admin-plataforma.',
+  'Painel web: cookie de sessão (sid; __Host-sid fora de desenvolvimento) + header X-CSRF-Token nas mutações. Toda mutação exige Idempotency-Key, salvo as marcadas com x-idempotente: false e x-sem-idempotencia (o motivo).',
+  'Extensões: x-permissao, x-modulo (módulo do plano), x-idempotente, x-sem-idempotencia, x-regras (RN-xx), x-somente-admin-plataforma e, nas respostas de erro, x-codigos (os erro.codigo possíveis naquele status).',
   'Gerado por npm run openapi a partir dos schemas Zod. Não edite à mão.',
 ].join('\n\n');
 

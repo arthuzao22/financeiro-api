@@ -21,7 +21,9 @@ export const ROTAS_SAUDE: readonly RotaDocumentada[] = [
     resumo: 'Health check: responde 500 com status degradado se o banco estiver fora',
     acesso: 'publica',
     resposta: SaudeSchema,
-    erros: [],
+    // O limite global (S1.3) vale para todas as rotas, inclusive a saúde.
+    erros: [StatusHttp.LIMITE_EXCEDIDO],
+    codigos: { [StatusHttp.LIMITE_EXCEDIDO]: ['limite_excedido'] },
     respostasComDados: [StatusHttp.ERRO_INTERNO],
   },
 ];

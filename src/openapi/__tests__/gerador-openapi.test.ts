@@ -130,6 +130,7 @@ describe('GeradorOpenApi', () => {
       'x-modulo',
       'x-regras',
       'x-idempotente',
+      'x-sem-idempotencia',
       'x-somente-admin-plataforma',
     ]) {
       expect(op).not.toHaveProperty(extensao);
@@ -251,6 +252,97 @@ describe('GeradorOpenApi', () => {
     };
     const dois = new GeradorOpenApi({ titulo: 't', versao: '0', descricao: 'd' }).gerar([leitura, criacao]);
     expect(Object.keys(Documento.parse(dois).paths['/itens'] ?? {})).toEqual(['get', 'post']);
+  });
+
+  describe('códigos de erro por status (codigos → x-codigos)', () => {
+    const comCodigos: RotaDocumentada = {
+      metodo: 'post',
+      caminho: '/entrar',
+      operacao: 'teste.entrarComCodigos',
+      tag: 'Teste',
+      resumo: 'Códigos',
+      acesso: 'publica',
+      semIdempotencia: 'teste',
+      resposta: Resposta,
+      erros: [400, 401, 429],
+      codigos: { 401: ['credenciais_invalidas'], 429: ['limite_excedido'] },
+    };
+    const gerador = new GeradorOpenApi({ titulo: 't', versao: '0', descricao: 'd' });
+
+    function respostas(rota: RotaDocumentada): Record<string, unknown> {
+      const doc = Documento.parse(gerador.gerar([rota]));
+      return z.record(z.string(), z.unknown()).parse(doc.paths[rota.caminho]?.[rota.metodo]?.responses);
+    }
+
+    function gerarSo(rota: RotaDocumentada): () => unknown {
+      return () => gerador.gerar([rota]);
+    }
+
+    it('emite x-codigos e cita os códigos na descrição do status', () => {
+      expect(respostas(comCodigos)['401']).toMatchObject({
+        'x-codigos': ['credenciais_invalidas'],
+        content: { 'application/json': { schema: { $ref: '#/components/schemas/Erro' } } },
+      });
+      expect(JSON.stringify(respostas(comCodigos)['401'])).toContain(
+        'Códigos desta rota: credenciais_invalidas',
+      );
+      expect(respostas(comCodigos)['429']).toMatchObject({ 'x-codigos': ['limite_excedido'] });
+    });
+
+    it('status sem códigos declarados não leva x-codigos', () => {
+      expect(respostas(comCodigos)['400']).not.toHaveProperty('x-codigos');
+      expect(respostas(comCodigos)['500']).not.toHaveProperty('x-codigos');
+    });
+
+    it('lista de códigos vazia não emite x-codigos', () => {
+      expect(respostas({ ...comCodigos, codigos: { 401: [] } })['401']).not.toHaveProperty('x-codigos');
+    });
+
+    it('recusa codigos com status fora de erros', () => {
+      const fora: RotaDocumentada = { ...comCodigos, codigos: { 404: ['nao_encontrado'] } };
+      expect(gerarSo(fora)).toThrow(/codigos com status fora de erros em teste\.entrarComCodigos: 404/);
+    });
+  });
+
+  describe('exceção à idempotência (semIdempotencia)', () => {
+    const excecao: RotaDocumentada = {
+      metodo: 'post',
+      caminho: '/auth/entrar',
+      operacao: 'teste.entrar',
+      tag: 'Teste',
+      resumo: 'Mutação sem chave',
+      acesso: 'publica',
+      semIdempotencia: 'sem sessão antes do login',
+      resposta: Resposta,
+      erros: [401],
+    };
+    const gerador = new GeradorOpenApi({ titulo: 't', versao: '0', descricao: 'd' });
+
+    function gerarSo(rota: RotaDocumentada): () => unknown {
+      return () => gerador.gerar([rota]);
+    }
+
+    function operacaoDe(rota: RotaDocumentada): Record<string, unknown> {
+      const encontrada = Documento.parse(gerador.gerar([rota])).paths[rota.caminho]?.[rota.metodo];
+      if (encontrada === undefined) throw new Error(`${rota.operacao} ausente`);
+      return encontrada;
+    }
+
+    it('emite x-idempotente: false e x-sem-idempotencia com o motivo, sem o header Idempotency-Key', () => {
+      const op = operacaoDe(excecao);
+      expect(op['x-idempotente']).toBe(false);
+      expect(op['x-sem-idempotencia']).toBe('sem sessão antes do login');
+      expect(JSON.stringify(op.parameters ?? [])).not.toContain('Idempotency-Key');
+    });
+
+    it('idempotente: true não emite x-sem-idempotencia', () => {
+      expect(operacao('/titulos/{id}/baixar', 'post')).not.toHaveProperty('x-sem-idempotencia');
+    });
+
+    it('recusa idempotente: true junto com semIdempotencia', () => {
+      const ambas: RotaDocumentada = { ...excecao, idempotente: true };
+      expect(gerarSo(ambas)).toThrow(/idempotente e semIdempotencia juntos: teste\.entrar/);
+    });
   });
 
   describe('status de sucesso, respostas com dados e unicidade', () => {
