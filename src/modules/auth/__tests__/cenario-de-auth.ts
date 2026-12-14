@@ -6,6 +6,7 @@ import { App } from '../../../app.js';
 import { Env } from '../../../config/env.js';
 import type { PecasAuth } from '../../../composicao/auth.js';
 import { montarBase, type Base } from '../../../composicao/base.js';
+import { montarEquipe } from '../../../composicao/equipe.js';
 import { montarMiddlewares } from '../../../composicao/middlewares.js';
 import { montarOrganizacoes } from '../../../composicao/organizacoes.js';
 import { montarSaude } from '../../../composicao/saude.js';
@@ -120,6 +121,7 @@ export function novaAppCom(subst: Substitutos): Express {
       auth: auth.controller,
       senha: montarSenha(base),
       organizacao: montarOrganizacoes(base),
+      equipe: montarEquipe(base, auth.sessoes),
     },
     middlewares: montarMiddlewares(base, auth, null),
   };

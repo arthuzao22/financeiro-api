@@ -36,7 +36,7 @@ describe('CartasDeEmail (S1.4: textos e links dos e-mails de identidade)', () =>
   it('convite: assunto com a empresa, link em /aceitar-convite com o token e o prazo de 48 h', () => {
     const email = cartas.convite({ email: 'novo@teste.local', organizacao: 'Padaria' }, TOKEN);
     expect(email.para).toBe('novo@teste.local');
-    expect(email.assunto).toBe('Convite de Padaria');
+    expect(email.assunto).toBe('Convite de "Padaria"');
     expect(email.texto).toContain('48 horas');
     const [link, ...outros] = links(email.texto);
     expect(outros).toEqual([]);

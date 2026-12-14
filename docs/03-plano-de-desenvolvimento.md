@@ -65,7 +65,7 @@ Cada migration nasce com `npm run db:migrate:criar -- --name <nome>` e é comple
 | # | Migration | Sprint | Conteúdo |
 | --- | --- | --- | --- |
 | 01 | `fundacao` | S0.5 | Extensões (`pgcrypto`, `citext`), funções de contexto (`app_org`, `app_usuario`, `app_admin`, `app_sistema`, `app_grupo`, `app_org_contraparte`, `app_somente_leitura`), `idempotencia`, `eventos_outbox`, `auditoria_logs` (trigger `recusar_alteracao()` sem UPDATE/DELETE/TRUNCATE), RLS das três tabelas, papel `zflow_app`, `GRANT`s base |
-| 02 | `identidade` (+ `identidade_protecoes`, `identidade_convite`) | S1.1 | `usuarios`, `sessoes`, `tokens_senha`, `grupos_economicos`, `organizacoes`, `organizacao_usuarios`, `grupo_usuarios`; RLS; `app_usuario_no_grupo()` e `app_mesmo_grupo()` (`SECURITY DEFINER`) |
+| 02 | `identidade` (+ `identidade_protecoes`, `identidade_convite`; `equipe_convidados` na S1.7) | S1.1 | `usuarios`, `sessoes`, `tokens_senha`, `grupos_economicos`, `organizacoes`, `organizacao_usuarios`, `grupo_usuarios`; RLS; `app_usuario_no_grupo()` e `app_mesmo_grupo()` (`SECURITY DEFINER`) |
 | 03 | `plataforma_planos` | S2.1 | `planos`, `plano_modulos`, `assinaturas_plataforma`, `faturas_plataforma` (+ sequência do número), `notificacoes`, `arquivos` |
 | 04 | `cadastros` | S3.1 | `modelo_linhas_dre`, `modelo_categorias`, `linhas_dre`, `categorias` (CHECK linha DRE), `centros_custo`, `pessoas` |
 | 05 | `contas_financeiras` | S3.6 | `contas_financeiras` |
@@ -142,7 +142,9 @@ Portão S0: aprovado em 12/12/2026, com ressalva. `/api/v1/saude` respondeu `ok`
 - [x] **S1.6 Organização.** `GET/PATCH /organizacao` (dados da própria empresa, fuso).
   - Verificação: verde (`lint`, `typecheck`, `prettier`, `test` 1243, `test:int` 424, `openapi:verificar`, `build`). Contrato: `organizacao.obter` e `organizacao.atualizar` (tag `Organização`, com `x-codigos`). Rotas e formatos: `docs/02` §17; DTO por papel: `docs/02` §6.2; auditoria `organizacao.atualizar`: `docs/02` §9; decisões: D30, D31; como ficou: `docs/04` P07.
   - Ficou para depois: (a) sem trava otimista no PATCH (o §7 não exige; dá para pôr `versao` opcional no corpo depois). (b) O worker tem fuso fixo `America/Sao_Paulo`: os jobs de vencidos (S6/S8) precisam do fuso de cada empresa (decisão do arquiteto). (c) Relatórios e DRE (S10/S11) agrupam só por colunas `date`, nunca por `timestamptz` convertido. (d) `x-modulo` e `exigirModulo` entram na S2.2. (e) O Node local é 20 e o CI é 22: o fuso só foi conferido no 20.
-- [ ] **S1.7 Equipe.** `GET /equipe`, `POST /equipe/convites`, `PATCH /equipe/:id` (papel, extras, negadas), `POST /equipe/:id/suspender` (revoga sessões), reativar. Auditoria `equipe.*`.
+- [x] **S1.7 Equipe.** `GET /equipe`, `POST /equipe/convites`, `PATCH /equipe/:id` (papel, extras, negadas), `POST /equipe/:id/suspender` (revoga sessões), reativar. Auditoria `equipe.*`.
+  - Verificação: verde (`db:verificar`, `audit`, `lint`, `typecheck`, `prettier`, `openapi:verificar`, `test` 1347, `test:int` 562, `build`). Migration `equipe_convidados`. Decisão: D32. Contrato: `equipe.listar`, `equipe.convidar`, `equipe.alterar`, `equipe.suspender` e `equipe.reativar` (tag `Equipe`, com `x-codigos`). Rotas: `docs/02` §17; auditoria: `docs/02` §9; convite no worker: `docs/02` §10; como ficou: `docs/04` P07.
+  - Ficou para depois: (a) cancelar um convite pendente (P-22). (b) O nome global da conta nova é definido por quem convida (P-23). (c) `exigirModulo` e `x-modulo` na S2.2. (d) Índice `(organizacao_id, created_at, id)` em `organizacao_usuarios`, se a equipe crescer (listagem por cursor). (e) A S1.9 deve cobrir o usuário suspenso perdendo a sessão na hora (já testado na S1.7).
 - [ ] **S1.8 Seed local.** Admin da plataforma, 1 grupo, 2 empresas do grupo + 1 empresa avulsa, um usuário por papel. Idempotente; só no banco local.
 - [ ] **S1.9 Suíte de acesso.** 401 sem sessão, 403 por papel, 404 entre empresas, usuário suspenso perde a sessão na hora.
 
@@ -340,6 +342,7 @@ Portão S0: aprovado em 12/12/2026, com ressalva. `/api/v1/saude` respondeu `ok`
 | P-18 (região dos dados e LGPD: Render e Vercel Blob fora do Brasil) | S13.4 (antes do primeiro deploy) | Você |
 | ~~P-20 (bloqueio de conta usado como ataque: progressivo, aviso por e-mail ou destravar pela redefinição)~~ | Resolvida pela D28 em 13/12/2026 (aviso por e-mail + a redefinição destrava) | — |
 | P-21 (painel e API no mesmo site registrável por causa do `SameSite=Lax`; `PROXIES_CONFIAVEIS` no Render) | S13 (antes do deploy) | Você |
+| P-22 (cancelar convite pendente), P-23 (nome da conta nova definido por quem convida) | A definir (surgiram na S1.7) | Você |
 
 ## Definição de pronto
 

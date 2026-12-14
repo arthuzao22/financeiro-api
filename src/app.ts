@@ -6,6 +6,7 @@ import { rotaInexistente, tratarErros } from './middlewares/erros.js';
 import { requestId } from './middlewares/request-id.js';
 import { semCache } from './middlewares/sem-cache.js';
 import { rotasAuth } from './modules/auth/auth.routes.js';
+import { rotasEquipe } from './modules/equipe/equipe.routes.js';
 import { rotasOrganizacao } from './modules/organizacoes/organizacoes.routes.js';
 import { rotasSaude } from './modules/saude/saude.routes.js';
 
@@ -36,6 +37,7 @@ export class App {
     return Router()
       .use('/saude', rotasSaude(controllers.saude))
       .use('/auth', rotasAuth({ web: controllers.auth, senha: controllers.senha }, middlewares))
-      .use('/organizacao', rotasOrganizacao(controllers.organizacao, middlewares));
+      .use('/organizacao', rotasOrganizacao(controllers.organizacao, middlewares))
+      .use('/equipe', rotasEquipe(controllers.equipe, middlewares));
   }
 }

@@ -22,10 +22,10 @@ export class EnviarEmailDeAuth implements TarefaDaFila {
   ) {}
 
   async executar(dados: unknown): Promise<void> {
-    const { tipo, usuarioId } = PedidoDeEmailDeAuth.parse(dados);
+    const { tipo, usuarioId, organizacaoId } = PedidoDeEmailDeAuth.parse(dados);
     const preparador = this.preparadores.get(tipo);
     if (preparador === undefined) return;
-    const email = await preparador.preparar(usuarioId);
+    const email = await preparador.preparar(usuarioId, organizacaoId);
     if (email !== null) await this.enviador.enviar(email);
   }
 }

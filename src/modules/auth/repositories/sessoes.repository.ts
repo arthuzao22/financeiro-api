@@ -26,6 +26,11 @@ export interface TrocaDeOrganizacao {
   readonly organizacaoId: string;
 }
 
+export interface ChaveDaSessaoNaEmpresa {
+  readonly usuarioId: string;
+  readonly organizacaoId: string;
+}
+
 const LinhaSessao = z.object({
   id: z.uuid(),
   usuario_id: z.uuid(),
@@ -80,6 +85,20 @@ export class SessoesRepository {
       data: { revogadaEm: new Date() },
     });
     return count;
+  }
+
+  /**
+   * Vínculo suspenso (S1.7): revoga as sessões abertas do usuário cuja empresa ativa é esta, com o
+   * relógio do banco. Roda em `comTenant` da empresa: o RLS de `sessoes` deixa a empresa ativa da
+   * sessão só preencher `revogada_em` (trigger `sessoes_proteger`). As de outras empresas seguem.
+   * Devolve quantas.
+   */
+  async revogarDoUsuarioNaEmpresa(tx: Tx, chave: ChaveDaSessaoNaEmpresa): Promise<number> {
+    return tx.$executeRaw`
+      UPDATE sessoes SET revogada_em = now()
+       WHERE usuario_id = ${chave.usuarioId}::uuid
+         AND organizacao_ativa_id = ${chave.organizacaoId}::uuid
+         AND revogada_em IS NULL`;
   }
 
   /** `false` se a sessão foi revogada no meio do caminho (corrida com o logout). */

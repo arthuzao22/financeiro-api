@@ -626,6 +626,7 @@ describe('identidade: funções de autenticação (antes de existir app.usuario_
         'auth_sessao_por_token',
         'auth_token_senha_por_hash',
         'auth_usuario_por_email',
+        'equipe_emails_convidados',
       ].map((nome) => ({ nome, publico: false, app: true })),
     );
   });

@@ -6,14 +6,21 @@ import { SmtpEnviadorDeEmail } from '../infra/email/smtp-enviador-de-email.js';
 import type { EnfileiradorDeJobs, TarefaDaFila } from '../infra/jobs/tarefa-da-fila.js';
 import type { DestinoDeEventos } from '../infra/outbox/evento-do-outbox.js';
 import { CartasDeEmail } from '../modules/auth/emails/cartas-de-email.js';
+import { EnfileirarConvite } from '../modules/auth/eventos/enfileirar-convite.destino.js';
 import { EnfileirarEmail } from '../modules/auth/eventos/enfileirar-email.destino.js';
-import { EVENTOS_DE_AUTH, type TipoDeEmailDeAuth } from '../modules/auth/eventos/eventos-de-auth.js';
+import {
+  EVENTO_DE_CONVITE,
+  EVENTOS_DE_AUTH,
+  type TipoDeEmailDeAuth,
+} from '../modules/auth/eventos/eventos-de-auth.js';
 import { EmailDeAvisoDeBloqueio } from '../modules/auth/jobs/email-de-aviso-de-bloqueio.js';
+import { EmailDeConvite } from '../modules/auth/jobs/email-de-convite.js';
 import { EmailDeRedefinicao } from '../modules/auth/jobs/email-de-redefinicao.js';
 import { EnviarEmailDeAuth } from '../modules/auth/jobs/enviar-email-de-auth.tarefa.js';
 import type { PreparadorDeEmail } from '../modules/auth/jobs/preparador-de-email.js';
 import { TokensSenhaRepository } from '../modules/auth/repositories/tokens-senha.repository.js';
 import { UsuariosRepository } from '../modules/auth/repositories/usuarios.repository.js';
+import { VinculosRepository } from '../modules/auth/repositories/vinculos.repository.js';
 import { EmissorDeTokenSenha } from '../modules/auth/services/emissor-de-token-senha.js';
 import type { Base } from './base.js';
 
@@ -56,9 +63,11 @@ function montarTarefa(base: Base): EnviarEmailDeAuth {
   const tokens = new TokensSenhaRepository();
   const cartas = montarCartas(base, politica);
   const emissor = new EmissorDeTokenSenha(tokens, politica);
+  const vinculos = new VinculosRepository();
   const preparadores = new Map<TipoDeEmailDeAuth, PreparadorDeEmail>([
     ['redefinicao', new EmailDeRedefinicao({ banco, usuarios, tokens, emissor, politica, cartas })],
     ['aviso_bloqueio', new EmailDeAvisoDeBloqueio(banco, usuarios, cartas)],
+    ['convite', new EmailDeConvite({ banco, usuarios, vinculos, tokens, emissor, politica, cartas })],
   ]);
   const intervaloSegundos = politica.segundosEntreRedefinicoes + FOLGA_DA_RETENTATIVA_SEGUNDOS;
   return new EnviarEmailDeAuth(preparadores, montarEnviador(base), {
@@ -69,12 +78,13 @@ function montarTarefa(base: Base): EnviarEmailDeAuth {
 
 /**
  * E-mails de identidade (S1.4): o outbox enfileira o job `auth.enviar-email` (redefinição de
- * senha e aviso de bloqueio, D28), que envia com retentativa.
+ * senha, aviso de bloqueio, D28, e convite para a equipe, S1.7), que envia com retentativa.
  */
 export function montarEmails(base: Base, fila: EnfileiradorDeJobs): PecasDeEmail {
   const destinos = new Map<string, DestinoDeEventos>([
     [EVENTOS_DE_AUTH.redefinicaoSolicitada, new EnfileirarEmail('redefinicao', fila)],
     [EVENTOS_DE_AUTH.contaBloqueada, new EnfileirarEmail('aviso_bloqueio', fila)],
+    [EVENTO_DE_CONVITE, new EnfileirarConvite(fila)],
   ]);
   return { destinos, tarefas: [montarTarefa(base)] };
 }

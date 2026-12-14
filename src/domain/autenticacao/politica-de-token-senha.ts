@@ -8,6 +8,9 @@ const MINUTOS_CONVITE = 2880;
 /** Contra e-mail em massa para a mesma pessoa: 1 link a cada 2 min e no máximo 5 por hora. */
 const MINUTOS_ENTRE_REDEFINICOES = 2;
 const REDEFINICOES_POR_HORA = 5;
+/** D32 (l): teto global de e-mails de convite por destinatário (todas as empresas) em 24 h. */
+const CONVITES_POR_DESTINATARIO_POR_DIA = 10;
+const HORAS_POR_DIA = 24;
 
 /** Todas as finalidades do CHECK de `tokens_senha` (`verificar_email` ainda sem fluxo). */
 export const FINALIDADES_TOKEN_SENHA = ['redefinir_senha', 'convite', 'verificar_email'] as const;
@@ -51,6 +54,16 @@ export class PoliticaDeTokenSenha {
     return (
       ultima === null || agora.getTime() - ultima.getTime() >= this.segundosEntreRedefinicoes * MS_POR_SEGUNDO
     );
+  }
+
+  /** Início da janela de 24 h do teto de convites por destinatário. */
+  inicioDaJanelaDoConvite(agora: Date): Date {
+    return new Date(agora.getTime() - HORAS_POR_DIA * MINUTOS_POR_HORA * MS_POR_MINUTO);
+  }
+
+  /** Não emite outro convite se o destinatário já recebeu 10 nas últimas 24 h (D32 (l)). */
+  podeEmitirConvite(emitidosNaJanela: number): boolean {
+    return emitidosNaJanela < CONVITES_POR_DESTINATARIO_POR_DIA;
   }
 
   /** O intervalo mínimo; a retentativa do envio espera mais que isso (senão a regra a barraria). */

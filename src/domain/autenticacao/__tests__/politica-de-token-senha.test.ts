@@ -61,3 +61,20 @@ describe('PoliticaDeTokenSenha.podeEmitirRedefinicao (1 link a cada 2 min, 5 por
     expect(politica.segundosEntreRedefinicoes).toBe(120);
   });
 });
+
+describe('PoliticaDeTokenSenha: teto de convites por destinatário (S1.7, D32 (l))', () => {
+  it('inicioDaJanelaDoConvite = agora − 24 h, sem alterar a data recebida', () => {
+    const agora = new Date(AGORA);
+    expect(politica.inicioDaJanelaDoConvite(agora).toISOString()).toBe('2026-12-12T12:00:00.000Z');
+    expect(agora.getTime()).toBe(AGORA.getTime());
+  });
+
+  it.each([
+    [0, true],
+    [9, true],
+    [10, false],
+    [11, false],
+  ])('%i convites emitidos em 24 h → pode emitir outro: %s', (emitidos, pode) => {
+    expect(politica.podeEmitirConvite(emitidos)).toBe(pode);
+  });
+});

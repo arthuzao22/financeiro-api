@@ -1,5 +1,6 @@
 import { montarAuth } from './composicao/auth.js';
 import { montarBase, montarRedis, type Base } from './composicao/base.js';
+import { montarEquipe } from './composicao/equipe.js';
 import { type MiddlewaresContainer, montarMiddlewares } from './composicao/middlewares.js';
 import { montarOrganizacoes } from './composicao/organizacoes.js';
 import { montarSaude } from './composicao/saude.js';
@@ -8,6 +9,7 @@ import type { Env } from './config/env.js';
 import type { ConexaoRedis } from './infra/redis/conexao-redis.js';
 import type { SenhaController } from './modules/auth/controllers/senha.controller.js';
 import type { WebAuthController } from './modules/auth/controllers/web-auth.controller.js';
+import type { EquipeController } from './modules/equipe/controllers/equipe.controller.js';
 import type { OrganizacaoController } from './modules/organizacoes/controllers/organizacao.controller.js';
 import type { SaudeController } from './modules/saude/controllers/saude.controller.js';
 
@@ -22,6 +24,8 @@ export interface Container extends Base {
     readonly senha: SenhaController;
     /** Dados da empresa ativa (S1.6). */
     readonly organizacao: OrganizacaoController;
+    /** Vínculos da empresa ativa: convite, papel, suspensão (S1.7). */
+    readonly equipe: EquipeController;
   };
   readonly middlewares: MiddlewaresContainer;
 }
@@ -38,6 +42,7 @@ export function montarContainer(env: Env): Container {
       auth: auth.controller,
       senha: montarSenha(base),
       organizacao: montarOrganizacoes(base),
+      equipe: montarEquipe(base, auth.sessoes),
     },
     middlewares: montarMiddlewares(base, auth, redis),
   };

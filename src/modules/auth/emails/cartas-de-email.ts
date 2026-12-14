@@ -2,9 +2,58 @@ import type { Email } from '../../../infra/email/enviador-de-email.js';
 
 export interface DadosConvite {
   readonly email: string;
-  /** Nome fantasia da empresa que convidou. */
+  /** Nome fantasia da empresa que convidou (vai limpo e cortado para o assunto e o texto). */
   readonly organizacao: string;
 }
+
+/** Teto do nome da empresa no assunto e no texto do convite. */
+const TAMANHO_MAXIMO_NOME_NO_EMAIL = 80;
+const RETICENCIAS = '…';
+const EMPRESA_SEM_NOME = 'Uma empresa';
+/** Controle (Cc), formatação invisível (Cf) e separadores de linha/parágrafo: viram espaço. */
+const CONTROLE_OU_INVISIVEL = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu;
+const ESPACOS = /\s+/g;
+/** Ponto (comum, largo ou ideográfico) entre letras ou dígitos: o "." de `exemplo.com`. */
+const PONTO_DE_DOMINIO = /(?<=[\p{L}\p{N}])[.．。｡](?=[\p{L}\p{N}])/gu;
+/** U+2024 (one dot leader): parece um ponto, mas nenhum cliente de e-mail o lê como domínio. */
+const PONTO_NEUTRO = '\u2024';
+/** Barras viram U+2215 (division slash): `https://x/y` deixa de ser link. */
+const BARRAS = /[/\\]/g;
+const BARRA_NEUTRA = '\u2215';
+/** Aspas duplas viram simples: o nome vai entre aspas duplas no texto. */
+const ASPAS_DUPLAS = /["“”]/g;
+const ASPA_SIMPLES = "'";
+/** Corta por grafema (emoji e acento combinado não se partem). */
+const GRAFEMAS = new Intl.Segmenter('pt-BR', { granularity: 'grapheme' });
+
+function cortar(texto: string): string {
+  const letras = Array.from(GRAFEMAS.segment(texto), (pedaco) => pedaco.segment);
+  if (letras.length <= TAMANHO_MAXIMO_NOME_NO_EMAIL) return texto;
+  return `${letras
+    .slice(0, TAMANHO_MAXIMO_NOME_NO_EMAIL - 1)
+    .join('')
+    .trimEnd()}${RETICENCIAS}`;
+}
+
+/**
+ * Nome da empresa como entra no e-mail (pendência S1.4 (c), D32): sem quebra de linha nem
+ * caractere invisível (o assunto é cabeçalho), espaços colapsados, trecho com cara de domínio ou
+ * URL neutralizado (ponto entre letras vira U+2024, barra vira U+2215) e no máximo 80
+ * grafemas, entre aspas duplas. O e-mail é texto puro: não há HTML a escapar.
+ */
+function nomeDaEmpresaNoEmail(nome: string): string {
+  const limpo = nome
+    .replace(CONTROLE_OU_INVISIVEL, ' ')
+    .replace(ESPACOS, ' ')
+    .replace(PONTO_DE_DOMINIO, PONTO_NEUTRO)
+    .replace(BARRAS, BARRA_NEUTRA)
+    .replace(ASPAS_DUPLAS, ASPA_SIMPLES)
+    .trim();
+  return limpo === '' ? EMPRESA_SEM_NOME : `"${cortar(limpo)}"`;
+}
+
+/** Fecho dos dois convites: quem não conhece a empresa sabe que pode ignorar. */
+const SE_NAO_RECONHECE = 'Se não reconhece esta empresa, ignore este e-mail: nada muda para você.';
 
 /** Prazos citados nos textos (vêm da `PoliticaDeTokenSenha` e da `PoliticaDeBloqueio`). */
 export interface ValidadesDosLinks {
@@ -37,15 +86,31 @@ export class CartasDeEmail {
     };
   }
 
-  /** Para a S1.7 (equipe): convite para uma empresa. */
+  /** S1.7: convite para quem ainda não tem conta (define a senha ao aceitar). */
   convite(dados: DadosConvite, token: string): Email {
     const link = this.link('/aceitar-convite', token);
+    const organizacao = nomeDaEmpresaNoEmail(dados.organizacao);
     return {
       para: dados.email,
-      assunto: `Convite de ${dados.organizacao}`,
+      assunto: `Convite de ${organizacao}`,
       texto:
-        `${dados.organizacao} convidou você para o ZFlow.\n\n` +
-        `Aceite em até ${String(this.validades.conviteHoras)} horas:\n${link}`,
+        `${organizacao} convidou você para o ZFlow.\n\n` +
+        `Crie sua senha e aceite em até ${String(this.validades.conviteHoras)} horas:\n${link}\n\n` +
+        SE_NAO_RECONHECE,
+    };
+  }
+
+  /** S1.7: convite para quem já tem conta: entra com a senha de sempre e aceita (rota logada). */
+  conviteComConta(dados: DadosConvite, token: string): Email {
+    const link = this.link('/aceitar-convite', token);
+    const organizacao = nomeDaEmpresaNoEmail(dados.organizacao);
+    return {
+      para: dados.email,
+      assunto: `Convite de ${organizacao}`,
+      texto:
+        `${organizacao} convidou você para a equipe dela no ZFlow.\n\n` +
+        `Entre com a sua conta e aceite em até ${String(this.validades.conviteHoras)} horas:\n${link}\n\n` +
+        SE_NAO_RECONHECE,
     };
   }
 

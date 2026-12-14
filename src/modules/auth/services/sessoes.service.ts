@@ -9,6 +9,7 @@ import type { OrigemRequisicao } from '../../../shared/http/origem.js';
 import type { SessaoValidada } from '../../../shared/http/requisicao.js';
 import type { ValidadorDeSessao } from '../../../shared/http/validador-de-sessao.js';
 import type {
+  ChaveDaSessaoNaEmpresa,
   SessaoAberta,
   SessoesRepository,
   TrocaDeOrganizacao,
@@ -111,6 +112,14 @@ export class SessoesService implements ValidadorDeSessao {
   /** `false` se a sessão foi revogada no meio do caminho (logout concorrente). */
   async trocarEmpresa(tx: Tx, troca: TrocaDeOrganizacao): Promise<boolean> {
     return this.deps.sessoes.definirOrganizacao(tx, troca);
+  }
+
+  /**
+   * Suspensão do vínculo (S1.7, módulo equipe): derruba, na transação de quem suspende, as sessões
+   * do usuário abertas nesta empresa. Devolve quantas.
+   */
+  async revogarDoUsuarioNaEmpresa(tx: Tx, chave: ChaveDaSessaoNaEmpresa): Promise<number> {
+    return this.deps.sessoes.revogarDoUsuarioNaEmpresa(tx, chave);
   }
 
   async encerrar(tx: Tx, sessaoId: string): Promise<void> {

@@ -140,6 +140,19 @@ export class VinculosRepository {
     return LinhaId.parse(linhas[0]).id;
   }
 
+  /**
+   * Nome da empresa do convite ainda pendente (vínculo `convidado` em empresa `ativa`), lido em
+   * `comUsuario` pelo próprio convidado (o worker, antes de emitir o link, S1.7). null se o
+   * convite já foi aceito, suspenso ou a empresa não está ativa: nada a enviar.
+   */
+  async obterConvitePendente(tx: Tx, chave: ChaveVinculo): Promise<string | null> {
+    const linha = await tx.organizacaoUsuario.findFirst({
+      where: { ...chave, status: 'convidado', organizacao: { status: 'ativa' } },
+      select: { organizacao: { select: { nomeFantasia: true } } },
+    });
+    return linha?.organizacao.nomeFantasia ?? null;
+  }
+
   private deEmpresa(linha: LinhaDeEmpresa): VinculoDeEmpresa[] {
     if (!ehPapel(linha.papel)) return [];
     return [

@@ -96,6 +96,13 @@ export class TokensSenhaRepository {
     return { ultimaPendenteCriadaEm: ultima?.createdAt ?? null, emitidasNaJanela };
   }
 
+  /** Links de convite emitidos para o usuário desde o instante dado, de todas as empresas. */
+  async contarConvitesDesde(tx: Tx, consulta: ConsultaDeHistorico): Promise<number> {
+    return tx.tokenSenha.count({
+      where: { usuarioId: consulta.usuarioId, finalidade: 'convite', createdAt: { gte: consulta.desde } },
+    });
+  }
+
   /** Um link novo (ou uma senha redefinida) anula os pendentes da mesma chave. */
   async anularPendentes(tx: Tx, chave: ChaveTokenSenha): Promise<void> {
     await tx.tokenSenha.updateMany({ where: { ...chave, usadoEm: null }, data: { usadoEm: new Date() } });

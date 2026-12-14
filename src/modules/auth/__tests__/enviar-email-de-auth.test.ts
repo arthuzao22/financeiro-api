@@ -66,7 +66,9 @@ describe('EnviarEmailDeAuth (job auth.enviar-email)', () => {
     ['nulo', null],
     ['sem tipo', { usuarioId: USUARIO }],
     ['usuarioId inválido', { tipo: 'redefinicao', usuarioId: 'x' }],
-    ['tipo desconhecido', { tipo: 'convite', usuarioId: USUARIO }],
+    ['tipo desconhecido', { tipo: 'boas_vindas', usuarioId: USUARIO }],
+    ['convite sem organizacaoId', { tipo: 'convite', usuarioId: USUARIO }],
+    ['redefinicao com organizacaoId', { tipo: 'redefinicao', usuarioId: USUARIO, organizacaoId: USUARIO }],
     ['campo extra', { tipo: 'redefinicao', usuarioId: USUARIO, email: 'p@teste.local' }],
   ])('dados inválidos (%s) → erro, sem preparar nem enviar', async (_caso, dados) => {
     const { tarefa, redefinicao, enviador } = montar();

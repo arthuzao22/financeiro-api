@@ -19,6 +19,9 @@
     },
     {
       "name": "Organização"
+    },
+    {
+      "name": "Equipe"
     }
   ],
   "paths": {
@@ -2430,6 +2433,1884 @@
             "x-codigos": [
               "requisicao_em_andamento",
               "idempotencia_conflito"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas (limite_excedido). Códigos desta rota: limite_excedido",
+            "x-codigos": [
+              "limite_excedido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro interno (erro_interno); o detalhe fica no log com o requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/equipe": {
+      "get": {
+        "operationId": "equipe.listar",
+        "tags": [
+          "Equipe"
+        ],
+        "summary": "Vínculos da empresa ativa (convidado, ativo e suspenso), mais recentes primeiro, por cursor. Do convidado vêm só o e-mail convidado (usuarioId e nome null até ele aceitar)",
+        "security": [
+          {
+            "cookieSessao": []
+          }
+        ],
+        "x-permissao": "equipe.gerenciar",
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "limite",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados",
+                    "meta"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                            "description": "Id do vínculo (organizacao_usuarios.id): o :id das rotas da equipe"
+                          },
+                          "usuarioId": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "null enquanto o vínculo está convidado"
+                          },
+                          "nome": {
+                            "description": "null enquanto o vínculo está convidado",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "email": {
+                            "description": "No convidado, o e-mail convidado (em minúsculas); null só se a conta não for legível",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "papel": {
+                            "type": "string",
+                            "enum": [
+                              "admin_empresa",
+                              "financeiro",
+                              "aprovador",
+                              "operador",
+                              "leitura"
+                            ]
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "convidado",
+                              "ativo",
+                              "suspenso"
+                            ]
+                          },
+                          "permissoesExtra": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "organizacao.gerenciar",
+                                "equipe.gerenciar",
+                                "cadastros.gerenciar",
+                                "cadastros.ver",
+                                "titulos.ver",
+                                "titulos.criar",
+                                "titulos.editar",
+                                "titulos.cancelar",
+                                "titulos.confirmar_duplicidade",
+                                "baixas.registrar",
+                                "baixas.estornar",
+                                "recorrencias.gerenciar",
+                                "bancario.movimentar",
+                                "extratos.importar",
+                                "conciliacao.operar",
+                                "conciliacao.desfazer",
+                                "aprovacoes.configurar",
+                                "titulos.aprovar",
+                                "fluxo.ver",
+                                "dre.ver",
+                                "dashboard.ver",
+                                "relatorios.ver",
+                                "relatorios.exportar",
+                                "auditoria.ver",
+                                "fiscal.registrar",
+                                "cobrancas.gerenciar",
+                                "cobrancas.emitir",
+                                "integracoes.gerenciar"
+                              ]
+                            }
+                          },
+                          "permissoesNegadas": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "organizacao.gerenciar",
+                                "equipe.gerenciar",
+                                "cadastros.gerenciar",
+                                "cadastros.ver",
+                                "titulos.ver",
+                                "titulos.criar",
+                                "titulos.editar",
+                                "titulos.cancelar",
+                                "titulos.confirmar_duplicidade",
+                                "baixas.registrar",
+                                "baixas.estornar",
+                                "recorrencias.gerenciar",
+                                "bancario.movimentar",
+                                "extratos.importar",
+                                "conciliacao.operar",
+                                "conciliacao.desfazer",
+                                "aprovacoes.configurar",
+                                "titulos.aprovar",
+                                "fluxo.ver",
+                                "dre.ver",
+                                "dashboard.ver",
+                                "relatorios.ver",
+                                "relatorios.exportar",
+                                "auditoria.ver",
+                                "fiscal.registrar",
+                                "cobrancas.gerenciar",
+                                "cobrancas.emitir",
+                                "integracoes.gerenciar"
+                              ]
+                            }
+                          },
+                          "versao": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991,
+                            "description": "Enviada de volta em PATCH, suspender e reativar (trava otimista)"
+                          },
+                          "criadoEm": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          },
+                          "acoesPermitidas": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "alterar",
+                                "suspender",
+                                "reativar"
+                              ]
+                            },
+                            "description": "Vazia no próprio vínculo. Não considera a regra do último admin (422 ultimo_admin)"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "usuarioId",
+                          "nome",
+                          "email",
+                          "papel",
+                          "status",
+                          "permissoesExtra",
+                          "permissoesNegadas",
+                          "versao",
+                          "criadoEm",
+                          "acoesPermitidas"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "meta": {
+                      "type": "object",
+                      "required": [
+                        "proximoCursor"
+                      ],
+                      "properties": {
+                        "proximoCursor": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "Repasse em ?cursor= para a próxima página"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos (validacao, json_invalido). Códigos desta rota: validacao, cursor_invalido",
+            "x-codigos": [
+              "validacao",
+              "cursor_invalido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou sessão expirada (nao_autenticado). Códigos desta rota: nao_autenticado, sessao_invalida",
+            "x-codigos": [
+              "nao_autenticado",
+              "sessao_invalida"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão (sem_permissao, csrf_invalido, sem_organizacao_ativa, modulo_inativo e códigos específicos). Códigos desta rota: sem_organizacao_ativa, sem_permissao",
+            "x-codigos": [
+              "sem_organizacao_ativa",
+              "sem_permissao"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas (limite_excedido). Códigos desta rota: limite_excedido",
+            "x-codigos": [
+              "limite_excedido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro interno (erro_interno); o detalhe fica no log com o requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/equipe/convites": {
+      "post": {
+        "operationId": "equipe.convidar",
+        "tags": [
+          "Equipe"
+        ],
+        "summary": "Convida por e-mail com papel e permissões. Cria a conta (sem senha) se o e-mail não tem; o e-mail do convite sai pelo worker, com link de 48 h. Convite ainda pendente: atualiza papel e permissões e reenvia (o link anterior deixa de valer). Resposta igual com ou sem conta prévia (201 também no reenvio; usuarioId e nome null). Papel admin_empresa e as extras equipe.gerenciar/organizacao.gerenciar só o admin efetivo concede; nenhuma extra acima das permissões do próprio ator. Ritmo: 30 convites por hora e 200 por dia por empresa; reenvio ao mesmo e-mail a cada 10 min e até 5 por dia (429, detalhes.motivo). Auditado em equipe.convidar ou equipe.reenviar_convite",
+        "security": [
+          {
+            "cookieSessao": [],
+            "csrf": []
+          }
+        ],
+        "x-permissao": "equipe.gerenciar",
+        "x-idempotente": true,
+        "x-regras": [
+          "RN-18"
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Chave única por ação (8 a 100 caracteres). Repetir com o mesmo corpo devolve a mesma resposta; com corpo diferente, 409 idempotencia_conflito.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 100
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "maxLength": 254
+                  },
+                  "nome": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 150,
+                    "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                  },
+                  "papel": {
+                    "type": "string",
+                    "enum": [
+                      "admin_empresa",
+                      "financeiro",
+                      "aprovador",
+                      "operador",
+                      "leitura"
+                    ]
+                  },
+                  "permissoesExtra": {
+                    "default": [],
+                    "maxItems": 28,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "organizacao.gerenciar",
+                        "equipe.gerenciar",
+                        "cadastros.gerenciar",
+                        "cadastros.ver",
+                        "titulos.ver",
+                        "titulos.criar",
+                        "titulos.editar",
+                        "titulos.cancelar",
+                        "titulos.confirmar_duplicidade",
+                        "baixas.registrar",
+                        "baixas.estornar",
+                        "recorrencias.gerenciar",
+                        "bancario.movimentar",
+                        "extratos.importar",
+                        "conciliacao.operar",
+                        "conciliacao.desfazer",
+                        "aprovacoes.configurar",
+                        "titulos.aprovar",
+                        "fluxo.ver",
+                        "dre.ver",
+                        "dashboard.ver",
+                        "relatorios.ver",
+                        "relatorios.exportar",
+                        "auditoria.ver",
+                        "fiscal.registrar",
+                        "cobrancas.gerenciar",
+                        "cobrancas.emitir",
+                        "integracoes.gerenciar"
+                      ]
+                    },
+                    "uniqueItems": true
+                  },
+                  "permissoesNegadas": {
+                    "default": [],
+                    "maxItems": 28,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "organizacao.gerenciar",
+                        "equipe.gerenciar",
+                        "cadastros.gerenciar",
+                        "cadastros.ver",
+                        "titulos.ver",
+                        "titulos.criar",
+                        "titulos.editar",
+                        "titulos.cancelar",
+                        "titulos.confirmar_duplicidade",
+                        "baixas.registrar",
+                        "baixas.estornar",
+                        "recorrencias.gerenciar",
+                        "bancario.movimentar",
+                        "extratos.importar",
+                        "conciliacao.operar",
+                        "conciliacao.desfazer",
+                        "aprovacoes.configurar",
+                        "titulos.aprovar",
+                        "fluxo.ver",
+                        "dre.ver",
+                        "dashboard.ver",
+                        "relatorios.ver",
+                        "relatorios.exportar",
+                        "auditoria.ver",
+                        "fiscal.registrar",
+                        "cobrancas.gerenciar",
+                        "cobrancas.emitir",
+                        "integracoes.gerenciar"
+                      ]
+                    },
+                    "uniqueItems": true
+                  }
+                },
+                "required": [
+                  "email",
+                  "nome",
+                  "papel"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                          "description": "Id do vínculo (organizacao_usuarios.id): o :id das rotas da equipe"
+                        },
+                        "usuarioId": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "null enquanto o vínculo está convidado"
+                        },
+                        "nome": {
+                          "description": "null enquanto o vínculo está convidado",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "email": {
+                          "description": "No convidado, o e-mail convidado (em minúsculas); null só se a conta não for legível",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "papel": {
+                          "type": "string",
+                          "enum": [
+                            "admin_empresa",
+                            "financeiro",
+                            "aprovador",
+                            "operador",
+                            "leitura"
+                          ]
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "convidado",
+                            "ativo",
+                            "suspenso"
+                          ]
+                        },
+                        "permissoesExtra": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "organizacao.gerenciar",
+                              "equipe.gerenciar",
+                              "cadastros.gerenciar",
+                              "cadastros.ver",
+                              "titulos.ver",
+                              "titulos.criar",
+                              "titulos.editar",
+                              "titulos.cancelar",
+                              "titulos.confirmar_duplicidade",
+                              "baixas.registrar",
+                              "baixas.estornar",
+                              "recorrencias.gerenciar",
+                              "bancario.movimentar",
+                              "extratos.importar",
+                              "conciliacao.operar",
+                              "conciliacao.desfazer",
+                              "aprovacoes.configurar",
+                              "titulos.aprovar",
+                              "fluxo.ver",
+                              "dre.ver",
+                              "dashboard.ver",
+                              "relatorios.ver",
+                              "relatorios.exportar",
+                              "auditoria.ver",
+                              "fiscal.registrar",
+                              "cobrancas.gerenciar",
+                              "cobrancas.emitir",
+                              "integracoes.gerenciar"
+                            ]
+                          }
+                        },
+                        "permissoesNegadas": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "organizacao.gerenciar",
+                              "equipe.gerenciar",
+                              "cadastros.gerenciar",
+                              "cadastros.ver",
+                              "titulos.ver",
+                              "titulos.criar",
+                              "titulos.editar",
+                              "titulos.cancelar",
+                              "titulos.confirmar_duplicidade",
+                              "baixas.registrar",
+                              "baixas.estornar",
+                              "recorrencias.gerenciar",
+                              "bancario.movimentar",
+                              "extratos.importar",
+                              "conciliacao.operar",
+                              "conciliacao.desfazer",
+                              "aprovacoes.configurar",
+                              "titulos.aprovar",
+                              "fluxo.ver",
+                              "dre.ver",
+                              "dashboard.ver",
+                              "relatorios.ver",
+                              "relatorios.exportar",
+                              "auditoria.ver",
+                              "fiscal.registrar",
+                              "cobrancas.gerenciar",
+                              "cobrancas.emitir",
+                              "integracoes.gerenciar"
+                            ]
+                          }
+                        },
+                        "versao": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "Enviada de volta em PATCH, suspender e reativar (trava otimista)"
+                        },
+                        "criadoEm": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "acoesPermitidas": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "alterar",
+                              "suspender",
+                              "reativar"
+                            ]
+                          },
+                          "description": "Vazia no próprio vínculo. Não considera a regra do último admin (422 ultimo_admin)"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "usuarioId",
+                        "nome",
+                        "email",
+                        "papel",
+                        "status",
+                        "permissoesExtra",
+                        "permissoesNegadas",
+                        "versao",
+                        "criadoEm",
+                        "acoesPermitidas"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos (validacao, json_invalido). Códigos desta rota: validacao, idempotency_key_obrigatoria",
+            "x-codigos": [
+              "validacao",
+              "idempotency_key_obrigatoria"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou sessão expirada (nao_autenticado). Códigos desta rota: nao_autenticado, sessao_invalida",
+            "x-codigos": [
+              "nao_autenticado",
+              "sessao_invalida"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão (sem_permissao, csrf_invalido, sem_organizacao_ativa, modulo_inativo e códigos específicos). Códigos desta rota: sem_organizacao_ativa, sem_permissao, csrf_invalido",
+            "x-codigos": [
+              "sem_organizacao_ativa",
+              "sem_permissao",
+              "csrf_invalido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Estado alterado por outra requisição ou chave de idempotência reutilizada. Códigos desta rota: membro_existente, estado_alterado, requisicao_em_andamento, idempotencia_conflito",
+            "x-codigos": [
+              "membro_existente",
+              "estado_alterado",
+              "requisicao_em_andamento",
+              "idempotencia_conflito"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra de negócio recusou (regra_violada e códigos específicos). Códigos desta rota: concessao_acima_do_proprio",
+            "x-codigos": [
+              "concessao_acima_do_proprio"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas (limite_excedido). Códigos desta rota: limite_excedido",
+            "x-codigos": [
+              "limite_excedido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro interno (erro_interno); o detalhe fica no log com o requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/equipe/{id}": {
+      "patch": {
+        "operationId": "equipe.alterar",
+        "tags": [
+          "Equipe"
+        ],
+        "summary": "Altera papel, permissoesExtra e/ou permissoesNegadas de outro membro (a lista enviada substitui a gravada; ordem e repetição não contam), com a versao lida. Sem mudança real: devolve o atual sem gravar. Mesmo teto de concessão do convite. Auditado em equipe.alterar",
+        "security": [
+          {
+            "cookieSessao": [],
+            "csrf": []
+          }
+        ],
+        "x-permissao": "equipe.gerenciar",
+        "x-idempotente": true,
+        "x-regras": [
+          "RN-18"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Chave única por ação (8 a 100 caracteres). Repetir com o mesmo corpo devolve a mesma resposta; com corpo diferente, 409 idempotencia_conflito.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 100
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "versao": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  },
+                  "papel": {
+                    "type": "string",
+                    "enum": [
+                      "admin_empresa",
+                      "financeiro",
+                      "aprovador",
+                      "operador",
+                      "leitura"
+                    ]
+                  },
+                  "permissoesExtra": {
+                    "maxItems": 28,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "organizacao.gerenciar",
+                        "equipe.gerenciar",
+                        "cadastros.gerenciar",
+                        "cadastros.ver",
+                        "titulos.ver",
+                        "titulos.criar",
+                        "titulos.editar",
+                        "titulos.cancelar",
+                        "titulos.confirmar_duplicidade",
+                        "baixas.registrar",
+                        "baixas.estornar",
+                        "recorrencias.gerenciar",
+                        "bancario.movimentar",
+                        "extratos.importar",
+                        "conciliacao.operar",
+                        "conciliacao.desfazer",
+                        "aprovacoes.configurar",
+                        "titulos.aprovar",
+                        "fluxo.ver",
+                        "dre.ver",
+                        "dashboard.ver",
+                        "relatorios.ver",
+                        "relatorios.exportar",
+                        "auditoria.ver",
+                        "fiscal.registrar",
+                        "cobrancas.gerenciar",
+                        "cobrancas.emitir",
+                        "integracoes.gerenciar"
+                      ]
+                    },
+                    "uniqueItems": true
+                  },
+                  "permissoesNegadas": {
+                    "maxItems": 28,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "organizacao.gerenciar",
+                        "equipe.gerenciar",
+                        "cadastros.gerenciar",
+                        "cadastros.ver",
+                        "titulos.ver",
+                        "titulos.criar",
+                        "titulos.editar",
+                        "titulos.cancelar",
+                        "titulos.confirmar_duplicidade",
+                        "baixas.registrar",
+                        "baixas.estornar",
+                        "recorrencias.gerenciar",
+                        "bancario.movimentar",
+                        "extratos.importar",
+                        "conciliacao.operar",
+                        "conciliacao.desfazer",
+                        "aprovacoes.configurar",
+                        "titulos.aprovar",
+                        "fluxo.ver",
+                        "dre.ver",
+                        "dashboard.ver",
+                        "relatorios.ver",
+                        "relatorios.exportar",
+                        "auditoria.ver",
+                        "fiscal.registrar",
+                        "cobrancas.gerenciar",
+                        "cobrancas.emitir",
+                        "integracoes.gerenciar"
+                      ]
+                    },
+                    "uniqueItems": true
+                  }
+                },
+                "required": [
+                  "versao"
+                ],
+                "additionalProperties": false,
+                "minProperties": 2
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                          "description": "Id do vínculo (organizacao_usuarios.id): o :id das rotas da equipe"
+                        },
+                        "usuarioId": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "null enquanto o vínculo está convidado"
+                        },
+                        "nome": {
+                          "description": "null enquanto o vínculo está convidado",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "email": {
+                          "description": "No convidado, o e-mail convidado (em minúsculas); null só se a conta não for legível",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "papel": {
+                          "type": "string",
+                          "enum": [
+                            "admin_empresa",
+                            "financeiro",
+                            "aprovador",
+                            "operador",
+                            "leitura"
+                          ]
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "convidado",
+                            "ativo",
+                            "suspenso"
+                          ]
+                        },
+                        "permissoesExtra": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "organizacao.gerenciar",
+                              "equipe.gerenciar",
+                              "cadastros.gerenciar",
+                              "cadastros.ver",
+                              "titulos.ver",
+                              "titulos.criar",
+                              "titulos.editar",
+                              "titulos.cancelar",
+                              "titulos.confirmar_duplicidade",
+                              "baixas.registrar",
+                              "baixas.estornar",
+                              "recorrencias.gerenciar",
+                              "bancario.movimentar",
+                              "extratos.importar",
+                              "conciliacao.operar",
+                              "conciliacao.desfazer",
+                              "aprovacoes.configurar",
+                              "titulos.aprovar",
+                              "fluxo.ver",
+                              "dre.ver",
+                              "dashboard.ver",
+                              "relatorios.ver",
+                              "relatorios.exportar",
+                              "auditoria.ver",
+                              "fiscal.registrar",
+                              "cobrancas.gerenciar",
+                              "cobrancas.emitir",
+                              "integracoes.gerenciar"
+                            ]
+                          }
+                        },
+                        "permissoesNegadas": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "organizacao.gerenciar",
+                              "equipe.gerenciar",
+                              "cadastros.gerenciar",
+                              "cadastros.ver",
+                              "titulos.ver",
+                              "titulos.criar",
+                              "titulos.editar",
+                              "titulos.cancelar",
+                              "titulos.confirmar_duplicidade",
+                              "baixas.registrar",
+                              "baixas.estornar",
+                              "recorrencias.gerenciar",
+                              "bancario.movimentar",
+                              "extratos.importar",
+                              "conciliacao.operar",
+                              "conciliacao.desfazer",
+                              "aprovacoes.configurar",
+                              "titulos.aprovar",
+                              "fluxo.ver",
+                              "dre.ver",
+                              "dashboard.ver",
+                              "relatorios.ver",
+                              "relatorios.exportar",
+                              "auditoria.ver",
+                              "fiscal.registrar",
+                              "cobrancas.gerenciar",
+                              "cobrancas.emitir",
+                              "integracoes.gerenciar"
+                            ]
+                          }
+                        },
+                        "versao": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "Enviada de volta em PATCH, suspender e reativar (trava otimista)"
+                        },
+                        "criadoEm": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "acoesPermitidas": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "alterar",
+                              "suspender",
+                              "reativar"
+                            ]
+                          },
+                          "description": "Vazia no próprio vínculo. Não considera a regra do último admin (422 ultimo_admin)"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "usuarioId",
+                        "nome",
+                        "email",
+                        "papel",
+                        "status",
+                        "permissoesExtra",
+                        "permissoesNegadas",
+                        "versao",
+                        "criadoEm",
+                        "acoesPermitidas"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos (validacao, json_invalido). Códigos desta rota: validacao, idempotency_key_obrigatoria",
+            "x-codigos": [
+              "validacao",
+              "idempotency_key_obrigatoria"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou sessão expirada (nao_autenticado). Códigos desta rota: nao_autenticado, sessao_invalida",
+            "x-codigos": [
+              "nao_autenticado",
+              "sessao_invalida"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão (sem_permissao, csrf_invalido, sem_organizacao_ativa, modulo_inativo e códigos específicos). Códigos desta rota: sem_organizacao_ativa, sem_permissao, csrf_invalido",
+            "x-codigos": [
+              "sem_organizacao_ativa",
+              "sem_permissao",
+              "csrf_invalido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado, ou de outra empresa (nao_encontrado). Códigos desta rota: nao_encontrado",
+            "x-codigos": [
+              "nao_encontrado"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Estado alterado por outra requisição ou chave de idempotência reutilizada. Códigos desta rota: estado_alterado, requisicao_em_andamento, idempotencia_conflito",
+            "x-codigos": [
+              "estado_alterado",
+              "requisicao_em_andamento",
+              "idempotencia_conflito"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra de negócio recusou (regra_violada e códigos específicos). Códigos desta rota: proprio_vinculo, ultimo_admin, concessao_acima_do_proprio",
+            "x-codigos": [
+              "proprio_vinculo",
+              "ultimo_admin",
+              "concessao_acima_do_proprio"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas (limite_excedido). Códigos desta rota: limite_excedido",
+            "x-codigos": [
+              "limite_excedido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro interno (erro_interno); o detalhe fica no log com o requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/equipe/{id}/suspender": {
+      "post": {
+        "operationId": "equipe.suspender",
+        "tags": [
+          "Equipe"
+        ],
+        "summary": "Suspende um membro ativo e revoga as sessões abertas dele nesta empresa (as de outras empresas seguem). Convite pendente não é suspenso. Auditado em equipe.suspender",
+        "security": [
+          {
+            "cookieSessao": [],
+            "csrf": []
+          }
+        ],
+        "x-permissao": "equipe.gerenciar",
+        "x-idempotente": true,
+        "x-regras": [
+          "RN-18"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Chave única por ação (8 a 100 caracteres). Repetir com o mesmo corpo devolve a mesma resposta; com corpo diferente, 409 idempotencia_conflito.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 100
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "versao": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "versao"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                          "description": "Id do vínculo (organizacao_usuarios.id): o :id das rotas da equipe"
+                        },
+                        "usuarioId": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "null enquanto o vínculo está convidado"
+                        },
+                        "nome": {
+                          "description": "null enquanto o vínculo está convidado",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "email": {
+                          "description": "No convidado, o e-mail convidado (em minúsculas); null só se a conta não for legível",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "papel": {
+                          "type": "string",
+                          "enum": [
+                            "admin_empresa",
+                            "financeiro",
+                            "aprovador",
+                            "operador",
+                            "leitura"
+                          ]
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "convidado",
+                            "ativo",
+                            "suspenso"
+                          ]
+                        },
+                        "permissoesExtra": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "organizacao.gerenciar",
+                              "equipe.gerenciar",
+                              "cadastros.gerenciar",
+                              "cadastros.ver",
+                              "titulos.ver",
+                              "titulos.criar",
+                              "titulos.editar",
+                              "titulos.cancelar",
+                              "titulos.confirmar_duplicidade",
+                              "baixas.registrar",
+                              "baixas.estornar",
+                              "recorrencias.gerenciar",
+                              "bancario.movimentar",
+                              "extratos.importar",
+                              "conciliacao.operar",
+                              "conciliacao.desfazer",
+                              "aprovacoes.configurar",
+                              "titulos.aprovar",
+                              "fluxo.ver",
+                              "dre.ver",
+                              "dashboard.ver",
+                              "relatorios.ver",
+                              "relatorios.exportar",
+                              "auditoria.ver",
+                              "fiscal.registrar",
+                              "cobrancas.gerenciar",
+                              "cobrancas.emitir",
+                              "integracoes.gerenciar"
+                            ]
+                          }
+                        },
+                        "permissoesNegadas": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "organizacao.gerenciar",
+                              "equipe.gerenciar",
+                              "cadastros.gerenciar",
+                              "cadastros.ver",
+                              "titulos.ver",
+                              "titulos.criar",
+                              "titulos.editar",
+                              "titulos.cancelar",
+                              "titulos.confirmar_duplicidade",
+                              "baixas.registrar",
+                              "baixas.estornar",
+                              "recorrencias.gerenciar",
+                              "bancario.movimentar",
+                              "extratos.importar",
+                              "conciliacao.operar",
+                              "conciliacao.desfazer",
+                              "aprovacoes.configurar",
+                              "titulos.aprovar",
+                              "fluxo.ver",
+                              "dre.ver",
+                              "dashboard.ver",
+                              "relatorios.ver",
+                              "relatorios.exportar",
+                              "auditoria.ver",
+                              "fiscal.registrar",
+                              "cobrancas.gerenciar",
+                              "cobrancas.emitir",
+                              "integracoes.gerenciar"
+                            ]
+                          }
+                        },
+                        "versao": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "Enviada de volta em PATCH, suspender e reativar (trava otimista)"
+                        },
+                        "criadoEm": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "acoesPermitidas": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "alterar",
+                              "suspender",
+                              "reativar"
+                            ]
+                          },
+                          "description": "Vazia no próprio vínculo. Não considera a regra do último admin (422 ultimo_admin)"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "usuarioId",
+                        "nome",
+                        "email",
+                        "papel",
+                        "status",
+                        "permissoesExtra",
+                        "permissoesNegadas",
+                        "versao",
+                        "criadoEm",
+                        "acoesPermitidas"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos (validacao, json_invalido). Códigos desta rota: validacao, idempotency_key_obrigatoria",
+            "x-codigos": [
+              "validacao",
+              "idempotency_key_obrigatoria"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou sessão expirada (nao_autenticado). Códigos desta rota: nao_autenticado, sessao_invalida",
+            "x-codigos": [
+              "nao_autenticado",
+              "sessao_invalida"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão (sem_permissao, csrf_invalido, sem_organizacao_ativa, modulo_inativo e códigos específicos). Códigos desta rota: sem_organizacao_ativa, sem_permissao, csrf_invalido",
+            "x-codigos": [
+              "sem_organizacao_ativa",
+              "sem_permissao",
+              "csrf_invalido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado, ou de outra empresa (nao_encontrado). Códigos desta rota: nao_encontrado",
+            "x-codigos": [
+              "nao_encontrado"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Estado alterado por outra requisição ou chave de idempotência reutilizada. Códigos desta rota: estado_alterado, transicao_invalida, requisicao_em_andamento, idempotencia_conflito",
+            "x-codigos": [
+              "estado_alterado",
+              "transicao_invalida",
+              "requisicao_em_andamento",
+              "idempotencia_conflito"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra de negócio recusou (regra_violada e códigos específicos). Códigos desta rota: proprio_vinculo, ultimo_admin",
+            "x-codigos": [
+              "proprio_vinculo",
+              "ultimo_admin"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas (limite_excedido). Códigos desta rota: limite_excedido",
+            "x-codigos": [
+              "limite_excedido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro interno (erro_interno); o detalhe fica no log com o requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/equipe/{id}/reativar": {
+      "post": {
+        "operationId": "equipe.reativar",
+        "tags": [
+          "Equipe"
+        ],
+        "summary": "Reativa um membro suspenso. Auditado em equipe.reativar",
+        "security": [
+          {
+            "cookieSessao": [],
+            "csrf": []
+          }
+        ],
+        "x-permissao": "equipe.gerenciar",
+        "x-idempotente": true,
+        "x-regras": [
+          "RN-18"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Chave única por ação (8 a 100 caracteres). Repetir com o mesmo corpo devolve a mesma resposta; com corpo diferente, 409 idempotencia_conflito.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 100
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "versao": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "versao"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                          "description": "Id do vínculo (organizacao_usuarios.id): o :id das rotas da equipe"
+                        },
+                        "usuarioId": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "null enquanto o vínculo está convidado"
+                        },
+                        "nome": {
+                          "description": "null enquanto o vínculo está convidado",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "email": {
+                          "description": "No convidado, o e-mail convidado (em minúsculas); null só se a conta não for legível",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "papel": {
+                          "type": "string",
+                          "enum": [
+                            "admin_empresa",
+                            "financeiro",
+                            "aprovador",
+                            "operador",
+                            "leitura"
+                          ]
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "convidado",
+                            "ativo",
+                            "suspenso"
+                          ]
+                        },
+                        "permissoesExtra": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "organizacao.gerenciar",
+                              "equipe.gerenciar",
+                              "cadastros.gerenciar",
+                              "cadastros.ver",
+                              "titulos.ver",
+                              "titulos.criar",
+                              "titulos.editar",
+                              "titulos.cancelar",
+                              "titulos.confirmar_duplicidade",
+                              "baixas.registrar",
+                              "baixas.estornar",
+                              "recorrencias.gerenciar",
+                              "bancario.movimentar",
+                              "extratos.importar",
+                              "conciliacao.operar",
+                              "conciliacao.desfazer",
+                              "aprovacoes.configurar",
+                              "titulos.aprovar",
+                              "fluxo.ver",
+                              "dre.ver",
+                              "dashboard.ver",
+                              "relatorios.ver",
+                              "relatorios.exportar",
+                              "auditoria.ver",
+                              "fiscal.registrar",
+                              "cobrancas.gerenciar",
+                              "cobrancas.emitir",
+                              "integracoes.gerenciar"
+                            ]
+                          }
+                        },
+                        "permissoesNegadas": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "organizacao.gerenciar",
+                              "equipe.gerenciar",
+                              "cadastros.gerenciar",
+                              "cadastros.ver",
+                              "titulos.ver",
+                              "titulos.criar",
+                              "titulos.editar",
+                              "titulos.cancelar",
+                              "titulos.confirmar_duplicidade",
+                              "baixas.registrar",
+                              "baixas.estornar",
+                              "recorrencias.gerenciar",
+                              "bancario.movimentar",
+                              "extratos.importar",
+                              "conciliacao.operar",
+                              "conciliacao.desfazer",
+                              "aprovacoes.configurar",
+                              "titulos.aprovar",
+                              "fluxo.ver",
+                              "dre.ver",
+                              "dashboard.ver",
+                              "relatorios.ver",
+                              "relatorios.exportar",
+                              "auditoria.ver",
+                              "fiscal.registrar",
+                              "cobrancas.gerenciar",
+                              "cobrancas.emitir",
+                              "integracoes.gerenciar"
+                            ]
+                          }
+                        },
+                        "versao": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "Enviada de volta em PATCH, suspender e reativar (trava otimista)"
+                        },
+                        "criadoEm": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "acoesPermitidas": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "alterar",
+                              "suspender",
+                              "reativar"
+                            ]
+                          },
+                          "description": "Vazia no próprio vínculo. Não considera a regra do último admin (422 ultimo_admin)"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "usuarioId",
+                        "nome",
+                        "email",
+                        "papel",
+                        "status",
+                        "permissoesExtra",
+                        "permissoesNegadas",
+                        "versao",
+                        "criadoEm",
+                        "acoesPermitidas"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos (validacao, json_invalido). Códigos desta rota: validacao, idempotency_key_obrigatoria",
+            "x-codigos": [
+              "validacao",
+              "idempotency_key_obrigatoria"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou sessão expirada (nao_autenticado). Códigos desta rota: nao_autenticado, sessao_invalida",
+            "x-codigos": [
+              "nao_autenticado",
+              "sessao_invalida"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão (sem_permissao, csrf_invalido, sem_organizacao_ativa, modulo_inativo e códigos específicos). Códigos desta rota: sem_organizacao_ativa, sem_permissao, csrf_invalido",
+            "x-codigos": [
+              "sem_organizacao_ativa",
+              "sem_permissao",
+              "csrf_invalido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado, ou de outra empresa (nao_encontrado). Códigos desta rota: nao_encontrado",
+            "x-codigos": [
+              "nao_encontrado"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Estado alterado por outra requisição ou chave de idempotência reutilizada. Códigos desta rota: estado_alterado, transicao_invalida, requisicao_em_andamento, idempotencia_conflito",
+            "x-codigos": [
+              "estado_alterado",
+              "transicao_invalida",
+              "requisicao_em_andamento",
+              "idempotencia_conflito"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra de negócio recusou (regra_violada e códigos específicos). Códigos desta rota: proprio_vinculo",
+            "x-codigos": [
+              "proprio_vinculo"
             ],
             "content": {
               "application/json": {
