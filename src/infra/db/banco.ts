@@ -50,7 +50,7 @@ export class Banco {
     return this.comContexto(contexto, operacao);
   }
 
-  /** Só no worker: outbox, jobs e provedores. Nunca numa requisição. */
+  /** Só no worker (outbox, jobs e provedores) e nos scripts locais (seed). Nunca numa requisição. */
   async comSistema<T>(operacao: (tx: Tx) => Promise<T>, opcoes: OpcoesDeTransacao = {}): Promise<T> {
     return this.comContexto({ organizacaoId: null, usuarioId: null, sistema: true }, operacao, opcoes);
   }

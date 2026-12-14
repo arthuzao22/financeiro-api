@@ -39,6 +39,24 @@
 | `NODE_VERSION` | `22` no Render (grupo `zflow-comum`) |
 | Variável vazia | Vale como não definida (o painel do Render cria opcionais com `""`) |
 
+**Seed local (S1.8).** `npm run db:seed` (`tsx --env-file-if-exists=.env src/seed.ts`) grava dados de demonstração no banco local, depois do `docker compose up -d` e das migrations. Entrypoint em `src/seed.ts`, composição em `src/composicao/seed.ts`, peças em `src/infra/db/seed/` (`ConfiguracaoDoSeed`, `ExecutorDeSeed`, `RepositorioDoSeed`, `PLANO_DO_SEED`).
+
+- **Guarda (antes de conectar).** Recusa `NODE_ENV=production`. A URL é a da aplicação (a mesma regra do `env.ts`: `DATABASE_URL`, ou a montada a partir de `DATABASE_URL_MIGRACAO`) e o host precisa ser `localhost`, `127.0.0.1` ou `::1`. A query string só aceita `schema`, `sslmode`, `connect_timeout` e `application_name`: qualquer outro parâmetro é recusado, porque o driver o aplica à conexão (`?host=` ou `?hostaddr=` trocariam o servidor). Exige `SEED_SENHA` (no `.env.example`), que passa pela `PoliticaDeSenha` e nunca aparece no log nem no resumo. Recusa sai em `stderr` como `Seed recusado: <motivo>`, com código de saída 1.
+- **Gravação.** Uma transação só em `banco.comSistema` (o único contexto que deixa nascer admin da plataforma, vínculo ativo sem convite, empresa `ativa` e grupo; §5.4), com `pg_advisory_xact_lock` para duas execuções não se cruzarem. O hash da senha é gerado antes da transação.
+- **Idempotência.** Pelas chaves naturais (e-mail do usuário, CNPJ da empresa, nome do grupo, par usuário–empresa e usuário–grupo). O que já existe não é alterado: nem a senha, nem o papel, nem o status do vínculo (o seed não reativa ninguém). Para trocar a senha dos usuários do seed, recrie o banco local.
+- **O que cria.** Todos os usuários com e-mail verificado e a senha de `SEED_SENHA`; domínio `@zflow.local`.
+
+| Dado | Detalhe |
+| --- | --- |
+| Admin da plataforma | `admin@zflow.local`, sem vínculo com empresa |
+| `Grupo Demo` | Ativo; titular **Demo Matriz** (CNPJ `11222333000181`) e **Demo Filial** (`11222333000262`) |
+| Gestor do grupo | `gestor.grupo@zflow.local`, com `leitura` na filial (o `contextoGrupo` parte da empresa ativa, então ele precisa de um vínculo numa empresa do grupo) |
+| **Demo Avulsa** | Sem grupo (`44555666000181`) |
+| Um usuário por papel, na matriz | `admin.empresa@`, `financeiro@`, `aprovador@`, `operador@` e `leitura@` |
+| Admins das outras empresas | `admin.filial@` (filial) e `admin.avulsa@` (avulsa) |
+
+O resumo no terminal lista grupo, empresas e usuários com `criado` ou `existente` e a contagem de vínculos criados; nunca leva senha, hash nem documento. Plano e módulos não são criados (S2).
+
 **CI** (`.github/workflows/ci.yml`, em `pull_request` e push na `main`; token só de leitura). Job `verificar`, com serviços Postgres 16 e Valkey 8 e o mesmo `docker/init/01-usuario-da-api.sql` do ambiente local, na ordem do `CLAUDE.md`: `db:verificar` · `audit` · `lint` · `typecheck` · `openapi:verificar` · `prettier --check` · `test` · `test:int` · `build`. Job `imagem`: `docker build --target runtime` (sem push). O `Dockerfile` tem os alvos `ferramentas` (dependências completas, build) e `runtime` (só produção, usuário `node`, health check em `/api/v1/saude`); o Render não usa a imagem.
 
 **Render** (`render.yaml`, escrito na S0.11, **sem deploy**; o deploy é da S13.4, com sua confirmação). Tudo em `virginia` (região: P-18 do `docs/01`), deploy só com o CI verde (`autoDeployTrigger: checksPass`):
