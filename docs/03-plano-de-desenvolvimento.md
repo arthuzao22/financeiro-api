@@ -148,7 +148,9 @@ Portão S0: aprovado em 12/12/2026, com ressalva. `/api/v1/saude` respondeu `ok`
 - [x] **S1.8 Seed local.** Admin da plataforma, 1 grupo, 2 empresas do grupo + 1 empresa avulsa, um usuário por papel. Idempotente; só no banco local.
   - Verificação: verde (`db:verificar`, `audit`, `lint`, `typecheck`, `prettier`, `openapi:verificar`, `test`, `test:int`, `build`). Sem migration. Comando, dados, guarda e idempotência: `docs/02` §1.1; como ficou: `docs/04` P07.
   - Ficou para depois: (a) os scripts `plataforma:admin` e `db:conferir` do `package.json` apontam para arquivos que não existem (`src/criar-admin-plataforma.ts`, `src/conferir-banco.ts`). (b) O seed não troca a senha de usuários que já existem: para mudar, recrie o banco local. (c) O seed não cria plano nem módulos (S2).
-- [ ] **S1.9 Suíte de acesso.** 401 sem sessão, 403 por papel, 404 entre empresas, usuário suspenso perde a sessão na hora.
+- [x] **S1.9 Suíte de acesso.** 401 sem sessão, 403 por papel, 404 entre empresas, usuário suspenso perde a sessão na hora.
+  - Verificação: verde (`db:verificar`, `audit`, `lint`, `typecheck`, `prettier`, `openapi:verificar`, `test` 1397, `test:int` 662, `build`). Sem migration nem rota. O que a suíte cobre e a regra para rota nova com `:id`: `docs/02` §16; como ficou: `docs/04` P07.
+  - Ficou para depois: (a) S2: a suspensão de empresa pela plataforma deve revogar em massa as sessões com aquela empresa ativa. Hoje, a sessão só cai na requisição seguinte; uma sessão parada durante a suspensão volta a valer quando a empresa é reativada. (b) S9: a matriz de grupo (`contextoGrupo`, `gestor_grupo`). (c) S2: rotas de admin da plataforma entram na suíte.
 
 **Portão S1:** login e troca de empresa funcionando; contrato com `auth`, `organizacao` e `equipe` — **o painel já pode começar o app shell e o login**.
 

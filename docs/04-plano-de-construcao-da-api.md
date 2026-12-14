@@ -490,6 +490,8 @@ Ao fechar uma parte com rotas: `contrato/openapi.json` regenerado e commitado + 
 
 **Como ficou (S1.8).** O entrypoint está em `src/seed.ts` e a composição em `src/composicao/seed.ts` (`montarSeed`), e não em `infra/db/seed/executar-seed.ts`, como previa o `package.json`: o lint de camadas não deixa `infra` importar `composicao`. O `db:seed` passou a ser `tsx --env-file-if-exists=.env src/seed.ts`. Em `src/infra/db/seed/`: `ConfiguracaoDoSeed` (guarda de ambiente antes de conectar: sem `NODE_ENV=production`, host local, lista fechada de parâmetros na query string, `SEED_SENHA` obrigatória e fora do `JSON.stringify`), `ExecutorDeSeed` (política de senha, CNPJ conferido por `Documento.ehValido`, hash fora da transação, gravação em `banco.comSistema`), `RepositorioDoSeed` (`travar` com `pg_advisory_xact_lock` e consultas por chave natural), `PLANO_DO_SEED` (`plano-do-seed.ts`), `ResumoDoSeed` e `formatarResumo` (`resumo-do-seed.ts`) e `ErroDoSeed`. O comentário de `Banco.comSistema` passou a citar os scripts locais. Sem migration e sem rota. Dados, guarda e idempotência: 02 §1.1; pendências: `docs/03` S1.8.
 
+**Como ficou (S1.9).** Só testes, em `src/__tests__/acesso/`: `matriz-de-acesso.ts` (lê as rotas do contrato gerado e monta a matriz por papel), `fornecedores-de-recurso.ts` (`FORNECEDORES`, um por rota com `{param}`), `matriz-de-acesso.test.ts` (unidade), `acesso-por-rota.int.test.ts` (401, 403 por papel, 404 entre empresas) e `sessao-derrubada.int.test.ts` (membro suspenso e empresa fora de `ativa`). Sem migration e sem rota. O que cobre e a regra para rota nova com `:id`: 02 §16; pendências: `docs/03` S1.9.
+
 ### P08 — Plataforma, planos, módulos e assinaturas
 
 | Camada | Classes |
