@@ -6,6 +6,7 @@ import { rotaInexistente, tratarErros } from './middlewares/erros.js';
 import { requestId } from './middlewares/request-id.js';
 import { semCache } from './middlewares/sem-cache.js';
 import { rotasAuth } from './modules/auth/auth.routes.js';
+import { rotasOrganizacao } from './modules/organizacoes/organizacoes.routes.js';
 import { rotasSaude } from './modules/saude/saude.routes.js';
 
 const LIMITE_CORPO = '100kb';
@@ -34,6 +35,7 @@ export class App {
     const { controllers, middlewares } = this.container;
     return Router()
       .use('/saude', rotasSaude(controllers.saude))
-      .use('/auth', rotasAuth({ web: controllers.auth, senha: controllers.senha }, middlewares));
+      .use('/auth', rotasAuth({ web: controllers.auth, senha: controllers.senha }, middlewares))
+      .use('/organizacao', rotasOrganizacao(controllers.organizacao, middlewares));
   }
 }

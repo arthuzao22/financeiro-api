@@ -7,6 +7,7 @@ import { Env } from '../../../config/env.js';
 import type { PecasAuth } from '../../../composicao/auth.js';
 import { montarBase, type Base } from '../../../composicao/base.js';
 import { montarMiddlewares } from '../../../composicao/middlewares.js';
+import { montarOrganizacoes } from '../../../composicao/organizacoes.js';
 import { montarSaude } from '../../../composicao/saude.js';
 import { montarSenha } from '../../../composicao/senha.js';
 import { montarContainer, type Container } from '../../../container.js';
@@ -114,7 +115,12 @@ export function novaAppCom(subst: Substitutos): Express {
   const container: Container = {
     ...base,
     redis: null,
-    controllers: { saude: montarSaude(base.banco, null), auth: auth.controller, senha: montarSenha(base) },
+    controllers: {
+      saude: montarSaude(base.banco, null),
+      auth: auth.controller,
+      senha: montarSenha(base),
+      organizacao: montarOrganizacoes(base),
+    },
     middlewares: montarMiddlewares(base, auth, null),
   };
   return new App(container).montar();

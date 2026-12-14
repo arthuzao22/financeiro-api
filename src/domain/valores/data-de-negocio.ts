@@ -10,6 +10,9 @@ const ANO_MAXIMO = 9999;
 /** Fuso usado quando a organização não define outro. */
 export const FUSO_PADRAO = 'America/Sao_Paulo';
 
+/** Grafia dos nomes da base tz: cada parte começa em maiúscula (`UTC`, `Etc/GMT+3`, `America/Argentina/Buenos_Aires`). */
+const GRAFIA_IANA = /^[A-Z][A-Za-z_]*(?:\/[A-Z][A-Za-z0-9_+-]*)*$/;
+
 /** Um formatador por fuso (criar `Intl.DateTimeFormat` é caro); só fusos válidos entram. */
 const FORMATADORES = new Map<string, Intl.DateTimeFormat>();
 
@@ -50,6 +53,22 @@ export class DataDeNegocio {
     const partes = DataDeNegocio.formatador(fuso).formatToParts(agora);
     const campo = (tipo: string): number => Number(partes.find((parte) => parte.type === tipo)?.value);
     return DataDeNegocio.deCampos(campo('year'), campo('month'), campo('day'));
+  }
+
+  /**
+   * Fuso IANA aceito para gravar, como veio. Duas condições, sem depender do nome que a versão do
+   * ICU considera canônico (`Asia/Kolkata` × `Asia/Calcutta`): o nome segue a grafia IANA
+   * (`GRAFIA_IANA`: recusa `america/sao_paulo` e `+03:00`) e o `Intl` o reconhece (recusa
+   * `Marte/Base`). Não usa o cache dos formatadores (a entrada vem do cliente).
+   */
+  static ehFusoValido(fuso: string): boolean {
+    if (!GRAFIA_IANA.test(fuso)) return false;
+    try {
+      new Intl.DateTimeFormat('en', { timeZone: fuso });
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   private static formatador(fuso: string): Intl.DateTimeFormat {

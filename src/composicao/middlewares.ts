@@ -39,6 +39,8 @@ export interface MiddlewaresContainer {
   readonly contextoGrupo: RequestHandler;
   /** 403 `sem_permissao` sem a permissão de empresa; depois de `contextoOrg`. */
   readonly exigir: (permissao: PermissaoDaEmpresa) => RequestHandler;
+  /** Mutações de empresa: a chave vale para o usuário na empresa ativa; depois de `exigir`. */
+  readonly idempotencia: RequestHandler;
   /** Rotas de identidade (sem empresa ativa): a chave vale para o usuário. */
   readonly idempotenciaDeIdentidade: RequestHandler;
   readonly limitarLogin: readonly RequestHandler[];
@@ -60,6 +62,7 @@ export function montarMiddlewares(
 ): MiddlewaresContainer {
   const { env, banco } = base;
   const armazem = montarArmazem(redis, base);
+  const chaves = new IdempotenciaRepository(banco);
   const geral = { porMinuto: env.valores.LIMITE_REQUISICOES_POR_MINUTO, cookieDeSessao: auth.cookies.sessao };
   return {
     cors: permitirSoOPainel(env.valores.WEB_ORIGEM),
@@ -69,7 +72,8 @@ export function montarMiddlewares(
     contextoOrg: contextoOrg(),
     contextoGrupo: contextoGrupo(),
     exigir,
-    idempotenciaDeIdentidade: idempotencia(new IdempotenciaRepository(banco), { exigeEmpresa: false }),
+    idempotencia: idempotencia(chaves),
+    idempotenciaDeIdentidade: idempotencia(chaves, { exigeEmpresa: false }),
     limitarLogin: limitarLogin(armazem),
     limitarEsqueciSenha: limitarEsqueciSenha(armazem),
     limitarLinkDeSenha: limitarLinkDeSenha(armazem),

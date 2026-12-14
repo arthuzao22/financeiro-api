@@ -484,6 +484,8 @@ Ao fechar uma parte com rotas: `contrato/openapi.json` regenerado e commitado + 
 **Contrato:** tags `Organização` (`organizacao.obter`, `organizacao.atualizar`) e `Equipe` (`equipe.listar`, `equipe.convidar`, `equipe.alterar`, `equipe.suspender`, `equipe.reativar`).
 **Testes:** suíte de acesso (401, 403 por papel, 404 entre empresas); não remove o último admin.
 
+**Como ficou (S1.6).** Módulo `organizacoes` com as classes da lista: `OrganizacaoController`, `OrganizacaoService` (`obter`, `atualizar`), `OrganizacoesRepository` (`obter`, `travar` com `SELECT ... FOR UPDATE`, `atualizar` subindo a `versao`), `OrganizacaoMapper` (DTO por papel, D31) e `AtualizarOrganizacaoValidator` (`.strict()`, ao menos um campo, `CAMPOS_EDITAVEIS`); contrato em `organizacoes.openapi.ts` e `organizacoes.respostas.ts` (`OrganizacaoSchema`). Rotas em `organizacoes.routes.ts`, montadas em `/organizacao` (`src/app.ts`); composição em `src/composicao/organizacoes.ts`. Fora da lista: `DataDeNegocio.ehFusoValido` (grafia IANA + `Intl`); em `schemas-comuns.ts`, `FusoSchema`, `UfSchema` (com `UFS`), `CepSchema`, `TelefoneSchema` e `textoDeCadastro(max)` (com o padrão equivalente no contrato, para validadores JSON Schema sem `\p{...}`); o middleware `idempotencia` de empresa passou a ser montado em `src/composicao/middlewares.ts` (a chave vale para o usuário na empresa ativa), ao lado do `idempotenciaDeIdentidade`. Sem migration: a tabela `organizacoes` é da S1.1. Rotas e comportamento: 02 §17; DTO por papel: 02 §6.2; auditoria: 02 §9; decisões: D30, D31; pendências: `docs/03` S1.6. A tag `Equipe` fica para a S1.7.
+
 ### P08 — Plataforma, planos, módulos e assinaturas
 
 | Camada | Classes |

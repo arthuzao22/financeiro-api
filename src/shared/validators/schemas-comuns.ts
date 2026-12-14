@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { Competencia, FORMATO_COMPETENCIA } from '../../domain/valores/competencia.js';
+import { DataDeNegocio, FUSO_PADRAO } from '../../domain/valores/data-de-negocio.js';
 import { Dinheiro, FORMATO_DINHEIRO, FORMATO_DINHEIRO_COM_SINAL } from '../../domain/valores/dinheiro.js';
 import { Documento } from '../../domain/valores/documento.js';
 import { FORMATO_PERCENTUAL, Percentual } from '../../domain/valores/percentual.js';
@@ -110,3 +111,100 @@ const TAMANHO_MAXIMO_EMAIL = 254;
 
 /** E-mail recebido no corpo (login, esqueci a senha): teto antes de normalizar e conferir. */
 export const EmailDeEntradaSchema = z.string().max(TAMANHO_MAXIMO_EMAIL).pipe(EmailSchema);
+
+/** Maior nome IANA de fuso tem 32 caracteres; o teto barra entrada absurda antes do `Intl`. */
+const TAMANHO_MAXIMO_FUSO = 64;
+
+/** Fuso IANA conhecido pelo runtime, gravado como veio (`America/Sao_Paulo`); datas de negócio viram dia nele. */
+export const FusoSchema = z
+  .string()
+  .max(TAMANHO_MAXIMO_FUSO, { abort: true })
+  .refine((valor) => DataDeNegocio.ehFusoValido(valor), 'Fuso IANA inválido, ex.: "America/Sao_Paulo"')
+  .meta({
+    description: 'Fuso IANA (nome da base tz, cada parte começando em maiúscula) que o runtime reconhece',
+    examples: [FUSO_PADRAO],
+  });
+
+/** As 27 unidades da federação. */
+export const UFS = [
+  'AC',
+  'AL',
+  'AP',
+  'AM',
+  'BA',
+  'CE',
+  'DF',
+  'ES',
+  'GO',
+  'MA',
+  'MT',
+  'MS',
+  'MG',
+  'PA',
+  'PB',
+  'PR',
+  'PE',
+  'PI',
+  'RJ',
+  'RN',
+  'RS',
+  'RO',
+  'RR',
+  'SC',
+  'SP',
+  'SE',
+  'TO',
+] as const;
+
+const SIGLAS_DE_UF: ReadonlySet<string> = new Set(UFS);
+const TAMANHO_DA_UF = 2;
+
+/** UF em maiúsculas (aceita minúsculas na entrada). */
+export const UfSchema = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .length(TAMANHO_DA_UF)
+  .refine((valor) => SIGLAS_DE_UF.has(valor), 'UF inválida')
+  .meta({ description: 'Sigla da UF (AC a TO); minúsculas viram maiúsculas', examples: ['SP'] });
+
+const FORMATO_CEP = /^\d{5}-?\d{3}$/;
+const SEPARADOR_DO_CEP = /-/g;
+
+/** CEP com ou sem hífen; sai só com os 8 dígitos. */
+export const CepSchema = z
+  .string()
+  .trim()
+  .regex(FORMATO_CEP, 'Use 8 dígitos, com ou sem hífen, ex.: "01310-100"')
+  .transform((valor) => valor.replace(SEPARADOR_DO_CEP, ''));
+
+/** Dígitos, espaço, parênteses, hífen, ponto e `+` no início; de 8 a 20 caracteres, ao menos 8 dígitos. */
+const FORMATO_TELEFONE = /^(?=(?:\D*\d){8})\+?[\d ().-]{8,20}$/;
+
+/** Telefone de contato como o cliente escreve (sem normalizar). */
+export const TelefoneSchema = z.string().trim().regex(FORMATO_TELEFONE, 'Telefone inválido');
+
+/**
+ * Sem caractere de controle (Cc), de formatação invisível (Cf: zero-width, bidi, BOM) nem separador
+ * de linha ou parágrafo: o texto vai a e-mail, PDF e tela.
+ */
+const SEM_CONTROLE = /^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]*$/u;
+
+/**
+ * O mesmo recorte para o contrato, numa classe explícita que validadores JSON Schema sem suporte a
+ * `\p{...}` entendem (Cc, os Cf do plano básico, U+2028 e U+2029). O refine do Zod é o completo.
+ */
+const SEM_CONTROLE_NO_CONTRATO =
+  '^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E' +
+  '\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$';
+
+/** Texto curto de cadastro (nome, endereço): aparado, não vazio, sem controle, com teto. */
+export function textoDeCadastro(tamanhoMaximo: number): z.ZodString {
+  return z
+    .string()
+    .trim()
+    .min(1)
+    .max(tamanhoMaximo)
+    .refine((valor) => SEM_CONTROLE.test(valor), 'Caractere de controle ou invisível não é aceito')
+    .meta({ pattern: SEM_CONTROLE_NO_CONTRATO });
+}
