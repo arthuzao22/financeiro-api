@@ -506,6 +506,8 @@ Ao fechar uma parte com rotas: `contrato/openapi.json` regenerado e commitado + 
 **Contrato:** tags `Plataforma: empresas` (`plataforma.organizacoes.*`, `plataforma.grupos.*`), `Plataforma: planos e assinaturas` (`plataforma.planos.*`, `plataforma.assinaturas.*`, `organizacao.assinatura`), `cadastro.criar`; rotas com `x-somente-admin-plataforma`.
 **Testes:** módulo fora do plano some do `/auth/me` e dá 403; religar devolve acesso sem perda; empresa de grupo usa o plano do grupo; vigências sobrepostas recusadas; empresa `pendente` só vê `/auth/me`.
 
+**Como ficou (S2.1).** O banco saiu em duas migrations: `20261215002124_plataforma_planos` (as seis tabelas, a sequência `faturas_plataforma_numero_seq`, a extensão `btree_gist`, as funções `modulos_do_catalogo()` e `app_grupo_da_org()`, CHECKs, exclusion constraints de vigência por titular com borda `'[]'`, RLS e GRANTs) e `20261215003918_plataforma_planos_protecoes` (correções da revisão de segurança: fatura `paga`/`cancelada` terminal e congelada, regra da NF por estado, arquivo da NF da empresa titular por FK composta e trigger, `sha256`/`confirmado_em` e `lida_em` só de NULL para valor, `enviado_por` = usuário do contexto, leitura da assinatura com `(SELECT app_grupo_da_org())`). Modelos no `prisma/schema.prisma`: `Plano`, `PlanoModulo`, `AssinaturaPlataforma`, `FaturaPlataforma`, `Notificacao`, `Arquivo`. Sem código de aplicação e sem rota: os códigos de módulo (D33) ainda não têm o `MODULOS` do domínio (S2.2). Tabelas: `docs/02` §4.2; RLS, funções e proteções: `docs/02` §5.5; testes em `src/infra/db/__tests__/plataforma-planos.int.test.ts`; decisão: D33; pendências: `docs/03` S2.1.
+
 ### P09 — Arquivos e notificações
 
 | Módulo | Classes |

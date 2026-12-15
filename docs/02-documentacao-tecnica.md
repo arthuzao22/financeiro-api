@@ -199,10 +199,13 @@ Anatomia de cada módulo, igual ao ZGo: só o `*.routes.ts` na raiz; `controller
 | `organizacao_usuarios` | `organizacao_id`, `usuario_id` (único por par), `papel` (`admin_empresa`, `financeiro`, `aprovador`, `operador`, `leitura`), `status` (`convidado`, `ativo`, `suspenso`; só o próprio convidado sai de `convidado`, e nenhum vínculo volta a `convidado`, §5.4), `permissoes_extra[]`, `permissoes_negadas[]` (nunca nulos), `versao` |
 | `grupos_economicos` | `id`, `nome`, `titular_organizacao_id?`, `status` (`ativo`, `inativo`), `versao`. Grupo ativo **sempre** tem titular, e a titular é membro do grupo (FK composta `(titular_organizacao_id, id)` → `organizacoes (id, grupo_id)`, adiável até o COMMIT); só o grupo inativo (dissolvido) fica sem titular (D25) |
 | `grupo_usuarios` | `grupo_id`, `usuario_id` (único por par), `papel` (`gestor_grupo`), `status` (`ativo`, `suspenso`), `permissoes_extra[]`, `permissoes_negadas[]`, `versao` |
-| `planos` · `plano_modulos` | `codigo`, `nome`, `mensalidade` · (`plano_id`, `modulo`) |
-| `assinaturas_plataforma` | Do ZGo, trocando `preco_por_entrega`/`franquia` por `plano_id` + `mensalidade` negociada + `modulos_extra[]`. **Titular:** `organizacao_id?` **ou** `grupo_id?` (`CHECK` de exatamente um, D16). Exclusion constraint impede duas vigências sobrepostas para o mesmo titular |
-| `faturas_plataforma` | Igual ao ZGo (com registro de NF), com o mesmo titular da assinatura (`organizacao_id?` ou `grupo_id?`). Fatura de grupo: a NF sai contra a empresa titular do grupo (`grupos_economicos.titular_organizacao_id`) |
-| `auditoria_logs`, `eventos_outbox`, `notificacoes`, `arquivos` | Iguais ao ZGo |
+| `planos` | Migration `plataforma_planos` (S2.1, D33): `codigo` (único, não vazio), `nome` (não vazio), `mensalidade` (`numeric(15,2)`, ≥ 0), `ativo`, `versao`. Sem DELETE: plano fora de uso fica `ativo = false`. O `codigo` não muda (fora do GRANT de UPDATE) |
+| `plano_modulos` | (`plano_id`, `modulo`) como chave. `modulo` só aceita os códigos de `modulos_do_catalogo()` (D33). Única tabela da plataforma com DELETE (tirar um módulo do plano), e só pela plataforma |
+| `assinaturas_plataforma` | Do ZGo, trocando `preco_por_entrega`/`franquia` por `plano_id` + `mensalidade` negociada (≥ 0) + `modulos_extra[]` (nunca nulo; só códigos do catálogo). **Titular:** `organizacao_id?` **ou** `grupo_id?` (`CHECK` de exatamente um, D16). Vigência `vigente_de`, `vigente_ate?` (nulo = sem fim; `vigente_ate ≥ vigente_de`), **inclusiva nas duas pontas**. `dia_vencimento` de 1 a 28 (padrão 10), `observacoes?`, `criada_por`, `versao`. **Exclusion constraints** (`btree_gist`), uma por tipo de titular: `daterange(vigente_de, vigente_ate, '[]')` de duas assinaturas do mesmo titular não se sobrepõem. Com a borda `'[]'`, a vigência seguinte começa **no dia seguinte** ao `vigente_ate` da anterior (começar no mesmo dia é recusado). Titular e criador não mudam. A RN-23 (empresa coberta por exatamente uma assinatura: a do grupo ou a própria) e a P-16 ficam fora do banco (titulares diferentes; S2.2 e S2.6) |
+| `faturas_plataforma` | Igual ao ZGo (com registro de NF), com o mesmo titular da assinatura (`organizacao_id?` ou `grupo_id?`, `CHECK` de exatamente um). `numero` `P-<n>` (sequência `faturas_plataforma_numero_seq`, único; pode ter lacunas). `competencia` (1º dia do mês), **única por titular e competência** entre as não canceladas. `status` (`emitida`, `paga`, `vencida`, `cancelada`; padrão `emitida`), `total` (≥ 0), `itens` (jsonb), `vencimento`, `paga_em?` (preenchido **se e só se** `paga`), `cancelada_em?` (**se e só se** `cancelada`), `motivo_cancelamento?`, `gerada_por?`, `versao`. NF: `nf_numero?`, `nf_emitida_em?` e `nf_registrada_em?` andam juntos; sem número, nenhum outro `nf_*` (`nf_codigo_verificacao`, `nf_link`, `nf_pdf_arquivo_id`, `nf_xml_arquivo_id`). Fatura de grupo: a NF sai contra a empresa titular do grupo (`grupos_economicos.titular_organizacao_id`). Fora do `TABELAS_COM_ESTADO` (o titular pode ser grupo, sem `organizacao_id`). Proteções: §5.5 |
+| `notificacoes` | Igual ao ZGo: `usuario_id`, `organizacao_id?` (com empresa, FK composta para o vínculo em `organizacao_usuarios`), `tipo`, `titulo` (não vazio), `corpo?`, `dados` (jsonb), `lida_em?`. Índices por usuário e das não lidas. Só o worker cria (outbox, S2.8); o usuário só marca como lida |
+| `arquivos` | Igual ao ZGo: `organizacao_id` (sempre uma empresa), `chave_storage` (única), `mime`, `tamanho_bytes` (> 0), `sha256?`, `categoria` (`anexo_titulo`, `anexo_baixa`, `extrato`, `exportacao`, `nota_fiscal`, `outro`), `enviado_por?`, `confirmado_em?`. Único `(organizacao_id, id)`, alvo das FKs compostas da NF da fatura. Sem DELETE; só `sha256` e `confirmado_em` mudam |
+| `auditoria_logs`, `eventos_outbox` | Iguais ao ZGo |
 
 **Cadastros**
 | Tabela | Campos principais |
@@ -388,6 +391,38 @@ Todas as tabelas de identidade têm RLS (sem `FORCE`, como na fundação) e toda
 | Aceitar convite, conta nova (S1.4) | `auth_token_senha_por_hash` → `comUsuario` confere se a senha ainda é a inutilizável `'!'` (senão 422 `convite_exige_login`) → `comTenant` com a empresa do token (`organizacao_id`) e o próprio convidado, numa transação, sem savepoint: consome o token, define a senha **só** se o `senha_hash` atual tem o marcador `'!'` (marca o e-mail como verificado), ativa o vínculo (só o próprio convidado, só em empresa `ativa`, D29) e audita `auth.aceitar_convite` |
 | Aceitar convite logado (S1.4) | `auth_token_senha_por_hash` → o token precisa ser do usuário da sessão → `comTenant` com a empresa do token, numa transação: consome o token, marca o e-mail como verificado (se ainda não estava), ativa o vínculo e audita `auth.aceitar_convite`. A senha não muda |
 | Autocadastro (S2.5) | `comTenant` com os ids novos (empresa e usuário) gerados na aplicação: empresa `pendente`/`auto`, usuário "zerado" e o vínculo próprio como primeiro e único da empresa |
+
+### 5.5 Plataforma, planos e assinaturas (migrations `plataforma_planos` e `plataforma_planos_protecoes`, S2.1)
+
+Mesmo padrão da §5.4: RLS sem `FORCE`, toda política lista `app_admin()` e `app_sistema()`, GRANTs explícitos para `zflow_app` com UPDATE só nas colunas que mudam e **sem DELETE** (salvo `plano_modulos`). Titular, criador e chave do arquivo nunca mudam.
+
+**Políticas (resumo)**
+
+| Tabela | Lê | Cria | Altera |
+| --- | --- | --- | --- |
+| `planos`, `plano_modulos` | qualquer contexto autenticado (usuário ou empresa); admin; sistema | admin, sistema | admin, sistema (`plano_modulos`: só INSERT e DELETE) |
+| `assinaturas_plataforma` | a empresa do contexto: a própria e a do **grupo ativo** dela (`(SELECT app_grupo_da_org())`, avaliada uma vez por consulta); o gestor ativo, as do grupo do contexto (`comGrupo`); admin; sistema | admin, sistema | admin, sistema |
+| `faturas_plataforma` | a empresa do contexto, só as **próprias**; as do grupo, só o gestor ativo do grupo do contexto (a empresa membro não vê a fatura do grupo); admin; sistema | admin, sistema | admin, sistema |
+| `notificacoes` | o destinatário: as sem empresa e as da empresa do contexto (as de outra empresa do mesmo usuário ficam de fora); admin; sistema | só o sistema (worker, via outbox) | o destinatário (só `lida_em`, GRANT por coluna), admin, sistema |
+| `arquivos` | a empresa dona; admin; sistema | a própria empresa, o admin (a NF da fatura vai para a empresa cobrada) e o sistema; `enviado_por` = usuário do contexto (nulo ou outro usuário só pelo sistema); nunca em somente leitura | a empresa dona, admin, sistema (só `sha256` e `confirmado_em`); nunca em somente leitura |
+
+**Funções** (`search_path` fixo; `EXECUTE` revogado de `PUBLIC` e concedido só a `zflow_app`):
+
+| Função | Devolve |
+| --- | --- |
+| `modulos_do_catalogo()` | Os 13 códigos de módulo (D33). `IMMUTABLE`, usada nos CHECKs de `plano_modulos.modulo` e `assinaturas_plataforma.modulos_extra`. Mudar a lista é migration nova; remover um código não revalida as linhas antigas (limpe os dados antes) |
+| `app_grupo_da_org()` | `SECURITY DEFINER`. O grupo **ativo** da empresa do contexto (`app_org()`), para a empresa membro ler a assinatura do grupo. É `SECURITY DEFINER` porque `grupos_economicos` só é visível ao gestor. Sem `app_org()` ou com grupo inativo, nula (falha fechado) |
+
+**Triggers e constraints de proteção** (valem para todos, inclusive admin, sistema e dono do schema; regra de estado recusa com SQLSTATE `42501`):
+
+- **Fatura terminal** (`faturas_plataforma_proteger`, `SECURITY DEFINER`): `paga` e `cancelada` são terminais, o `status` não muda mais. Nelas ficam congelados titular, `competencia`, `total`, `itens`, `vencimento`, `paga_em`, `cancelada_em` e `motivo_cancelamento`. Corrigir fatura terminal é cancelar e emitir outra, nunca reescrever. Os CHECKs `paga_ck` e `cancelada_ck` valem nos dois sentidos (`paga_em` preenchido **se e só se** `paga`; `cancelada_em` **se e só se** `cancelada`).
+- **NF da fatura:** na `emitida` ou `vencida`, a NF pode ser registrada e corrigida; na `paga`, pode ser **registrada uma vez** (a nota costuma sair depois do pagamento; `nf_numero` nulo → preenchido, com os demais `nf_*`) e depois não muda; na `cancelada`, qualquer mudança de NF é recusada.
+- **Arquivo da NF** (PDF e XML): pertence à empresa titular da fatura. Na fatura de empresa, pela FK composta `(organizacao_id, nf_*_arquivo_id)` → `arquivos (organizacao_id, id)`; na fatura de grupo, pelo trigger, que confere a empresa titular do grupo (`grupos_economicos.titular_organizacao_id`). Fora disso, SQLSTATE `23503`.
+- **Arquivo** (`arquivos_proteger`): `sha256` e `confirmado_em` só passam de NULL para um valor; regravar é recusado.
+- **Notificação** (`notificacoes_proteger`): `lida_em` só passa de NULL para um instante que já passou (`≤ clock_timestamp()`), e não volta nem muda. O repository deve gravar `lida_em = now()` no próprio SQL (S2.8).
+- **Arquivo enviado:** `enviado_por` é o usuário do contexto (política de INSERT, acima).
+
+Testes: `src/infra/db/__tests__/plataforma-planos.int.test.ts`.
 
 ---
 

@@ -101,7 +101,11 @@ model Usuario {
   tokensSenha           TokenSenha[]
   vinculosOrganizacao   OrganizacaoUsuario[]
   vinculosGrupo         GrupoUsuario[]
-  organizacoesAprovadas Organizacao[]        @relation("organizacoes_aprovado_por")
+  organizacoesAprovadas Organizacao[]          @relation("organizacoes_aprovado_por")
+  assinaturasCriadas    AssinaturaPlataforma[]
+  faturasGeradas        FaturaPlataforma[]
+  notificacoes          Notificacao[]
+  arquivosEnviados      Arquivo[]
 
   @@map("usuarios")
 }
@@ -152,16 +156,18 @@ model TokenSenha {
 /// sem titular só o grupo inativo (dissolvido), que assim libera a empresa.
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model GrupoEconomico {
-  id                   String         @id @db.Uuid
+  id                   String                 @id @db.Uuid
   nome                 String
-  titularOrganizacaoId String?        @map("titular_organizacao_id") @db.Uuid
-  status               String         @default("ativo")
-  versao               Int            @default(1)
-  createdAt            DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt            DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
-  titular              Organizacao?   @relation("grupos_titular", fields: [titularOrganizacaoId, id], references: [id, grupoId], onDelete: NoAction, onUpdate: NoAction, map: "grupos_economicos_titular_fk")
-  organizacoes         Organizacao[]  @relation("organizacoes_grupo")
+  titularOrganizacaoId String?                @map("titular_organizacao_id") @db.Uuid
+  status               String                 @default("ativo")
+  versao               Int                    @default(1)
+  createdAt            DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime               @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  titular              Organizacao?           @relation("grupos_titular", fields: [titularOrganizacaoId, id], references: [id, grupoId], onDelete: NoAction, onUpdate: NoAction, map: "grupos_economicos_titular_fk")
+  organizacoes         Organizacao[]          @relation("organizacoes_grupo")
   usuarios             GrupoUsuario[]
+  assinaturas          AssinaturaPlataforma[]
+  faturas              FaturaPlataforma[]
 
   @@index([titularOrganizacaoId], map: "grupos_economicos_titular_ix")
   @@map("grupos_economicos")
@@ -194,11 +200,15 @@ model Organizacao {
   createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt      DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  grupo              GrupoEconomico?      @relation("organizacoes_grupo", fields: [grupoId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "organizacoes_grupo_fk")
-  aprovadoPorUsuario Usuario?             @relation("organizacoes_aprovado_por", fields: [aprovadoPor], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "organizacoes_aprovado_por_fk")
-  gruposTitular      GrupoEconomico[]     @relation("grupos_titular")
+  grupo              GrupoEconomico?        @relation("organizacoes_grupo", fields: [grupoId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "organizacoes_grupo_fk")
+  aprovadoPorUsuario Usuario?               @relation("organizacoes_aprovado_por", fields: [aprovadoPor], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "organizacoes_aprovado_por_fk")
+  gruposTitular      GrupoEconomico[]       @relation("grupos_titular")
   usuarios           OrganizacaoUsuario[]
   sessoesAtivas      Sessao[]
+  assinaturas        AssinaturaPlataforma[]
+  faturas            FaturaPlataforma[]
+  notificacoes       Notificacao[]
+  arquivos           Arquivo[]
 
   /// Alvo da FK composta grupos_economicos (titular_organizacao_id, id).
   @@unique([id, grupoId], map: "organizacoes_id_grupo_uk")
@@ -210,19 +220,20 @@ model Organizacao {
 /// Vínculo usuário × empresa com papel (catálogo em src/domain/permissoes, S1.2).
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model OrganizacaoUsuario {
-  id                String       @id @db.Uuid
-  organizacaoId     String       @map("organizacao_id") @db.Uuid
-  usuarioId         String       @map("usuario_id") @db.Uuid
+  id                String        @id @db.Uuid
+  organizacaoId     String        @map("organizacao_id") @db.Uuid
+  usuarioId         String        @map("usuario_id") @db.Uuid
   papel             String
-  status            String       @default("ativo")
-  permissoesExtra   String[]     @default([]) @map("permissoes_extra")
-  permissoesNegadas String[]     @default([]) @map("permissoes_negadas")
-  versao            Int          @default(1)
-  createdAt         DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt         DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
-  organizacao       Organizacao  @relation(fields: [organizacaoId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "organizacao_usuarios_organizacao_fk")
-  usuario           Usuario      @relation(fields: [usuarioId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "organizacao_usuarios_usuario_fk")
+  status            String        @default("ativo")
+  permissoesExtra   String[]      @default([]) @map("permissoes_extra")
+  permissoesNegadas String[]      @default([]) @map("permissoes_negadas")
+  versao            Int           @default(1)
+  createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  organizacao       Organizacao   @relation(fields: [organizacaoId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "organizacao_usuarios_organizacao_fk")
+  usuario           Usuario       @relation(fields: [usuarioId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "organizacao_usuarios_usuario_fk")
   convites          TokenSenha[]
+  notificacoes      Notificacao[]
 
   @@unique([organizacaoId, usuarioId], map: "organizacao_usuarios_uk")
   @@index([usuarioId], map: "organizacao_usuarios_usuario_ix")
@@ -248,4 +259,164 @@ model GrupoUsuario {
   @@unique([grupoId, usuarioId], map: "grupo_usuarios_uk")
   @@index([usuarioId], map: "grupo_usuarios_usuario_ix")
   @@map("grupo_usuarios")
+}
+
+// ---------------------------------------------------------------------------
+// Migration 03 plataforma_planos (S2.1, docs/04 P08): planos, módulos, assinaturas e faturas da
+// plataforma; notificações e arquivos (iguais ao ZGo). Códigos dos módulos: decisão D33.
+// ---------------------------------------------------------------------------
+
+/// Plano da plataforma: preço de tabela e módulos incluídos (plano_modulos). Só a plataforma grava.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model Plano {
+  id          String                 @id @db.Uuid
+  codigo      String                 @unique(map: "planos_codigo_uk")
+  nome        String
+  mensalidade Decimal                @db.Decimal(15, 2)
+  ativo       Boolean                @default(true)
+  versao      Int                    @default(1)
+  createdAt   DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime               @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  modulos     PlanoModulo[]
+  assinaturas AssinaturaPlataforma[]
+
+  @@map("planos")
+}
+
+/// Módulo incluído no plano. `modulo` é um código do catálogo (CHECK modulos_do_catalogo()).
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model PlanoModulo {
+  planoId   String   @map("plano_id") @db.Uuid
+  modulo    String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  plano     Plano    @relation(fields: [planoId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "plano_modulos_plano_fk")
+
+  @@id([planoId, modulo], map: "plano_modulos_pkey")
+  @@map("plano_modulos")
+}
+
+/// Assinatura da plataforma, versionada por vigência (D16). Titular: a empresa OU o grupo (CHECK);
+/// exclusion constraint impede vigências sobrepostas do mesmo titular (migration.sql).
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model AssinaturaPlataforma {
+  id               String          @id @db.Uuid
+  organizacaoId    String?         @map("organizacao_id") @db.Uuid
+  grupoId          String?         @map("grupo_id") @db.Uuid
+  planoId          String          @map("plano_id") @db.Uuid
+  /// Mensalidade negociada (pode diferir da tabela do plano).
+  mensalidade      Decimal         @db.Decimal(15, 2)
+  modulosExtra     String[]        @default([]) @map("modulos_extra")
+  vigenteDe        DateTime        @map("vigente_de") @db.Date
+  /// Inclusive; nulo = sem fim.
+  vigenteAte       DateTime?       @map("vigente_ate") @db.Date
+  diaVencimento    Int             @default(10) @map("dia_vencimento") @db.SmallInt
+  observacoes      String?
+  criadaPor        String          @map("criada_por") @db.Uuid
+  versao           Int             @default(1)
+  createdAt        DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  organizacao      Organizacao?    @relation(fields: [organizacaoId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "assinaturas_plataforma_organizacao_fk")
+  grupo            GrupoEconomico? @relation(fields: [grupoId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "assinaturas_plataforma_grupo_fk")
+  plano            Plano           @relation(fields: [planoId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "assinaturas_plataforma_plano_fk")
+  criadaPorUsuario Usuario         @relation(fields: [criadaPor], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "assinaturas_plataforma_criada_por_fk")
+
+  @@index([organizacaoId, vigenteDe(sort: Desc)], map: "assinaturas_plataforma_org_ix", where: raw("(organizacao_id IS NOT NULL)"))
+  @@index([grupoId, vigenteDe(sort: Desc)], map: "assinaturas_plataforma_grupo_ix", where: raw("(grupo_id IS NOT NULL)"))
+  @@index([planoId], map: "assinaturas_plataforma_plano_ix")
+  @@map("assinaturas_plataforma")
+}
+
+/// Fatura mensal da plataforma (igual ao ZGo, com registro de NF), com o mesmo titular da
+/// assinatura. Na fatura de grupo, a NF sai contra a empresa titular do grupo.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model FaturaPlataforma {
+  id                    String          @id @db.Uuid
+  numero                String          @unique(map: "faturas_plataforma_numero_uk") @default(dbgenerated("('P-'::text || nextval('faturas_plataforma_numero_seq'::regclass))"))
+  organizacaoId         String?         @map("organizacao_id") @db.Uuid
+  grupoId               String?         @map("grupo_id") @db.Uuid
+  /// 1º dia do mês.
+  competencia           DateTime        @db.Date
+  status                String          @default("emitida")
+  total                 Decimal         @db.Decimal(15, 2)
+  itens                 Json            @default("[]")
+  vencimento            DateTime        @db.Date
+  pagaEm                DateTime?       @map("paga_em") @db.Timestamptz(6)
+  canceladaEm           DateTime?       @map("cancelada_em") @db.Timestamptz(6)
+  motivoCancelamento    String?         @map("motivo_cancelamento")
+  /// Nulo = job mensal.
+  geradaPor             String?         @map("gerada_por") @db.Uuid
+  nfNumero              String?         @map("nf_numero")
+  nfEmitidaEm           DateTime?       @map("nf_emitida_em") @db.Date
+  nfCodigoVerificacao   String?         @map("nf_codigo_verificacao")
+  nfLink                String?         @map("nf_link")
+  nfPdfArquivoId        String?         @map("nf_pdf_arquivo_id") @db.Uuid
+  nfXmlArquivoId        String?         @map("nf_xml_arquivo_id") @db.Uuid
+  nfRegistradaEm        DateTime?       @map("nf_registrada_em") @db.Timestamptz(6)
+  versao                Int             @default(1)
+  createdAt             DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  organizacao           Organizacao?    @relation(fields: [organizacaoId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "faturas_plataforma_organizacao_fk")
+  grupo                 GrupoEconomico? @relation(fields: [grupoId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "faturas_plataforma_grupo_fk")
+  geradaPorUsuario      Usuario?        @relation(fields: [geradaPor], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "faturas_plataforma_gerada_por_fk")
+  nfPdfArquivo          Arquivo?        @relation("faturas_plataforma_nf_pdf", fields: [nfPdfArquivoId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "faturas_plataforma_nf_pdf_fk")
+  nfXmlArquivo          Arquivo?        @relation("faturas_plataforma_nf_xml", fields: [nfXmlArquivoId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "faturas_plataforma_nf_xml_fk")
+  /// Fatura de empresa: o arquivo da NF é da mesma empresa (FK composta; na de grupo, organizacao_id
+  /// nulo não confere: o trigger faturas_plataforma_proteger exige a titular do grupo).
+  nfPdfArquivoDaEmpresa Arquivo?        @relation("faturas_plataforma_nf_pdf_org", fields: [organizacaoId, nfPdfArquivoId], references: [organizacaoId, id], onDelete: NoAction, onUpdate: NoAction, map: "faturas_plataforma_nf_pdf_org_fk")
+  nfXmlArquivoDaEmpresa Arquivo?        @relation("faturas_plataforma_nf_xml_org", fields: [organizacaoId, nfXmlArquivoId], references: [organizacaoId, id], onDelete: NoAction, onUpdate: NoAction, map: "faturas_plataforma_nf_xml_org_fk")
+
+  @@unique([organizacaoId, competencia], map: "faturas_plataforma_org_competencia_uk", where: raw("((organizacao_id IS NOT NULL) AND (status <> 'cancelada'::text))"))
+  @@unique([grupoId, competencia], map: "faturas_plataforma_grupo_competencia_uk", where: raw("((grupo_id IS NOT NULL) AND (status <> 'cancelada'::text))"))
+  @@index([organizacaoId, competencia(sort: Desc)], map: "faturas_plataforma_org_ix", where: raw("(organizacao_id IS NOT NULL)"))
+  @@index([grupoId, competencia(sort: Desc)], map: "faturas_plataforma_grupo_ix", where: raw("(grupo_id IS NOT NULL)"))
+  @@index([status, vencimento], map: "faturas_plataforma_status_ix")
+  @@map("faturas_plataforma")
+}
+
+/// Notificação para um usuário (igual ao ZGo). Gravada só pelo worker (outbox); o usuário só a
+/// marca como lida. Com empresa, o usuário precisa ter vínculo com ela (FK composta).
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model Notificacao {
+  id            String              @id @db.Uuid
+  organizacaoId String?             @map("organizacao_id") @db.Uuid
+  usuarioId     String              @map("usuario_id") @db.Uuid
+  tipo          String
+  titulo        String
+  corpo         String?
+  dados         Json                @default("{}")
+  lidaEm        DateTime?           @map("lida_em") @db.Timestamptz(6)
+  createdAt     DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  organizacao   Organizacao?        @relation(fields: [organizacaoId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "notificacoes_organizacao_fk")
+  usuario       Usuario             @relation(fields: [usuarioId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "notificacoes_usuario_fk")
+  vinculo       OrganizacaoUsuario? @relation(fields: [organizacaoId, usuarioId], references: [organizacaoId, usuarioId], onDelete: NoAction, onUpdate: NoAction, map: "notificacoes_vinculo_fk")
+
+  @@index([usuarioId, createdAt(sort: Desc)], map: "notificacoes_usuario_ix")
+  @@index([usuarioId, createdAt(sort: Desc)], map: "notificacoes_nao_lidas_ix", where: raw("(lida_em IS NULL)"))
+  @@map("notificacoes")
+}
+
+/// Arquivo privado no storage (igual ao ZGo). A chave sempre começa pelo prefixo da empresa.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model Arquivo {
+  id                    String             @id @db.Uuid
+  organizacaoId         String             @map("organizacao_id") @db.Uuid
+  chaveStorage          String             @unique(map: "arquivos_chave_storage_uk") @map("chave_storage")
+  mime                  String
+  tamanhoBytes          BigInt             @map("tamanho_bytes")
+  sha256                String?
+  categoria             String
+  enviadoPor            String?            @map("enviado_por") @db.Uuid
+  /// Upload concluído no storage.
+  confirmadoEm          DateTime?          @map("confirmado_em") @db.Timestamptz(6)
+  createdAt             DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  organizacao           Organizacao        @relation(fields: [organizacaoId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "arquivos_organizacao_fk")
+  enviadoPorUsuario     Usuario?           @relation(fields: [enviadoPor], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "arquivos_enviado_por_fk")
+  faturasNfPdf          FaturaPlataforma[] @relation("faturas_plataforma_nf_pdf")
+  faturasNfXml          FaturaPlataforma[] @relation("faturas_plataforma_nf_xml")
+  faturasNfPdfDaEmpresa FaturaPlataforma[] @relation("faturas_plataforma_nf_pdf_org")
+  faturasNfXmlDaEmpresa FaturaPlataforma[] @relation("faturas_plataforma_nf_xml_org")
+
+  /// Alvo das FKs compostas (organizacao_id, arquivo_id) das próximas migrations.
+  @@unique([organizacaoId, id], map: "arquivos_organizacao_id_uk")
+  @@map("arquivos")
 }

@@ -621,6 +621,7 @@ describe('identidade: funções de autenticação (antes de existir app.usuario_
     );
     expect(rows).toEqual(
       [
+        'app_grupo_da_org', // migration plataforma_planos (S2.1)
         'app_mesmo_grupo',
         'app_usuario_no_grupo',
         'auth_sessao_por_token',
