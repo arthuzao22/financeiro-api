@@ -9,6 +9,7 @@ import { contextoGrupo, contextoOrg } from '../middlewares/contexto-org.js';
 import { permitirSoOPainel } from '../middlewares/cors.js';
 import { exigirCsrf } from '../middlewares/csrf.js';
 import { exigir } from '../middlewares/exigir.js';
+import { exigirAdminPlataforma } from '../middlewares/exigir-admin-plataforma.js';
 import { exigirModulo } from '../middlewares/exigir-modulo.js';
 import { idempotencia } from '../middlewares/idempotencia.js';
 import {
@@ -21,6 +22,7 @@ import {
 import type { PecasAuth } from './auth.js';
 import type { Base } from './base.js';
 import { montarModulosDaEmpresa } from './organizacoes.js';
+import { montarLeitorDeAdmin } from './plataforma.js';
 
 /**
  * Middlewares da API que dependem de services e da infraestrutura. Só o container da API os
@@ -48,9 +50,14 @@ export interface MiddlewaresContainer {
   readonly exigirModulo: (modulo: Modulo) => RequestHandler;
   /** 403 `sem_permissao` sem a permissão de empresa; depois de `contextoOrg`. */
   readonly exigir: (permissao: PermissaoDaEmpresa) => RequestHandler;
+  /**
+   * Rotas /plataforma (S2.3), no lugar do `contextoOrg`: 403 `somente_admin_plataforma` se o usuário
+   * da sessão não é admin da plataforma ativo (relido no banco a cada requisição); `req.admin`.
+   */
+  readonly exigirAdminPlataforma: RequestHandler;
   /** Mutações de empresa: a chave vale para o usuário na empresa ativa; depois de `exigir`. */
   readonly idempotencia: RequestHandler;
-  /** Rotas de identidade (sem empresa ativa): a chave vale para o usuário. */
+  /** Rotas de identidade e /plataforma (sem empresa ativa): a chave vale para o usuário. */
   readonly idempotenciaDeIdentidade: RequestHandler;
   readonly limitarLogin: readonly RequestHandler[];
   readonly limitarEsqueciSenha: readonly RequestHandler[];
@@ -83,6 +90,7 @@ export function montarMiddlewares(
     contextoGrupo: contextoGrupo(modulos),
     exigirModulo,
     exigir,
+    exigirAdminPlataforma: exigirAdminPlataforma(montarLeitorDeAdmin(base)),
     idempotencia: idempotencia(chaves),
     idempotenciaDeIdentidade: idempotencia(chaves, { exigeEmpresa: false }),
     limitarLogin: limitarLogin(armazem),

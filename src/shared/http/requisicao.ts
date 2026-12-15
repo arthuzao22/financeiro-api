@@ -1,6 +1,7 @@
 import type { Request } from 'express';
 import type { Origem } from '../../domain/estados/tipos.js';
 import type { Ator, DadosAtor } from '../../domain/permissoes/ator.js';
+import type { AdminDaPlataforma } from './leitor-de-admin.js';
 
 /**
  * Quem fez a requisição, no mínimo que a infraestrutura transversal (idempotência) precisa.
@@ -54,6 +55,8 @@ declare module 'express-serve-static-core' {
     ator?: Ator;
     /** Preenchido só pelo `contextoGrupo` (leitura consolidada, S9). Leia com `grupoDa(req)`. */
     grupoId?: string;
+    /** Preenchido só pelo `exigirAdminPlataforma` (rotas /plataforma, S2.3). Leia com `adminDa(req)`. */
+    admin?: AdminDaPlataforma;
   }
 }
 

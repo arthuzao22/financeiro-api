@@ -104,6 +104,12 @@ export class UsuariosRepository {
        WHERE id = ${usuarioId}::uuid AND email_verificado_em IS NULL`;
   }
 
+  /** Admin da plataforma com a conta ativa (`exigirAdminPlataforma`, S2.3); lido em `comUsuario`. */
+  async ehAdminAtivo(tx: Tx, usuarioId: string): Promise<boolean> {
+    const admins = await tx.usuario.count({ where: { id: usuarioId, adminPlataforma: true, ativo: true } });
+    return admins === 1;
+  }
+
   async obterPerfil(tx: Tx, usuarioId: string): Promise<Perfil> {
     return tx.usuario.findUniqueOrThrow({
       where: { id: usuarioId },

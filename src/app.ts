@@ -8,6 +8,7 @@ import { semCache } from './middlewares/sem-cache.js';
 import { rotasAuth } from './modules/auth/auth.routes.js';
 import { rotasEquipe } from './modules/equipe/equipe.routes.js';
 import { rotasOrganizacao } from './modules/organizacoes/organizacoes.routes.js';
+import { type MiddlewaresPlataforma, rotasPlataforma } from './modules/plataforma/plataforma.routes.js';
 import { rotasSaude } from './modules/saude/saude.routes.js';
 
 const LIMITE_CORPO = '100kb';
@@ -38,6 +39,13 @@ export class App {
       .use('/saude', rotasSaude(controllers.saude))
       .use('/auth', rotasAuth({ web: controllers.auth, senha: controllers.senha }, middlewares))
       .use('/organizacao', rotasOrganizacao(controllers.organizacao, middlewares))
-      .use('/equipe', rotasEquipe(controllers.equipe, middlewares));
+      .use('/equipe', rotasEquipe(controllers.equipe, middlewares))
+      .use('/plataforma', rotasPlataforma(controllers.plataforma, this.middlewaresDaPlataforma()));
+  }
+
+  /** /plataforma: sem empresa ativa, a idempotência é a de identidade (chave por usuário). */
+  private middlewaresDaPlataforma(): MiddlewaresPlataforma {
+    const { middlewares } = this.container;
+    return { ...middlewares, idempotencia: middlewares.idempotenciaDeIdentidade };
   }
 }

@@ -1,5 +1,6 @@
 import type { Origem } from '../../domain/estados/tipos.js';
 import type { Ator } from '../../domain/permissoes/ator.js';
+import type { AdminDaPlataforma } from './leitor-de-admin.js';
 import type { Solicitante } from './requisicao.js';
 
 /**
@@ -23,4 +24,10 @@ export function origemDa(req: { solicitante?: Solicitante }): Origem {
 export function grupoDa(req: { grupoId?: string }): string {
   if (req.grupoId === undefined) throw new Error('rota sem contextoGrupo antes de ler o grupo');
   return req.grupoId;
+}
+
+/** Admin da plataforma da rota /plataforma; só existe depois do `exigirAdminPlataforma`. */
+export function adminDa(req: { admin?: AdminDaPlataforma }): AdminDaPlataforma {
+  if (req.admin === undefined) throw new Error('rota sem exigirAdminPlataforma antes de ler o admin');
+  return req.admin;
 }

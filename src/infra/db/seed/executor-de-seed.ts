@@ -71,7 +71,8 @@ export class ExecutorDeSeed {
     const adminId = exigir(usuarios.ids, admin.email.toLowerCase());
     const empresas = await this.garantirEmpresas(tx, adminId, momento.agora);
     const vinculos = await this.garantirVinculos(tx, usuarios.ids, empresas);
-    return { usuarios: usuarios.resumo, ...empresas.resumo, ...vinculos };
+    const planos = await this.garantirPlanos(tx);
+    return { usuarios: usuarios.resumo, ...empresas.resumo, ...vinculos, planos };
   }
 
   private async garantirUsuarios(
@@ -92,9 +93,9 @@ export class ExecutorDeSeed {
     }));
     await repositorio.criarUsuarios(tx, novos);
     const ids = await repositorio.usuariosPorEmail(tx, emails);
-    const resumo = this.plano.usuarios.map((u) => ({
+    const resumo = this.plano.usuarios.map((u): ResumoDoSeed['usuarios'][number] => ({
       email: u.email,
-      situacao: existentes.has(u.email.toLowerCase()) ? ('existente' as const) : ('criado' as const),
+      situacao: existentes.has(u.email.toLowerCase()) ? 'existente' : 'criado',
     }));
     return { ids, resumo };
   }
@@ -151,6 +152,23 @@ export class ExecutorDeSeed {
       papelNoGrupo: papel(e),
     }));
     return { empresas, grupo: { nome: this.plano.grupo.nome, situacao: situacao(grupoJaExistia) } };
+  }
+
+  /** Planos provisórios da P-01 (S2.3), por código; o que já existe fica como está. */
+  private async garantirPlanos(tx: Tx): Promise<ResumoDoSeed['planos']> {
+    const { repositorio } = this.deps;
+    const existentes = await repositorio.planosPorCodigo(
+      tx,
+      this.plano.planos.map((p) => p.codigo),
+    );
+    const novos = this.plano.planos
+      .filter((p) => !existentes.has(p.codigo))
+      .map((p) => ({ ...p, id: novoUuidV7() }));
+    await repositorio.criarPlanos(tx, novos);
+    return this.plano.planos.map((p): ResumoDoSeed['planos'][number] => ({
+      codigo: p.codigo,
+      situacao: existentes.has(p.codigo) ? 'existente' : 'criado',
+    }));
   }
 
   /** Vínculo existente (qualquer papel ou status) fica como está: o seed não reativa ninguém. */

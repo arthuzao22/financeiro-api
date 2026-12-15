@@ -4,7 +4,7 @@ import type { Modulo } from '../domain/permissoes/modulos.js';
 
 /**
  * Ordem obrigatória dos papéis na cadeia de acesso de uma rota de empresa: `contexto`
- * (`contextoOrg`/`contextoGrupo`) → `modulo` (`exigirModulo`, S2.2) → `exigir` → `idempotencia`
+ * (`contextoOrg`/`contextoGrupo`; nas rotas /plataforma, `exigirAdminPlataforma`) → `modulo` (`exigirModulo`, S2.2) → `exigir` → `idempotencia`
  * → handler. O teste do catálogo (`permissoes-das-rotas`) confere esta ordem.
  */
 export const ORDEM_DOS_PAPEIS = Object.freeze(['contexto', 'modulo', 'exigir', 'idempotencia'] as const);
@@ -14,6 +14,9 @@ export type PapelDoMiddleware = (typeof ORDEM_DOS_PAPEIS)[number];
 const papeis = new WeakMap<object, PapelDoMiddleware>();
 const exigidas = new WeakMap<object, Permissao>();
 const modulos = new WeakMap<object, Modulo>();
+
+/** Os `exigirAdminPlataforma` montados: o contexto das rotas /plataforma (S2.3). */
+const deAdmin = new WeakSet<object>();
 
 /** Marca o papel do middleware na cadeia (para o teste do catálogo conferir a ordem). */
 export function registrarPapel(manipulador: RequestHandler, papel: PapelDoMiddleware): RequestHandler {
@@ -31,6 +34,21 @@ export function registrarPermissao(manipulador: RequestHandler, permissao: Permi
 export function registrarModulo(manipulador: RequestHandler, modulo: Modulo): RequestHandler {
   modulos.set(manipulador, modulo);
   return manipulador;
+}
+
+/**
+ * Marca o middleware como a conferência do admin da plataforma (`exigirAdminPlataforma`). As rotas
+ * `acesso: 'admin_plataforma'` têm este contexto no lugar do `contextoOrg`: sem permissão de
+ * empresa e sem `modulo` (S2.3).
+ */
+export function registrarAdminPlataforma(manipulador: RequestHandler): RequestHandler {
+  deAdmin.add(manipulador);
+  return manipulador;
+}
+
+/** O middleware é o `exigirAdminPlataforma`? Serve ao teste do catálogo (rotas /plataforma). */
+export function exigeAdminPlataforma(manipulador: unknown): boolean {
+  return typeof manipulador === 'function' && deAdmin.has(manipulador);
 }
 
 /**

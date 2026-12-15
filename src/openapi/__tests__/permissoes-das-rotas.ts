@@ -4,6 +4,7 @@ import { ehSempreAtivo, type Modulo } from '../../domain/permissoes/modulos.js';
 import {
   ORDEM_DOS_PAPEIS,
   type PapelDoMiddleware,
+  exigeAdminPlataforma,
   moduloExigidoPor,
   papelDoMiddleware,
   permissaoExigidaPor,
@@ -48,6 +49,21 @@ function problemaDeModulo(rota: RotaDocumentada, exigidos: readonly Modulo[]): s
   return outros.length === 0 ? null : `confere também o módulo ${outros.join(', ')}`;
 }
 
+/**
+ * S2.3: rota `acesso: 'admin_plataforma'` (vira `x-somente-admin-plataforma`) → o
+ * `exigirAdminPlataforma` na cadeia, sem `permissao` de empresa e sem `modulo` (o admin não tem
+ * empresa ativa nem plano). Rota de outro acesso → nenhum `exigirAdminPlataforma` na cadeia.
+ */
+function problemaDeAdmin(rota: RotaDocumentada, cadeia: readonly unknown[]): string | null {
+  const temAdmin = cadeia.some((manipulador) => exigeAdminPlataforma(manipulador));
+  if (rota.acesso !== 'admin_plataforma') {
+    return temAdmin ? `exigirAdminPlataforma na cadeia de rota ${rota.acesso}` : null;
+  }
+  if (!temAdmin) return 'admin_plataforma sem exigirAdminPlataforma na cadeia';
+  if (rota.permissao !== undefined) return `admin_plataforma com permissao ${rota.permissao}`;
+  return rota.modulo === undefined ? null : `admin_plataforma com modulo ${rota.modulo}`;
+}
+
 /** Papéis na ordem `contexto → modulo → exigir → idempotencia`, e nenhum depois do handler. */
 function problemaDeOrdem(cadeia: readonly unknown[]): string | null {
   const papeis = cadeia.map((manipulador) => papelDoMiddleware(manipulador));
@@ -62,7 +78,10 @@ function problemaDaRota(rota: RotaDocumentada, cadeia: readonly unknown[]): stri
   const exigidas = cadeia.flatMap((manipulador) => permissaoExigidaPor(manipulador) ?? []);
   const modulos = cadeia.flatMap((manipulador) => moduloExigidoPor(manipulador) ?? []);
   const problema =
-    problemaDePermissao(rota, exigidas) ?? problemaDeModulo(rota, modulos) ?? problemaDeOrdem(cadeia);
+    problemaDeAdmin(rota, cadeia) ??
+    problemaDePermissao(rota, exigidas) ??
+    problemaDeModulo(rota, modulos) ??
+    problemaDeOrdem(cadeia);
   return problema === null ? null : `${rota.operacao} (${rota.permissao ?? 'sem permissao'}): ${problema}`;
 }
 
@@ -71,7 +90,8 @@ function problemaDaRota(rota: RotaDocumentada, cadeia: readonly unknown[]): stri
  * (S1.5): permissão de empresa → um `exigir` com a mesma permissão; `grupo.consolidado.ver` →
  * `contextoGrupo`; outra permissão de grupo → violação até a S9 definir a conferência; sem
  * permissão → nenhum middleware que confere permissão. Módulo fora dos sempre ativos → a
- * conferência do mesmo módulo na cadeia (S2.2). Em toda rota, a ordem
+ * conferência do mesmo módulo na cadeia (S2.2). `admin_plataforma` → `exigirAdminPlataforma`, sem
+ * permissão nem módulo (S2.3). Em toda rota, a ordem
  * `contexto → modulo → exigir → idempotencia → handler`. Devolve as violações. Rota documentada que o
  * Express não tem é problema do outro teste do contrato (fica de fora).
  */

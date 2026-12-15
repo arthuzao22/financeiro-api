@@ -366,6 +366,58 @@ describe('GeradorOpenApi', () => {
     });
   });
 
+  describe('403 somente_admin_plataforma em rota admin_plataforma (S2.3)', () => {
+    const base: RotaDocumentada = {
+      metodo: 'post',
+      caminho: '/plataforma/itens',
+      operacao: 'teste.plataforma',
+      tag: 'Teste',
+      resumo: 'Admin',
+      acesso: 'admin_plataforma',
+      idempotente: true,
+      resposta: Resposta,
+      erros: [400],
+    };
+    const gerador = new GeradorOpenApi({ titulo: 't', versao: '0', descricao: 'd' });
+
+    function respostas(rota: RotaDocumentada): Record<string, unknown> {
+      const doc = Documento.parse(gerador.gerar([rota]));
+      return z.record(z.string(), z.unknown()).parse(doc.paths[rota.caminho]?.[rota.metodo]?.responses);
+    }
+
+    it('sem 403 declarado: o gerador acrescenta o 403 com x-codigos [somente_admin_plataforma]', () => {
+      const geradas = respostas(base);
+      expect(Object.keys(geradas).sort()).toEqual(['200', '400', '403', '500']);
+      expect(geradas['403']).toMatchObject({
+        'x-codigos': ['somente_admin_plataforma'],
+        content: { 'application/json': { schema: { $ref: '#/components/schemas/Erro' } } },
+      });
+    });
+
+    it('403 declarado com csrf_invalido: somente_admin_plataforma vem antes, sem repetir', () => {
+      const rota: RotaDocumentada = {
+        ...base,
+        erros: [400, 403],
+        codigos: { 403: ['csrf_invalido', 'somente_admin_plataforma'] },
+      };
+      expect(respostas(rota)['403']).toMatchObject({
+        'x-codigos': ['somente_admin_plataforma', 'csrf_invalido'],
+      });
+    });
+
+    it('a rota admin do contrato de exemplo também leva o 403 com o código', () => {
+      const geradas = z
+        .record(z.string(), z.unknown())
+        .parse(operacao('/plataforma/empresas/{id}', 'patch').responses);
+      expect(geradas['403']).toMatchObject({ 'x-codigos': ['somente_admin_plataforma'] });
+    });
+
+    it('rota de sessão comum nunca recebe somente_admin_plataforma', () => {
+      const comum = respostas({ ...base, acesso: 'sessao', permissao: 'titulos.ver' });
+      expect(JSON.stringify(comum)).not.toContain('somente_admin_plataforma');
+    });
+  });
+
   describe('exceção à idempotência (semIdempotencia)', () => {
     const excecao: RotaDocumentada = {
       metodo: 'post',

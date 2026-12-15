@@ -1,4 +1,5 @@
 import type { Papel } from '../../../domain/permissoes/catalogo.js';
+import type { Modulo } from '../../../domain/permissoes/modulos.js';
 import type { Tx } from '../banco.js';
 
 /** Trava de transação do seed: duas execuções simultâneas não criam o grupo duas vezes. */
@@ -41,6 +42,14 @@ export interface NovoVinculoDeGrupo {
   readonly id: string;
   readonly grupoId: string;
   readonly usuarioId: string;
+}
+
+export interface NovoPlano {
+  readonly id: string;
+  readonly codigo: string;
+  readonly nome: string;
+  readonly mensalidade: string;
+  readonly modulos: readonly Modulo[];
 }
 
 /**
@@ -120,6 +129,23 @@ export class RepositorioDoSeed {
     const data = vinculos.map((v) => ({ ...v, status: 'ativo' }));
     const { count } = await tx.organizacaoUsuario.createMany({ data, skipDuplicates: true });
     return count;
+  }
+
+  /** Códigos dos planos que já existem. */
+  async planosPorCodigo(tx: Tx, codigos: readonly string[]): Promise<Set<string>> {
+    const linhas = await tx.plano.findMany({
+      where: { codigo: { in: [...codigos] } },
+      select: { codigo: true },
+    });
+    return new Set(linhas.map((linha) => linha.codigo));
+  }
+
+  /** Plano novo com os módulos; plano existente (mesmo código) fica como está, módulos inclusive. */
+  async criarPlanos(tx: Tx, novos: readonly NovoPlano[]): Promise<void> {
+    const planos = novos.map(({ id, codigo, nome, mensalidade }) => ({ id, codigo, nome, mensalidade }));
+    await tx.plano.createMany({ data: planos, skipDuplicates: true });
+    const modulos = novos.flatMap((p) => p.modulos.map((modulo) => ({ planoId: p.id, modulo })));
+    await tx.planoModulo.createMany({ data: modulos, skipDuplicates: true });
   }
 
   async criarVinculosDeGrupo(tx: Tx, vinculos: readonly NovoVinculoDeGrupo[]): Promise<number> {

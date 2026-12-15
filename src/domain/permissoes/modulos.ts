@@ -99,3 +99,24 @@ export function ehDaPlataforma(modulo: Modulo): boolean {
 export function modulosDaPermissao(permissao: Permissao): Modulo[] {
   return MODULOS.filter((modulo) => PERMISSOES_POR_MODULO[modulo].includes(permissao));
 }
+
+/**
+ * Módulos que um plano inclui (S2.3): o catálogo menos os sempre ativos (toda empresa já tem) e
+ * os só da plataforma (nunca numa empresa). Na ordem do catálogo.
+ */
+export const MODULOS_CONTRATAVEIS: readonly Modulo[] = Object.freeze(
+  MODULOS.filter((modulo) => !CONJUNTO_SEMPRE_ATIVOS.has(modulo) && !CONJUNTO_DA_PLATAFORMA.has(modulo)),
+);
+
+const CONJUNTO_CONTRATAVEIS: ReadonlySet<string> = new Set(MODULOS_CONTRATAVEIS);
+
+/** Texto que é um módulo contratável (lido de `plano_modulos`). */
+export function ehContratavel(valor: string): valor is Modulo {
+  return CONJUNTO_CONTRATAVEIS.has(valor);
+}
+
+/** Sem repetição e na ordem do catálogo: ordem diferente não é outro conjunto. */
+export function naOrdemDoCatalogo(modulos: Iterable<Modulo>): Modulo[] {
+  const escolhidos: ReadonlySet<Modulo> = new Set(modulos);
+  return MODULOS.filter((modulo) => escolhidos.has(modulo));
+}

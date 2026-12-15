@@ -8,10 +8,12 @@ import { montarContainer } from '../../container.js';
 import { contextoGrupo, contextoOrg } from '../../middlewares/contexto-org.js';
 import { ArmazemDeIdempotenciaEmMemoria } from '../../infra/idempotencia/__tests__/armazem-de-idempotencia-em-memoria.js';
 import { exigir } from '../../middlewares/exigir.js';
+import { exigirAdminPlataforma } from '../../middlewares/exigir-admin-plataforma.js';
 import { exigirModulo } from '../../middlewares/exigir-modulo.js';
 import { LeitorDeModulosEmMemoria } from '../../middlewares/__tests__/leitor-de-modulos-em-memoria.js';
 import { idempotencia } from '../../middlewares/idempotencia.js';
 import type { RotaDocumentada } from '../../shared/http/documentacao.js';
+import type { LeitorDeAdmin } from '../../shared/http/leitor-de-admin.js';
 import { ROTAS_DOCUMENTADAS } from '../contrato.js';
 import { violacoesDePermissao } from './permissoes-das-rotas.js';
 import { comRegistroDeMontagem, rotasComCadeia } from './rotas-do-express.js';
@@ -25,6 +27,9 @@ const env = Env.carregar({
 const PREFIXO = '/api/v1';
 
 const leitor = LeitorDeModulosEmMemoria.comTodos();
+
+/** Ninguém é admin: o teste só olha a cadeia, nunca chama a rota. */
+const leitorDeAdmin: LeitorDeAdmin = { ehAdminAtivo: async () => Promise.resolve(false) };
 
 const vazio: RequestHandler = (_req, res) => {
   res.end();
@@ -43,16 +48,23 @@ interface RotaDeTeste {
   readonly permissao?: RotaDocumentada['permissao'];
   readonly modulo?: RotaDocumentada['modulo'];
   readonly metodo?: RotaDocumentada['metodo'];
+  readonly acesso?: RotaDocumentada['acesso'];
 }
 
-function rotaDoModulo({ caminho, permissao, modulo, metodo = 'get' }: RotaDeTeste): RotaDocumentada {
+function rotaDoModulo({
+  caminho,
+  permissao,
+  modulo,
+  metodo = 'get',
+  acesso = 'sessao',
+}: RotaDeTeste): RotaDocumentada {
   return {
     metodo,
     caminho,
     operacao: `teste${caminho.replace(/\//g, '.')}`,
     tag: 'Teste',
     resumo: 'Teste',
-    acesso: 'sessao',
+    acesso,
     resposta: z.object({}),
     erros: [],
     ...(permissao === undefined ? {} : { permissao }),
@@ -106,9 +118,18 @@ function appDeTeste(): express.Express {
       )
       .get('/sempre-ativo', contextoOrg(leitor), exigirModulo('nucleo'), exigir('cadastros.ver'), vazio)
       .get('/so-contexto', contextoOrg(leitor), exigir('cadastros.ver'), vazio);
+    const admin = exigirAdminPlataforma(leitorDeAdmin);
+    const plataforma = Router()
+      .get('/certa', admin, vazio)
+      .post('/certa', admin, idem, vazio)
+      .get('/sem-admin', vazio)
+      .get('/com-exigir', admin, exigir('titulos.ver'), vazio)
+      .get('/com-modulo', admin, exigirModulo('dre'), vazio)
+      .get('/so-contexto-org', contextoOrg(leitor), vazio);
     return express().use(
       PREFIXO,
       Router()
+        .use('/plataforma', plataforma)
         .use('/titulos', titulos)
         .use('/grupo', grupo)
         .use('/herdada', herdada)
@@ -265,5 +286,69 @@ describe('Módulo declarado × exigirModulo na cadeia (S2.2)', () => {
     const violacoes = violacoesDePermissao(appDeTeste(), [doModulo(caminho, 'bancario')], PREFIXO);
     expect(violacoes).toHaveLength(1);
     expect(violacoes[0]).toMatch(mensagem);
+  });
+});
+
+describe('Rotas admin_plataforma × exigirAdminPlataforma na cadeia (S2.3)', () => {
+  const daPlataforma = (
+    caminho: string,
+    extra: Omit<RotaDeTeste, 'caminho' | 'acesso'> = {},
+  ): RotaDocumentada =>
+    rotaDoModulo({ caminho: `/plataforma${caminho}`, acesso: 'admin_plataforma', ...extra });
+
+  it('nas rotas reais, toda rota admin_plataforma tem exigirAdminPlataforma e nenhuma permissão ou módulo', () => {
+    const doAdmin = ROTAS_DOCUMENTADAS.filter((r) => r.acesso === 'admin_plataforma');
+    expect(doAdmin.length).toBeGreaterThan(0);
+    for (const r of doAdmin) {
+      expect(r.permissao, r.operacao).toBeUndefined();
+      expect(r.modulo, r.operacao).toBeUndefined();
+    }
+    const app = comRegistroDeMontagem(() => new App(montarContainer(env)).montar());
+    expect(violacoesDePermissao(app, doAdmin, PREFIXO)).toEqual([]);
+  });
+
+  it('passa: exigirAdminPlataforma na leitura e antes da idempotência na escrita', () => {
+    const certas = [daPlataforma('/certa'), daPlataforma('/certa', { metodo: 'post' })];
+    expect(violacoesDePermissao(appDeTeste(), certas, PREFIXO)).toEqual([]);
+  });
+
+  it('falha: rota admin_plataforma sem exigirAdminPlataforma (livre ou só com contextoOrg)', () => {
+    const violacoes = violacoesDePermissao(
+      appDeTeste(),
+      [daPlataforma('/sem-admin'), daPlataforma('/so-contexto-org')],
+      PREFIXO,
+    );
+    expect(violacoes).toEqual([
+      expect.stringContaining('sem exigirAdminPlataforma'),
+      expect.stringContaining('sem exigirAdminPlataforma'),
+    ]);
+  });
+
+  it('falha: rota admin_plataforma que declara permissão de empresa (x-permissao)', () => {
+    const violacoes = violacoesDePermissao(
+      appDeTeste(),
+      [daPlataforma('/com-exigir', { permissao: 'titulos.ver' })],
+      PREFIXO,
+    );
+    expect(violacoes).toEqual([expect.stringContaining('admin_plataforma com permissao titulos.ver')]);
+  });
+
+  it('falha: rota admin_plataforma que declara módulo (x-modulo)', () => {
+    const violacoes = violacoesDePermissao(
+      appDeTeste(),
+      [daPlataforma('/com-modulo', { modulo: 'dre' })],
+      PREFIXO,
+    );
+    expect(violacoes).toEqual([expect.stringContaining('admin_plataforma com modulo dre')]);
+  });
+
+  it('falha: exigirAdminPlataforma sem declarar permissão ainda confere o exigir da cadeia', () => {
+    const violacoes = violacoesDePermissao(appDeTeste(), [daPlataforma('/com-exigir')], PREFIXO);
+    expect(violacoes).toEqual([expect.stringContaining('sem declarar permissao')]);
+  });
+
+  it('falha: rota de sessão comum com exigirAdminPlataforma na cadeia', () => {
+    const violacoes = violacoesDePermissao(appDeTeste(), [rota('/plataforma/certa')], PREFIXO);
+    expect(violacoes).toEqual([expect.stringContaining('exigirAdminPlataforma na cadeia de rota sessao')]);
   });
 });

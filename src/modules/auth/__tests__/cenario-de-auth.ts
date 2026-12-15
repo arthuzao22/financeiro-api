@@ -9,6 +9,7 @@ import { montarBase, type Base } from '../../../composicao/base.js';
 import { montarEquipe } from '../../../composicao/equipe.js';
 import { montarMiddlewares } from '../../../composicao/middlewares.js';
 import { montarModulosDaEmpresa, montarOrganizacoes } from '../../../composicao/organizacoes.js';
+import { montarPlataforma } from '../../../composicao/plataforma.js';
 import { montarSaude } from '../../../composicao/saude.js';
 import { montarSenha } from '../../../composicao/senha.js';
 import { montarContainer, type Container } from '../../../container.js';
@@ -124,6 +125,7 @@ export function novaAppCom(subst: Substitutos): Express {
       senha: montarSenha(base),
       organizacao: montarOrganizacoes(base),
       equipe: montarEquipe(base, auth.sessoes),
+      plataforma: montarPlataforma(base),
     },
     middlewares: montarMiddlewares(base, auth, null),
   };

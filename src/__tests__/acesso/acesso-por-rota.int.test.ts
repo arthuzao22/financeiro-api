@@ -1,6 +1,9 @@
 // S1.9 · suíte de acesso transversal (docs/03 S1.9, docs/04 P07): 401 sem sessão, 403 por papel e
 // 404 entre empresas em TODA rota do contrato. As rotas vêm de `rotasDoContrato()`: rota nova entra
 // sozinha. Os testes por módulo (ex.: equipe/acesso.int.test.ts) cobrem os detalhes de cada um.
+// S2.3 · rotas `x-somente-admin-plataforma`: fora do 404 entre empresas (o recurso é da plataforma);
+// 403 `somente_admin_plataforma` para todo papel de empresa; admin rebaixado ou desativado perde o
+// acesso na requisição seguinte.
 import type { Express } from 'express';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PAPEIS, type Papel } from '../../domain/permissoes/catalogo.js';
@@ -17,10 +20,26 @@ import {
 } from '../../modules/auth/__tests__/cenario-de-auth.js';
 import { novaChave } from '../../modules/auth/__tests__/cenario-de-senha.js';
 import { cenario, criarMembro } from '../../modules/equipe/__tests__/cenario-de-equipe.js';
+import {
+  criarAdmin,
+  desativarUsuario,
+  encerrarDono,
+  tirarAdminPlataforma,
+} from '../../modules/plataforma/__tests__/cenario-de-plataforma.js';
 import { fornecedorPara } from './fornecedores-de-recurso.js';
-import { chamar, chavesDoCorpo, matrizDePapeis, rotasDoContrato } from './matriz-de-acesso.js';
+import {
+  chamar,
+  chavesDoCorpo,
+  matrizDePapeis,
+  rotasComRecursoDeEmpresa,
+  rotasDoAdmin,
+  rotasDoContrato,
+} from './matriz-de-acesso.js';
 
-afterAll(encerrarTudo);
+afterAll(async () => {
+  await encerrarDono();
+  await encerrarTudo();
+});
 
 const ROTAS = rotasDoContrato();
 const AUTENTICADAS = ROTAS.filter((rota) => rota.autenticada);
@@ -28,7 +47,9 @@ const PUBLICAS = ROTAS.filter((rota) => !rota.autenticada);
 const CASOS = matrizDePapeis(ROTAS);
 const NEGADOS = CASOS.filter((caso) => !caso.permitido);
 const PERMITIDOS = CASOS.filter((caso) => caso.permitido);
-const COM_ID = ROTAS.filter((rota) => rota.autenticada && rota.parametrosDeCaminho.length > 0);
+const COM_ID = rotasComRecursoDeEmpresa(ROTAS);
+const DO_ADMIN = rotasDoAdmin(ROTAS);
+const PAPEIS_DO_ADMIN = DO_ADMIN.flatMap((rota) => PAPEIS.map((papel) => ({ rota, nome: rota.nome, papel })));
 
 function credenciaisDe(sessao: SessaoWeb): { sid: string; csrf: string } {
   return { sid: sessao.sid, csrf: sessao.csrf };
@@ -159,4 +180,90 @@ describe('S1.9 · 404 entre empresas em toda rota com id de recurso', () => {
       );
     },
   );
+});
+
+describe('S2.3 · rotas x-somente-admin-plataforma', () => {
+  let app: Express;
+  const sessoes = new Map<Papel, SessaoWeb>();
+
+  beforeAll(async () => {
+    app = novaApp();
+    const empresa = await criarEmpresa({ nome: 'Empresa comum' });
+    for (const papel of PAPEIS) {
+      const membro = await criarMembro(empresa, { papel });
+      sessoes.set(papel, await entrar(app, membro.email));
+    }
+  });
+
+  function sessaoDo(papel: Papel): SessaoWeb {
+    const sessao = sessoes.get(papel);
+    if (sessao === undefined) throw new Error(`sem sessão para ${papel}`);
+    return sessao;
+  }
+
+  /** Status e código de cada rota do admin, chamada com a sessão (CSRF certo, corpo mínimo). */
+  async function respostasDoAdmin(sessao: SessaoWeb): Promise<string[]> {
+    const linhas: string[] = [];
+    for (const rota of DO_ADMIN) {
+      const resposta = await chamar(app, rota, { credenciais: credenciaisDe(sessao) });
+      const codigo = resposta.status >= 400 ? erroDe(resposta).codigo : 'ok';
+      linhas.push(`${rota.nome} ${String(resposta.status)} ${codigo}`);
+    }
+    return linhas;
+  }
+
+  function todasCom(status: number, codigo: string): string[] {
+    return DO_ADMIN.map((rota) => `${rota.nome} ${String(status)} ${codigo}`);
+  }
+
+  it('o contrato tem rotas do admin e todas são autenticadas', () => {
+    expect(DO_ADMIN.length).toBeGreaterThan(0);
+    expect(DO_ADMIN.filter((rota) => !rota.autenticada)).toEqual([]);
+  });
+
+  it.each(DO_ADMIN)('$nome sem cookie → 401 nao_autenticado, só o erro', async (rota) => {
+    const resposta = await chamar(app, rota);
+    expect(resposta.status).toBe(401);
+    expect(erroDe(resposta).codigo).toBe('nao_autenticado');
+    expect(chavesDoCorpo(resposta)).toEqual(['erro']);
+  });
+
+  it.each(PAPEIS_DO_ADMIN)(
+    '$papel de empresa em $nome → 403 somente_admin_plataforma, sem dado nenhum',
+    async (caso) => {
+      const resposta = await chamar(app, caso.rota, { credenciais: credenciaisDe(sessaoDo(caso.papel)) });
+      expect(resposta.status).toBe(403);
+      expect(erroDe(resposta).codigo).toBe('somente_admin_plataforma');
+      expect(chavesDoCorpo(resposta)).toEqual(['erro']);
+    },
+  );
+
+  it('admin da plataforma ativo passa do 403 em toda rota do admin', async () => {
+    const admin = await criarAdmin();
+    const sessao = await entrar(app, admin.email);
+    const respostas = await respostasDoAdmin(sessao);
+    expect(respostas.filter((linha) => / (401|403) /.test(linha))).toEqual([]);
+  });
+
+  it('admin_plataforma=false depois do login → a requisição seguinte dá 403 em toda rota do admin', async () => {
+    const admin = await criarAdmin();
+    const sessao = await entrar(app, admin.email);
+    expect((await respostasDoAdmin(sessao)).filter((linha) => linha.includes(' 403 '))).toEqual([]);
+
+    await tirarAdminPlataforma(admin.id);
+
+    expect(await respostasDoAdmin(sessao)).toEqual(todasCom(403, 'somente_admin_plataforma'));
+  });
+
+  it('usuarios.ativo=false depois do login → a requisição seguinte é recusada (401 sessao_invalida)', async () => {
+    // A sessão de usuário inativo já cai no `autenticar` (auth_sessao_por_token só aceita usuário
+    // ativo), antes do `exigirAdminPlataforma`: recusa com 401, não 403. O `AND ativo` do
+    // middleware é a segunda barreira (coberto no teste de unidade do middleware).
+    const admin = await criarAdmin();
+    const sessao = await entrar(app, admin.email);
+
+    await desativarUsuario(admin.id);
+
+    expect(await respostasDoAdmin(sessao)).toEqual(todasCom(401, 'sessao_invalida'));
+  });
 });

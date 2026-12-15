@@ -14,7 +14,9 @@ import { contratoEmTexto } from '../../openapi/contrato.js';
 /**
  * S1.9 · matriz de acesso dirigida pelo contrato (docs/04 P07). As rotas vêm do contrato gerado
  * pelos `RotaDocumentada` (`contratoEmTexto`, o mesmo texto de `contrato/openapi.json`): rota nova
- * entra sozinha nas suítes de 401, 403 por papel e 404 entre empresas.
+ * entra sozinha nas suítes de 401, 403 por papel e 404 entre empresas. As rotas com
+ * `x-somente-admin-plataforma` (S2.3) não têm empresa: saem do 404 entre empresas e entram na
+ * suíte do 403 `somente_admin_plataforma`.
  */
 
 export const PREFIXO_API = '/api/v1';
@@ -29,6 +31,7 @@ const OperacaoDoContrato = z.looseObject({
   operationId: z.string(),
   security: z.array(z.record(z.string(), z.array(z.string()))).optional(),
   'x-permissao': z.string().optional(),
+  'x-modulo': z.string().optional(),
   'x-idempotente': z.boolean().optional(),
   'x-sem-idempotencia': z.string().optional(),
   'x-somente-admin-plataforma': z.boolean().optional(),
@@ -48,9 +51,12 @@ export interface RotaDoContrato {
   readonly caminho: string;
   /** Tem `security` (cookie de sessão); pública não tem. */
   readonly autenticada: boolean;
+  /** `x-somente-admin-plataforma`: só o admin da plataforma (rotas /plataforma, S2.3). */
   readonly somenteAdminPlataforma: boolean;
   /** `x-permissao`, como texto (pode ser de grupo). */
   readonly permissao: string | null;
+  /** `x-modulo`, como texto. */
+  readonly modulo: string | null;
   readonly idempotente: boolean;
   readonly escrita: boolean;
   /** Nomes dos `{param}` do caminho, na ordem. */
@@ -83,6 +89,7 @@ function rotaDe(caminho: string, metodo: MetodoDoContrato, bruta: unknown): Rota
     autenticada: (operacao.security ?? []).length > 0,
     somenteAdminPlataforma: operacao['x-somente-admin-plataforma'] === true,
     permissao: operacao['x-permissao'] ?? null,
+    modulo: operacao['x-modulo'] ?? null,
     idempotente: operacao['x-idempotente'] === true,
     escrita: !METODOS_SEGUROS.has(metodo),
     parametrosDeCaminho: parametrosDe(caminho),
@@ -201,4 +208,19 @@ export async function chamar(
 /** Chaves de topo do corpo: um erro traz só `erro` (nenhum `dados`, nenhum `meta`). */
 export function chavesDoCorpo(resposta: request.Response): string[] {
   return Object.keys(z.record(z.string(), z.unknown()).parse(resposta.body));
+}
+
+/** Rotas `x-somente-admin-plataforma` (S2.3): sem empresa, permissão de empresa nem módulo. */
+export function rotasDoAdmin(rotas: readonly RotaDoContrato[]): readonly RotaDoContrato[] {
+  return rotas.filter((rota) => rota.somenteAdminPlataforma);
+}
+
+/**
+ * Rotas com recurso de empresa no caminho (`{param}`), para o 404 entre empresas. As do admin da
+ * plataforma ficam de fora: o recurso delas (ex.: plano) é da plataforma, não de uma empresa.
+ */
+export function rotasComRecursoDeEmpresa(rotas: readonly RotaDoContrato[]): readonly RotaDoContrato[] {
+  return rotas.filter(
+    (rota) => rota.autenticada && !rota.somenteAdminPlataforma && rota.parametrosDeCaminho.length > 0,
+  );
 }

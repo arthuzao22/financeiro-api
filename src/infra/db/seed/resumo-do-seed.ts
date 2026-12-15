@@ -11,6 +11,8 @@ export interface ResumoDoSeed {
   readonly grupo: { readonly nome: string; readonly situacao: Situacao };
   readonly vinculosCriados: number;
   readonly vinculosDeGrupoCriados: number;
+  /** Planos da plataforma (S2.3, provisórios da P-01). */
+  readonly planos: readonly { readonly codigo: string; readonly situacao: Situacao }[];
 }
 
 /** Texto do resumo para o terminal. Nunca leva senha, hash nem documento. */
@@ -24,6 +26,8 @@ export function formatarResumo(resumo: ResumoDoSeed): string {
     ...resumo.usuarios.map((u) => `  - ${u.email} (${u.situacao})`),
     `Vínculos com empresa criados agora: ${String(resumo.vinculosCriados)}`,
     `Vínculos com grupo criados agora: ${String(resumo.vinculosDeGrupoCriados)}`,
+    'Planos (provisórios, P-01):',
+    ...resumo.planos.map((p) => `  - ${p.codigo} (${p.situacao})`),
   ];
   return `${linhas.join('\n')}\n`;
 }

@@ -127,6 +127,9 @@ const CODIGOS_DO_CONSOLIDADO: readonly string[] = [
   'sem_permissao',
 ];
 
+/** 403 de quem passa por `exigirAdminPlataforma` (rotas `acesso: 'admin_plataforma'`, S2.3). */
+const CODIGO_DO_ADMIN = 'somente_admin_plataforma';
+
 /** 403 de quem passa por `exigirModulo` (módulo fora dos sempre ativos). */
 const CODIGO_DO_MODULO = 'modulo_inativo';
 
@@ -135,17 +138,22 @@ function codigosDaPermissao(rota: RotaDocumentada): readonly string[] {
   return rota.permissao === 'grupo.consolidado.ver' ? CODIGOS_DO_CONSOLIDADO : CODIGOS_DE_EMPRESA;
 }
 
+function codigosDoAdmin(rota: RotaDocumentada): readonly string[] {
+  return rota.acesso === 'admin_plataforma' ? [CODIGO_DO_ADMIN] : [];
+}
+
 function codigosDoModulo(rota: RotaDocumentada): readonly string[] {
   return rota.modulo === undefined || ehSempreAtivo(rota.modulo) ? [] : [CODIGO_DO_MODULO];
 }
 
 /**
- * Rota com `permissao` ou com `modulo` fora dos sempre ativos: o 403 entra em `erros` e os códigos
+ * Rota `admin_plataforma` (`somente_admin_plataforma`), com `permissao` ou com `modulo` fora dos
+ * sempre ativos: o 403 entra em `erros` e os códigos
  * do contexto de acesso (e `modulo_inativo`) entram em `codigos[403]`, antes dos que a rota
  * declarou (sem repetir). A rota não precisa listá-los.
  */
 function comCodigosDeAcesso(rota: RotaDocumentada): RotaDocumentada {
-  const deAcesso = [...codigosDaPermissao(rota), ...codigosDoModulo(rota)];
+  const deAcesso = [...codigosDoAdmin(rota), ...codigosDaPermissao(rota), ...codigosDoModulo(rota)];
   if (deAcesso.length === 0) return rota;
   const { PROIBIDO } = StatusHttp;
   const proibido = [...new Set([...deAcesso, ...(rota.codigos?.[PROIBIDO] ?? [])])];
