@@ -154,6 +154,8 @@ Portão S0: aprovado em 12/12/2026, com ressalva. `/api/v1/saude` respondeu `ok`
 
 **Portão S1:** login e troca de empresa funcionando; contrato com `auth`, `organizacao` e `equipe` — **o painel já pode começar o app shell e o login**.
 
+Portão S1: aprovado em 14/12/2026. S1.1–S1.9 prontas; verificação completa verde no `main` (1397 unidade, 662 integração); 4 migrations (`identidade`, `identidade_protecoes`, `identidade_convite`, `equipe_convidados`) só no banco local; 15 rotas nas tags `Autenticação`, `Organização` e `Equipe`. Decisões D26–D32. Ressalvas: CI no GitHub ainda sem push; Node local 20 (CI 22); a suspensão de empresa pela plataforma deve revogar as sessões em massa (S2.4). Para a S2: P-19 (2FA do admin da plataforma) entra na S2.4; P-01 e P-16 decididas até o portão S2.
+
 ### S2 — Plataforma, planos e módulos
 
 - [ ] **S2.1 Migration 03 `plataforma_planos`.** Ver a tabela. `assinaturas_plataforma` adaptada do ZGo: `plano_id`, `mensalidade`, `modulos_extra[]`, vigência, dia de vencimento e titular `organizacao_id` **ou** `grupo_id` (`CHECK` de exatamente um; exclusion constraint contra vigências sobrepostas do mesmo titular — D16). `faturas_plataforma` com o mesmo titular.
