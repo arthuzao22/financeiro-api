@@ -12,6 +12,8 @@ const JANELA_MS = MINUTOS_DA_JANELA * MS_POR_MINUTO;
 /** Valores do ZGo (`limitarLogin`): 30 tentativas por IP e 10 por e-mail a cada 15 min. */
 const TENTATIVAS_POR_IP = 30;
 const TENTATIVAS_POR_EMAIL = 10;
+/** 2FA (S2.4a, D36): 5 tentativas de código a cada 15 min por usuário. */
+const TENTATIVAS_DE_SEGUNDO_FATOR = 5;
 /** Tamanho máximo de um e-mail (RFC 5321): o resto não muda o balde. */
 const TAMANHO_MAXIMO_EMAIL = 254;
 
@@ -145,6 +147,21 @@ export function limitarLinkDeSenha(armazem: ArmazemDeLimites | null = null): Req
     nome: 'link-senha-ip',
     limit: TENTATIVAS_POR_IP,
     keyGenerator: porIpDoCliente,
+  };
+  return [limite(regra, armazem)];
+}
+
+/**
+ * Rotas que conferem código do 2FA (confirmar o cadastro, verificar, regenerar os códigos): um
+ * balde por usuário da sessão (vem depois do `autenticar`), 5 tentativas a cada 15 min, somando as
+ * três rotas. Estourado, 429 `limite_excedido`; Valkey fora, 503 `limite_indisponivel` (fechado).
+ */
+export function limitarSegundoFator(armazem: ArmazemDeLimites | null = null): RequestHandler[] {
+  const regra = {
+    ...baseDaJanela,
+    nome: 'segundo-fator-usuario',
+    limit: TENTATIVAS_DE_SEGUNDO_FATOR,
+    keyGenerator: (req: Request): string => `usuario:${req.sessao?.usuarioId ?? ''}`,
   };
   return [limite(regra, armazem)];
 }

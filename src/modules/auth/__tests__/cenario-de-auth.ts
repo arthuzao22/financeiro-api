@@ -11,6 +11,7 @@ import { montarMiddlewares } from '../../../composicao/middlewares.js';
 import { montarModulosDaEmpresa, montarOrganizacoes } from '../../../composicao/organizacoes.js';
 import { montarPlataforma } from '../../../composicao/plataforma.js';
 import { montarSaude } from '../../../composicao/saude.js';
+import { montarSegundoFator } from '../../../composicao/segundo-fator.js';
 import { montarSenha } from '../../../composicao/senha.js';
 import { montarContainer, type Container } from '../../../container.js';
 import { PoliticaDeBloqueio } from '../../../domain/autenticacao/politica-de-bloqueio.js';
@@ -109,7 +110,7 @@ function montarAuthCom(base: Base, subst: Substitutos): PecasAuth {
   const seguro = subst.seguro ?? false;
   const cookies = nomesDeCookies(seguro);
   const controller = new WebAuthController(new WebAuthService(deps), { seguro, nomes: cookies });
-  return { controller, sessoes, csrf, cookies };
+  return { controller, sessoes, csrf, cookies, segundoFator: montarSegundoFator(base) };
 }
 
 export function novaAppCom(subst: Substitutos): Express {
@@ -123,6 +124,7 @@ export function novaAppCom(subst: Substitutos): Express {
       saude: montarSaude(base.banco, null),
       auth: auth.controller,
       senha: montarSenha(base),
+      segundoFator: auth.segundoFator.controller,
       organizacao: montarOrganizacoes(base),
       equipe: montarEquipe(base, auth.sessoes),
       plataforma: montarPlataforma(base),

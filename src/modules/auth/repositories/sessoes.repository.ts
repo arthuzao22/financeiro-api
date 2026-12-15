@@ -101,6 +101,26 @@ export class SessoesRepository {
          AND revogada_em IS NULL`;
   }
 
+  /**
+   * Segundo fator confirmado nesta sessão (S2.4a): `segundo_fator_em` só passa de nulo para um
+   * valor (trigger). Já marcada ou revogada: não muda nada.
+   */
+  async marcarSegundoFator(tx: Tx, sessaoId: string): Promise<void> {
+    await tx.sessao.updateMany({
+      where: { id: sessaoId, revogadaEm: null, segundoFatorEm: null },
+      data: { segundoFatorEm: new Date() },
+    });
+  }
+
+  /** A sessão já confirmou o segundo fator? (`false` também se não existe ou foi revogada.) */
+  async segundoFatorConfirmado(tx: Tx, sessaoId: string): Promise<boolean> {
+    const sessao = await tx.sessao.findFirst({
+      where: { id: sessaoId, revogadaEm: null },
+      select: { segundoFatorEm: true },
+    });
+    return (sessao?.segundoFatorEm ?? null) !== null;
+  }
+
   /** `false` se a sessão foi revogada no meio do caminho (corrida com o logout). */
   async definirOrganizacao(tx: Tx, troca: TrocaDeOrganizacao): Promise<boolean> {
     const { count } = await tx.sessao.updateMany({

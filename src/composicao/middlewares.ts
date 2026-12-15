@@ -11,6 +11,7 @@ import { exigirCsrf } from '../middlewares/csrf.js';
 import { exigir } from '../middlewares/exigir.js';
 import { exigirAdminPlataforma } from '../middlewares/exigir-admin-plataforma.js';
 import { exigirModulo } from '../middlewares/exigir-modulo.js';
+import { exigirSegundoFator } from '../middlewares/exigir-segundo-fator.js';
 import { idempotencia } from '../middlewares/idempotencia.js';
 import {
   type ArmazemDeLimites,
@@ -18,6 +19,7 @@ import {
   limitarGeral,
   limitarLinkDeSenha,
   limitarLogin,
+  limitarSegundoFator,
 } from '../middlewares/rate-limit.js';
 import type { PecasAuth } from './auth.js';
 import type { Base } from './base.js';
@@ -55,6 +57,12 @@ export interface MiddlewaresContainer {
    * da sessão não é admin da plataforma ativo (relido no banco a cada requisição); `req.admin`.
    */
   readonly exigirAdminPlataforma: RequestHandler;
+  /**
+   * 2FA do admin (S2.4a, D36), logo depois do `exigirAdminPlataforma`: 403
+   * `segundo_fator_nao_cadastrado` sem cadastro ativo; 403 `segundo_fator_exigido` com a sessão
+   * ainda não confirmada. Relido no banco a cada requisição.
+   */
+  readonly exigirSegundoFator: RequestHandler;
   /** Mutações de empresa: a chave vale para o usuário na empresa ativa; depois de `exigir`. */
   readonly idempotencia: RequestHandler;
   /** Rotas de identidade e /plataforma (sem empresa ativa): a chave vale para o usuário. */
@@ -63,6 +71,8 @@ export interface MiddlewaresContainer {
   readonly limitarEsqueciSenha: readonly RequestHandler[];
   /** Redefinir senha e aceitar convite (token do link). */
   readonly limitarLinkDeSenha: readonly RequestHandler[];
+  /** Rotas do 2FA que conferem código: 5 a cada 15 min por usuário. */
+  readonly limitarSegundoFator: readonly RequestHandler[];
 }
 
 /** Com Valkey, a contagem é compartilhada entre as instâncias; sem ele, fica na memória. */
@@ -91,10 +101,12 @@ export function montarMiddlewares(
     exigirModulo,
     exigir,
     exigirAdminPlataforma: exigirAdminPlataforma(montarLeitorDeAdmin(base)),
+    exigirSegundoFator: exigirSegundoFator(auth.segundoFator.service),
     idempotencia: idempotencia(chaves),
     idempotenciaDeIdentidade: idempotencia(chaves, { exigeEmpresa: false }),
     limitarLogin: limitarLogin(armazem),
     limitarEsqueciSenha: limitarEsqueciSenha(armazem),
     limitarLinkDeSenha: limitarLinkDeSenha(armazem),
+    limitarSegundoFator: limitarSegundoFator(armazem),
   };
 }

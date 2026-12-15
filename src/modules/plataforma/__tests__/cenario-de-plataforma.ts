@@ -1,6 +1,18 @@
+import type { Express } from 'express';
 import pg from 'pg';
+import request from 'supertest';
+import { z } from 'zod';
+import { Totp } from '../../../domain/autenticacao/totp.js';
+import { GeradorDeAleatoriosNode } from '../../../infra/cripto/gerador-de-aleatorios-node.js';
 import { novoUuidV7 } from '../../../infra/ids/uuid-v7.js';
-import { banco, criarUsuario } from '../../auth/__tests__/cenario-de-auth.js';
+import { TokenOpaco } from '../../../infra/seguranca/token-opaco.js';
+import {
+  banco,
+  criarUsuario,
+  entrar,
+  PREFIXO,
+  type SessaoWeb,
+} from '../../auth/__tests__/cenario-de-auth.js';
 
 /**
  * S2.3 · cenário do admin da plataforma para os testes de integração. `admin_plataforma` fica fora
@@ -65,4 +77,63 @@ export async function planoDaAssinatura(assinaturaId: string): Promise<string> {
     tx.assinaturaPlataforma.findUniqueOrThrow({ where: { id: assinaturaId }, select: { planoId: true } }),
   );
   return planoId;
+}
+
+const totp = new Totp(new GeradorDeAleatoriosNode());
+
+const Situacao = z.object({ dados: z.object({ cadastrado: z.boolean() }) });
+const Cadastro = z.object({ dados: z.object({ segredo: z.string() }) });
+
+async function situacaoDoSegundoFator(app: Express, sessao: SessaoWeb): Promise<boolean> {
+  const resposta = await request(app).get(`${PREFIXO}/segundo-fator`).set('Cookie', `sid=${sessao.sid}`);
+  return Situacao.parse(resposta.body).dados.cadastrado;
+}
+
+function postar(app: Express, sessao: SessaoWeb, caminho: string): request.Test {
+  return request(app)
+    .post(`${PREFIXO}/segundo-fator${caminho}`)
+    .set('Cookie', `sid=${sessao.sid}`)
+    .set('X-CSRF-Token', sessao.csrf);
+}
+
+/** Cadastro pela API (cadastro + confirmar com o TOTP do passo atual): ativa e confirma a sessão. */
+async function cadastrarSegundoFator(app: Express, sessao: SessaoWeb): Promise<void> {
+  const cadastro = await postar(app, sessao, '/cadastro').send({});
+  const { segredo } = Cadastro.parse(cadastro.body).dados;
+  const codigo = totp.codigoNoPasso(segredo, totp.passoEm(new Date()));
+  const confirmado = await postar(app, sessao, '/cadastro/confirmar').send({ codigo });
+  if (confirmado.status !== 200) {
+    throw new Error(`2FA não confirmou: ${String(confirmado.status)} ${JSON.stringify(confirmado.body)}`);
+  }
+}
+
+/** Marca a sessão como confirmada, como o sistema faria (o `verificar` reusaria o mesmo passo). */
+async function marcarSessaoConfirmada(sessao: SessaoWeb): Promise<void> {
+  const tokenHash = TokenOpaco.hash(sessao.sid);
+  await banco.comSistema(async (tx) =>
+    tx.sessao.updateMany({
+      where: { tokenHash, segundoFatorEm: null },
+      data: { segundoFatorEm: new Date() },
+    }),
+  );
+}
+
+/**
+ * S2.4a · o admin da plataforma precisa da sessão confirmada pelo 2FA. Sem cadastro: cadastra e
+ * confirma pela API (a sessão sai confirmada). Já cadastrado (outro login do mesmo admin): marca a
+ * sessão no banco.
+ */
+export async function confirmarSegundoFator(app: Express, sessao: SessaoWeb): Promise<void> {
+  if (await situacaoDoSegundoFator(app, sessao)) {
+    await marcarSessaoConfirmada(sessao);
+    return;
+  }
+  await cadastrarSegundoFator(app, sessao);
+}
+
+/** Login do admin da plataforma com o 2FA já confirmado na sessão. */
+export async function entrarComoAdmin(app: Express, email: string): Promise<SessaoWeb> {
+  const sessao = await entrar(app, email);
+  await confirmarSegundoFator(app, sessao);
+  return sessao;
 }

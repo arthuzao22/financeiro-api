@@ -53,6 +53,14 @@ const MUTACOES_SEM_IDEMPOTENCIA: readonly string[] = [
   'auth.esqueciSenha',
   'auth.redefinirSenha',
   'auth.aceitarConvite',
+  // S2.4a (D36): devolvem segredo TOTP ou códigos de recuperação em claro uma única vez; a
+  // idempotência guardaria a resposta (`.claude/rules/api.md`: rota que devolve segredo não usa).
+  'auth.segundoFator.iniciarCadastro',
+  'auth.segundoFator.confirmarCadastro',
+  'auth.segundoFator.regenerarCodigos',
+  // S2.4a (D36): o corpo traz o código do 2FA; o anti-replay já existe (passo TOTP usado uma vez,
+  // código de recuperação consumido), e a chave guardaria o pedido com o código.
+  'auth.segundoFator.verificar',
 ];
 
 function cabecalhoDeIdempotencia(operacao: z.infer<typeof Operacao>): z.infer<typeof Parametro> | undefined {

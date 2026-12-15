@@ -367,6 +367,9 @@ describe('GeradorOpenApi', () => {
   });
 
   describe('403 somente_admin_plataforma em rota admin_plataforma (S2.3)', () => {
+    /** Os 403 do contexto do admin: o `exigirAdminPlataforma` e o 2FA (S2.4a, D36). */
+    const DO_ADMIN = ['somente_admin_plataforma', 'segundo_fator_nao_cadastrado', 'segundo_fator_exigido'];
+
     const base: RotaDocumentada = {
       metodo: 'post',
       caminho: '/plataforma/itens',
@@ -385,31 +388,31 @@ describe('GeradorOpenApi', () => {
       return z.record(z.string(), z.unknown()).parse(doc.paths[rota.caminho]?.[rota.metodo]?.responses);
     }
 
-    it('sem 403 declarado: o gerador acrescenta o 403 com x-codigos [somente_admin_plataforma]', () => {
+    it('sem 403 declarado: o gerador acrescenta o 403 com os códigos do admin e do 2FA', () => {
       const geradas = respostas(base);
       expect(Object.keys(geradas).sort()).toEqual(['200', '400', '403', '500']);
       expect(geradas['403']).toMatchObject({
-        'x-codigos': ['somente_admin_plataforma'],
+        'x-codigos': DO_ADMIN,
         content: { 'application/json': { schema: { $ref: '#/components/schemas/Erro' } } },
       });
     });
 
-    it('403 declarado com csrf_invalido: somente_admin_plataforma vem antes, sem repetir', () => {
+    it('403 declarado com csrf_invalido: os códigos do admin vêm antes, sem repetir', () => {
       const rota: RotaDocumentada = {
         ...base,
         erros: [400, 403],
         codigos: { 403: ['csrf_invalido', 'somente_admin_plataforma'] },
       };
       expect(respostas(rota)['403']).toMatchObject({
-        'x-codigos': ['somente_admin_plataforma', 'csrf_invalido'],
+        'x-codigos': [...DO_ADMIN, 'csrf_invalido'],
       });
     });
 
-    it('a rota admin do contrato de exemplo também leva o 403 com o código', () => {
+    it('a rota admin do contrato de exemplo também leva o 403 com os códigos', () => {
       const geradas = z
         .record(z.string(), z.unknown())
         .parse(operacao('/plataforma/empresas/{id}', 'patch').responses);
-      expect(geradas['403']).toMatchObject({ 'x-codigos': ['somente_admin_plataforma'] });
+      expect(geradas['403']).toMatchObject({ 'x-codigos': DO_ADMIN });
     });
 
     it('rota de sessão comum nunca recebe somente_admin_plataforma', () => {

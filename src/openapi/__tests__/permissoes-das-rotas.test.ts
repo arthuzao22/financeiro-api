@@ -10,10 +10,12 @@ import { ArmazemDeIdempotenciaEmMemoria } from '../../infra/idempotencia/__tests
 import { exigir } from '../../middlewares/exigir.js';
 import { exigirAdminPlataforma } from '../../middlewares/exigir-admin-plataforma.js';
 import { exigirModulo } from '../../middlewares/exigir-modulo.js';
+import { exigirSegundoFator } from '../../middlewares/exigir-segundo-fator.js';
 import { LeitorDeModulosEmMemoria } from '../../middlewares/__tests__/leitor-de-modulos-em-memoria.js';
 import { idempotencia } from '../../middlewares/idempotencia.js';
 import type { RotaDocumentada } from '../../shared/http/documentacao.js';
 import type { LeitorDeAdmin } from '../../shared/http/leitor-de-admin.js';
+import type { LeitorDeSegundoFator } from '../../shared/http/leitor-de-segundo-fator.js';
 import { ROTAS_DOCUMENTADAS } from '../contrato.js';
 import { violacoesDePermissao } from './permissoes-das-rotas.js';
 import { comRegistroDeMontagem, rotasComCadeia } from './rotas-do-express.js';
@@ -30,6 +32,11 @@ const leitor = LeitorDeModulosEmMemoria.comTodos();
 
 /** Ninguém é admin: o teste só olha a cadeia, nunca chama a rota. */
 const leitorDeAdmin: LeitorDeAdmin = { ehAdminAtivo: async () => Promise.resolve(false) };
+
+/** Ninguém confirmou o 2FA: o teste só olha a cadeia, nunca chama a rota. */
+const leitorDe2fa: LeitorDeSegundoFator = {
+  situacao: async () => Promise.resolve({ cadastroAtivo: false, sessaoConfirmada: false }),
+};
 
 const vazio: RequestHandler = (_req, res) => {
   res.end();
@@ -118,13 +125,16 @@ function appDeTeste(): express.Express {
       )
       .get('/sempre-ativo', contextoOrg(leitor), exigirModulo('nucleo'), exigir('cadastros.ver'), vazio)
       .get('/so-contexto', contextoOrg(leitor), exigir('cadastros.ver'), vazio);
-    const admin = exigirAdminPlataforma(leitorDeAdmin);
+    const soAdmin = exigirAdminPlataforma(leitorDeAdmin);
+    const admin = [soAdmin, exigirSegundoFator(leitorDe2fa)];
     const plataforma = Router()
-      .get('/certa', admin, vazio)
-      .post('/certa', admin, idem, vazio)
+      .get('/certa', ...admin, vazio)
+      .post('/certa', ...admin, idem, vazio)
       .get('/sem-admin', vazio)
-      .get('/com-exigir', admin, exigir('titulos.ver'), vazio)
-      .get('/com-modulo', admin, exigirModulo('dre'), vazio)
+      .get('/sem-2fa', soAdmin, vazio)
+      .post('/2fa-depois-da-idempotencia', soAdmin, idem, exigirSegundoFator(leitorDe2fa), vazio)
+      .get('/com-exigir', ...admin, exigir('titulos.ver'), vazio)
+      .get('/com-modulo', ...admin, exigirModulo('dre'), vazio)
       .get('/so-contexto-org', contextoOrg(leitor), vazio);
     return express().use(
       PREFIXO,
@@ -321,6 +331,18 @@ describe('Rotas admin_plataforma × exigirAdminPlataforma na cadeia (S2.3)', () 
     expect(violacoes).toEqual([
       expect.stringContaining('sem exigirAdminPlataforma'),
       expect.stringContaining('sem exigirAdminPlataforma'),
+    ]);
+  });
+
+  it('falha: rota admin_plataforma sem exigirSegundoFator logo depois do admin (S2.4a)', () => {
+    const violacoes = violacoesDePermissao(
+      appDeTeste(),
+      [daPlataforma('/sem-2fa'), daPlataforma('/2fa-depois-da-idempotencia', { metodo: 'post' })],
+      PREFIXO,
+    );
+    expect(violacoes).toEqual([
+      expect.stringContaining('sem exigirSegundoFator'),
+      expect.stringContaining('sem exigirSegundoFator'),
     ]);
   });
 

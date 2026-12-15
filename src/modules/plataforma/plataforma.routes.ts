@@ -8,6 +8,8 @@ export interface MiddlewaresPlataforma {
   readonly autenticar: RequestHandler;
   readonly csrf: RequestHandler;
   readonly exigirAdminPlataforma: RequestHandler;
+  /** 2FA do admin (S2.4a, D36): logo depois do `exigirAdminPlataforma`. */
+  readonly exigirSegundoFator: RequestHandler;
   /** Sem empresa ativa: a chave vale para o usuário (`idempotenciaDeIdentidade`). */
   readonly idempotencia: RequestHandler;
 }
@@ -18,10 +20,11 @@ export interface ControllersPlataforma {
 
 /**
  * /plataforma (S2.3): só o admin da plataforma, sem empresa ativa, sem permissão de empresa e sem
- * módulo do plano. `autenticar → csrf → exigirAdminPlataforma → idempotencia (escritas) → handler`.
+ * módulo do plano. `autenticar → csrf → exigirAdminPlataforma → exigirSegundoFator (S2.4a) →
+ * idempotencia (escritas) → handler`.
  */
 export function rotasPlataforma(c: ControllersPlataforma, m: MiddlewaresPlataforma): Router {
-  const acesso = [m.autenticar, m.csrf, m.exigirAdminPlataforma];
+  const acesso = [m.autenticar, m.csrf, m.exigirAdminPlataforma, m.exigirSegundoFator];
   const escrita = [...acesso, m.idempotencia];
   return Router()
     .get('/planos', ...acesso, c.planos.listar)

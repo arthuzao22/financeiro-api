@@ -24,6 +24,7 @@ import {
   criarAdmin,
   desativarUsuario,
   encerrarDono,
+  entrarComoAdmin,
   tirarAdminPlataforma,
 } from '../../modules/plataforma/__tests__/cenario-de-plataforma.js';
 import { fornecedorPara } from './fornecedores-de-recurso.js';
@@ -240,14 +241,14 @@ describe('S2.3 · rotas x-somente-admin-plataforma', () => {
 
   it('admin da plataforma ativo passa do 403 em toda rota do admin', async () => {
     const admin = await criarAdmin();
-    const sessao = await entrar(app, admin.email);
+    const sessao = await entrarComoAdmin(app, admin.email);
     const respostas = await respostasDoAdmin(sessao);
     expect(respostas.filter((linha) => / (401|403) /.test(linha))).toEqual([]);
   });
 
   it('admin_plataforma=false depois do login → a requisição seguinte dá 403 em toda rota do admin', async () => {
     const admin = await criarAdmin();
-    const sessao = await entrar(app, admin.email);
+    const sessao = await entrarComoAdmin(app, admin.email);
     expect((await respostasDoAdmin(sessao)).filter((linha) => linha.includes(' 403 '))).toEqual([]);
 
     await tirarAdminPlataforma(admin.id);
@@ -260,7 +261,7 @@ describe('S2.3 · rotas x-somente-admin-plataforma', () => {
     // ativo), antes do `exigirAdminPlataforma`: recusa com 401, não 403. O `AND ativo` do
     // middleware é a segunda barreira (coberto no teste de unidade do middleware).
     const admin = await criarAdmin();
-    const sessao = await entrar(app, admin.email);
+    const sessao = await entrarComoAdmin(app, admin.email);
 
     await desativarUsuario(admin.id);
 

@@ -9,6 +9,7 @@ import { montarSenha } from './composicao/senha.js';
 import type { Env } from './config/env.js';
 import type { ConexaoRedis } from './infra/redis/conexao-redis.js';
 import type { SenhaController } from './modules/auth/controllers/senha.controller.js';
+import type { SegundoFatorController } from './modules/auth/controllers/segundo-fator.controller.js';
 import type { WebAuthController } from './modules/auth/controllers/web-auth.controller.js';
 import type { EquipeController } from './modules/equipe/controllers/equipe.controller.js';
 import type { OrganizacaoController } from './modules/organizacoes/controllers/organizacao.controller.js';
@@ -24,6 +25,8 @@ export interface Container extends Base {
     readonly auth: WebAuthController;
     /** Esqueci a senha, redefinir e aceitar convite (S1.4). */
     readonly senha: SenhaController;
+    /** 2FA do próprio usuário (S2.4a). */
+    readonly segundoFator: SegundoFatorController;
     /** Dados da empresa ativa (S1.6). */
     readonly organizacao: OrganizacaoController;
     /** Vínculos da empresa ativa: convite, papel, suspensão (S1.7). */
@@ -45,6 +48,7 @@ export function montarContainer(env: Env): Container {
       saude: montarSaude(base.banco, redis),
       auth: auth.controller,
       senha: montarSenha(base),
+      segundoFator: auth.segundoFator.controller,
       organizacao: montarOrganizacoes(base),
       equipe: montarEquipe(base, auth.sessoes),
       plataforma: montarPlataforma(base),

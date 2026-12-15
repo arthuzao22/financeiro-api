@@ -1879,6 +1879,757 @@
         }
       }
     },
+    "/auth/segundo-fator": {
+      "get": {
+        "operationId": "auth.segundoFator.obter",
+        "tags": [
+          "Autenticação"
+        ],
+        "summary": "Situação do 2FA do usuário e se a sessão atual já o confirmou (nunca o segredo)",
+        "security": [
+          {
+            "cookieSessao": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "object",
+                      "properties": {
+                        "cadastrado": {
+                          "type": "boolean",
+                          "description": "2FA ativado (cadastro pendente conta como false)"
+                        },
+                        "ativadoEm": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "date-time",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "codigosRestantes": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991,
+                          "description": "Códigos de recuperação ainda não usados"
+                        },
+                        "sessaoConfirmada": {
+                          "type": "boolean",
+                          "description": "A sessão atual já confirmou o segundo fator"
+                        }
+                      },
+                      "required": [
+                        "cadastrado",
+                        "ativadoEm",
+                        "codigosRestantes",
+                        "sessaoConfirmada"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou sessão expirada (nao_autenticado). Códigos desta rota: nao_autenticado, sessao_invalida",
+            "x-codigos": [
+              "nao_autenticado",
+              "sessao_invalida"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas (limite_excedido). Códigos desta rota: limite_excedido",
+            "x-codigos": [
+              "limite_excedido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro interno (erro_interno); o detalhe fica no log com o requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/segundo-fator/cadastro": {
+      "post": {
+        "operationId": "auth.segundoFator.iniciarCadastro",
+        "tags": [
+          "Autenticação"
+        ],
+        "summary": "Gera um segredo TOTP novo (pendente) e devolve o segredo e a otpauthUri uma única vez. Um cadastro pendente anterior é substituído; com o 2FA já ativo, 409",
+        "security": [
+          {
+            "cookieSessao": [],
+            "csrf": []
+          }
+        ],
+        "x-idempotente": false,
+        "x-sem-idempotencia": "a resposta traz segredo ou códigos em claro uma única vez; guardá-la para replay os exporia",
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "object",
+                      "properties": {
+                        "segredo": {
+                          "type": "string",
+                          "description": "Segredo TOTP em Base32 (mostrado uma única vez)"
+                        },
+                        "otpauthUri": {
+                          "type": "string",
+                          "description": "otpauth://totp/ZFlow:<e-mail>?... para o QR code (uma única vez)"
+                        }
+                      },
+                      "required": [
+                        "segredo",
+                        "otpauthUri"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou sessão expirada (nao_autenticado). Códigos desta rota: nao_autenticado, sessao_invalida",
+            "x-codigos": [
+              "nao_autenticado",
+              "sessao_invalida"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão (sem_permissao, csrf_invalido, sem_organizacao_ativa, modulo_inativo e códigos específicos). Códigos desta rota: csrf_invalido",
+            "x-codigos": [
+              "csrf_invalido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Estado alterado por outra requisição ou chave de idempotência reutilizada. Códigos desta rota: segundo_fator_ja_ativo",
+            "x-codigos": [
+              "segundo_fator_ja_ativo"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas (limite_excedido). Códigos desta rota: limite_excedido",
+            "x-codigos": [
+              "limite_excedido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro interno (erro_interno); o detalhe fica no log com o requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/segundo-fator/cadastro/confirmar": {
+      "post": {
+        "operationId": "auth.segundoFator.confirmarCadastro",
+        "tags": [
+          "Autenticação"
+        ],
+        "summary": "Primeiro código do app: ativa o 2FA, confirma a sessão atual e devolve os 10 códigos de recuperação uma única vez. 5 tentativas a cada 15 min por usuário",
+        "security": [
+          {
+            "cookieSessao": [],
+            "csrf": []
+          }
+        ],
+        "x-idempotente": false,
+        "x-sem-idempotencia": "a resposta traz segredo ou códigos em claro uma única vez; guardá-la para replay os exporia",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "codigo": {
+                    "type": "string",
+                    "pattern": "^\\d{6}$",
+                    "description": "Código de 6 dígitos do app autenticador"
+                  }
+                },
+                "required": [
+                  "codigo"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "object",
+                      "properties": {
+                        "sessaoConfirmada": {
+                          "type": "boolean",
+                          "const": true
+                        },
+                        "codigosRecuperacao": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "10 códigos de uso único (xxxxx-xxxxx), mostrados uma única vez; o banco guarda só o hash"
+                        }
+                      },
+                      "required": [
+                        "sessaoConfirmada",
+                        "codigosRecuperacao"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos (validacao, json_invalido). Códigos desta rota: validacao",
+            "x-codigos": [
+              "validacao"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou sessão expirada (nao_autenticado). Códigos desta rota: nao_autenticado, sessao_invalida",
+            "x-codigos": [
+              "nao_autenticado",
+              "sessao_invalida"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão (sem_permissao, csrf_invalido, sem_organizacao_ativa, modulo_inativo e códigos específicos). Códigos desta rota: csrf_invalido",
+            "x-codigos": [
+              "csrf_invalido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Estado alterado por outra requisição ou chave de idempotência reutilizada. Códigos desta rota: segundo_fator_sem_cadastro_pendente",
+            "x-codigos": [
+              "segundo_fator_sem_cadastro_pendente"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra de negócio recusou (regra_violada e códigos específicos). Códigos desta rota: codigo_invalido",
+            "x-codigos": [
+              "codigo_invalido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas (limite_excedido). Códigos desta rota: limite_excedido",
+            "x-codigos": [
+              "limite_excedido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro interno (erro_interno); o detalhe fica no log com o requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Serviço indisponível no momento. Códigos desta rota: limite_indisponivel",
+            "x-codigos": [
+              "limite_indisponivel"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/segundo-fator/verificar": {
+      "post": {
+        "operationId": "auth.segundoFator.verificar",
+        "tags": [
+          "Autenticação"
+        ],
+        "summary": "Confirma a sessão atual com o código do app (cada código vale uma vez) ou com um código de recuperação (consumido). Sessão já confirmada: só 200. 5 tentativas a cada 15 min por usuário",
+        "security": [
+          {
+            "cookieSessao": [],
+            "csrf": []
+          }
+        ],
+        "x-idempotente": false,
+        "x-sem-idempotencia": "o corpo traz o código (guardá-lo na chave de idempotência o exporia); o anti-replay já existe: cada passo TOTP vale uma vez e o código de recuperação é consumido",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "codigo": {
+                    "type": "string",
+                    "pattern": "^\\d{6}$",
+                    "description": "Código de 6 dígitos do app autenticador"
+                  },
+                  "codigoRecuperacao": {
+                    "description": "Um dos 10 códigos de recuperação (uso único), ex.: abcde-fghjk",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 20
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "object",
+                      "properties": {
+                        "sessaoConfirmada": {
+                          "type": "boolean",
+                          "const": true
+                        },
+                        "codigosRestantes": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "sessaoConfirmada",
+                        "codigosRestantes"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos (validacao, json_invalido). Códigos desta rota: validacao",
+            "x-codigos": [
+              "validacao"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou sessão expirada (nao_autenticado). Códigos desta rota: nao_autenticado, sessao_invalida",
+            "x-codigos": [
+              "nao_autenticado",
+              "sessao_invalida"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão (sem_permissao, csrf_invalido, sem_organizacao_ativa, modulo_inativo e códigos específicos). Códigos desta rota: csrf_invalido",
+            "x-codigos": [
+              "csrf_invalido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Estado alterado por outra requisição ou chave de idempotência reutilizada. Códigos desta rota: segundo_fator_nao_cadastrado",
+            "x-codigos": [
+              "segundo_fator_nao_cadastrado"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra de negócio recusou (regra_violada e códigos específicos). Códigos desta rota: codigo_invalido",
+            "x-codigos": [
+              "codigo_invalido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas (limite_excedido). Códigos desta rota: limite_excedido",
+            "x-codigos": [
+              "limite_excedido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro interno (erro_interno); o detalhe fica no log com o requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Serviço indisponível no momento. Códigos desta rota: limite_indisponivel",
+            "x-codigos": [
+              "limite_indisponivel"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/segundo-fator/codigos-de-recuperacao": {
+      "post": {
+        "operationId": "auth.segundoFator.regenerarCodigos",
+        "tags": [
+          "Autenticação"
+        ],
+        "summary": "Com um código válido do app, troca a lista de códigos de recuperação (a anterior deixa de valer) e devolve os 10 novos uma única vez. 5 tentativas a cada 15 min por usuário",
+        "security": [
+          {
+            "cookieSessao": [],
+            "csrf": []
+          }
+        ],
+        "x-idempotente": false,
+        "x-sem-idempotencia": "a resposta traz segredo ou códigos em claro uma única vez; guardá-la para replay os exporia",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "codigo": {
+                    "type": "string",
+                    "pattern": "^\\d{6}$",
+                    "description": "Código de 6 dígitos do app autenticador"
+                  }
+                },
+                "required": [
+                  "codigo"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "object",
+                      "properties": {
+                        "codigosRecuperacao": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "10 códigos de uso único (xxxxx-xxxxx), mostrados uma única vez; o banco guarda só o hash"
+                        }
+                      },
+                      "required": [
+                        "codigosRecuperacao"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos (validacao, json_invalido). Códigos desta rota: validacao",
+            "x-codigos": [
+              "validacao"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou sessão expirada (nao_autenticado). Códigos desta rota: nao_autenticado, sessao_invalida",
+            "x-codigos": [
+              "nao_autenticado",
+              "sessao_invalida"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão (sem_permissao, csrf_invalido, sem_organizacao_ativa, modulo_inativo e códigos específicos). Códigos desta rota: csrf_invalido",
+            "x-codigos": [
+              "csrf_invalido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Estado alterado por outra requisição ou chave de idempotência reutilizada. Códigos desta rota: segundo_fator_nao_cadastrado",
+            "x-codigos": [
+              "segundo_fator_nao_cadastrado"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra de negócio recusou (regra_violada e códigos específicos). Códigos desta rota: codigo_invalido",
+            "x-codigos": [
+              "codigo_invalido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas (limite_excedido). Códigos desta rota: limite_excedido",
+            "x-codigos": [
+              "limite_excedido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro interno (erro_interno); o detalhe fica no log com o requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Serviço indisponível no momento. Códigos desta rota: limite_indisponivel",
+            "x-codigos": [
+              "limite_indisponivel"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/organizacao": {
       "get": {
         "operationId": "organizacao.obter",
@@ -4544,9 +5295,11 @@
             }
           },
           "403": {
-            "description": "Sem permissão (sem_permissao, csrf_invalido, sem_organizacao_ativa, modulo_inativo e códigos específicos). Códigos desta rota: somente_admin_plataforma",
+            "description": "Sem permissão (sem_permissao, csrf_invalido, sem_organizacao_ativa, modulo_inativo e códigos específicos). Códigos desta rota: somente_admin_plataforma, segundo_fator_nao_cadastrado, segundo_fator_exigido",
             "x-codigos": [
-              "somente_admin_plataforma"
+              "somente_admin_plataforma",
+              "segundo_fator_nao_cadastrado",
+              "segundo_fator_exigido"
             ],
             "content": {
               "application/json": {
@@ -4773,9 +5526,11 @@
             }
           },
           "403": {
-            "description": "Sem permissão (sem_permissao, csrf_invalido, sem_organizacao_ativa, modulo_inativo e códigos específicos). Códigos desta rota: somente_admin_plataforma, csrf_invalido",
+            "description": "Sem permissão (sem_permissao, csrf_invalido, sem_organizacao_ativa, modulo_inativo e códigos específicos). Códigos desta rota: somente_admin_plataforma, segundo_fator_nao_cadastrado, segundo_fator_exigido, csrf_invalido",
             "x-codigos": [
               "somente_admin_plataforma",
+              "segundo_fator_nao_cadastrado",
+              "segundo_fator_exigido",
               "csrf_invalido"
             ],
             "content": {
@@ -4964,9 +5719,11 @@
             }
           },
           "403": {
-            "description": "Sem permissão (sem_permissao, csrf_invalido, sem_organizacao_ativa, modulo_inativo e códigos específicos). Códigos desta rota: somente_admin_plataforma",
+            "description": "Sem permissão (sem_permissao, csrf_invalido, sem_organizacao_ativa, modulo_inativo e códigos específicos). Códigos desta rota: somente_admin_plataforma, segundo_fator_nao_cadastrado, segundo_fator_exigido",
             "x-codigos": [
-              "somente_admin_plataforma"
+              "somente_admin_plataforma",
+              "segundo_fator_nao_cadastrado",
+              "segundo_fator_exigido"
             ],
             "content": {
               "application/json": {
@@ -5220,9 +5977,11 @@
             }
           },
           "403": {
-            "description": "Sem permissão (sem_permissao, csrf_invalido, sem_organizacao_ativa, modulo_inativo e códigos específicos). Códigos desta rota: somente_admin_plataforma, csrf_invalido",
+            "description": "Sem permissão (sem_permissao, csrf_invalido, sem_organizacao_ativa, modulo_inativo e códigos específicos). Códigos desta rota: somente_admin_plataforma, segundo_fator_nao_cadastrado, segundo_fator_exigido, csrf_invalido",
             "x-codigos": [
               "somente_admin_plataforma",
+              "segundo_fator_nao_cadastrado",
+              "segundo_fator_exigido",
               "csrf_invalido"
             ],
             "content": {

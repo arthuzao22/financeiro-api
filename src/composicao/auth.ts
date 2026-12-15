@@ -15,6 +15,7 @@ import { WebAuthService } from '../modules/auth/services/web-auth.service.js';
 import { nomesDeCookies, type NomesDeCookies } from '../shared/http/cookies.js';
 import type { Base } from './base.js';
 import { montarModulosDaEmpresa } from './organizacoes.js';
+import { montarSegundoFator, type PecasSegundoFator } from './segundo-fator.js';
 
 /** O que o módulo auth entrega: o controller e as peças dos middlewares `autenticar`, `csrf` e limite geral. */
 export interface PecasAuth {
@@ -22,6 +23,8 @@ export interface PecasAuth {
   readonly sessoes: SessoesService;
   readonly csrf: AssinadorCsrf;
   readonly cookies: NomesDeCookies;
+  /** 2FA (S2.4a): controller de /auth/segundo-fator e a porta do `exigirSegundoFator`. */
+  readonly segundoFator: PecasSegundoFator;
 }
 
 export function montarAuth(base: Base): PecasAuth {
@@ -49,5 +52,5 @@ export function montarAuth(base: Base): PecasAuth {
   const seguro = env.ehProducao();
   const cookies = nomesDeCookies(seguro);
   const controller = new WebAuthController(new WebAuthService(deps), { seguro, nomes: cookies });
-  return { controller, sessoes, csrf, cookies };
+  return { controller, sessoes, csrf, cookies, segundoFator: montarSegundoFator(base) };
 }

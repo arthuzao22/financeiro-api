@@ -4,7 +4,8 @@ import type { Modulo } from '../domain/permissoes/modulos.js';
 
 /**
  * Ordem obrigatória dos papéis na cadeia de acesso de uma rota de empresa: `contexto`
- * (`contextoOrg`/`contextoGrupo`; nas rotas /plataforma, `exigirAdminPlataforma`) → `modulo` (`exigirModulo`, S2.2) → `exigir` → `idempotencia`
+ * (`contextoOrg`/`contextoGrupo`; nas rotas /plataforma, `exigirAdminPlataforma` e, logo depois,
+ * `exigirSegundoFator`, ambos `contexto`) → `modulo` (`exigirModulo`, S2.2) → `exigir` → `idempotencia`
  * → handler. O teste do catálogo (`permissoes-das-rotas`) confere esta ordem.
  */
 export const ORDEM_DOS_PAPEIS = Object.freeze(['contexto', 'modulo', 'exigir', 'idempotencia'] as const);
@@ -17,6 +18,9 @@ const modulos = new WeakMap<object, Modulo>();
 
 /** Os `exigirAdminPlataforma` montados: o contexto das rotas /plataforma (S2.3). */
 const deAdmin = new WeakSet<object>();
+
+/** Os `exigirSegundoFator` montados: o 2FA do admin, logo depois do contexto do admin (S2.4a). */
+const deSegundoFator = new WeakSet<object>();
 
 /** Marca o papel do middleware na cadeia (para o teste do catálogo conferir a ordem). */
 export function registrarPapel(manipulador: RequestHandler, papel: PapelDoMiddleware): RequestHandler {
@@ -49,6 +53,20 @@ export function registrarAdminPlataforma(manipulador: RequestHandler): RequestHa
 /** O middleware é o `exigirAdminPlataforma`? Serve ao teste do catálogo (rotas /plataforma). */
 export function exigeAdminPlataforma(manipulador: unknown): boolean {
   return typeof manipulador === 'function' && deAdmin.has(manipulador);
+}
+
+/**
+ * Marca o middleware como a conferência do 2FA do admin (`exigirSegundoFator`, S2.4a). Também tem
+ * o papel `contexto`: vem logo depois do `exigirAdminPlataforma` e antes da idempotência.
+ */
+export function registrarSegundoFator(manipulador: RequestHandler): RequestHandler {
+  deSegundoFator.add(manipulador);
+  return manipulador;
+}
+
+/** O middleware é o `exigirSegundoFator`? Serve ao teste do catálogo (rotas /plataforma). */
+export function exigeSegundoFator(manipulador: unknown): boolean {
+  return typeof manipulador === 'function' && deSegundoFator.has(manipulador);
 }
 
 /**

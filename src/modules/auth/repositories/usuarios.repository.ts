@@ -47,6 +47,8 @@ const LinhaCredenciais = z.object({
   bloqueado_ate: z.date().nullable(),
 });
 
+const LinhaId = z.object({ id: z.uuid() });
+
 const LinhaFalhas = z.object({ falhas_login: z.number().int() });
 
 /**
@@ -108,6 +110,13 @@ export class UsuariosRepository {
   async ehAdminAtivo(tx: Tx, usuarioId: string): Promise<boolean> {
     const admins = await tx.usuario.count({ where: { id: usuarioId, adminPlataforma: true, ativo: true } });
     return admins === 1;
+  }
+
+  /** Id do usuário pelo e-mail (citext), em `comSistema`: só o script de reset do 2FA usa. */
+  async obterIdPorEmail(tx: Tx, email: string): Promise<string | null> {
+    const linhas = await tx.$queryRaw<unknown[]>`SELECT id FROM usuarios WHERE email = ${email}::citext`;
+    if (linhas.length === 0) return null;
+    return LinhaId.parse(linhas[0]).id;
   }
 
   async obterPerfil(tx: Tx, usuarioId: string): Promise<Perfil> {

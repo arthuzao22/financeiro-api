@@ -106,8 +106,30 @@ model Usuario {
   faturasGeradas        FaturaPlataforma[]
   notificacoes          Notificacao[]
   arquivosEnviados      Arquivo[]
+  segundoFator          UsuarioSegundoFator?
 
   @@map("usuarios")
+}
+
+/// Segundo fator (TOTP) do usuário (S2.4a, P-19, D35 b). Fora de `usuarios` porque colegas leem
+/// `usuarios`; aqui só o próprio usuário e o sistema leem e gravam.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model UsuarioSegundoFator {
+  usuarioId              String    @id @map("usuario_id") @db.Uuid
+  /// AES-256-GCM na aplicação, formato `v1:iv:tag:dado`. Nunca sai da API.
+  segredoCifrado         String    @map("segredo_cifrado")
+  /// Nulo = cadastro pendente (o primeiro código válido ativa).
+  ativadoEm              DateTime? @map("ativado_em") @db.Timestamptz(6)
+  /// Último passo TOTP aceito (anti-replay): só cresce.
+  ultimoPasso            BigInt?   @map("ultimo_passo")
+  /// SHA-256 em hex de cada código de recuperação ainda não usado.
+  codigosRecuperacaoHash String[]  @default([]) @map("codigos_recuperacao_hash")
+  versao                 Int       @default(1)
+  createdAt              DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  usuario                Usuario   @relation(fields: [usuarioId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "usuarios_segundo_fator_usuario_fk")
+
+  @@map("usuarios_segundo_fator")
 }
 
 /// Sessão web (cookie `sid`): só o hash SHA-256 do token opaco é guardado.
@@ -123,6 +145,8 @@ model Sessao {
   ultimoUsoEm        DateTime     @default(now()) @map("ultimo_uso_em") @db.Timestamptz(6)
   expiraEm           DateTime     @map("expira_em") @db.Timestamptz(6)
   revogadaEm         DateTime?    @map("revogada_em") @db.Timestamptz(6)
+  /// Quando o segundo fator foi confirmado nesta sessão (nulo = ainda não). Só de nulo para valor.
+  segundoFatorEm     DateTime?    @map("segundo_fator_em") @db.Timestamptz(6)
   usuario            Usuario      @relation(fields: [usuarioId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "sessoes_usuario_fk")
   organizacaoAtiva   Organizacao? @relation(fields: [organizacaoAtivaId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "sessoes_organizacao_ativa_fk")
 

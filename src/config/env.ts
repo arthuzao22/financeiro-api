@@ -51,12 +51,33 @@ const EsquemaEnv = z.object({
    */
   INTEGRACOES_CHAVE_CIFRA: ChaveDeCifra.optional(),
   INTEGRACOES_CHAVE_CIFRA_ANTERIOR: ChaveDeCifra.optional(),
+  /**
+   * Chave da cifra do segredo TOTP do 2FA do admin da plataforma (AES-256-GCM, 32 bytes em
+   * base64). Obrigatória em produção. A anterior só decifra, durante a troca da chave.
+   */
+  SEGUNDO_FATOR_CHAVE_CIFRA: ChaveDeCifra.optional(),
+  SEGUNDO_FATOR_CHAVE_CIFRA_ANTERIOR: ChaveDeCifra.optional(),
 });
 
 export type ValoresEnv = z.infer<typeof EsquemaEnv>;
 
-/** Sem elas a API até subiria, mas e-mail iria para o log e o rate limit não valeria entre instâncias. */
-const OBRIGATORIAS_EM_PRODUCAO = ['SMTP_URL', 'REDIS_URL'] as const satisfies readonly (keyof ValoresEnv)[];
+/**
+ * Sem elas a API até subiria, mas e-mail iria para o log, o rate limit não valeria entre
+ * instâncias e o 2FA do admin da plataforma não teria como guardar o segredo.
+ */
+const OBRIGATORIAS_EM_PRODUCAO = [
+  'SMTP_URL',
+  'REDIS_URL',
+  'SEGUNDO_FATOR_CHAVE_CIFRA',
+] as const satisfies readonly (keyof ValoresEnv)[];
+
+/** Pares chave atual e anterior (rotação) das cifras AES-256-GCM. */
+const PARES_DE_CHAVES_DE_CIFRA = [
+  ['INTEGRACOES_CHAVE_CIFRA', 'INTEGRACOES_CHAVE_CIFRA_ANTERIOR'],
+  ['SEGUNDO_FATOR_CHAVE_CIFRA', 'SEGUNDO_FATOR_CHAVE_CIFRA_ANTERIOR'],
+] as const satisfies readonly (readonly [keyof ValoresEnv, keyof ValoresEnv])[];
+
+type ParDeChaves = (typeof PARES_DE_CHAVES_DE_CIFRA)[number];
 
 /**
  * DATABASE_URL explícita vence. Sem ela, troca usuário e senha da URL de migração pelos da
@@ -109,12 +130,22 @@ export class Env {
 
   /** A anterior só faz sentido com a atual, e nunca igual a ela (a rotação não andaria). */
   private static conferirChavesDeCifra(valores: ValoresEnv): void {
-    const { INTEGRACOES_CHAVE_CIFRA: atual, INTEGRACOES_CHAVE_CIFRA_ANTERIOR: anterior } = valores;
-    if (anterior === undefined) return;
+    const campos = PARES_DE_CHAVES_DE_CIFRA.flatMap((par) => Env.conferirPar(valores, par));
+    if (campos.length === 0) return;
+    throw new ErroValidacao('validacao', campos);
+  }
+
+  private static conferirPar(
+    valores: ValoresEnv,
+    [nomeAtual, nomeAnterior]: ParDeChaves,
+  ): { caminho: string; mensagem: string }[] {
+    const atual = valores[nomeAtual];
+    const anterior = valores[nomeAnterior];
+    if (anterior === undefined) return [];
     const semPreenchimento = (chave: string): string => chave.replace(/=+$/, '');
-    if (atual !== undefined && semPreenchimento(atual) !== semPreenchimento(anterior)) return;
-    const mensagem = atual === undefined ? 'Exige INTEGRACOES_CHAVE_CIFRA' : 'Igual à chave atual';
-    throw new ErroValidacao('validacao', [{ caminho: 'INTEGRACOES_CHAVE_CIFRA_ANTERIOR', mensagem }]);
+    if (atual !== undefined && semPreenchimento(atual) !== semPreenchimento(anterior)) return [];
+    const mensagem = atual === undefined ? `Exige ${nomeAtual}` : 'Igual à chave atual';
+    return [{ caminho: nomeAnterior, mensagem }];
   }
 
   ehProducao(): boolean {

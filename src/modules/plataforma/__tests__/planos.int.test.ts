@@ -25,7 +25,7 @@ import {
   vincular,
 } from '../../auth/__tests__/cenario-de-auth.js';
 import { PlanoSchema } from '../openapi/plataforma-planos.respostas.js';
-import { criarAdmin, encerrarDono, planoDaAssinatura } from './cenario-de-plataforma.js';
+import { criarAdmin, encerrarDono, entrarComoAdmin, planoDaAssinatura } from './cenario-de-plataforma.js';
 
 const ROTA = '/api/v1/plataforma/planos';
 const PlanoResposta = z.object({ dados: PlanoSchema.strict() }).strict();
@@ -104,7 +104,7 @@ beforeAll(async () => {
   app = novaApp();
   const usuario = await criarAdmin();
   adminId = usuario.id;
-  admin = await entrar(app, usuario.email);
+  admin = await entrarComoAdmin(app, usuario.email);
 });
 
 afterAll(async () => {
@@ -283,7 +283,7 @@ describe('/plataforma/planos · Idempotency-Key no POST (S2.3)', () => {
 
   it('a chave é do usuário: outro admin com a mesma chave e o mesmo corpo não recebe o replay', async () => {
     const outro = await criarAdmin();
-    const sessaoDoOutro = await entrar(app, outro.email);
+    const sessaoDoOutro = await entrarComoAdmin(app, outro.email);
     const chave = `chave-${novoUuidV7()}`;
     const corpo = { codigo: codigoNovo(), nome: 'Dois admins', mensalidade: '10.00' };
     expect((await criarPlanoPelaApi(corpo, { chave })).status).toBe(201);

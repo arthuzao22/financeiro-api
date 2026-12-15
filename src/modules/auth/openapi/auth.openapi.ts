@@ -14,6 +14,7 @@ import {
   SenhaAlteradaSchema,
   SolicitadoSchema,
 } from './auth.respostas.js';
+import { ROTAS_SEGUNDO_FATOR } from './segundo-fator.openapi.js';
 
 const {
   REQUISICAO_INVALIDA,
@@ -118,7 +119,7 @@ const ROTAS_DE_SENHA: readonly RotaDocumentada[] = [
   },
 ];
 
-/** Rotas de /auth da sessão web (`docs/02` §6) e de senha e convite (S1.4). */
+/** Rotas de /auth da sessão web (`docs/02` §6), de senha e convite (S1.4) e do 2FA (S2.4a). */
 export const ROTAS_AUTH: readonly RotaDocumentada[] = [
   {
     metodo: 'post',
@@ -194,4 +195,5 @@ export const ROTAS_AUTH: readonly RotaDocumentada[] = [
     },
   },
   ...ROTAS_DE_SENHA,
+  ...ROTAS_SEGUNDO_FATOR,
 ];

@@ -127,8 +127,15 @@ const CODIGOS_DO_CONSOLIDADO: readonly string[] = [
   'sem_permissao',
 ];
 
-/** 403 de quem passa por `exigirAdminPlataforma` (rotas `acesso: 'admin_plataforma'`, S2.3). */
-const CODIGO_DO_ADMIN = 'somente_admin_plataforma';
+/**
+ * 403 de quem passa por `exigirAdminPlataforma` (rotas `acesso: 'admin_plataforma'`, S2.3) e,
+ * logo depois, pelo `exigirSegundoFator` (2FA do admin, S2.4a).
+ */
+const CODIGOS_DO_ADMIN: readonly string[] = [
+  'somente_admin_plataforma',
+  'segundo_fator_nao_cadastrado',
+  'segundo_fator_exigido',
+];
 
 /** 403 de quem passa por `exigirModulo` (módulo fora dos sempre ativos). */
 const CODIGO_DO_MODULO = 'modulo_inativo';
@@ -139,7 +146,7 @@ function codigosDaPermissao(rota: RotaDocumentada): readonly string[] {
 }
 
 function codigosDoAdmin(rota: RotaDocumentada): readonly string[] {
-  return rota.acesso === 'admin_plataforma' ? [CODIGO_DO_ADMIN] : [];
+  return rota.acesso === 'admin_plataforma' ? CODIGOS_DO_ADMIN : [];
 }
 
 function codigosDoModulo(rota: RotaDocumentada): readonly string[] {

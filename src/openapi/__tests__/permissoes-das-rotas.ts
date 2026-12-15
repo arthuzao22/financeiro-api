@@ -5,6 +5,7 @@ import {
   ORDEM_DOS_PAPEIS,
   type PapelDoMiddleware,
   exigeAdminPlataforma,
+  exigeSegundoFator,
   moduloExigidoPor,
   papelDoMiddleware,
   permissaoExigidaPor,
@@ -60,8 +61,17 @@ function problemaDeAdmin(rota: RotaDocumentada, cadeia: readonly unknown[]): str
     return temAdmin ? `exigirAdminPlataforma na cadeia de rota ${rota.acesso}` : null;
   }
   if (!temAdmin) return 'admin_plataforma sem exigirAdminPlataforma na cadeia';
+  const problema2fa = problemaDoSegundoFator(cadeia);
+  if (problema2fa !== null) return problema2fa;
   if (rota.permissao !== undefined) return `admin_plataforma com permissao ${rota.permissao}`;
   return rota.modulo === undefined ? null : `admin_plataforma com modulo ${rota.modulo}`;
+}
+
+/** S2.4a (D36): o `exigirSegundoFator` vem logo depois do `exigirAdminPlataforma`. */
+function problemaDoSegundoFator(cadeia: readonly unknown[]): string | null {
+  const admin = cadeia.findIndex((manipulador) => exigeAdminPlataforma(manipulador));
+  if (exigeSegundoFator(cadeia[admin + 1])) return null;
+  return 'admin_plataforma sem exigirSegundoFator logo depois do exigirAdminPlataforma';
 }
 
 /** Papéis na ordem `contexto → modulo → exigir → idempotencia`, e nenhum depois do handler. */

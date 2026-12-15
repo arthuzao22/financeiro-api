@@ -32,7 +32,8 @@
     "db:seed": "tsx --env-file-if-exists=.env src/seed.ts",
     "db:verificar": "prisma migrate diff --from-migrations prisma/migrations --to-schema prisma/schema.prisma --exit-code",
     "db:studio": "prisma studio",
-    "plataforma:admin": "tsx --env-file-if-exists=.env src/criar-admin-plataforma.ts"
+    "plataforma:admin": "tsx --env-file-if-exists=.env src/criar-admin-plataforma.ts",
+    "plataforma:resetar-2fa": "tsx --env-file-if-exists=.env src/resetar-segundo-fator.ts"
   },
   "dependencies": {
     "@node-rs/argon2": "^2.2.2",
