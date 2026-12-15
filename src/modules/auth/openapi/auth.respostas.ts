@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { PAPEIS, PAPEIS_DO_GRUPO, PERMISSOES } from '../../../domain/permissoes/catalogo.js';
+import { MODULOS } from '../../../domain/permissoes/modulos.js';
 import type { MeComCsrfDto, MeDto } from '../mappers/me.mapper.js';
 
 // Respostas de /auth para o contrato. O `satisfies` quebra a compilação se o mapper passar a
@@ -28,8 +29,18 @@ export const MeSchema = z.object({
   organizacaoAtiva: VinculoDeEmpresaSchema.extend({
     permissoes: z
       .array(z.enum(PERMISSOES))
-      .describe('Efetivas: papel + extras − negadas (e as do grupo, se a empresa for do grupo do usuário)'),
-    modulos: z.array(z.string()).describe('Módulos do plano; vazio até a S2.2 (catálogo de módulos)'),
+      .describe(
+        'Efetivas: (papel + extras − negadas, e as do grupo se a empresa for do grupo do usuário) ' +
+          '∩ permissões dos módulos ativos',
+      ),
+    modulos: z
+      .array(z.enum(MODULOS))
+      .describe(
+        'Módulos ativos da empresa, na ordem do catálogo: os sempre ativos (nucleo, contas_a_pagar, ' +
+          'contas_a_receber, relatorios, auditoria) + os do plano da assinatura que a cobre (a do ' +
+          'grupo, se houver vigente; senão a própria) + os extras dela (RN-23). Sem assinatura ' +
+          'vigente, só os sempre ativos. O módulo fora da lista responde 403 modulo_inativo',
+      ),
   })
     .nullable()
     .describe('Null sem vínculo ativo em empresa ativa'),

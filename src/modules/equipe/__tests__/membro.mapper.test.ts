@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Ator } from '../../../domain/permissoes/ator.js';
+import { ModulosAtivos } from '../../../domain/permissoes/modulos-ativos.js';
 import { MembroSchema } from '../openapi/equipe.respostas.js';
 import { MembroMapper } from '../mappers/membro.mapper.js';
 import type { DadosDoMembro, StatusDoMembro } from '../repositories/equipe.repository.js';
@@ -7,11 +8,11 @@ import type { DadosDoMembro, StatusDoMembro } from '../repositories/equipe.repos
 const mapper = new MembroMapper();
 const ATOR = '019b0000-0000-7000-8000-00000000000a';
 const OUTRO = '019b0000-0000-7000-8000-00000000000b';
-const ator = Ator.doVinculo({
-  usuarioId: ATOR,
-  organizacaoId: '019b0000-0000-7000-8000-0000000000aa',
-  papel: 'admin_empresa',
-});
+/** Sem assinatura (D34): o que o mapper lê do ator (equipe.gerenciar) é do nucleo, sempre ativo. */
+const ator = Ator.doVinculo(
+  { usuarioId: ATOR, organizacaoId: '019b0000-0000-7000-8000-0000000000aa', papel: 'admin_empresa' },
+  ModulosAtivos.semAssinatura(),
+);
 
 function dados(status: StatusDoMembro, usuarioId: string = OUTRO): DadosDoMembro {
   return {

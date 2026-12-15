@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PERMISSOES_POR_PAPEL } from '../../../domain/permissoes/catalogo.js';
+import { ModulosAtivos } from '../../../domain/permissoes/modulos-ativos.js';
+import { MODULOS, MODULOS_SEMPRE_ATIVOS } from '../../../domain/permissoes/modulos.js';
 import { MeMapper, type DadosDoMe } from '../mappers/me.mapper.js';
 import type { Perfil } from '../repositories/usuarios.repository.js';
 import type { VinculoDeEmpresa, VinculoDeGrupo } from '../repositories/vinculos.repository.js';
@@ -38,18 +40,24 @@ const gestor: VinculoDeGrupo = {
   permissoesNegadas: ['grupo.intragrupo.operar'],
 };
 
+/** Todos os módulos ativos: os testes de papel/extras/negadas não dependem do plano. */
+const TODOS = ModulosAtivos.daAssinatura([...MODULOS]);
+/** Todos menos `assinaturas` (só da plataforma, nunca ativo numa empresa). */
+const TODOS_DA_EMPRESA = MODULOS.filter((modulo) => modulo !== 'assinaturas');
+
 const dados = (parcial: Partial<DadosDoMe> = {}): DadosDoMe => ({
   perfil,
   vinculos: [vinculoA, vinculoB],
   grupos: [],
   organizacaoAtivaId: EMPRESA_A,
+  modulos: TODOS,
   ...parcial,
 });
 
 const mapper = new MeMapper();
 
 describe('MeMapper (/auth/login, /auth/me, troca de organização)', () => {
-  it('empresa ativa com papel + extras − negadas, módulos vazios até a S2.2', () => {
+  it('empresa ativa com papel + extras − negadas e os módulos ativos, na ordem do catálogo', () => {
     const me = mapper.paraDto(dados());
     expect(me.organizacaoAtiva).toEqual({
       organizacaoId: EMPRESA_A,
@@ -57,8 +65,57 @@ describe('MeMapper (/auth/login, /auth/me, troca de organização)', () => {
       papel: 'operador',
       grupoId: GRUPO,
       permissoes: ['cadastros.ver', 'titulos.ver', 'titulos.criar', 'baixas.registrar'],
-      modulos: [],
+      modulos: TODOS_DA_EMPRESA,
     });
+  });
+
+  it('D34: sem assinatura vigente, só os sempre ativos e as permissões deles', () => {
+    const financeiro = {
+      ...vinculoA,
+      papel: 'financeiro',
+      permissoesExtra: [],
+      permissoesNegadas: [],
+    } as const;
+    const me = mapper.paraDto(
+      dados({ vinculos: [financeiro], grupos: [gestor], modulos: ModulosAtivos.semAssinatura() }),
+    );
+    expect(me.organizacaoAtiva?.modulos).toEqual([...MODULOS_SEMPRE_ATIVOS]);
+    expect(me.organizacaoAtiva?.permissoes).toContain('baixas.registrar');
+    expect(me.organizacaoAtiva?.permissoes).not.toContain('bancario.movimentar');
+    expect(me.organizacaoAtiva?.permissoes).not.toContain('dashboard.ver');
+    expect(me.organizacaoAtiva?.permissoes).not.toContain('grupo.consolidado.ver');
+  });
+
+  it('D34: dashboard.ver vale com fluxo_de_caixa OU dre', () => {
+    const financeiro = {
+      ...vinculoA,
+      papel: 'financeiro',
+      permissoesExtra: [],
+      permissoesNegadas: [],
+    } as const;
+    const com = (modulo: 'fluxo_de_caixa' | 'dre'): readonly string[] =>
+      mapper.paraDto(dados({ vinculos: [financeiro], modulos: ModulosAtivos.daAssinatura([modulo]) }))
+        .organizacaoAtiva?.permissoes ?? [];
+    expect(com('fluxo_de_caixa')).toEqual(expect.arrayContaining(['dashboard.ver', 'fluxo.ver']));
+    expect(com('fluxo_de_caixa')).not.toContain('dre.ver');
+    expect(com('dre')).toEqual(expect.arrayContaining(['dashboard.ver', 'dre.ver']));
+    expect(com('dre')).not.toContain('fluxo.ver');
+  });
+
+  it('extra de módulo desligado não aparece nas permissões (o filtro vem depois das extras)', () => {
+    const comExtra = { ...vinculoA, permissoesExtra: ['dre.ver'] } as const;
+    const me = mapper.paraDto(dados({ vinculos: [comExtra], modulos: ModulosAtivos.semAssinatura() }));
+    expect(me.organizacaoAtiva?.permissoes).not.toContain('dre.ver');
+  });
+
+  it('assinaturas nunca aparece nos módulos de uma empresa, nem pedido no plano', () => {
+    const me = mapper.paraDto(dados({ modulos: ModulosAtivos.daAssinatura(['assinaturas', 'fiscal']) }));
+    expect(me.organizacaoAtiva?.modulos).not.toContain('assinaturas');
+    expect(me.organizacaoAtiva?.modulos).toContain('fiscal');
+  });
+
+  it('sem os módulos da empresa ativa (null): organizacaoAtiva null (falha fechada)', () => {
+    expect(mapper.paraDto(dados({ modulos: null })).organizacaoAtiva).toBeNull();
   });
 
   it('vínculos sem permissões (o painel só vê papel e nome); grupos sem extras e negadas', () => {

@@ -303,14 +303,29 @@
                                       "grupo.intragrupo.operar"
                                     ]
                                   },
-                                  "description": "Efetivas: papel + extras − negadas (e as do grupo, se a empresa for do grupo do usuário)"
+                                  "description": "Efetivas: (papel + extras − negadas, e as do grupo se a empresa for do grupo do usuário) ∩ permissões dos módulos ativos"
                                 },
                                 "modulos": {
                                   "type": "array",
                                   "items": {
-                                    "type": "string"
+                                    "type": "string",
+                                    "enum": [
+                                      "nucleo",
+                                      "contas_a_pagar",
+                                      "contas_a_receber",
+                                      "bancario",
+                                      "fluxo_de_caixa",
+                                      "dre",
+                                      "grupos",
+                                      "aprovacoes",
+                                      "relatorios",
+                                      "auditoria",
+                                      "fiscal",
+                                      "assinaturas",
+                                      "cobranca"
+                                    ]
                                   },
-                                  "description": "Módulos do plano; vazio até a S2.2 (catálogo de módulos)"
+                                  "description": "Módulos ativos da empresa, na ordem do catálogo: os sempre ativos (nucleo, contas_a_pagar, contas_a_receber, relatorios, auditoria) + os do plano da assinatura que a cobre (a do grupo, se houver vigente; senão a própria) + os extras dela (RN-23). Sem assinatura vigente, só os sempre ativos. O módulo fora da lista responde 403 modulo_inativo"
                                 }
                               },
                               "required": [
@@ -618,14 +633,29 @@
                                       "grupo.intragrupo.operar"
                                     ]
                                   },
-                                  "description": "Efetivas: papel + extras − negadas (e as do grupo, se a empresa for do grupo do usuário)"
+                                  "description": "Efetivas: (papel + extras − negadas, e as do grupo se a empresa for do grupo do usuário) ∩ permissões dos módulos ativos"
                                 },
                                 "modulos": {
                                   "type": "array",
                                   "items": {
-                                    "type": "string"
+                                    "type": "string",
+                                    "enum": [
+                                      "nucleo",
+                                      "contas_a_pagar",
+                                      "contas_a_receber",
+                                      "bancario",
+                                      "fluxo_de_caixa",
+                                      "dre",
+                                      "grupos",
+                                      "aprovacoes",
+                                      "relatorios",
+                                      "auditoria",
+                                      "fiscal",
+                                      "assinaturas",
+                                      "cobranca"
+                                    ]
                                   },
-                                  "description": "Módulos do plano; vazio até a S2.2 (catálogo de módulos)"
+                                  "description": "Módulos ativos da empresa, na ordem do catálogo: os sempre ativos (nucleo, contas_a_pagar, contas_a_receber, relatorios, auditoria) + os do plano da assinatura que a cobre (a do grupo, se houver vigente; senão a própria) + os extras dela (RN-23). Sem assinatura vigente, só os sempre ativos. O módulo fora da lista responde 403 modulo_inativo"
                                 }
                               },
                               "required": [
@@ -1068,14 +1098,29 @@
                                       "grupo.intragrupo.operar"
                                     ]
                                   },
-                                  "description": "Efetivas: papel + extras − negadas (e as do grupo, se a empresa for do grupo do usuário)"
+                                  "description": "Efetivas: (papel + extras − negadas, e as do grupo se a empresa for do grupo do usuário) ∩ permissões dos módulos ativos"
                                 },
                                 "modulos": {
                                   "type": "array",
                                   "items": {
-                                    "type": "string"
+                                    "type": "string",
+                                    "enum": [
+                                      "nucleo",
+                                      "contas_a_pagar",
+                                      "contas_a_receber",
+                                      "bancario",
+                                      "fluxo_de_caixa",
+                                      "dre",
+                                      "grupos",
+                                      "aprovacoes",
+                                      "relatorios",
+                                      "auditoria",
+                                      "fiscal",
+                                      "assinaturas",
+                                      "cobranca"
+                                    ]
                                   },
-                                  "description": "Módulos do plano; vazio até a S2.2 (catálogo de módulos)"
+                                  "description": "Módulos ativos da empresa, na ordem do catálogo: os sempre ativos (nucleo, contas_a_pagar, contas_a_receber, relatorios, auditoria) + os do plano da assinatura que a cobre (a do grupo, se houver vigente; senão a própria) + os extras dela (RN-23). Sem assinatura vigente, só os sempre ativos. O módulo fora da lista responde 403 modulo_inativo"
                                 }
                               },
                               "required": [
@@ -1843,6 +1888,7 @@
             "cookieSessao": []
           }
         ],
+        "x-modulo": "nucleo",
         "responses": {
           "200": {
             "description": "Sucesso",
@@ -2064,6 +2110,7 @@
           }
         ],
         "x-permissao": "organizacao.gerenciar",
+        "x-modulo": "nucleo",
         "x-idempotente": true,
         "x-regras": [
           "RN-18"
@@ -2481,6 +2528,7 @@
           }
         ],
         "x-permissao": "equipe.gerenciar",
+        "x-modulo": "nucleo",
         "parameters": [
           {
             "name": "cursor",
@@ -2786,6 +2834,7 @@
           }
         ],
         "x-permissao": "equipe.gerenciar",
+        "x-modulo": "nucleo",
         "x-idempotente": true,
         "x-regras": [
           "RN-18"
@@ -3212,6 +3261,7 @@
           }
         ],
         "x-permissao": "equipe.gerenciar",
+        "x-modulo": "nucleo",
         "x-idempotente": true,
         "x-regras": [
           "RN-18"
@@ -3653,6 +3703,7 @@
           }
         ],
         "x-permissao": "equipe.gerenciar",
+        "x-modulo": "nucleo",
         "x-idempotente": true,
         "x-regras": [
           "RN-18"
@@ -4007,6 +4058,7 @@
           }
         ],
         "x-permissao": "equipe.gerenciar",
+        "x-modulo": "nucleo",
         "x-idempotente": true,
         "x-regras": [
           "RN-18"

@@ -20,6 +20,7 @@ export const ROTAS_ORGANIZACAO: readonly RotaDocumentada[] = [
     tag: TAG,
     resumo: 'Dados da empresa ativa da sessão (cadastro, contato, endereço e fuso). Todo vínculo ativo lê',
     acesso: 'sessao',
+    modulo: 'nucleo',
     resposta: OrganizacaoSchema,
     erros: [NAO_AUTENTICADO, PROIBIDO, NAO_ENCONTRADO, LIMITE_EXCEDIDO],
     codigos: {
@@ -39,6 +40,7 @@ export const ROTAS_ORGANIZACAO: readonly RotaDocumentada[] = [
       'opcionais. Documento, status e grupo só a plataforma muda (campo desconhecido = 400). ' +
       'Auditado em organizacao.atualizar com antes/depois dos campos que mudaram',
     acesso: 'sessao',
+    modulo: 'nucleo',
     permissao: 'organizacao.gerenciar',
     regras: ['RN-18'],
     idempotente: true,

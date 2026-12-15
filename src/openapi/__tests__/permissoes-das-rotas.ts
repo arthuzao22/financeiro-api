@@ -1,7 +1,10 @@
 import type { Express } from 'express';
 import { ehPermissaoDoGrupo } from '../../domain/permissoes/catalogo.js';
+import { ehSempreAtivo, type Modulo } from '../../domain/permissoes/modulos.js';
 import {
+  ORDEM_DOS_PAPEIS,
   type PapelDoMiddleware,
+  moduloExigidoPor,
   papelDoMiddleware,
   permissaoExigidaPor,
 } from '../../middlewares/permissao-da-rota.js';
@@ -11,8 +14,8 @@ import { rotasComCadeia } from './rotas-do-express.js';
 /** O que o `contextoGrupo` registra como permissão: é a marca dele na cadeia. */
 const PERMISSAO_DO_CONTEXTO_GRUPO = 'grupo.consolidado.ver';
 
-/** Ordem obrigatória dos papéis na cadeia; o handler (sem papel) vem por último. */
-const ORDEM: readonly PapelDoMiddleware[] = ['contexto', 'exigir', 'idempotencia'];
+/** Ordem obrigatória dos papéis na cadeia (a da produção); o handler (sem papel) vem por último. */
+const ORDEM: readonly PapelDoMiddleware[] = ORDEM_DOS_PAPEIS;
 
 function chave(metodo: string, caminho: string): string {
   return `${metodo.toUpperCase()} ${caminho}`;
@@ -29,7 +32,23 @@ function problemaDePermissao(rota: RotaDocumentada, exigidas: readonly string[])
   return exigidas.includes(rota.permissao) ? null : `falta exigir('${rota.permissao}') na cadeia`;
 }
 
-/** Papéis na ordem `contexto → exigir → idempotencia`, e nenhum depois do handler. */
+/**
+ * S2.2: rota com `modulo` fora dos sempre ativos → a cadeia confere esse módulo (`exigirModulo` ou,
+ * para `grupos`, o `contextoGrupo`) e nenhum outro; sem `modulo` ou com módulo sempre ativo → a
+ * cadeia não confere módulo (o `exigirModulo` nunca recusaria e o contrato não teria o 403).
+ */
+function problemaDeModulo(rota: RotaDocumentada, exigidos: readonly Modulo[]): string | null {
+  const declarado = rota.modulo;
+  if (declarado === undefined || ehSempreAtivo(declarado)) {
+    if (exigidos.length === 0) return null;
+    return `confere o módulo ${exigidos.join(', ')} sem declarar modulo fora dos sempre ativos`;
+  }
+  if (!exigidos.includes(declarado)) return `falta exigirModulo('${declarado}') na cadeia`;
+  const outros = exigidos.filter((modulo) => modulo !== declarado);
+  return outros.length === 0 ? null : `confere também o módulo ${outros.join(', ')}`;
+}
+
+/** Papéis na ordem `contexto → modulo → exigir → idempotencia`, e nenhum depois do handler. */
 function problemaDeOrdem(cadeia: readonly unknown[]): string | null {
   const papeis = cadeia.map((manipulador) => papelDoMiddleware(manipulador));
   if (papeis.at(-1) !== undefined) return `a cadeia termina em ${String(papeis.at(-1))}, não no handler`;
@@ -41,7 +60,9 @@ function problemaDeOrdem(cadeia: readonly unknown[]): string | null {
 
 function problemaDaRota(rota: RotaDocumentada, cadeia: readonly unknown[]): string | null {
   const exigidas = cadeia.flatMap((manipulador) => permissaoExigidaPor(manipulador) ?? []);
-  const problema = problemaDePermissao(rota, exigidas) ?? problemaDeOrdem(cadeia);
+  const modulos = cadeia.flatMap((manipulador) => moduloExigidoPor(manipulador) ?? []);
+  const problema =
+    problemaDePermissao(rota, exigidas) ?? problemaDeModulo(rota, modulos) ?? problemaDeOrdem(cadeia);
   return problema === null ? null : `${rota.operacao} (${rota.permissao ?? 'sem permissao'}): ${problema}`;
 }
 
@@ -49,8 +70,9 @@ function problemaDaRota(rota: RotaDocumentada, cadeia: readonly unknown[]): stri
  * Confronta o `permissao` de cada rota documentada com a cadeia que o Express monta para ela
  * (S1.5): permissão de empresa → um `exigir` com a mesma permissão; `grupo.consolidado.ver` →
  * `contextoGrupo`; outra permissão de grupo → violação até a S9 definir a conferência; sem
- * permissão → nenhum middleware que confere permissão. Em toda rota, a ordem
- * `contexto → exigir → idempotencia → handler`. Devolve as violações. Rota documentada que o
+ * permissão → nenhum middleware que confere permissão. Módulo fora dos sempre ativos → a
+ * conferência do mesmo módulo na cadeia (S2.2). Em toda rota, a ordem
+ * `contexto → modulo → exigir → idempotencia → handler`. Devolve as violações. Rota documentada que o
  * Express não tem é problema do outro teste do contrato (fica de fora).
  */
 export function violacoesDePermissao(

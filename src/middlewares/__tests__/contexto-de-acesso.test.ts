@@ -1,7 +1,8 @@
 // S1.5 · middlewares de acesso (docs/04 P06): contextoOrg, contextoGrupo, exigir e o registro da
 // permissão de cada middleware (permissaoExigidaPor). Sem banco: um app mínimo simula o que o
 // `autenticar` deixa na requisição (`req.sessao` e `req.vinculoDaSessao`) e o `tratarErros`
-// converte o erro na resposta padronizada.
+// converte o erro na resposta padronizada. Desde a S2.2 os contextos leem os módulos ativos: aqui
+// um leitor em memória com todos os módulos (o filtro por plano está em exigir-modulo.test.ts).
 import express, { type RequestHandler } from 'express';
 import request, { type Response } from 'supertest';
 import { describe, expect, it } from 'vitest';
@@ -13,8 +14,12 @@ import type { SessaoAutenticada } from '../../shared/http/requisicao.js';
 import { contextoGrupo, contextoOrg } from '../contexto-org.js';
 import { tratarErros } from '../erros.js';
 import { exigir } from '../exigir.js';
+import { LeitorDeModulosEmMemoria } from './leitor-de-modulos-em-memoria.js';
 import { papelDoMiddleware, permissaoExigidaPor } from '../permissao-da-rota.js';
 import { requestId } from '../request-id.js';
+
+/** Todos os módulos ativos: estes testes são do vínculo, não do plano. */
+const TODOS = LeitorDeModulosEmMemoria.comTodos();
 
 const USUARIO = '0190a000-0000-7000-8000-000000000001';
 const OUTRO_USUARIO = '0190a000-0000-7000-8000-000000000002';
@@ -92,14 +97,14 @@ async function esperarErro(app: express.Express, status: number, codigo: string)
 describe('contextoOrg', () => {
   it('sessão sem empresa ativa → 403 sem_organizacao_ativa', async () => {
     await esperarErro(
-      montar({ sessao: sessaoNa(null), vinculo: null }, contextoOrg()),
+      montar({ sessao: sessaoNa(null), vinculo: null }, contextoOrg(TODOS)),
       403,
       'sem_organizacao_ativa',
     );
   });
 
   it('põe o Ator da empresa ativa em req.ator e a empresa em req.solicitante', async () => {
-    const resposta = await chamar(montar(naEmpresa(vinculo()), contextoOrg()));
+    const resposta = await chamar(montar(naEmpresa(vinculo()), contextoOrg(TODOS)));
     expect(resposta.status).toBe(200);
     expect(resposta.body).toEqual({
       papel: 'financeiro',
@@ -111,52 +116,58 @@ describe('contextoOrg', () => {
   });
 
   it('vínculo de outra empresa (não a ativa da sessão) → 401 sessao_invalida (falha fechada)', async () => {
-    const app = montar(naEmpresa(vinculo({ organizacaoId: OUTRA_EMPRESA })), contextoOrg());
+    const app = montar(naEmpresa(vinculo({ organizacaoId: OUTRA_EMPRESA })), contextoOrg(TODOS));
     await esperarErro(app, 401, 'sessao_invalida');
   });
 
   it('vínculo de outro usuário → 401 sessao_invalida', async () => {
     await esperarErro(
-      montar(naEmpresa(vinculo({ usuarioId: OUTRO_USUARIO })), contextoOrg()),
+      montar(naEmpresa(vinculo({ usuarioId: OUTRO_USUARIO })), contextoOrg(TODOS)),
       401,
       'sessao_invalida',
     );
   });
 
   it('empresa ativa sem vínculo lido → 401 sessao_invalida', async () => {
-    await esperarErro(montar(naEmpresa(null), contextoOrg()), 401, 'sessao_invalida');
+    await esperarErro(montar(naEmpresa(null), contextoOrg(TODOS)), 401, 'sessao_invalida');
   });
 
   it('sem autenticar antes (sem req.sessao) → 401 nao_autenticado', async () => {
-    await esperarErro(montar({}, contextoOrg()), 401, 'nao_autenticado');
+    await esperarErro(montar({}, contextoOrg(TODOS)), 401, 'nao_autenticado');
   });
 
   it('não registra permissão (permissaoExigidaPor → undefined)', () => {
-    expect(permissaoExigidaPor(contextoOrg())).toBeUndefined();
+    expect(permissaoExigidaPor(contextoOrg(TODOS))).toBeUndefined();
   });
 });
 
 describe('exigir', () => {
   it('permissão do papel passa (financeiro → baixas.registrar)', async () => {
-    const resposta = await chamar(montar(naEmpresa(vinculo()), contextoOrg(), exigir('baixas.registrar')));
+    const resposta = await chamar(
+      montar(naEmpresa(vinculo()), contextoOrg(TODOS), exigir('baixas.registrar')),
+    );
     expect(resposta.status).toBe(200);
   });
 
   it('permissão extra passa (operador + extra baixas.registrar)', async () => {
     const dados = vinculo({ papel: 'operador', permissoesExtra: ['baixas.registrar'] });
-    const resposta = await chamar(montar(naEmpresa(dados), contextoOrg(), exigir('baixas.registrar')));
+    const resposta = await chamar(montar(naEmpresa(dados), contextoOrg(TODOS), exigir('baixas.registrar')));
     expect(resposta.status).toBe(200);
   });
 
   it('permissão fora do papel → 403 sem_permissao com detalhes.permissao', async () => {
-    const app = montar(naEmpresa(vinculo({ papel: 'operador' })), contextoOrg(), exigir('baixas.registrar'));
+    const app = montar(
+      naEmpresa(vinculo({ papel: 'operador' })),
+      contextoOrg(TODOS),
+      exigir('baixas.registrar'),
+    );
     const resposta = await esperarErro(app, 403, 'sem_permissao');
     expect(erroDe(resposta).detalhes).toEqual({ permissao: 'baixas.registrar' });
   });
 
   it('permissão negada (mesmo sendo do papel) → 403 sem_permissao com detalhes.permissao', async () => {
     const dados = vinculo({ permissoesNegadas: ['baixas.registrar'] });
-    const app = montar(naEmpresa(dados), contextoOrg(), exigir('baixas.registrar'));
+    const app = montar(naEmpresa(dados), contextoOrg(TODOS), exigir('baixas.registrar'));
     const resposta = await esperarErro(app, 403, 'sem_permissao');
     expect(erroDe(resposta).detalhes).toEqual({ permissao: 'baixas.registrar' });
   });
@@ -168,7 +179,7 @@ describe('exigir', () => {
       permissoesNegadas: ['baixas.registrar'],
     });
     await esperarErro(
-      montar(naEmpresa(dados), contextoOrg(), exigir('baixas.registrar')),
+      montar(naEmpresa(dados), contextoOrg(TODOS), exigir('baixas.registrar')),
       403,
       'sem_permissao',
     );
@@ -176,7 +187,7 @@ describe('exigir', () => {
 
   it('gestor de grupo sem a permissão de empresa → 403 sem_permissao (vínculo de grupo não concede permissão de empresa)', async () => {
     const dados = comGrupo({ papel: 'leitura' });
-    const app = montar(naEmpresa(dados), contextoOrg(), exigir('baixas.registrar'));
+    const app = montar(naEmpresa(dados), contextoOrg(TODOS), exigir('baixas.registrar'));
     const resposta = await esperarErro(app, 403, 'sem_permissao');
     expect(erroDe(resposta).detalhes).toEqual({ permissao: 'baixas.registrar' });
   });
@@ -187,7 +198,7 @@ describe('exigir', () => {
 
   it('montado antes do contextoOrg também falha com 500, nunca passa', async () => {
     await esperarErro(
-      montar(naEmpresa(vinculo()), exigir('titulos.ver'), contextoOrg()),
+      montar(naEmpresa(vinculo()), exigir('titulos.ver'), contextoOrg(TODOS)),
       500,
       'erro_interno',
     );
@@ -216,7 +227,7 @@ describe('exigir', () => {
 describe('contextoGrupo (RN-16: consolidado só com vínculo e permissão no grupo)', () => {
   it('RN-16: sem vínculo de grupo → 403 sem_vinculo_grupo', async () => {
     await esperarErro(
-      montar(naEmpresa(vinculo({ papel: 'admin_empresa' })), contextoGrupo()),
+      montar(naEmpresa(vinculo({ papel: 'admin_empresa' })), contextoGrupo(TODOS)),
       403,
       'sem_vinculo_grupo',
     );
@@ -226,12 +237,12 @@ describe('contextoGrupo (RN-16: consolidado só com vínculo e permissão no gru
     const dados = vinculo({
       grupo: { grupoId: GRUPO, papel: 'gestor_grupo', permissoesNegadas: ['grupo.consolidado.ver'] },
     });
-    const resposta = await esperarErro(montar(naEmpresa(dados), contextoGrupo()), 403, 'sem_permissao');
+    const resposta = await esperarErro(montar(naEmpresa(dados), contextoGrupo(TODOS)), 403, 'sem_permissao');
     expect(erroDe(resposta).detalhes).toEqual({ permissao: 'grupo.consolidado.ver' });
   });
 
   it('RN-16: com vínculo de grupo → passa e preenche req.grupoId, req.ator e req.solicitante', async () => {
-    const resposta = await chamar(montar(naEmpresa(comGrupo({ papel: 'leitura' })), contextoGrupo()));
+    const resposta = await chamar(montar(naEmpresa(comGrupo({ papel: 'leitura' })), contextoGrupo(TODOS)));
     expect(resposta.status).toBe(200);
     expect(resposta.body).toEqual({
       papel: 'leitura',
@@ -244,19 +255,34 @@ describe('contextoGrupo (RN-16: consolidado só com vínculo e permissão no gru
 
   it('sessão sem empresa ativa → 403 sem_organizacao_ativa', async () => {
     await esperarErro(
-      montar({ sessao: sessaoNa(null), vinculo: null }, contextoGrupo()),
+      montar({ sessao: sessaoNa(null), vinculo: null }, contextoGrupo(TODOS)),
       403,
       'sem_organizacao_ativa',
     );
   });
 
   it('vínculo de outra empresa → 401 sessao_invalida', async () => {
-    const app = montar(naEmpresa(comGrupo({ organizacaoId: OUTRA_EMPRESA })), contextoGrupo());
+    const app = montar(naEmpresa(comGrupo({ organizacaoId: OUTRA_EMPRESA })), contextoGrupo(TODOS));
     await esperarErro(app, 401, 'sessao_invalida');
   });
 
+  it('D34: ordem dos 403 do contextoGrupo: sem_vinculo_grupo → modulo_inativo → sem_permissao', async () => {
+    const semGrupos = new LeitorDeModulosEmMemoria([]);
+    const negada = vinculo({
+      grupo: { grupoId: GRUPO, papel: 'gestor_grupo', permissoesNegadas: ['grupo.consolidado.ver'] },
+    });
+    await esperarErro(montar(naEmpresa(vinculo()), contextoGrupo(semGrupos)), 403, 'sem_vinculo_grupo');
+    const resposta = await esperarErro(
+      montar(naEmpresa(negada), contextoGrupo(semGrupos)),
+      403,
+      'modulo_inativo',
+    );
+    expect(erroDe(resposta).detalhes).toEqual({ modulo: 'grupos' });
+    await esperarErro(montar(naEmpresa(negada), contextoGrupo(TODOS)), 403, 'sem_permissao');
+  });
+
   it('registra grupo.consolidado.ver (permissaoExigidaPor)', () => {
-    expect(permissaoExigidaPor(contextoGrupo())).toBe('grupo.consolidado.ver');
+    expect(permissaoExigidaPor(contextoGrupo(TODOS))).toBe('grupo.consolidado.ver');
   });
 });
 
@@ -284,8 +310,8 @@ describe('permissaoExigidaPor e leitura do contexto', () => {
   });
 
   it('papelDoMiddleware: contextoOrg e contextoGrupo → contexto; exigir → exigir; outros → undefined', () => {
-    expect(papelDoMiddleware(contextoOrg())).toBe('contexto');
-    expect(papelDoMiddleware(contextoGrupo())).toBe('contexto');
+    expect(papelDoMiddleware(contextoOrg(TODOS))).toBe('contexto');
+    expect(papelDoMiddleware(contextoGrupo(TODOS))).toBe('contexto');
     expect(papelDoMiddleware(exigir('titulos.ver'))).toBe('exigir');
     expect(papelDoMiddleware(() => undefined)).toBeUndefined();
     expect(papelDoMiddleware('contexto')).toBeUndefined();

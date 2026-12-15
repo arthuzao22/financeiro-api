@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Ator, type DadosAtor } from '../../../domain/permissoes/ator.js';
 import type { Papel } from '../../../domain/permissoes/catalogo.js';
+import { ModulosAtivos } from '../../../domain/permissoes/modulos-ativos.js';
 import { OrganizacaoMapper } from '../mappers/organizacao.mapper.js';
 import { OrganizacaoSchema } from '../openapi/organizacoes.respostas.js';
 import type { DadosDaOrganizacao } from '../repositories/organizacoes.repository.js';
@@ -29,7 +30,9 @@ const ORGANIZACAO_ID = '0195f0c2-7b3a-7000-8000-000000000001';
 const USUARIO_ID = '0195f0c2-7b3a-7000-8000-0000000000aa';
 
 function ator(papel: Papel, ajustes: Pick<DadosAtor, 'permissoesExtra' | 'permissoesNegadas'> = {}): Ator {
-  return Ator.doVinculo({ usuarioId: USUARIO_ID, organizacaoId: ORGANIZACAO_ID, papel, ...ajustes });
+  // Sem assinatura (D34): as permissões que o mapper lê (organizacao.gerenciar) são do nucleo.
+  const dados = { usuarioId: USUARIO_ID, organizacaoId: ORGANIZACAO_ID, papel, ...ajustes };
+  return Ator.doVinculo(dados, ModulosAtivos.semAssinatura());
 }
 
 const ADMIN = ator('admin_empresa');

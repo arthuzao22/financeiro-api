@@ -1,6 +1,7 @@
 // S1.5 · middlewares de acesso no Postgres real (docs/04 P06): a cadeia real
-// `autenticar → csrf → contextoOrg/contextoGrupo → exigir`, montada a partir do container, em
-// rotas que só existem neste teste (nenhuma rota de produção nova).
+// `autenticar → csrf → contextoOrg/contextoGrupo → exigirModulo → exigir`, montada a partir do
+// container, em rotas que só existem neste teste (nenhuma rota de produção nova). S2.2 (P08, D34):
+// os contextos leem os módulos da assinatura vigente; sem ela, só os sempre ativos.
 import cookieParser from 'cookie-parser';
 import express, { type RequestHandler, Router } from 'express';
 import request, { type Response } from 'supertest';
@@ -9,7 +10,9 @@ import { App } from '../../app.js';
 import { Env } from '../../config/env.js';
 import { type Container, montarContainer } from '../../container.js';
 import type { Papel, PermissaoDaEmpresa } from '../../domain/permissoes/catalogo.js';
+import type { Modulo } from '../../domain/permissoes/modulos.js';
 import {
+  assinar,
   banco,
   criarEmpresa,
   criarGrupo,
@@ -42,6 +45,12 @@ const PERMISSOES_REPRESENTATIVAS: readonly PermissaoDaEmpresa[] = [
   'titulos.criar',
   'auditoria.ver',
 ];
+
+/**
+ * Módulo fora dos sempre ativos de cada permissão representativa: a rota de teste monta o
+ * `exigirModulo` dele, como a rota de produção montará.
+ */
+const MODULO_DA_ROTA: Partial<Record<PermissaoDaEmpresa, Modulo>> = { 'titulos.aprovar': 'aprovacoes' };
 
 /** Papel × permissões representativas que ele tem (docs/02 §6.1). */
 const MATRIZ: readonly (readonly [Papel, readonly PermissaoDaEmpresa[]])[] = [
@@ -78,7 +87,17 @@ function novasApps(): Apps {
   const m = container.middlewares;
   const rotas = Router();
   for (const permissao of PERMISSOES_REPRESENTATIVAS) {
-    rotas.get(`/empresa/${permissao}`, m.autenticar, m.csrf, m.contextoOrg, m.exigir(permissao), ok);
+    const modulo = MODULO_DA_ROTA[permissao];
+    const doModulo = modulo === undefined ? [] : [m.exigirModulo(modulo)];
+    rotas.get(
+      `/empresa/${permissao}`,
+      m.autenticar,
+      m.csrf,
+      m.contextoOrg,
+      ...doModulo,
+      m.exigir(permissao),
+      ok,
+    );
   }
   rotas.post('/baixar', m.autenticar, m.csrf, m.contextoOrg, m.exigir('baixas.registrar'), ok);
   rotas.get('/consolidado', m.autenticar, m.csrf, m.contextoGrupo, ok);
@@ -101,6 +120,16 @@ async function usuarioNaEmpresa(
   return { usuarioId: usuario.id, email: usuario.email, empresa };
 }
 
+/** Assinatura vigente da empresa com os módulos dados (RN-23). */
+async function assinarEmpresa(organizacaoId: string, modulos: readonly Modulo[]): Promise<void> {
+  await assinar({ organizacaoId }, { modulos });
+}
+
+/** Assinatura vigente do grupo com o módulo `grupos` (o consolidado exige, D34). */
+async function assinarGrupoComGrupos(grupoId: string): Promise<void> {
+  await assinar({ grupoId }, { modulos: ['grupos'] });
+}
+
 async function ler(app: express.Express, sessao: SessaoWeb, caminho: string): Promise<Response> {
   return request(app).get(`/teste${caminho}`).set('Cookie', `sid=${sessao.sid}`);
 }
@@ -111,9 +140,10 @@ function esperarSemPermissao(resposta: Response, permissao: string): void {
 }
 
 describe('exigir: papel × permissão (cadeia real, Postgres)', () => {
-  it.each(MATRIZ)('papel %s', async (papel, permitidas) => {
+  it.each(MATRIZ)('papel %s (empresa com aprovacoes no plano)', async (papel, permitidas) => {
     const apps = novasApps();
-    const { email } = await usuarioNaEmpresa({ papel });
+    const { email, empresa } = await usuarioNaEmpresa({ papel });
+    await assinarEmpresa(empresa, ['aprovacoes']);
     const sessao = await entrar(apps.real, email);
     for (const permissao of PERMISSOES_REPRESENTATIVAS) {
       const resposta = await ler(apps.teste, sessao, `/empresa/${permissao}`);
@@ -125,6 +155,31 @@ describe('exigir: papel × permissão (cadeia real, Postgres)', () => {
       esperarSemPermissao(resposta, permissao);
     }
   });
+
+  it.each(MATRIZ)(
+    'D34: papel %s sem assinatura → titulos.aprovar dá 403 modulo_inativo; os sempre ativos seguem',
+    async (papel, permitidas) => {
+      const apps = novasApps();
+      const { email } = await usuarioNaEmpresa({ papel });
+      const sessao = await entrar(apps.real, email);
+      for (const permissao of PERMISSOES_REPRESENTATIVAS) {
+        const resposta = await ler(apps.teste, sessao, `/empresa/${permissao}`);
+        if (permissao === 'titulos.aprovar') {
+          expect(resposta.status, `${papel} ${permissao}`).toBe(403);
+          expect(erroDe(resposta)).toMatchObject({
+            codigo: 'modulo_inativo',
+            detalhes: { modulo: 'aprovacoes' },
+          });
+          continue;
+        }
+        if (permitidas.includes(permissao)) {
+          expect(resposta.status, `${papel} ${permissao}`).toBe(200);
+          continue;
+        }
+        esperarSemPermissao(resposta, permissao);
+      }
+    },
+  );
 
   it('permissão extra gravada no vínculo passa (operador + baixas.registrar)', async () => {
     const apps = novasApps();
@@ -192,15 +247,49 @@ describe('vínculo suspenso entre requisições', () => {
 });
 
 describe('contextoGrupo (RN-16, cadeia real)', () => {
-  it('RN-16: com vínculo ativo no grupo ativo → 200 com o grupoId', async () => {
+  it('RN-16: com vínculo ativo no grupo ativo (grupo com o módulo grupos) → 200 com o grupoId', async () => {
     const apps = novasApps();
     const { grupoId } = await criarGrupo();
+    await assinarGrupoComGrupos(grupoId);
     const { usuarioId, email } = await usuarioNaEmpresa({ papel: 'leitura' }, grupoId);
     await vincularAoGrupo(grupoId, usuarioId);
     const sessao = await entrar(apps.real, email);
     const resposta = await ler(apps.teste, sessao, '/consolidado');
     expect(resposta.status).toBe(200);
     expect(resposta.body).toEqual({ papel: 'leitura', grupoId });
+  });
+
+  it('D34: com vínculo de grupo, sem o módulo grupos (sem assinatura) → 403 modulo_inativo', async () => {
+    const apps = novasApps();
+    const { grupoId } = await criarGrupo();
+    const { usuarioId, email } = await usuarioNaEmpresa({ papel: 'leitura' }, grupoId);
+    await vincularAoGrupo(grupoId, usuarioId);
+    const sessao = await entrar(apps.real, email);
+    const resposta = await ler(apps.teste, sessao, '/consolidado');
+    expect(resposta.status).toBe(403);
+    expect(erroDe(resposta)).toMatchObject({ codigo: 'modulo_inativo', detalhes: { modulo: 'grupos' } });
+  });
+
+  it('D34: plano do grupo sem o módulo grupos (só outros) → 403 modulo_inativo', async () => {
+    const apps = novasApps();
+    const { grupoId } = await criarGrupo();
+    await assinar({ grupoId }, { modulos: ['bancario', 'dre'] });
+    const { usuarioId, email } = await usuarioNaEmpresa({ papel: 'leitura' }, grupoId);
+    await vincularAoGrupo(grupoId, usuarioId);
+    const sessao = await entrar(apps.real, email);
+    expect(erroDe(await ler(apps.teste, sessao, '/consolidado')).codigo).toBe('modulo_inativo');
+  });
+
+  it('D34: sem_vinculo_grupo vem antes de modulo_inativo; modulo_inativo antes de sem_permissao', async () => {
+    const apps = novasApps();
+    const { grupoId } = await criarGrupo();
+    const semVinculo = await usuarioNaEmpresa({ papel: 'admin_empresa' }, grupoId);
+    const negada = await usuarioNaEmpresa({}, grupoId);
+    await vincularAoGrupo(grupoId, negada.usuarioId, { negadas: ['grupo.consolidado.ver'] });
+    const primeira = await ler(apps.teste, await entrar(apps.real, semVinculo.email), '/consolidado');
+    expect(erroDe(primeira).codigo).toBe('sem_vinculo_grupo');
+    const segunda = await ler(apps.teste, await entrar(apps.real, negada.email), '/consolidado');
+    expect(erroDe(segunda).codigo).toBe('modulo_inativo');
   });
 
   it('RN-16: empresa de grupo, sem vínculo de grupo → 403 sem_vinculo_grupo', async () => {
@@ -244,6 +333,7 @@ describe('contextoGrupo (RN-16, cadeia real)', () => {
     const { grupoId } = await criarGrupo();
     const { usuarioId, email } = await usuarioNaEmpresa({}, grupoId);
     await vincularAoGrupo(grupoId, usuarioId, { negadas: ['grupo.consolidado.ver'] });
+    await assinarGrupoComGrupos(grupoId);
     const sessao = await entrar(apps.real, email);
     esperarSemPermissao(await ler(apps.teste, sessao, '/consolidado'), 'grupo.consolidado.ver');
   });
@@ -259,7 +349,7 @@ describe('contextoGrupo (RN-16, cadeia real)', () => {
 });
 
 describe('transações por requisição autenticada', () => {
-  it('autenticar → csrf → contextoOrg → exigir abre exatamente 2 transações (contextoOrg não consulta)', async () => {
+  it('autenticar → csrf → contextoOrg → exigir abre exatamente 3 transações (sessão, vínculo, módulos)', async () => {
     const apps = novasApps();
     const { usuarioId, email } = await usuarioNaEmpresa();
     const sessao = await entrar(apps.real, email);
@@ -274,20 +364,21 @@ describe('transações por requisição autenticada', () => {
     const resposta = await ler(apps.teste, sessao, '/empresa/titulos.criar');
 
     expect(resposta.status).toBe(200);
-    expect(espiao).toHaveBeenCalledTimes(2);
+    expect(espiao).toHaveBeenCalledTimes(3);
     espiao.mockRestore();
   });
 
-  it('contextoGrupo também fica em 2 transações', async () => {
+  it('contextoGrupo também fica em 3 transações', async () => {
     const apps = novasApps();
     const { grupoId } = await criarGrupo();
+    await assinarGrupoComGrupos(grupoId);
     const { usuarioId, email } = await usuarioNaEmpresa({}, grupoId);
     await vincularAoGrupo(grupoId, usuarioId);
     const sessao = await entrar(apps.real, email);
     const espiao = vi.spyOn(apps.container.banco, 'comContexto');
 
     expect((await ler(apps.teste, sessao, '/consolidado')).status).toBe(200);
-    expect(espiao).toHaveBeenCalledTimes(2);
+    expect(espiao).toHaveBeenCalledTimes(3);
     espiao.mockRestore();
   });
 });

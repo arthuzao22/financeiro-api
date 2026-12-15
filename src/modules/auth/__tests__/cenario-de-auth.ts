@@ -8,13 +8,14 @@ import type { PecasAuth } from '../../../composicao/auth.js';
 import { montarBase, type Base } from '../../../composicao/base.js';
 import { montarEquipe } from '../../../composicao/equipe.js';
 import { montarMiddlewares } from '../../../composicao/middlewares.js';
-import { montarOrganizacoes } from '../../../composicao/organizacoes.js';
+import { montarModulosDaEmpresa, montarOrganizacoes } from '../../../composicao/organizacoes.js';
 import { montarSaude } from '../../../composicao/saude.js';
 import { montarSenha } from '../../../composicao/senha.js';
 import { montarContainer, type Container } from '../../../container.js';
 import { PoliticaDeBloqueio } from '../../../domain/autenticacao/politica-de-bloqueio.js';
 import { PoliticaDeSessao } from '../../../domain/autenticacao/politica-de-sessao.js';
 import type { Papel, PermissaoDaEmpresa, PermissaoDoGrupo } from '../../../domain/permissoes/catalogo.js';
+import type { Modulo } from '../../../domain/permissoes/modulos.js';
 import { Banco } from '../../../infra/db/banco.js';
 import { novoUuidV7 } from '../../../infra/ids/uuid-v7.js';
 import { Auditor } from '../../../infra/auditoria/auditor.js';
@@ -102,6 +103,7 @@ function montarAuthCom(base: Base, subst: Substitutos): PecasAuth {
     mapper: new MeMapper(),
     auditor: new Auditor(),
     csrf,
+    modulos: montarModulosDaEmpresa(base),
   };
   const seguro = subst.seguro ?? false;
   const cookies = nomesDeCookies(seguro);
@@ -248,6 +250,61 @@ export async function vincularAoGrupo(
         },
       ],
     }),
+  );
+}
+
+/** Plano com os módulos dados (como a plataforma faria, em `comSistema`); devolve o id. */
+export async function criarPlano(modulos: readonly Modulo[]): Promise<string> {
+  const id = novoUuidV7();
+  await banco.comSistema(async (tx) => {
+    await tx.$executeRaw`
+      insert into planos (id, codigo, nome, mensalidade) values (${id}::uuid, ${`plano-${id}`}, 'Plano', '99.90')`;
+    for (const modulo of modulos) {
+      await tx.$executeRaw`insert into plano_modulos (plano_id, modulo) values (${id}::uuid, ${modulo})`;
+    }
+  });
+  return id;
+}
+
+/** Titular da assinatura: uma empresa ou um grupo (RN-23, D16). */
+export type TitularDeTeste = { readonly organizacaoId: string } | { readonly grupoId: string };
+
+export interface OpcoesDeAssinatura {
+  /** Módulos do plano (os sempre ativos não precisam estar aqui). */
+  readonly modulos: readonly Modulo[];
+  readonly extras?: readonly Modulo[];
+  /** "AAAA-MM-DD"; padrão 2020-01-01 (vigente hoje). */
+  readonly de?: string;
+  /** "AAAA-MM-DD" ou null (em aberto, o padrão). */
+  readonly ate?: string | null;
+}
+
+/**
+ * Plano + assinatura vigente (padrão: desde 2020, em aberto) para a empresa ou o grupo, gravados
+ * em `comSistema` como a plataforma faria. Devolve o id da assinatura.
+ */
+export async function assinar(titular: TitularDeTeste, opcoes: OpcoesDeAssinatura): Promise<string> {
+  const id = novoUuidV7();
+  const planoId = await criarPlano(opcoes.modulos);
+  const criador = await criarUsuario();
+  const organizacaoId = 'organizacaoId' in titular ? titular.organizacaoId : null;
+  const grupoId = 'grupoId' in titular ? titular.grupoId : null;
+  const extras = [...(opcoes.extras ?? [])];
+  await banco.comSistema(
+    async (tx) => tx.$executeRaw`
+      insert into assinaturas_plataforma
+        (id, organizacao_id, grupo_id, plano_id, mensalidade, modulos_extra, vigente_de, vigente_ate, criada_por)
+      values (${id}::uuid, ${organizacaoId}::uuid, ${grupoId}::uuid, ${planoId}::uuid, '99.90', ${extras}::text[],
+              ${opcoes.de ?? '2020-01-01'}::date, ${opcoes.ate ?? null}::date, ${criador.id}::uuid)`,
+  );
+  return id;
+}
+
+/** Encerra a assinatura como a plataforma faria: vigente até anteontem. */
+export async function encerrarAssinatura(assinaturaId: string): Promise<void> {
+  await banco.comSistema(
+    async (tx) => tx.$executeRaw`
+      update assinaturas_plataforma set vigente_ate = current_date - 2 where id = ${assinaturaId}::uuid`,
   );
 }
 

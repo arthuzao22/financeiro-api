@@ -63,6 +63,7 @@ export const ROTAS_EQUIPE: readonly RotaDocumentada[] = [
       'Vínculos da empresa ativa (convidado, ativo e suspenso), mais recentes primeiro, por cursor. ' +
       'Do convidado vêm só o e-mail convidado (usuarioId e nome null até ele aceitar)',
     acesso: 'sessao',
+    modulo: 'nucleo',
     permissao: PERMISSAO,
     consulta: new ListarEquipeValidator().paraOpenApi(),
     paginada: true,
@@ -89,6 +90,7 @@ export const ROTAS_EQUIPE: readonly RotaDocumentada[] = [
       'mesmo e-mail a cada 10 min e até 5 por dia (429, detalhes.motivo). Auditado em ' +
       'equipe.convidar ou equipe.reenviar_convite',
     acesso: 'sessao',
+    modulo: 'nucleo',
     permissao: PERMISSAO,
     regras: ['RN-18'],
     idempotente: true,
@@ -115,6 +117,7 @@ export const ROTAS_EQUIPE: readonly RotaDocumentada[] = [
       'substitui a gravada; ordem e repetição não contam), com a versao lida. Sem mudança real: ' +
       'devolve o atual sem gravar. Mesmo teto de concessão do convite. Auditado em equipe.alterar',
     acesso: 'sessao',
+    modulo: 'nucleo',
     permissao: PERMISSAO,
     regras: ['RN-18'],
     idempotente: true,
@@ -132,6 +135,7 @@ export const ROTAS_EQUIPE: readonly RotaDocumentada[] = [
       'Suspende um membro ativo e revoga as sessões abertas dele nesta empresa (as de outras ' +
       'empresas seguem). Convite pendente não é suspenso. Auditado em equipe.suspender',
     acesso: 'sessao',
+    modulo: 'nucleo',
     permissao: PERMISSAO,
     regras: ['RN-18'],
     idempotente: true,
@@ -147,6 +151,7 @@ export const ROTAS_EQUIPE: readonly RotaDocumentada[] = [
     tag: TAG,
     resumo: 'Reativa um membro suspenso. Auditado em equipe.reativar',
     acesso: 'sessao',
+    modulo: 'nucleo',
     permissao: PERMISSAO,
     regras: ['RN-18'],
     idempotente: true,

@@ -14,6 +14,7 @@ import { SessoesService } from '../modules/auth/services/sessoes.service.js';
 import { WebAuthService } from '../modules/auth/services/web-auth.service.js';
 import { nomesDeCookies, type NomesDeCookies } from '../shared/http/cookies.js';
 import type { Base } from './base.js';
+import { montarModulosDaEmpresa } from './organizacoes.js';
 
 /** O que o módulo auth entrega: o controller e as peças dos middlewares `autenticar`, `csrf` e limite geral. */
 export interface PecasAuth {
@@ -42,7 +43,9 @@ export function montarAuth(base: Base): PecasAuth {
   });
   const csrf = new AssinadorCsrf(env.valores.COOKIE_SEGREDO);
   const mapper = new MeMapper();
-  const deps = { banco, autenticador, sessoes, usuarios, vinculos, mapper, auditor: new Auditor(), csrf };
+  const modulos = montarModulosDaEmpresa(base);
+  const auditor = new Auditor();
+  const deps = { banco, autenticador, sessoes, usuarios, vinculos, mapper, auditor, csrf, modulos };
   const seguro = env.ehProducao();
   const cookies = nomesDeCookies(seguro);
   const controller = new WebAuthController(new WebAuthService(deps), { seguro, nomes: cookies });

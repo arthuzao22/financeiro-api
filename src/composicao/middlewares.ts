@@ -1,5 +1,6 @@
 import type { RequestHandler } from 'express';
 import type { PermissaoDaEmpresa } from '../domain/permissoes/catalogo.js';
+import type { Modulo } from '../domain/permissoes/modulos.js';
 import { IdempotenciaRepository } from '../infra/idempotencia/idempotencia.repository.js';
 import type { ConexaoRedis } from '../infra/redis/conexao-redis.js';
 import { StoreDeLimiteRedis } from '../infra/redis/store-de-limite-redis.js';
@@ -8,6 +9,7 @@ import { contextoGrupo, contextoOrg } from '../middlewares/contexto-org.js';
 import { permitirSoOPainel } from '../middlewares/cors.js';
 import { exigirCsrf } from '../middlewares/csrf.js';
 import { exigir } from '../middlewares/exigir.js';
+import { exigirModulo } from '../middlewares/exigir-modulo.js';
 import { idempotencia } from '../middlewares/idempotencia.js';
 import {
   type ArmazemDeLimites,
@@ -18,6 +20,7 @@ import {
 } from '../middlewares/rate-limit.js';
 import type { PecasAuth } from './auth.js';
 import type { Base } from './base.js';
+import { montarModulosDaEmpresa } from './organizacoes.js';
 
 /**
  * Middlewares da API que dependem de services e da infraestrutura. Só o container da API os
@@ -25,18 +28,24 @@ import type { Base } from './base.js';
  *
  * Cadeia de uma rota de empresa (`.claude/rules/api.md`):
  * `autenticar → csrf → contextoOrg → exigirModulo('<modulo>') → exigir('<permissao>') → idempotencia`.
- * `exigirModulo` entra na S2.2, entre `contextoOrg` e `exigir`. Leitura consolidada (S9) troca
- * `contextoOrg` por `contextoGrupo`.
+ * Os contextos leem os módulos ativos da empresa a cada requisição (S2.2). Rota de módulo sempre
+ * ativo (ex.: `nucleo`) não monta `exigirModulo`. Leitura consolidada (S9) troca `contextoOrg`
+ * por `contextoGrupo`.
  */
 export interface MiddlewaresContainer {
   readonly cors: RequestHandler;
   readonly limitarGeral: RequestHandler;
   readonly autenticar: RequestHandler;
   readonly csrf: RequestHandler;
-  /** `Ator` da empresa ativa em `req.ator` (S1.5); sem empresa ativa, 403 `sem_organizacao_ativa`. */
+  /**
+   * `Ator` da empresa ativa em `req.ator` (S1.5), com as permissões ∩ módulos ativos (S2.2); sem
+   * empresa ativa, 403 `sem_organizacao_ativa`.
+   */
   readonly contextoOrg: RequestHandler;
   /** Leitura consolidada (S9): vínculo com o grupo + `grupo.consolidado.ver`; `req.grupoId`. */
   readonly contextoGrupo: RequestHandler;
+  /** 403 `modulo_inativo` com o módulo desligado na empresa; entre o contexto e `exigir` (S2.2). */
+  readonly exigirModulo: (modulo: Modulo) => RequestHandler;
   /** 403 `sem_permissao` sem a permissão de empresa; depois de `contextoOrg`. */
   readonly exigir: (permissao: PermissaoDaEmpresa) => RequestHandler;
   /** Mutações de empresa: a chave vale para o usuário na empresa ativa; depois de `exigir`. */
@@ -63,14 +72,16 @@ export function montarMiddlewares(
   const { env, banco } = base;
   const armazem = montarArmazem(redis, base);
   const chaves = new IdempotenciaRepository(banco);
+  const modulos = montarModulosDaEmpresa(base);
   const geral = { porMinuto: env.valores.LIMITE_REQUISICOES_POR_MINUTO, cookieDeSessao: auth.cookies.sessao };
   return {
     cors: permitirSoOPainel(env.valores.WEB_ORIGEM),
     limitarGeral: limitarGeral(geral, armazem),
     autenticar: autenticar(auth.sessoes, auth.cookies.sessao),
     csrf: exigirCsrf(auth.csrf),
-    contextoOrg: contextoOrg(),
-    contextoGrupo: contextoGrupo(),
+    contextoOrg: contextoOrg(modulos),
+    contextoGrupo: contextoGrupo(modulos),
+    exigirModulo,
     exigir,
     idempotencia: idempotencia(chaves),
     idempotenciaDeIdentidade: idempotencia(chaves, { exigeEmpresa: false }),

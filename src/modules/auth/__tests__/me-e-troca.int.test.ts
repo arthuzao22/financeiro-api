@@ -1,12 +1,15 @@
 // S1.3 · GET /auth/me e POST /auth/trocar-organizacao (docs/04 P06): permissões do papel com
 // extras e negadas, grupo só com vínculo de grupo (RN-16), vínculos só ativos, troca só para
-// empresa ativa com vínculo ativo (senão 404 igual para todos os casos) e auditoria.
+// empresa ativa com vínculo ativo (senão 404 igual para todos os casos) e auditoria. S2.2 (D34):
+// as permissões saem filtradas pelos módulos da assinatura vigente; sem ela, só os sempre ativos.
 import request from 'supertest';
 import { afterAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { PERMISSOES_POR_PAPEL } from '../../../domain/permissoes/catalogo.js';
+import { MODULOS_SEMPRE_ATIVOS, type Modulo } from '../../../domain/permissoes/modulos.js';
 import { MeSchema } from '../openapi/auth.respostas.js';
 import {
+  assinar,
   auditoriasDo,
   criarEmpresa,
   criarGrupo,
@@ -29,8 +32,11 @@ afterAll(encerrarTudo);
 
 const RespostaDaTroca = z.object({ dados: MeSchema.strict() });
 
+/** Os módulos de leitura gerencial (fluxo.ver, dre.ver, dashboard.ver) e o consolidado. */
+const GERENCIAIS_E_GRUPOS: readonly Modulo[] = ['fluxo_de_caixa', 'dre', 'grupos'];
+
 describe('GET /auth/me', () => {
-  it('permissões = papel + extras − negadas, módulos vazios, sem grupo sem vínculo de grupo', async () => {
+  it('D34: sem assinatura, permissões = papel + extras − negadas dos sempre ativos; módulos = os sempre ativos', async () => {
     const app = novaApp();
     const usuario = await criarUsuario();
     const empresa = await criarEmpresa({ nome: 'Loja' });
@@ -49,7 +55,7 @@ describe('GET /auth/me', () => {
       papel: 'operador',
       grupoId: null,
       permissoes: ['cadastros.ver', 'titulos.ver', 'titulos.criar', 'baixas.registrar'],
-      modulos: [],
+      modulos: [...MODULOS_SEMPRE_ATIVOS],
     });
     expect(dados.grupos).toEqual([]);
   });
@@ -78,6 +84,7 @@ describe('GET /auth/me', () => {
     const app = novaApp();
     const usuario = await criarUsuario();
     const grupo = await criarGrupo();
+    await assinar({ grupoId: grupo.grupoId }, { modulos: GERENCIAIS_E_GRUPOS });
     await vincular(grupo.titularId, usuario.id, { papel: 'leitura' });
     await vincularAoGrupo(grupo.grupoId, usuario.id, { negadas: ['grupo.intragrupo.operar'] });
     const sessao = await entrar(app, usuario.email);
@@ -97,6 +104,8 @@ describe('GET /auth/me', () => {
     const semVinculo = await criarUsuario();
     const suspenso = await criarUsuario();
     const grupo = await criarGrupo();
+    // Com o módulo grupos ativo: o que falta é o vínculo de grupo.
+    await assinar({ grupoId: grupo.grupoId }, { modulos: GERENCIAIS_E_GRUPOS });
     await vincular(grupo.titularId, semVinculo.id, { papel: 'leitura' });
     await vincular(grupo.titularId, suspenso.id, { papel: 'leitura' });
     await vincularAoGrupo(grupo.grupoId, suspenso.id, { status: 'suspenso' });
@@ -107,6 +116,27 @@ describe('GET /auth/me', () => {
       expect(dados.grupos).toEqual([]);
       expect(dados.organizacaoAtiva?.permissoes).toEqual([...PERMISSOES_POR_PAPEL.leitura]);
     }
+  });
+
+  it('D34: gestor de grupo sem o módulo grupos não recebe grupo.consolidado.ver (o grupo segue listado)', async () => {
+    const app = novaApp();
+    const usuario = await criarUsuario();
+    const grupo = await criarGrupo();
+    await vincular(grupo.titularId, usuario.id, { papel: 'leitura' });
+    await vincularAoGrupo(grupo.grupoId, usuario.id);
+    const sessao = await entrar(app, usuario.email);
+
+    const { dados } = MeResposta.parse((await lerMe(app, sessao.sid)).body);
+
+    expect(dados.grupos).toHaveLength(1);
+    expect(dados.organizacaoAtiva?.modulos).toEqual([...MODULOS_SEMPRE_ATIVOS]);
+    expect(dados.organizacaoAtiva?.permissoes).toEqual([
+      'cadastros.ver',
+      'titulos.ver',
+      'relatorios.ver',
+      'relatorios.exportar',
+      'auditoria.ver',
+    ]);
   });
 
   it('o DTO não traz campo sensível', async () => {
@@ -131,6 +161,7 @@ describe('POST /auth/trocar-organizacao', () => {
     const a = await criarEmpresa({ nome: 'Empresa A' });
     await vincular(a, usuario.id, { papel: 'operador' });
     const b = await criarEmpresa({ nome: 'Empresa B' });
+    await assinar({ organizacaoId: b }, { modulos: ['aprovacoes', 'fluxo_de_caixa', 'dre'] });
     await vincular(b, usuario.id, { papel: 'aprovador', negadas: ['relatorios.exportar'] });
     return { usuarioId: usuario.id, email: usuario.email, a, b };
   }
@@ -150,6 +181,17 @@ describe('POST /auth/trocar-organizacao', () => {
     expect(dados.organizacaoAtiva?.permissoes).toEqual(
       PERMISSOES_POR_PAPEL.aprovador.filter((p) => p !== 'relatorios.exportar'),
     );
+    expect(dados.organizacaoAtiva?.modulos).toEqual([
+      'nucleo',
+      'contas_a_pagar',
+      'contas_a_receber',
+      'fluxo_de_caixa',
+      'dre',
+      'aprovacoes',
+      'relatorios',
+      'auditoria',
+    ]);
+    expect(sessao.me.organizacaoAtiva?.modulos).toEqual([...MODULOS_SEMPRE_ATIVOS]);
     const linha = await sessaoAtualDo(usuarioId);
     expect(linha.organizacaoAtivaId).toBe(b);
     expect(await auditoriasDo(usuarioId, 'auth.trocar_organizacao')).toEqual([

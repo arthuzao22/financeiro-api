@@ -10,6 +10,8 @@ import {
   type PermissaoDaEmpresa,
   type PermissaoDoGrupo,
 } from './catalogo.js';
+import { ModulosAtivos } from './modulos-ativos.js';
+import type { Modulo } from './modulos.js';
 
 /** Vínculo com o grupo econômico da empresa ativa (`grupo_usuarios`), quando o usuário tem. */
 export interface DadosDoVinculoDeGrupo {
@@ -43,7 +45,9 @@ interface EstadoAtor {
   readonly organizacaoId: string;
   readonly papel: Papel | 'sistema';
   readonly grupoId: string | null;
-  readonly permissoes: Iterable<Permissao>;
+  /** Papel + extras − negadas dos vínculos, antes do filtro de módulos. */
+  readonly doVinculo: Iterable<Permissao>;
+  readonly modulos: ModulosAtivos;
 }
 
 interface Ajustes<P extends Permissao> {
@@ -59,7 +63,9 @@ interface Ajustes<P extends Permissao> {
  * Permissões efetivas = (papel + extras − negadas) de cada vínculo; a negada vence a extra.
  * O vínculo com a empresa só concede permissões de empresa e o do grupo só as de grupo: além do
  * tipo, extras e negadas são filtradas pelo escopo em tempo de execução (defesa em profundidade).
- * A interseção com os módulos ativos do plano entra na S2.2.
+ * Por fim, a interseção com os módulos ativos da empresa (S2.2, `docs/01` §4): permissão de
+ * módulo desligado não entra, nem a de grupo sem o módulo `grupos`. As do vínculo, antes desse
+ * filtro, ficam à parte (`podePeloVinculo`) só para o teto de concessão (D32 k, D34).
  */
 export class Ator {
   readonly usuarioId: string | null;
@@ -71,17 +77,25 @@ export class Ator {
    * preenchido. Quem decide o acesso é sempre `pode(...)`.
    */
   readonly grupoId: string | null;
+  private readonly doVinculo: ReadonlySet<Permissao>;
   private readonly permissoes: ReadonlySet<Permissao>;
+  private readonly modulos: ModulosAtivos;
 
   private constructor(estado: EstadoAtor) {
     this.usuarioId = estado.usuarioId;
     this.organizacaoId = estado.organizacaoId;
     this.papel = estado.papel;
     this.grupoId = estado.grupoId;
-    this.permissoes = new Set(estado.permissoes);
+    this.modulos = estado.modulos;
+    this.doVinculo = new Set(estado.doVinculo);
+    this.permissoes = new Set([...this.doVinculo].filter((permissao) => estado.modulos.permite(permissao)));
   }
 
-  static doVinculo(dados: DadosAtor): Ator {
+  /**
+   * O ator de um vínculo de empresa, com os módulos ativos dela (lidos da assinatura vigente,
+   * RN-23). Os módulos são obrigatórios: não há ator de vínculo sem filtro de plano (D34).
+   */
+  static doVinculo(dados: DadosAtor, modulos: ModulosAtivos): Ator {
     const daEmpresa = Ator.resolver({
       doEscopo: ehPermissaoDaEmpresa,
       doPapel: PERMISSOES_POR_PAPEL[dados.papel],
@@ -93,13 +107,26 @@ export class Ator {
       organizacaoId: dados.organizacaoId,
       papel: dados.papel,
       grupoId: dados.grupo?.grupoId ?? null,
-      permissoes: [...daEmpresa, ...Ator.doGrupo(dados.grupo)],
+      doVinculo: [...daEmpresa, ...Ator.doGrupo(dados.grupo)],
+      modulos,
     });
   }
 
-  /** Worker e jobs: age na empresa sem usuário e sem permissão de papel (origem `sistema`). */
+  /**
+   * Worker e jobs: age na empresa sem usuário e sem permissão de papel (origem `sistema`). Não
+   * passa por `exigirModulo` nem por `pode`: o que o sistema grava (auditoria, livro) não depende
+   * do plano. Fica com os sempre ativos, o mínimo de qualquer empresa (falha fechada).
+   */
   static sistema(organizacaoId: string): Ator {
-    return new Ator({ usuarioId: null, organizacaoId, papel: 'sistema', grupoId: null, permissoes: [] });
+    const modulos = ModulosAtivos.semAssinatura();
+    return new Ator({
+      usuarioId: null,
+      organizacaoId,
+      papel: 'sistema',
+      grupoId: null,
+      doVinculo: [],
+      modulos,
+    });
   }
 
   private static doGrupo(grupo: DadosDoVinculoDeGrupo | undefined): PermissaoDoGrupo[] {
@@ -133,6 +160,25 @@ export class Ator {
 
   pode(permissao: Permissao): boolean {
     return this.permissoes.has(permissao);
+  }
+
+  /**
+   * Permissão do vínculo (papel + extras − negadas), **antes** do filtro de módulos. Só para o teto
+   * de concessão (D32 k, D34): o admin pode pré-configurar extras de módulo desligado. Para
+   * autorizar uma ação, use sempre `pode`.
+   */
+  podePeloVinculo(permissao: Permissao): boolean {
+    return this.doVinculo.has(permissao);
+  }
+
+  /** O módulo está ativo na empresa do ator (`exigirModulo`). */
+  temModulo(modulo: Modulo): boolean {
+    return this.modulos.tem(modulo);
+  }
+
+  /** Módulos ativos da empresa, na ordem do catálogo (`/auth/me`). */
+  listarModulos(): Modulo[] {
+    return this.modulos.listar();
   }
 
   ehSistema(): boolean {

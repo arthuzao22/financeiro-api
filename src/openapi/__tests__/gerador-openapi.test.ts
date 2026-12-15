@@ -337,9 +337,9 @@ describe('GeradorOpenApi', () => {
       expect(JSON.stringify(resposta)).not.toContain('sem_vinculo_grupo');
     });
 
-    it('grupo.consolidado.ver: 403 com x-codigos sem_organizacao_ativa, sem_vinculo_grupo e sem_permissao', () => {
+    it('grupo.consolidado.ver: 403 com sem_organizacao_ativa, sem_vinculo_grupo, modulo_inativo e sem_permissao (D34)', () => {
       expect(respostas({ ...base, permissao: 'grupo.consolidado.ver' })['403']).toMatchObject({
-        'x-codigos': ['sem_organizacao_ativa', 'sem_vinculo_grupo', 'sem_permissao'],
+        'x-codigos': ['sem_organizacao_ativa', 'sem_vinculo_grupo', 'modulo_inativo', 'sem_permissao'],
       });
     });
 

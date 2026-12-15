@@ -1,4 +1,5 @@
 import { z, type ZodType } from 'zod';
+import { ehSempreAtivo } from '../domain/permissoes/modulos.js';
 import type { RotaDocumentada } from '../shared/http/documentacao.js';
 import { StatusHttp } from '../shared/http/status-http.js';
 
@@ -115,23 +116,38 @@ function conferirCodigos(rotas: readonly RotaDocumentada[]): void {
 /** 403 de quem passa por `contextoOrg` + `exigir` (permissão de empresa). */
 const CODIGOS_DE_EMPRESA: readonly string[] = ['sem_organizacao_ativa', 'sem_permissao'];
 /**
- * 403 de quem passa por `contextoGrupo`: só `grupo.consolidado.ver`. As demais permissões, inclusive
+ * 403 de quem passa por `contextoGrupo`: só `grupo.consolidado.ver`; inclui `modulo_inativo` (módulo
+ * `grupos` desligado na empresa, D34). As demais permissões, inclusive
  * `grupo.intragrupo.operar` (conferência da S9, que acrescenta os códigos dela), ficam com os de empresa.
  */
 const CODIGOS_DO_CONSOLIDADO: readonly string[] = [
   'sem_organizacao_ativa',
   'sem_vinculo_grupo',
+  'modulo_inativo',
   'sem_permissao',
 ];
 
+/** 403 de quem passa por `exigirModulo` (módulo fora dos sempre ativos). */
+const CODIGO_DO_MODULO = 'modulo_inativo';
+
+function codigosDaPermissao(rota: RotaDocumentada): readonly string[] {
+  if (rota.permissao === undefined) return [];
+  return rota.permissao === 'grupo.consolidado.ver' ? CODIGOS_DO_CONSOLIDADO : CODIGOS_DE_EMPRESA;
+}
+
+function codigosDoModulo(rota: RotaDocumentada): readonly string[] {
+  return rota.modulo === undefined || ehSempreAtivo(rota.modulo) ? [] : [CODIGO_DO_MODULO];
+}
+
 /**
- * Rota com `permissao`: o 403 entra em `erros` e os códigos do contexto de acesso entram em
- * `codigos[403]`, antes dos que a rota declarou (sem repetir). A rota não precisa listá-los.
+ * Rota com `permissao` ou com `modulo` fora dos sempre ativos: o 403 entra em `erros` e os códigos
+ * do contexto de acesso (e `modulo_inativo`) entram em `codigos[403]`, antes dos que a rota
+ * declarou (sem repetir). A rota não precisa listá-los.
  */
 function comCodigosDeAcesso(rota: RotaDocumentada): RotaDocumentada {
-  if (rota.permissao === undefined) return rota;
+  const deAcesso = [...codigosDaPermissao(rota), ...codigosDoModulo(rota)];
+  if (deAcesso.length === 0) return rota;
   const { PROIBIDO } = StatusHttp;
-  const deAcesso = rota.permissao === 'grupo.consolidado.ver' ? CODIGOS_DO_CONSOLIDADO : CODIGOS_DE_EMPRESA;
   const proibido = [...new Set([...deAcesso, ...(rota.codigos?.[PROIBIDO] ?? [])])];
   const erros = rota.erros.includes(PROIBIDO) ? rota.erros : [...rota.erros, PROIBIDO];
   return { ...rota, erros, codigos: { ...rota.codigos, [PROIBIDO]: proibido } };

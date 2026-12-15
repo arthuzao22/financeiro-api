@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { Ator } from '../../../domain/permissoes/ator.js';
 import type { Papel, PermissaoDaEmpresa } from '../../../domain/permissoes/catalogo.js';
+import { ModulosAtivos } from '../../../domain/permissoes/modulos-ativos.js';
+import { MODULOS } from '../../../domain/permissoes/modulos.js';
 import { ErroRegra } from '../../../shared/errors/index.js';
 import {
   NaoConcederAlemDoProprioRegra,
@@ -14,16 +16,22 @@ const regra = new NaoConcederAlemDoProprioRegra();
 interface OpcoesDoAtor {
   readonly extras?: PermissaoDaEmpresa[];
   readonly negadas?: PermissaoDaEmpresa[];
+  /** Módulos ativos da empresa do ator; padrão: todos (os testes do teto não dependem do plano). */
+  readonly modulos?: ModulosAtivos;
 }
 
+const TODOS = ModulosAtivos.daAssinatura([...MODULOS]);
+const SEM_ASSINATURA = ModulosAtivos.semAssinatura();
+
 function ator(papel: Papel, opcoes: OpcoesDoAtor = {}): Ator {
-  return Ator.doVinculo({
+  const dados = {
     usuarioId: '019b0000-0000-7000-8000-000000000001',
     organizacaoId: '019b0000-0000-7000-8000-000000000002',
     papel,
     permissoesExtra: opcoes.extras ?? [],
     permissoesNegadas: opcoes.negadas ?? [],
-  });
+  };
+  return Ator.doVinculo(dados, opcoes.modulos ?? TODOS);
 }
 
 const financeiroComExtra = ator('financeiro', { extras: ['equipe.gerenciar'] });
@@ -128,6 +136,45 @@ describe('NaoConcederAlemDoProprioRegra (D32 (k))', () => {
         depois: acesso('leitura', [], ['auditoria.ver', 'equipe.gerenciar']),
       }),
     ).resolves.toBeUndefined();
+  });
+});
+
+describe('NaoConcederAlemDoProprioRegra × módulos desligados (D32 (k), D34)', () => {
+  it('D34: admin sem dre ativo concede dre.ver como extra (pré-configuração; o teto é o do vínculo)', async () => {
+    const adminSemPlano = ator('admin_empresa', { modulos: SEM_ASSINATURA });
+    expect(adminSemPlano.pode('dre.ver')).toBe(false);
+    await expect(
+      regra.verificar({ ator: adminSemPlano, antes: null, depois: acesso('operador', ['dre.ver']) }),
+    ).resolves.toBeUndefined();
+  });
+
+  it('D34: admin sem plano segue admin efetivo (equipe.gerenciar é do nucleo) e dá as reservadas', async () => {
+    const adminSemPlano = ator('admin_empresa', { modulos: SEM_ASSINATURA });
+    await expect(
+      regra.verificar({
+        ator: adminSemPlano,
+        antes: null,
+        depois: acesso('admin_empresa', ['equipe.gerenciar', 'organizacao.gerenciar']),
+      }),
+    ).resolves.toBeUndefined();
+  });
+
+  it('D34: com o módulo desligado, quem tem a permissão negada no vínculo segue sem concedê-la', async () => {
+    const erro = await erroDe({
+      ator: ator('admin_empresa', { negadas: ['dre.ver'], modulos: SEM_ASSINATURA }),
+      antes: null,
+      depois: acesso('operador', ['dre.ver']),
+    });
+    expect(erro.detalhes).toEqual({ permissoes: ['dre.ver'] });
+  });
+
+  it('D34: o módulo ligado não amplia o teto: extra fora do vínculo segue recusada', async () => {
+    const erro = await erroDe({
+      ator: ator('financeiro', { modulos: TODOS }),
+      antes: null,
+      depois: acesso('operador', ['titulos.aprovar']),
+    });
+    expect(erro.detalhes).toEqual({ permissoes: ['titulos.aprovar'] });
   });
 });
 

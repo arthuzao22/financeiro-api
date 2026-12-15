@@ -28,6 +28,12 @@ e dos mesmos schemas Zod da validação.
   A rota precisa ter `exigir(permissao)` (ou o `contextoGrupo`) na cadeia. **Rota com `contextoOrg` e sem
   `permissao`** não ganha nada automático: declare o 403 em `erros` e `sem_organizacao_ativa` em
   `codigos[403]`.
+- `modulo` (S2.2, tipo `Modulo` de `domain/permissoes/modulos.ts`): vira `x-modulo`. Fora dos módulos
+  sempre ativos (`nucleo`, `contas_a_pagar`, `contas_a_receber`, `relatorios`, `auditoria`), a cadeia tem
+  `exigirModulo(modulo)` entre o contexto e o `exigir`, e o gerador acrescenta o 403 com `modulo_inativo` em
+  `codigos[403]` (com ou sem `permissao`). Rota de módulo sempre ativo **declara** o `modulo` (ex.:
+  `/organizacao` e `/equipe` com `nucleo`), mas não monta o `exigirModulo` (nunca recusaria) e não ganha
+  `modulo_inativo`. Rotas de identidade (`/auth/*`) e a saúde não têm módulo.
 - `operationId` e o par método + caminho são únicos: o gerador lança erro se houver repetição.
 - Caminhos no formato do Express com parâmetros simples (`/titulos/:id`). Caminhos opcionais
   (`{/:x}`) e curingas (`*splat`) do Express 5 **não são suportados** pelo gerador.

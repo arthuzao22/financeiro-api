@@ -1,5 +1,7 @@
 import { Ator } from '../../../domain/permissoes/ator.js';
 import type { Papel, PapelDoGrupo, Permissao } from '../../../domain/permissoes/catalogo.js';
+import type { ModulosAtivos } from '../../../domain/permissoes/modulos-ativos.js';
+import type { Modulo } from '../../../domain/permissoes/modulos.js';
 import type { Perfil } from '../repositories/usuarios.repository.js';
 import type { VinculoDeEmpresa, VinculoDeGrupo } from '../repositories/vinculos.repository.js';
 
@@ -25,10 +27,13 @@ export interface VinculoDeGrupoDto {
 }
 
 export interface EmpresaAtivaDto extends VinculoDeEmpresaDto {
-  /** Papel + extras − negadas da empresa e, se ela for do grupo do usuário, as do grupo (`Ator`). */
+  /**
+   * Papel + extras − negadas da empresa e, se ela for do grupo do usuário, as do grupo, só as dos
+   * módulos ativos (`Ator`).
+   */
   readonly permissoes: Permissao[];
-  /** Módulos do plano da empresa: vazio até o catálogo de módulos e planos (S2.2). */
-  readonly modulos: string[];
+  /** Módulos ativos da empresa (sempre ativos + plano da assinatura que a cobre + extras, RN-23). */
+  readonly modulos: Modulo[];
 }
 
 export interface MeDto {
@@ -47,31 +52,39 @@ export interface DadosDoMe {
   readonly vinculos: readonly VinculoDeEmpresa[];
   readonly grupos: readonly VinculoDeGrupo[];
   readonly organizacaoAtivaId: string | null;
+  /**
+   * Módulos ativos da empresa ativa (S2.2, RN-23). Null só quando não há empresa ativa com vínculo
+   * listado (aí `organizacaoAtiva` sai null e não há o que filtrar).
+   */
+  readonly modulos: ModulosAtivos | null;
 }
 
 /** Monta a resposta do login, do /auth/me e da troca de organização. */
 export class MeMapper {
   paraDto(dados: DadosDoMe): MeDto {
-    const ativo = dados.vinculos.find((vinculo) => vinculo.organizacaoId === dados.organizacaoAtivaId);
     return {
       usuario: this.usuario(dados.perfil),
-      organizacaoAtiva: ativo === undefined ? null : this.empresaAtiva(dados, ativo),
+      organizacaoAtiva: this.empresaAtiva(dados),
       vinculos: dados.vinculos.map((vinculo) => this.vinculo(vinculo)),
       grupos: dados.grupos.map(({ grupoId, nome, papel }) => ({ grupoId, nome, papel })),
     };
   }
 
-  private empresaAtiva(dados: DadosDoMe, vinculo: VinculoDeEmpresa): EmpresaAtivaDto {
+  /** Sem vínculo listado na empresa ativa, ou sem os módulos dela: null (falha fechada). */
+  private empresaAtiva(dados: DadosDoMe): EmpresaAtivaDto | null {
+    const vinculo = dados.vinculos.find((item) => item.organizacaoId === dados.organizacaoAtivaId);
+    if (vinculo === undefined || dados.modulos === null) return null;
     const doGrupo = dados.grupos.find((grupo) => grupo.grupoId === vinculo.grupoId);
-    const ator = Ator.doVinculo({
+    const dadosDoAtor = {
       usuarioId: dados.perfil.id,
       organizacaoId: vinculo.organizacaoId,
       papel: vinculo.papel,
       permissoesExtra: vinculo.permissoesExtra,
       permissoesNegadas: vinculo.permissoesNegadas,
       ...(doGrupo === undefined ? {} : { grupo: doGrupo }),
-    });
-    return { ...this.vinculo(vinculo), permissoes: ator.listarPermissoes(), modulos: [] };
+    };
+    const ator = Ator.doVinculo(dadosDoAtor, dados.modulos);
+    return { ...this.vinculo(vinculo), permissoes: ator.listarPermissoes(), modulos: ator.listarModulos() };
   }
 
   private usuario(perfil: Perfil): UsuarioDto {

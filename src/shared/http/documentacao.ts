@@ -1,5 +1,6 @@
 import type { ZodType } from 'zod';
 import type { Permissao } from '../../domain/permissoes/catalogo.js';
+import type { Modulo } from '../../domain/permissoes/modulos.js';
 import type { StatusHttp } from './status-http.js';
 
 /** Status de sucesso que o contrato documenta. */
@@ -20,8 +21,8 @@ export type CodigoDeRegra = `RN-${string}`;
  * Como uma rota aparece no contrato OpenAPI (`contrato/openapi.json`).
  * Cada módulo declara as suas num `*.openapi.ts`, usando os mesmos schemas Zod da validação.
  *
- * `permissao` vem do catálogo (`domain/permissoes/catalogo.ts`, S1.2). `modulo` é texto até existir
- * o catálogo de módulos (`Modulo`, S2.2).
+ * `permissao` vem do catálogo (`domain/permissoes/catalogo.ts`, S1.2) e `modulo` do catálogo de
+ * módulos (`domain/permissoes/modulos.ts`, S2.2).
  */
 export interface RotaDocumentada {
   readonly metodo: MetodoHttp;
@@ -34,8 +35,12 @@ export interface RotaDocumentada {
   readonly acesso: Acesso;
   /** Vira `x-permissao`. */
   readonly permissao?: Permissao;
-  /** Módulo do plano que a rota exige (`exigirModulo`). Vira `x-modulo`. */
-  readonly modulo?: string;
+  /**
+   * Módulo do plano da rota. Vira `x-modulo`. Fora dos sempre ativos, a cadeia tem
+   * `exigirModulo(modulo)` e o gerador acrescenta o 403 `modulo_inativo`; módulo sempre ativo
+   * (`nucleo`, ...) só documenta, sem o middleware (nunca recusaria).
+   */
+  readonly modulo?: Modulo;
   /** Regras de negócio que a rota aplica. Vira `x-regras`. */
   readonly regras?: readonly CodigoDeRegra[];
   /** Schema de entrada do corpo: `validador.paraOpenApi()`. */

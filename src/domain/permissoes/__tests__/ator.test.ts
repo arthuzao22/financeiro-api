@@ -1,14 +1,25 @@
 import { describe, expect, it } from 'vitest';
 import { Ator, type DadosAtor } from '../ator.js';
 import { PAPEIS, PERMISSOES, type Permissao, type PermissaoDaEmpresa } from '../catalogo.js';
+import { ModulosAtivos } from '../modulos-ativos.js';
+import { MODULOS } from '../modulos.js';
 import { lerTabelaDoDocumento } from './tabela-do-documento.js';
 
 const USUARIO = '00000000-0000-4000-8000-000000000001';
 const EMPRESA = '00000000-0000-4000-8000-0000000000a1';
 const GRUPO = '00000000-0000-4000-8000-0000000000b1';
 
+/**
+ * Todos os módulos ativos: estes testes provam só o cálculo do vínculo (papel + extras − negadas).
+ * O filtro pelos módulos do plano (S2.2) está em `ator-com-modulos.test.ts`.
+ */
+const TODOS_OS_MODULOS = ModulosAtivos.daAssinatura([...MODULOS]);
+
 const ator = (dados: Partial<DadosAtor> = {}): Ator =>
-  Ator.doVinculo({ usuarioId: USUARIO, organizacaoId: EMPRESA, papel: 'operador', ...dados });
+  Ator.doVinculo(
+    { usuarioId: USUARIO, organizacaoId: EMPRESA, papel: 'operador', ...dados },
+    TODOS_OS_MODULOS,
+  );
 
 /**
  * Simula um vínculo lido de fonte sem tipo (JSON, linha do banco): a guarda é frouxa de propósito,
@@ -174,7 +185,7 @@ describe('Ator.doVinculo: escopo conferido em tempo de execução', () => {
         permissoesExtra: ['grupo.consolidado.ver', 'grupo.intragrupo.operar', 'texto.desconhecido'],
       }),
     );
-    const alvo = Ator.doVinculo(dados);
+    const alvo = Ator.doVinculo(dados, TODOS_OS_MODULOS);
     expect(alvo.pode('grupo.consolidado.ver')).toBe(false);
     expect(alvo.pode('grupo.intragrupo.operar')).toBe(false);
     expect(alvo.listarPermissoes()).toEqual(ator({ papel: 'operador' }).listarPermissoes());
@@ -189,7 +200,7 @@ describe('Ator.doVinculo: escopo conferido em tempo de execução', () => {
         grupo: { grupoId: GRUPO, papel: 'gestor_grupo', permissoesExtra: ['bancario.movimentar'] },
       }),
     );
-    expect(Ator.doVinculo(dados).pode('bancario.movimentar')).toBe(false);
+    expect(Ator.doVinculo(dados, TODOS_OS_MODULOS).pode('bancario.movimentar')).toBe(false);
   });
 
   it('RN-16: gestor com grupo.consolidado.ver negada mantém o grupoId, mas pode() é falso', () => {
