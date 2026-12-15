@@ -1,17 +1,31 @@
 import { Auditor } from '../infra/auditoria/auditor.js';
 import { UsuariosRepository } from '../modules/auth/repositories/usuarios.repository.js';
 import { AdminDaPlataformaService } from '../modules/auth/services/admin-da-plataforma.service.js';
+import type { SessoesService } from '../modules/auth/services/sessoes.service.js';
+import { PlataformaGruposController } from '../modules/plataforma/controllers/plataforma-grupos.controller.js';
+import { PlataformaOrganizacoesController } from '../modules/plataforma/controllers/plataforma-organizacoes.controller.js';
 import { PlataformaPlanosController } from '../modules/plataforma/controllers/plataforma-planos.controller.js';
+import { GrupoMapper } from '../modules/plataforma/mappers/grupo.mapper.js';
+import { OrganizacaoDaPlataformaMapper } from '../modules/plataforma/mappers/organizacao-da-plataforma.mapper.js';
 import { PlanoMapper } from '../modules/plataforma/mappers/plano.mapper.js';
+import { GruposRepository } from '../modules/plataforma/repositories/grupos.repository.js';
+import { OrganizacoesDaPlataformaRepository } from '../modules/plataforma/repositories/organizacoes-da-plataforma.repository.js';
 import { PlanosRepository } from '../modules/plataforma/repositories/planos.repository.js';
+import { GruposDaPlataformaService } from '../modules/plataforma/services/grupos-da-plataforma.service.js';
+import { OrganizacoesDaPlataformaService } from '../modules/plataforma/services/organizacoes-da-plataforma.service.js';
 import { PlanosService } from '../modules/plataforma/services/planos.service.js';
+import { EmpresaDoGrupoValidator } from '../modules/plataforma/validators/empresa-do-grupo.validator.js';
+import { GestorDoGrupoValidator } from '../modules/plataforma/validators/gestor-do-grupo.validator.js';
 import { IdDoPlanoValidator } from '../modules/plataforma/validators/id-do-plano.validator.js';
+import { IdNaUrlValidator } from '../modules/plataforma/validators/id-na-url.validator.js';
+import { ListarGruposValidator } from '../modules/plataforma/validators/listar-grupos.validator.js';
+import { ListarOrganizacoesValidator } from '../modules/plataforma/validators/listar-organizacoes.validator.js';
 import { ListarPlanosValidator } from '../modules/plataforma/validators/listar-planos.validator.js';
 import type { ControllersPlataforma } from '../modules/plataforma/plataforma.routes.js';
 import type { Base } from './base.js';
+import { montarConvidador } from './equipe.js';
 
-/** /plataforma/planos (S2.3). */
-export function montarPlataforma(base: Pick<Base, 'banco'>): ControllersPlataforma {
+function montarPlanos(base: Pick<Base, 'banco'>): PlataformaPlanosController {
   const service = new PlanosService({
     banco: base.banco,
     planos: new PlanosRepository(),
@@ -19,7 +33,51 @@ export function montarPlataforma(base: Pick<Base, 'banco'>): ControllersPlatafor
     auditor: new Auditor(),
   });
   const validadores = { id: new IdDoPlanoValidator(), listar: new ListarPlanosValidator() };
-  return { planos: new PlataformaPlanosController(service, validadores) };
+  return new PlataformaPlanosController(service, validadores);
+}
+
+function montarOrganizacoesDaPlataforma(
+  base: Pick<Base, 'banco'>,
+  sessoes: SessoesService,
+): PlataformaOrganizacoesController {
+  const service = new OrganizacoesDaPlataformaService({
+    banco: base.banco,
+    organizacoes: new OrganizacoesDaPlataformaRepository(),
+    convidador: montarConvidador(),
+    sessoes,
+    mapper: new OrganizacaoDaPlataformaMapper(),
+    auditor: new Auditor(),
+  });
+  const validadores = { id: new IdNaUrlValidator(), listar: new ListarOrganizacoesValidator() };
+  return new PlataformaOrganizacoesController(service, validadores);
+}
+
+function montarGruposDaPlataforma(base: Pick<Base, 'banco'>): PlataformaGruposController {
+  const service = new GruposDaPlataformaService({
+    banco: base.banco,
+    grupos: new GruposRepository(),
+    mapper: new GrupoMapper(),
+    auditor: new Auditor(),
+  });
+  const validadores = {
+    id: new IdNaUrlValidator(),
+    empresa: new EmpresaDoGrupoValidator(),
+    gestor: new GestorDoGrupoValidator(),
+    listar: new ListarGruposValidator(),
+  };
+  return new PlataformaGruposController(service, validadores);
+}
+
+/**
+ * /plataforma: planos (S2.3), empresas e grupos (S2.4b). A suspensão da empresa derruba as sessões
+ * pelo service do auth; o convite do primeiro admin, pelo convidador da equipe.
+ */
+export function montarPlataforma(base: Pick<Base, 'banco'>, sessoes: SessoesService): ControllersPlataforma {
+  return {
+    planos: montarPlanos(base),
+    organizacoes: montarOrganizacoesDaPlataforma(base, sessoes),
+    grupos: montarGruposDaPlataforma(base),
+  };
 }
 
 /** Porta do `exigirAdminPlataforma`: relê `admin_plataforma AND ativo` a cada requisição. */

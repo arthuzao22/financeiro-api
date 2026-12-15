@@ -31,7 +31,7 @@ export interface Container extends Base {
     readonly organizacao: OrganizacaoController;
     /** Vínculos da empresa ativa: convite, papel, suspensão (S1.7). */
     readonly equipe: EquipeController;
-    /** Rotas do admin da plataforma: planos (S2.3). */
+    /** Rotas do admin da plataforma: planos (S2.3), empresas e grupos (S2.4b). */
     readonly plataforma: ControllersPlataforma;
   };
   readonly middlewares: MiddlewaresContainer;
@@ -51,7 +51,7 @@ export function montarContainer(env: Env): Container {
       segundoFator: auth.segundoFator.controller,
       organizacao: montarOrganizacoes(base),
       equipe: montarEquipe(base, auth.sessoes),
-      plataforma: montarPlataforma(base),
+      plataforma: montarPlataforma(base, auth.sessoes),
     },
     middlewares: montarMiddlewares(base, auth, redis),
   };

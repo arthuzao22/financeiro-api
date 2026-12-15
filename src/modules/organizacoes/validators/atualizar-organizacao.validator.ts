@@ -64,21 +64,42 @@ function algumCampo(entrada: Readonly<Record<string, unknown>>, contexto: z.Refi
   contexto.addIssue({ code: 'custom', message: 'Envie ao menos um campo para alterar', path: [] });
 }
 
+/**
+ * Campos de cadastro da empresa com o formato de cada um (os opcionais aceitam `null`). Reusados
+ * pela plataforma ao criar a empresa (S2.4b).
+ */
+export const CamposDeCadastroDaOrganizacao = {
+  razaoSocial: textoDeCadastro(TAMANHO_MAXIMO_NOME),
+  nomeFantasia: textoDeCadastro(TAMANHO_MAXIMO_NOME),
+  fuso: FusoSchema,
+  email: EmailDeEntradaSchema.nullable(),
+  telefone: TelefoneSchema.nullable(),
+  cep: CepSchema.nullable(),
+  logradouro: textoDeCadastro(TAMANHO_MAXIMO_LOGRADOURO).nullable(),
+  numero: textoDeCadastro(TAMANHO_MAXIMO_NUMERO).nullable(),
+  complemento: textoDeCadastro(TAMANHO_MAXIMO_COMPLEMENTO).nullable(),
+  bairro: textoDeCadastro(TAMANHO_MAXIMO_BAIRRO).nullable(),
+  cidade: textoDeCadastro(TAMANHO_MAXIMO_CIDADE).nullable(),
+  uf: UfSchema.nullable(),
+};
+
+const C = CamposDeCadastroDaOrganizacao;
+
 export class AtualizarOrganizacaoValidator extends ValidadorEntrada<EntradaAtualizarOrganizacao> {
   protected readonly schema = z
     .object({
-      razaoSocial: textoDeCadastro(TAMANHO_MAXIMO_NOME).optional(),
-      nomeFantasia: textoDeCadastro(TAMANHO_MAXIMO_NOME).optional(),
-      fuso: FusoSchema.optional(),
-      email: EmailDeEntradaSchema.nullable().optional(),
-      telefone: TelefoneSchema.nullable().optional(),
-      cep: CepSchema.nullable().optional(),
-      logradouro: textoDeCadastro(TAMANHO_MAXIMO_LOGRADOURO).nullable().optional(),
-      numero: textoDeCadastro(TAMANHO_MAXIMO_NUMERO).nullable().optional(),
-      complemento: textoDeCadastro(TAMANHO_MAXIMO_COMPLEMENTO).nullable().optional(),
-      bairro: textoDeCadastro(TAMANHO_MAXIMO_BAIRRO).nullable().optional(),
-      cidade: textoDeCadastro(TAMANHO_MAXIMO_CIDADE).nullable().optional(),
-      uf: UfSchema.nullable().optional(),
+      razaoSocial: C.razaoSocial.optional(),
+      nomeFantasia: C.nomeFantasia.optional(),
+      fuso: C.fuso.optional(),
+      email: C.email.optional(),
+      telefone: C.telefone.optional(),
+      cep: C.cep.optional(),
+      logradouro: C.logradouro.optional(),
+      numero: C.numero.optional(),
+      complemento: C.complemento.optional(),
+      bairro: C.bairro.optional(),
+      cidade: C.cidade.optional(),
+      uf: C.uf.optional(),
     })
     .strict()
     .superRefine(algumCampo)

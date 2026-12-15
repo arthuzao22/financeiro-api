@@ -122,6 +122,14 @@ export class SessoesService implements ValidadorDeSessao {
     return this.deps.sessoes.revogarDoUsuarioNaEmpresa(tx, chave);
   }
 
+  /**
+   * Suspensão da empresa pela plataforma (S2.4b, módulo plataforma): derruba, na transação de quem
+   * suspende (`comAdmin`), todas as sessões abertas nesta empresa. Devolve quantas.
+   */
+  async revogarDaEmpresa(tx: Tx, organizacaoId: string): Promise<number> {
+    return this.deps.sessoes.revogarDaEmpresa(tx, organizacaoId);
+  }
+
   async encerrar(tx: Tx, sessaoId: string): Promise<void> {
     await this.deps.sessoes.revogar(tx, sessaoId);
   }

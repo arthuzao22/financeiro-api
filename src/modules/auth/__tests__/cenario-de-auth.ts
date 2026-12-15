@@ -127,7 +127,7 @@ export function novaAppCom(subst: Substitutos): Express {
       segundoFator: auth.segundoFator.controller,
       organizacao: montarOrganizacoes(base),
       equipe: montarEquipe(base, auth.sessoes),
-      plataforma: montarPlataforma(base),
+      plataforma: montarPlataforma(base, auth.sessoes),
     },
     middlewares: montarMiddlewares(base, auth, null),
   };

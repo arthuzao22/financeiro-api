@@ -102,6 +102,17 @@ export class SessoesRepository {
   }
 
   /**
+   * Empresa suspensa pela plataforma (S2.4b): revoga todas as sessões abertas cuja empresa ativa é
+   * esta, de qualquer usuário, com o relógio do banco. Roda em `comAdmin` (o RLS e o trigger
+   * `sessoes_proteger` deixam o admin revogar). Devolve quantas.
+   */
+  async revogarDaEmpresa(tx: Tx, organizacaoId: string): Promise<number> {
+    return tx.$executeRaw`
+      UPDATE sessoes SET revogada_em = now()
+       WHERE organizacao_ativa_id = ${organizacaoId}::uuid AND revogada_em IS NULL`;
+  }
+
+  /**
    * Segundo fator confirmado nesta sessão (S2.4a): `segundo_fator_em` só passa de nulo para um
    * valor (trigger). Já marcada ou revogada: não muda nada.
    */

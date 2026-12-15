@@ -1,8 +1,6 @@
 import type { Ator } from '../../../domain/permissoes/ator.js';
 import type { Auditor, DadoAuditado } from '../../../infra/auditoria/auditor.js';
 import type { Banco, Tx } from '../../../infra/db/banco.js';
-import { novoUuidV7 } from '../../../infra/ids/uuid-v7.js';
-import type { OutboxPublisher } from '../../../infra/outbox/outbox-publisher.js';
 import {
   ErroConflito,
   ErroNaoEncontrado,
@@ -13,7 +11,6 @@ import {
 import { Cursor, type Pagina } from '../../../shared/http/cursor.js';
 import type { OrigemRequisicao } from '../../../shared/http/origem.js';
 import type { ConjuntoDeRegras } from '../../../shared/validators/conjunto-de-regras.js';
-import { eventoDeConvite } from '../../auth/eventos/eventos-de-auth.js';
 import type { MembroDto, MembroMapper } from '../mappers/membro.mapper.js';
 import type { ContextoDeConcessao } from '../regras/nao-conceder-alem-do-proprio.regra.js';
 import type { ContextoDoUltimoAdmin } from '../regras/nao-remover-ultimo-admin.regra.js';
@@ -26,12 +23,12 @@ import {
   type DadosDoMembro,
   type EquipeRepository,
   type StatusDoMembro,
-  type UsuarioDoEmail,
 } from '../repositories/equipe.repository.js';
 import type { EntradaAlterarMembro } from '../validators/alterar-membro.validator.js';
 import type { EntradaConvidar } from '../validators/convidar.validator.js';
 import type { EntradaListarEquipe } from '../validators/listar-equipe.validator.js';
 import { normalizarPermissoes, permissoesNasDuasListas } from '../validators/permissoes-do-membro.js';
+import type { ConviteGravado, ConvidadorDeMembro } from './convidador-de-membro.js';
 
 /** Regras da equipe, cada uma no seu contexto. */
 export interface RegrasDaEquipe {
@@ -55,7 +52,8 @@ export interface DependenciasEquipe {
   readonly regras: RegrasDaEquipe;
   readonly mapper: MembroMapper;
   readonly auditor: Auditor;
-  readonly outbox: OutboxPublisher;
+  /** Grava o convite (conta, vínculo e evento do e-mail); também usado pela plataforma (S2.4b). */
+  readonly convidador: ConvidadorDeMembro;
 }
 
 export interface PedidoDeConvite {
@@ -72,10 +70,9 @@ export interface PedidoSobreMembro<E extends { readonly versao: number }> {
   readonly origem: OrigemRequisicao;
 }
 
-/** Um convite em andamento: o pedido, a chave do vínculo e o acesso já normalizado. */
+/** Um convite em andamento: o pedido e o acesso já normalizado. */
 interface Convite {
   readonly pedido: PedidoDeConvite;
-  readonly chave: ChaveDoUsuarioNaEmpresa;
   readonly acesso: AcessoDoMembro;
 }
 
@@ -203,14 +200,19 @@ export class EquipeService {
    */
   async convidar(pedido: PedidoDeConvite): Promise<MembroDto> {
     const { ator, entrada } = pedido;
-    const acesso = acessoDe(entrada);
+    const convite = { pedido, acesso: acessoDe(entrada) };
+    const conferencia = {
+      conferir: async (tx: Tx, atual: DadosDoMembro | null) =>
+        this.exigirConvitePermitido(tx, convite, atual),
+    };
     return this.deps.banco.comTenant(ator.noBanco(), async (tx) => {
       await this.deps.equipe.travarEmpresaParaConvite(tx, ator.organizacaoId);
-      const usuario = await this.usuarioDoConvite(tx, entrada);
-      const chave = { organizacaoId: ator.organizacaoId, usuarioId: usuario.id };
-      const membro = await this.gravarConvite(tx, { pedido, chave, acesso });
-      if (usuario.ativo) await this.deps.outbox.publicar(tx, eventoDeConvite(chave, membro.id));
-      return this.deps.mapper.paraDto({ ...membro, nome: null, email: entrada.email }, ator);
+      const { organizacaoId } = ator;
+      const { email, nome } = entrada;
+      const pedidoDoConvite = { organizacaoId, email, nome, acesso: convite.acesso, conferencia };
+      const gravado = await this.deps.convidador.convidar(tx, pedidoDoConvite);
+      await this.auditarConvite(tx, convite, gravado);
+      return this.deps.mapper.paraDto({ ...gravado.membro, nome: null, email }, ator);
     });
   }
 
@@ -328,32 +330,6 @@ export class EquipeService {
     return existente(await this.deps.equipe.obter(tx, { organizacaoId: ator.organizacaoId, id }));
   }
 
-  /** Conta pelo e-mail; sem conta, cria a "zerada". Outro convite criou no meio: relê. */
-  private async usuarioDoConvite(tx: Tx, entrada: EntradaConvidar): Promise<UsuarioDoEmail> {
-    const { equipe } = this.deps;
-    const achado = await equipe.usuarioPorEmail(tx, entrada.email);
-    if (achado !== null) return achado;
-    const id = novoUuidV7();
-    if (await equipe.criarUsuarioConvidado(tx, { id, nome: entrada.nome, email: entrada.email })) {
-      return { id, ativo: true };
-    }
-    const criadoNoMeio = await equipe.usuarioPorEmail(tx, entrada.email);
-    if (criadoNoMeio === null) throw estadoAlterado();
-    return criadoNoMeio;
-  }
-
-  /** Vínculo novo ou reenvio. Outro convite criou o vínculo no meio: relê e segue como reenvio. */
-  private async gravarConvite(tx: Tx, convite: Convite): Promise<DadosDoMembro> {
-    const { equipe } = this.deps;
-    const vinculo = await equipe.travarDoUsuario(tx, convite.chave);
-    if (vinculo !== null) return this.reenviarConvite(tx, convite, vinculo);
-    const criado = await this.criarConvite(tx, convite);
-    if (criado !== null) return criado;
-    const criadoNoMeio = await equipe.travarDoUsuario(tx, convite.chave);
-    if (criadoNoMeio === null) throw estadoAlterado();
-    return this.reenviarConvite(tx, convite, criadoNoMeio);
-  }
-
   /** Teto de concessão (D32 (k)) e ritmo (D32 (l)); `atual` é o vínculo reenviado, se houver. */
   private async exigirConvitePermitido(tx: Tx, convite: Convite, atual: DadosDoMembro | null): Promise<void> {
     const { ator } = convite.pedido;
@@ -363,30 +339,17 @@ export class EquipeService {
     await this.deps.regras.ritmo.verificar(contexto);
   }
 
-  /** null se o par (empresa, usuário) já tinha vínculo (corrida com outro convite). */
-  private async criarConvite(tx: Tx, convite: Convite): Promise<DadosDoMembro | null> {
-    const { pedido, chave, acesso } = convite;
-    await this.exigirConvitePermitido(tx, convite, null);
-    const id = novoUuidV7();
-    if (!(await this.deps.equipe.criarVinculo(tx, { id, ...chave, ...acesso }))) return null;
-    const membro = await this.reler(tx, pedido.ator, id);
-    const depois = { usuarioId: chave.usuarioId, status: membro.status, ...acesso, versao: membro.versao };
-    await this.auditar(tx, pedido, { acao: ACAO_CONVIDAR, vinculoId: id, depois });
-    return membro;
-  }
-
-  /** Só `convidado` aceita novo convite; o papel e as permissões passam a ser os do corpo. */
-  private async reenviarConvite(tx: Tx, convite: Convite, atual: DadosDoMembro): Promise<DadosDoMembro> {
-    if (atual.status !== 'convidado') throw new ErroConflito('membro_existente');
+  /** `equipe.convidar` (vínculo novo) ou `equipe.reenviar_convite` (só o que mudou no acesso). */
+  private async auditarConvite(tx: Tx, convite: Convite, gravado: ConviteGravado): Promise<void> {
     const { pedido, acesso } = convite;
-    await this.exigirConvitePermitido(tx, convite, atual);
-    const { organizacaoId } = pedido.ator;
-    const alteracao = { organizacaoId, id: atual.id, versao: atual.versao, acesso };
-    if (!(await this.deps.equipe.alterarAcesso(tx, alteracao))) throw estadoAlterado();
-    const depois = await this.reler(tx, pedido.ator, atual.id);
-    const registro = { acao: ACAO_REENVIAR, vinculoId: atual.id, ...diferencaDoAcesso(atual, depois) };
-    await this.auditar(tx, pedido, registro);
-    return depois;
+    const { membro, anterior } = gravado;
+    if (anterior !== null) {
+      const registro = { acao: ACAO_REENVIAR, vinculoId: membro.id, ...diferencaDoAcesso(anterior, membro) };
+      await this.auditar(tx, pedido, registro);
+      return;
+    }
+    const depois = { usuarioId: membro.usuarioId, status: membro.status, ...acesso, versao: membro.versao };
+    await this.auditar(tx, pedido, { acao: ACAO_CONVIDAR, vinculoId: membro.id, depois });
   }
 
   /** O convidado não é legível pelo RLS de `usuarios`: o e-mail vem da função `equipe_emails_convidados`. */
