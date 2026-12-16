@@ -33,6 +33,9 @@
       "name": "Cadastros: plano de contas"
     },
     {
+      "name": "Contas"
+    },
+    {
       "name": "Plataforma: planos e assinaturas"
     },
     {
@@ -11852,6 +11855,1714 @@
                         "sinal",
                         "ativo",
                         "versao",
+                        "acoesPermitidas"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos (validacao, json_invalido). Códigos desta rota: validacao, idempotency_key_obrigatoria",
+            "x-codigos": [
+              "validacao",
+              "idempotency_key_obrigatoria"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou sessão expirada (nao_autenticado). Códigos desta rota: nao_autenticado, sessao_invalida",
+            "x-codigos": [
+              "nao_autenticado",
+              "sessao_invalida"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão (sem_permissao, csrf_invalido, sem_organizacao_ativa, modulo_inativo e códigos específicos). Códigos desta rota: sem_organizacao_ativa, sem_permissao, csrf_invalido",
+            "x-codigos": [
+              "sem_organizacao_ativa",
+              "sem_permissao",
+              "csrf_invalido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado, ou de outra empresa (nao_encontrado). Códigos desta rota: nao_encontrado",
+            "x-codigos": [
+              "nao_encontrado"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Estado alterado por outra requisição ou chave de idempotência reutilizada. Códigos desta rota: estado_alterado, transicao_invalida, idempotencia_conflito, requisicao_em_andamento",
+            "x-codigos": [
+              "estado_alterado",
+              "transicao_invalida",
+              "idempotencia_conflito",
+              "requisicao_em_andamento"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas (limite_excedido). Códigos desta rota: limite_excedido",
+            "x-codigos": [
+              "limite_excedido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro interno (erro_interno); o detalhe fica no log com o requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/contas": {
+      "get": {
+        "operationId": "contas.listar",
+        "tags": [
+          "Contas"
+        ],
+        "summary": "Contas financeiras da empresa ativa (banco, caixa, gateway, aplicação), por nome, sem paginação. Filtros por situação e tipo. Traz saldo inicial, data de corte e saldo atual",
+        "security": [
+          {
+            "cookieSessao": []
+          }
+        ],
+        "x-permissao": "cadastros.ver",
+        "x-modulo": "nucleo",
+        "parameters": [
+          {
+            "name": "ativo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "Sem o filtro, ativas e inativas",
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          },
+          {
+            "name": "tipo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "banco",
+                "caixa",
+                "gateway",
+                "aplicacao"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "tipo": {
+                            "type": "string",
+                            "enum": [
+                              "banco",
+                              "caixa",
+                              "gateway",
+                              "aplicacao"
+                            ]
+                          },
+                          "nome": {
+                            "type": "string"
+                          },
+                          "bancoCodigo": {
+                            "description": "Código COMPE (3 dígitos); null sem dados bancários",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "agencia": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "conta": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "saldoInicial": {
+                            "type": "string",
+                            "pattern": "^-?(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                            "description": "Saldo na abertura do dia de corte"
+                          },
+                          "dataSaldoInicial": {
+                            "type": "string",
+                            "format": "date",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                            "description": "Dia de corte (hoje ou passado no fuso da empresa)"
+                          },
+                          "saldoAtual": {
+                            "type": "string",
+                            "pattern": "^-?(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                            "description": "Saldo inicial + movimentações efetivas a partir do dia de corte (sem livro até a S6: igual ao inicial)"
+                          },
+                          "emUso": {
+                            "type": "boolean",
+                            "description": "Com uso (movimentação; extrato a partir da S7), tipo, saldo inicial e data de corte não mudam"
+                          },
+                          "ativo": {
+                            "type": "boolean"
+                          },
+                          "versao": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991,
+                            "description": "Enviada de volta em PATCH, desativar e ativar (trava otimista)"
+                          },
+                          "criadoEm": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          },
+                          "acoesPermitidas": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "alterar",
+                                "desativar",
+                                "ativar"
+                              ]
+                            },
+                            "description": "Vazia sem cadastros.gerenciar; desativar só com saldoAtual zero"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "tipo",
+                          "nome",
+                          "bancoCodigo",
+                          "agencia",
+                          "conta",
+                          "saldoInicial",
+                          "dataSaldoInicial",
+                          "saldoAtual",
+                          "emUso",
+                          "ativo",
+                          "versao",
+                          "criadoEm",
+                          "acoesPermitidas"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos (validacao, json_invalido). Códigos desta rota: validacao",
+            "x-codigos": [
+              "validacao"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou sessão expirada (nao_autenticado). Códigos desta rota: nao_autenticado, sessao_invalida",
+            "x-codigos": [
+              "nao_autenticado",
+              "sessao_invalida"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão (sem_permissao, csrf_invalido, sem_organizacao_ativa, modulo_inativo e códigos específicos). Códigos desta rota: sem_organizacao_ativa, sem_permissao",
+            "x-codigos": [
+              "sem_organizacao_ativa",
+              "sem_permissao"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas (limite_excedido). Códigos desta rota: limite_excedido",
+            "x-codigos": [
+              "limite_excedido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro interno (erro_interno); o detalhe fica no log com o requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "contas.criar",
+        "tags": [
+          "Contas"
+        ],
+        "summary": "Cadastra uma conta financeira. Saldo inicial (com sinal) e data de corte obrigatórios: o saldo é o da abertura do dia de corte, hoje ou passado no fuso da empresa (422 data_saldo_inicial_futura); saldoAtual nasce igual. bancoCodigo, agencia e conta juntos ou nenhum: obrigatórios em banco, opcionais em gateway e aplicação, proibidos em caixa. Nome único na empresa sem diferenciar maiúsculas (409 conta_nome_existente); trio único por tipo (409 conta_bancaria_existente). Não gera movimentação, título nem lançamento. Auditado em conta.criar",
+        "security": [
+          {
+            "cookieSessao": [],
+            "csrf": []
+          }
+        ],
+        "x-permissao": "cadastros.gerenciar",
+        "x-modulo": "nucleo",
+        "x-idempotente": true,
+        "x-regras": [
+          "RN-06"
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Chave única por ação (8 a 100 caracteres). Repetir com o mesmo corpo devolve a mesma resposta; com corpo diferente, 409 idempotencia_conflito.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 100
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "tipo": {
+                    "type": "string",
+                    "enum": [
+                      "banco",
+                      "caixa",
+                      "gateway",
+                      "aplicacao"
+                    ]
+                  },
+                  "nome": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100,
+                    "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                  },
+                  "bancoCodigo": {
+                    "default": null,
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^\\d{3}$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Código COMPE do banco (3 dígitos)"
+                  },
+                  "agencia": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^\\d{1,5}(-[0-9Xx])?$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "conta": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^\\d{1,20}(-[0-9Xx]{1,2})?$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "saldoInicial": {
+                    "description": "Saldo na abertura do dia de corte, com sinal (ex.: \"-1500.00\")",
+                    "type": "string",
+                    "pattern": "^-?(0|[1-9]\\d{0,12})(\\.\\d{1,2})?$"
+                  },
+                  "dataSaldoInicial": {
+                    "type": "string",
+                    "format": "date",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                    "description": "Dia de corte: hoje ou passado, no fuso da empresa"
+                  }
+                },
+                "required": [
+                  "tipo",
+                  "nome",
+                  "saldoInicial",
+                  "dataSaldoInicial"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "tipo": {
+                          "type": "string",
+                          "enum": [
+                            "banco",
+                            "caixa",
+                            "gateway",
+                            "aplicacao"
+                          ]
+                        },
+                        "nome": {
+                          "type": "string"
+                        },
+                        "bancoCodigo": {
+                          "description": "Código COMPE (3 dígitos); null sem dados bancários",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "agencia": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "conta": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "saldoInicial": {
+                          "type": "string",
+                          "pattern": "^-?(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                          "description": "Saldo na abertura do dia de corte"
+                        },
+                        "dataSaldoInicial": {
+                          "type": "string",
+                          "format": "date",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                          "description": "Dia de corte (hoje ou passado no fuso da empresa)"
+                        },
+                        "saldoAtual": {
+                          "type": "string",
+                          "pattern": "^-?(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                          "description": "Saldo inicial + movimentações efetivas a partir do dia de corte (sem livro até a S6: igual ao inicial)"
+                        },
+                        "emUso": {
+                          "type": "boolean",
+                          "description": "Com uso (movimentação; extrato a partir da S7), tipo, saldo inicial e data de corte não mudam"
+                        },
+                        "ativo": {
+                          "type": "boolean"
+                        },
+                        "versao": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "Enviada de volta em PATCH, desativar e ativar (trava otimista)"
+                        },
+                        "criadoEm": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "acoesPermitidas": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "alterar",
+                              "desativar",
+                              "ativar"
+                            ]
+                          },
+                          "description": "Vazia sem cadastros.gerenciar; desativar só com saldoAtual zero"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "tipo",
+                        "nome",
+                        "bancoCodigo",
+                        "agencia",
+                        "conta",
+                        "saldoInicial",
+                        "dataSaldoInicial",
+                        "saldoAtual",
+                        "emUso",
+                        "ativo",
+                        "versao",
+                        "criadoEm",
+                        "acoesPermitidas"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos (validacao, json_invalido). Códigos desta rota: validacao, idempotency_key_obrigatoria",
+            "x-codigos": [
+              "validacao",
+              "idempotency_key_obrigatoria"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou sessão expirada (nao_autenticado). Códigos desta rota: nao_autenticado, sessao_invalida",
+            "x-codigos": [
+              "nao_autenticado",
+              "sessao_invalida"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão (sem_permissao, csrf_invalido, sem_organizacao_ativa, modulo_inativo e códigos específicos). Códigos desta rota: sem_organizacao_ativa, sem_permissao, csrf_invalido",
+            "x-codigos": [
+              "sem_organizacao_ativa",
+              "sem_permissao",
+              "csrf_invalido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Estado alterado por outra requisição ou chave de idempotência reutilizada. Códigos desta rota: conta_nome_existente, conta_bancaria_existente, idempotencia_conflito, requisicao_em_andamento",
+            "x-codigos": [
+              "conta_nome_existente",
+              "conta_bancaria_existente",
+              "idempotencia_conflito",
+              "requisicao_em_andamento"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra de negócio recusou (regra_violada e códigos específicos). Códigos desta rota: data_saldo_inicial_futura",
+            "x-codigos": [
+              "data_saldo_inicial_futura"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas (limite_excedido). Códigos desta rota: limite_excedido",
+            "x-codigos": [
+              "limite_excedido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro interno (erro_interno); o detalhe fica no log com o requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/contas/{id}": {
+      "get": {
+        "operationId": "contas.obter",
+        "tags": [
+          "Contas"
+        ],
+        "summary": "Uma conta financeira da empresa ativa",
+        "security": [
+          {
+            "cookieSessao": []
+          }
+        ],
+        "x-permissao": "cadastros.ver",
+        "x-modulo": "nucleo",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "tipo": {
+                          "type": "string",
+                          "enum": [
+                            "banco",
+                            "caixa",
+                            "gateway",
+                            "aplicacao"
+                          ]
+                        },
+                        "nome": {
+                          "type": "string"
+                        },
+                        "bancoCodigo": {
+                          "description": "Código COMPE (3 dígitos); null sem dados bancários",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "agencia": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "conta": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "saldoInicial": {
+                          "type": "string",
+                          "pattern": "^-?(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                          "description": "Saldo na abertura do dia de corte"
+                        },
+                        "dataSaldoInicial": {
+                          "type": "string",
+                          "format": "date",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                          "description": "Dia de corte (hoje ou passado no fuso da empresa)"
+                        },
+                        "saldoAtual": {
+                          "type": "string",
+                          "pattern": "^-?(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                          "description": "Saldo inicial + movimentações efetivas a partir do dia de corte (sem livro até a S6: igual ao inicial)"
+                        },
+                        "emUso": {
+                          "type": "boolean",
+                          "description": "Com uso (movimentação; extrato a partir da S7), tipo, saldo inicial e data de corte não mudam"
+                        },
+                        "ativo": {
+                          "type": "boolean"
+                        },
+                        "versao": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "Enviada de volta em PATCH, desativar e ativar (trava otimista)"
+                        },
+                        "criadoEm": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "acoesPermitidas": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "alterar",
+                              "desativar",
+                              "ativar"
+                            ]
+                          },
+                          "description": "Vazia sem cadastros.gerenciar; desativar só com saldoAtual zero"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "tipo",
+                        "nome",
+                        "bancoCodigo",
+                        "agencia",
+                        "conta",
+                        "saldoInicial",
+                        "dataSaldoInicial",
+                        "saldoAtual",
+                        "emUso",
+                        "ativo",
+                        "versao",
+                        "criadoEm",
+                        "acoesPermitidas"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos (validacao, json_invalido). Códigos desta rota: validacao",
+            "x-codigos": [
+              "validacao"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou sessão expirada (nao_autenticado). Códigos desta rota: nao_autenticado, sessao_invalida",
+            "x-codigos": [
+              "nao_autenticado",
+              "sessao_invalida"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão (sem_permissao, csrf_invalido, sem_organizacao_ativa, modulo_inativo e códigos específicos). Códigos desta rota: sem_organizacao_ativa, sem_permissao",
+            "x-codigos": [
+              "sem_organizacao_ativa",
+              "sem_permissao"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado, ou de outra empresa (nao_encontrado). Códigos desta rota: nao_encontrado",
+            "x-codigos": [
+              "nao_encontrado"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas (limite_excedido). Códigos desta rota: limite_excedido",
+            "x-codigos": [
+              "limite_excedido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro interno (erro_interno); o detalhe fica no log com o requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "contas.alterar",
+        "tags": [
+          "Contas"
+        ],
+        "summary": "Altera a conta com a versao lida: ausente mantém. tipo, bancoCodigo, agencia e conta andam juntos. Tipo, saldo inicial e data de corte só mudam sem uso (422 conta_em_uso); trocar o saldo inicial move o saldoAtual pela diferença. Conta inativa pode ser editada. Sem mudança real: devolve a atual sem gravar. Auditado em conta.alterar (só o que mudou; saldo e data sempre em par com o saldoAtual)",
+        "security": [
+          {
+            "cookieSessao": [],
+            "csrf": []
+          }
+        ],
+        "x-permissao": "cadastros.gerenciar",
+        "x-modulo": "nucleo",
+        "x-idempotente": true,
+        "x-regras": [
+          "RN-06",
+          "RN-01"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Chave única por ação (8 a 100 caracteres). Repetir com o mesmo corpo devolve a mesma resposta; com corpo diferente, 409 idempotencia_conflito.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 100
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "versao": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  },
+                  "nome": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100,
+                    "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                  },
+                  "tipo": {
+                    "type": "string",
+                    "enum": [
+                      "banco",
+                      "caixa",
+                      "gateway",
+                      "aplicacao"
+                    ]
+                  },
+                  "bancoCodigo": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^\\d{3}$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Código COMPE do banco (3 dígitos)"
+                  },
+                  "agencia": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^\\d{1,5}(-[0-9Xx])?$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "conta": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^\\d{1,20}(-[0-9Xx]{1,2})?$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "saldoInicial": {
+                    "description": "Saldo na abertura do dia de corte, com sinal (ex.: \"-1500.00\")",
+                    "type": "string",
+                    "pattern": "^-?(0|[1-9]\\d{0,12})(\\.\\d{1,2})?$"
+                  },
+                  "dataSaldoInicial": {
+                    "type": "string",
+                    "format": "date",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                    "description": "Dia de corte: hoje ou passado, no fuso da empresa"
+                  }
+                },
+                "required": [
+                  "versao"
+                ],
+                "additionalProperties": false,
+                "minProperties": 2
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "tipo": {
+                          "type": "string",
+                          "enum": [
+                            "banco",
+                            "caixa",
+                            "gateway",
+                            "aplicacao"
+                          ]
+                        },
+                        "nome": {
+                          "type": "string"
+                        },
+                        "bancoCodigo": {
+                          "description": "Código COMPE (3 dígitos); null sem dados bancários",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "agencia": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "conta": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "saldoInicial": {
+                          "type": "string",
+                          "pattern": "^-?(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                          "description": "Saldo na abertura do dia de corte"
+                        },
+                        "dataSaldoInicial": {
+                          "type": "string",
+                          "format": "date",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                          "description": "Dia de corte (hoje ou passado no fuso da empresa)"
+                        },
+                        "saldoAtual": {
+                          "type": "string",
+                          "pattern": "^-?(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                          "description": "Saldo inicial + movimentações efetivas a partir do dia de corte (sem livro até a S6: igual ao inicial)"
+                        },
+                        "emUso": {
+                          "type": "boolean",
+                          "description": "Com uso (movimentação; extrato a partir da S7), tipo, saldo inicial e data de corte não mudam"
+                        },
+                        "ativo": {
+                          "type": "boolean"
+                        },
+                        "versao": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "Enviada de volta em PATCH, desativar e ativar (trava otimista)"
+                        },
+                        "criadoEm": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "acoesPermitidas": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "alterar",
+                              "desativar",
+                              "ativar"
+                            ]
+                          },
+                          "description": "Vazia sem cadastros.gerenciar; desativar só com saldoAtual zero"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "tipo",
+                        "nome",
+                        "bancoCodigo",
+                        "agencia",
+                        "conta",
+                        "saldoInicial",
+                        "dataSaldoInicial",
+                        "saldoAtual",
+                        "emUso",
+                        "ativo",
+                        "versao",
+                        "criadoEm",
+                        "acoesPermitidas"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos (validacao, json_invalido). Códigos desta rota: validacao, idempotency_key_obrigatoria",
+            "x-codigos": [
+              "validacao",
+              "idempotency_key_obrigatoria"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou sessão expirada (nao_autenticado). Códigos desta rota: nao_autenticado, sessao_invalida",
+            "x-codigos": [
+              "nao_autenticado",
+              "sessao_invalida"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão (sem_permissao, csrf_invalido, sem_organizacao_ativa, modulo_inativo e códigos específicos). Códigos desta rota: sem_organizacao_ativa, sem_permissao, csrf_invalido",
+            "x-codigos": [
+              "sem_organizacao_ativa",
+              "sem_permissao",
+              "csrf_invalido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado, ou de outra empresa (nao_encontrado). Códigos desta rota: nao_encontrado",
+            "x-codigos": [
+              "nao_encontrado"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Estado alterado por outra requisição ou chave de idempotência reutilizada. Códigos desta rota: estado_alterado, conta_nome_existente, conta_bancaria_existente, idempotencia_conflito, requisicao_em_andamento",
+            "x-codigos": [
+              "estado_alterado",
+              "conta_nome_existente",
+              "conta_bancaria_existente",
+              "idempotencia_conflito",
+              "requisicao_em_andamento"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra de negócio recusou (regra_violada e códigos específicos). Códigos desta rota: conta_em_uso, data_saldo_inicial_futura",
+            "x-codigos": [
+              "conta_em_uso",
+              "data_saldo_inicial_futura"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas (limite_excedido). Códigos desta rota: limite_excedido",
+            "x-codigos": [
+              "limite_excedido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro interno (erro_interno); o detalhe fica no log com o requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/contas/{id}/desativar": {
+      "post": {
+        "operationId": "contas.desativar",
+        "tags": [
+          "Contas"
+        ],
+        "summary": "Desativa uma conta ativa com saldoAtual zero (422 conta_com_saldo, com detalhes.saldoAtual). Nada é apagado. Auditado em conta.desativar",
+        "security": [
+          {
+            "cookieSessao": [],
+            "csrf": []
+          }
+        ],
+        "x-permissao": "cadastros.gerenciar",
+        "x-modulo": "nucleo",
+        "x-idempotente": true,
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Chave única por ação (8 a 100 caracteres). Repetir com o mesmo corpo devolve a mesma resposta; com corpo diferente, 409 idempotencia_conflito.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 100
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "versao": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "versao"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "tipo": {
+                          "type": "string",
+                          "enum": [
+                            "banco",
+                            "caixa",
+                            "gateway",
+                            "aplicacao"
+                          ]
+                        },
+                        "nome": {
+                          "type": "string"
+                        },
+                        "bancoCodigo": {
+                          "description": "Código COMPE (3 dígitos); null sem dados bancários",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "agencia": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "conta": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "saldoInicial": {
+                          "type": "string",
+                          "pattern": "^-?(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                          "description": "Saldo na abertura do dia de corte"
+                        },
+                        "dataSaldoInicial": {
+                          "type": "string",
+                          "format": "date",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                          "description": "Dia de corte (hoje ou passado no fuso da empresa)"
+                        },
+                        "saldoAtual": {
+                          "type": "string",
+                          "pattern": "^-?(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                          "description": "Saldo inicial + movimentações efetivas a partir do dia de corte (sem livro até a S6: igual ao inicial)"
+                        },
+                        "emUso": {
+                          "type": "boolean",
+                          "description": "Com uso (movimentação; extrato a partir da S7), tipo, saldo inicial e data de corte não mudam"
+                        },
+                        "ativo": {
+                          "type": "boolean"
+                        },
+                        "versao": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "Enviada de volta em PATCH, desativar e ativar (trava otimista)"
+                        },
+                        "criadoEm": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "acoesPermitidas": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "alterar",
+                              "desativar",
+                              "ativar"
+                            ]
+                          },
+                          "description": "Vazia sem cadastros.gerenciar; desativar só com saldoAtual zero"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "tipo",
+                        "nome",
+                        "bancoCodigo",
+                        "agencia",
+                        "conta",
+                        "saldoInicial",
+                        "dataSaldoInicial",
+                        "saldoAtual",
+                        "emUso",
+                        "ativo",
+                        "versao",
+                        "criadoEm",
+                        "acoesPermitidas"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos (validacao, json_invalido). Códigos desta rota: validacao, idempotency_key_obrigatoria",
+            "x-codigos": [
+              "validacao",
+              "idempotency_key_obrigatoria"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou sessão expirada (nao_autenticado). Códigos desta rota: nao_autenticado, sessao_invalida",
+            "x-codigos": [
+              "nao_autenticado",
+              "sessao_invalida"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão (sem_permissao, csrf_invalido, sem_organizacao_ativa, modulo_inativo e códigos específicos). Códigos desta rota: sem_organizacao_ativa, sem_permissao, csrf_invalido",
+            "x-codigos": [
+              "sem_organizacao_ativa",
+              "sem_permissao",
+              "csrf_invalido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado, ou de outra empresa (nao_encontrado). Códigos desta rota: nao_encontrado",
+            "x-codigos": [
+              "nao_encontrado"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Estado alterado por outra requisição ou chave de idempotência reutilizada. Códigos desta rota: estado_alterado, transicao_invalida, idempotencia_conflito, requisicao_em_andamento",
+            "x-codigos": [
+              "estado_alterado",
+              "transicao_invalida",
+              "idempotencia_conflito",
+              "requisicao_em_andamento"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra de negócio recusou (regra_violada e códigos específicos). Códigos desta rota: conta_com_saldo",
+            "x-codigos": [
+              "conta_com_saldo"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas (limite_excedido). Códigos desta rota: limite_excedido",
+            "x-codigos": [
+              "limite_excedido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro interno (erro_interno); o detalhe fica no log com o requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/contas/{id}/ativar": {
+      "post": {
+        "operationId": "contas.ativar",
+        "tags": [
+          "Contas"
+        ],
+        "summary": "Reativa uma conta inativa. Auditado em conta.ativar",
+        "security": [
+          {
+            "cookieSessao": [],
+            "csrf": []
+          }
+        ],
+        "x-permissao": "cadastros.gerenciar",
+        "x-modulo": "nucleo",
+        "x-idempotente": true,
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Chave única por ação (8 a 100 caracteres). Repetir com o mesmo corpo devolve a mesma resposta; com corpo diferente, 409 idempotencia_conflito.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 100
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "versao": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "versao"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "tipo": {
+                          "type": "string",
+                          "enum": [
+                            "banco",
+                            "caixa",
+                            "gateway",
+                            "aplicacao"
+                          ]
+                        },
+                        "nome": {
+                          "type": "string"
+                        },
+                        "bancoCodigo": {
+                          "description": "Código COMPE (3 dígitos); null sem dados bancários",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "agencia": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "conta": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "saldoInicial": {
+                          "type": "string",
+                          "pattern": "^-?(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                          "description": "Saldo na abertura do dia de corte"
+                        },
+                        "dataSaldoInicial": {
+                          "type": "string",
+                          "format": "date",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                          "description": "Dia de corte (hoje ou passado no fuso da empresa)"
+                        },
+                        "saldoAtual": {
+                          "type": "string",
+                          "pattern": "^-?(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                          "description": "Saldo inicial + movimentações efetivas a partir do dia de corte (sem livro até a S6: igual ao inicial)"
+                        },
+                        "emUso": {
+                          "type": "boolean",
+                          "description": "Com uso (movimentação; extrato a partir da S7), tipo, saldo inicial e data de corte não mudam"
+                        },
+                        "ativo": {
+                          "type": "boolean"
+                        },
+                        "versao": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "Enviada de volta em PATCH, desativar e ativar (trava otimista)"
+                        },
+                        "criadoEm": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "acoesPermitidas": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "alterar",
+                              "desativar",
+                              "ativar"
+                            ]
+                          },
+                          "description": "Vazia sem cadastros.gerenciar; desativar só com saldoAtual zero"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "tipo",
+                        "nome",
+                        "bancoCodigo",
+                        "agencia",
+                        "conta",
+                        "saldoInicial",
+                        "dataSaldoInicial",
+                        "saldoAtual",
+                        "emUso",
+                        "ativo",
+                        "versao",
+                        "criadoEm",
                         "acoesPermitidas"
                       ],
                       "additionalProperties": false

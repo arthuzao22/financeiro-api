@@ -1,27 +1,17 @@
-import { Router, type RequestHandler } from 'express';
-import type { PermissaoDaEmpresa } from '../../domain/permissoes/catalogo.js';
+import { Router } from 'express';
+import { cadeiasDeCadastro, type MiddlewaresDeCadastro } from '../../shared/http/cadeias-de-cadastro.js';
 import { comCorpo } from '../../shared/validators/com-corpo.js';
 import type { PessoasController } from './controllers/pessoas.controller.js';
 import { AlterarPessoaValidator } from './validators/alterar-pessoa.validator.js';
 import { CriarPessoaValidator } from './validators/criar-pessoa.validator.js';
 import { VersaoDaPessoaValidator } from './validators/versao-da-pessoa.validator.js';
 
-export interface MiddlewaresPessoas {
-  readonly autenticar: RequestHandler;
-  readonly csrf: RequestHandler;
-  readonly contextoOrg: RequestHandler;
-  readonly exigir: (permissao: PermissaoDaEmpresa) => RequestHandler;
-  readonly idempotencia: RequestHandler;
-}
-
 /**
  * /pessoas (núcleo, sem `exigirModulo`): leitura com `cadastros.ver`, escrita com
  * `cadastros.gerenciar`. `autenticar → csrf → contextoOrg → exigir → idempotencia (escritas)`.
  */
-export function rotasPessoas(c: PessoasController, m: MiddlewaresPessoas): Router {
-  const base = [m.autenticar, m.csrf, m.contextoOrg];
-  const leitura = [...base, m.exigir('cadastros.ver')];
-  const escrita = [...base, m.exigir('cadastros.gerenciar'), m.idempotencia];
+export function rotasPessoas(c: PessoasController, m: MiddlewaresDeCadastro): Router {
+  const { leitura, escrita } = cadeiasDeCadastro(m);
   const versao = new VersaoDaPessoaValidator();
   return Router()
     .get('/', ...leitura, c.listar)

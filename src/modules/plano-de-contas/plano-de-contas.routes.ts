@@ -1,5 +1,5 @@
-import { Router, type RequestHandler } from 'express';
-import type { PermissaoDaEmpresa } from '../../domain/permissoes/catalogo.js';
+import { Router } from 'express';
+import { cadeiasDeCadastro, type MiddlewaresDeCadastro } from '../../shared/http/cadeias-de-cadastro.js';
 import { comCorpo } from '../../shared/validators/com-corpo.js';
 import type { MiddlewaresPlataforma } from '../plataforma/plataforma.routes.js';
 import type { CategoriasController } from './controllers/categorias.controller.js';
@@ -15,31 +15,9 @@ import { ReordenarLinhasDreValidator } from './validators/reordenar-linhas-dre.v
 import { TrocarModeloValidator } from './validators/trocar-modelo.validator.js';
 import { VersaoNoPlanoValidator } from './validators/versao-no-plano.validator.js';
 
-export interface MiddlewaresDoPlano {
-  readonly autenticar: RequestHandler;
-  readonly csrf: RequestHandler;
-  readonly contextoOrg: RequestHandler;
-  readonly exigir: (permissao: PermissaoDaEmpresa) => RequestHandler;
-  readonly idempotencia: RequestHandler;
-}
-
-interface Cadeias {
-  readonly leitura: readonly RequestHandler[];
-  readonly escrita: readonly RequestHandler[];
-}
-
-/** Núcleo, sem `exigirModulo`: `autenticar → csrf → contextoOrg → exigir → idempotencia (escritas)`. */
-function cadeias(m: MiddlewaresDoPlano): Cadeias {
-  const base = [m.autenticar, m.csrf, m.contextoOrg];
-  return {
-    leitura: [...base, m.exigir('cadastros.ver')],
-    escrita: [...base, m.exigir('cadastros.gerenciar'), m.idempotencia],
-  };
-}
-
 /** /categorias (S3.5): plano de contas da empresa ativa; leitura `cadastros.ver`, escrita `cadastros.gerenciar`. */
-export function rotasCategorias(c: CategoriasController, m: MiddlewaresDoPlano): Router {
-  const { leitura, escrita } = cadeias(m);
+export function rotasCategorias(c: CategoriasController, m: MiddlewaresDeCadastro): Router {
+  const { leitura, escrita } = cadeiasDeCadastro(m);
   const versao = new VersaoNoPlanoValidator();
   return Router()
     .get('/', ...leitura, c.listar)
@@ -55,8 +33,8 @@ export function rotasCategorias(c: CategoriasController, m: MiddlewaresDoPlano):
  * /dre/estrutura (S3.5): linhas da DRE da empresa ativa. `/reordenar` antes de `/:id`. Montado em
  * `/dre/estrutura` (e não em `/dre`), para o relatório da DRE (S10) não capturar `/estrutura`.
  */
-export function rotasEstruturaDre(c: EstruturaDreController, m: MiddlewaresDoPlano): Router {
-  const { leitura, escrita } = cadeias(m);
+export function rotasEstruturaDre(c: EstruturaDreController, m: MiddlewaresDeCadastro): Router {
+  const { leitura, escrita } = cadeiasDeCadastro(m);
   const versao = new VersaoNoPlanoValidator();
   return Router()
     .get('/', ...leitura, c.listar)

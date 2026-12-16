@@ -15,6 +15,11 @@ import {
   textoDeCadastro,
   UfSchema,
 } from '../../../shared/validators/schemas-comuns.js';
+import {
+  AgenciaSchema,
+  BancoCompeSchema,
+  NumeroDaContaSchema,
+} from '../../../shared/validators/schemas-bancarios.js';
 
 /** Pessoa física (CPF) ou jurídica (CNPJ), CHECK `pessoas_tipo_pessoa_ck`. */
 export const TIPOS_DE_PESSOA = ['pf', 'pj'] as const;
@@ -52,29 +57,12 @@ const ObservacoesSchema = z
   .transform((valor) => valor.replace(QUEBRA_DO_WINDOWS, '\n'))
   .meta({ pattern: SEM_CONTROLE_EXCETO_LINHA_NO_CONTRATO });
 
-/** Agência e conta com dígito: `x` vira `X`. */
-const comDigitoMaiusculo = (valor: string): string => valor.toUpperCase();
-
 /** Dados bancários e Pix como chegam (antes das regras entre campos). */
 const CamposBancarios = z
   .object({
-    banco: z
-      .string()
-      .regex(/^\d{3}$/, 'Código COMPE de 3 dígitos')
-      .nullable()
-      .default(null),
-    agencia: z
-      .string()
-      .regex(/^\d{1,5}(-[0-9Xx])?$/, 'Até 5 dígitos e o dígito opcional, ex.: "1234-5"')
-      .transform(comDigitoMaiusculo)
-      .nullable()
-      .default(null),
-    conta: z
-      .string()
-      .regex(/^\d{1,20}(-[0-9Xx]{1,2})?$/, 'Até 20 dígitos e o dígito opcional, ex.: "12345-6"')
-      .transform(comDigitoMaiusculo)
-      .nullable()
-      .default(null),
+    banco: BancoCompeSchema.nullable().default(null),
+    agencia: AgenciaSchema.nullable().default(null),
+    conta: NumeroDaContaSchema.nullable().default(null),
     tipoConta: z.enum(TIPOS_DE_CONTA).nullable().default(null),
     tipoChavePix: z.enum(TIPOS_DE_CHAVE_PIX).nullable().default(null),
     chavePix: z.string().trim().min(1).max(TAMANHO_MAXIMO_CHAVE_PIX).nullable().default(null),

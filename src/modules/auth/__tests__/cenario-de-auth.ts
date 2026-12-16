@@ -11,6 +11,7 @@ import { montarNotificacoes } from '../../../composicao/notificacoes.js';
 import { montarArmazenamento, montarArquivos } from '../../../composicao/arquivos.js';
 import { montarAssinaturas } from '../../../composicao/assinaturas.js';
 import { montarCadastro } from '../../../composicao/cadastro.js';
+import { montarContasFinanceiras } from '../../../composicao/contas-financeiras.js';
 import { montarEquipe } from '../../../composicao/equipe.js';
 import { montarMiddlewares } from '../../../composicao/middlewares.js';
 import { montarModulosDaEmpresa, montarOrganizacoes } from '../../../composicao/organizacoes.js';
@@ -148,6 +149,7 @@ export function novaAppCom(subst: Substitutos): Express {
       pessoas: montarPessoas(base),
       categorias: montarCategorias(base),
       estruturaDre: montarEstruturaDre(base),
+      contas: montarContasFinanceiras(base),
     },
     middlewares: montarMiddlewares(base, auth, null),
   };

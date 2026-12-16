@@ -1,6 +1,6 @@
 // Cenário dos testes de banco da migration 04 cadastros (S3.1, docs/04 P10): pools do dono e da
 // aplicação, contexto do RLS por set_config, empresas e linhas de linhas_dre, categorias,
-// centros_custo, pessoas e do modelo. Cada teste cria a própria empresa.
+// centros_custo, pessoas, contas_financeiras (S3.6) e do modelo. Cada teste cria a própria empresa.
 import { randomInt, randomUUID } from 'node:crypto';
 import { setTimeout as esperar } from 'node:timers/promises';
 import pg from 'pg';
@@ -218,6 +218,54 @@ export async function inserirPessoa(dados: NovaPessoa, executor: Executor = dono
       p.ativo,
       p.uf,
       p.dadosBancarios,
+    ],
+  );
+  return id;
+}
+
+export interface NovaConta {
+  readonly organizacaoId: string;
+  readonly tipo?: string;
+  readonly nome?: string;
+  readonly bancoCodigo?: string | null;
+  readonly agencia?: string | null;
+  readonly conta?: string | null;
+  readonly saldoInicial?: string;
+  readonly saldoAtual?: string;
+  readonly ativo?: boolean;
+  readonly versao?: number;
+}
+
+const PADRAO_DA_CONTA = {
+  tipo: 'caixa',
+  bancoCodigo: null,
+  agencia: null,
+  conta: null,
+  saldoInicial: '0.00',
+  ativo: true,
+  versao: 1,
+} as const;
+
+/** Conta de caixa (sem trio) por padrão; nome sempre novo. Saldo atual nasce igual ao inicial. */
+export async function inserirConta(dados: NovaConta, executor: Executor = dono): Promise<string> {
+  const id = randomUUID();
+  const c = { nome: `Conta ${id}`, ...PADRAO_DA_CONTA, ...dados };
+  await executor.query(
+    `insert into contas_financeiras (id, organizacao_id, tipo, nome, banco_codigo, agencia, conta,
+                                     saldo_inicial, data_saldo_inicial, saldo_atual, ativo, versao)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, date '2026-01-01', $9, $10, $11)`,
+    [
+      id,
+      c.organizacaoId,
+      c.tipo,
+      c.nome,
+      c.bancoCodigo,
+      c.agencia,
+      c.conta,
+      c.saldoInicial,
+      c.saldoAtual ?? c.saldoInicial,
+      c.ativo,
+      c.versao,
     ],
   );
   return id;

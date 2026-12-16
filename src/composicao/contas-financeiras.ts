@@ -1,0 +1,24 @@
+import { PoliticaDaConta } from '../domain/contas-financeiras/politica-da-conta.js';
+import { Auditor } from '../infra/auditoria/auditor.js';
+import { ContasController } from '../modules/contas-financeiras/controllers/contas.controller.js';
+import { ContaMapper } from '../modules/contas-financeiras/mappers/conta.mapper.js';
+import { ContasRepository } from '../modules/contas-financeiras/repositories/contas.repository.js';
+import { ContasService } from '../modules/contas-financeiras/services/contas.service.js';
+import { SemUsoAteOLivro } from '../modules/contas-financeiras/services/sem-uso-ate-o-livro.js';
+import { IdDaContaValidator } from '../modules/contas-financeiras/validators/id-da-conta.validator.js';
+import { ListarContasValidator } from '../modules/contas-financeiras/validators/listar-contas.validator.js';
+import type { Base } from './base.js';
+
+/** /contas (S3.6). Até o livro (S6.3), nenhuma conta tem uso (`SemUsoAteOLivro`). */
+export function montarContasFinanceiras(base: Pick<Base, 'banco'>): ContasController {
+  const service = new ContasService({
+    banco: base.banco,
+    contas: new ContasRepository(),
+    verificadorDeUso: new SemUsoAteOLivro(),
+    politica: new PoliticaDaConta(),
+    mapper: new ContaMapper(),
+    auditor: new Auditor(),
+    agora: () => new Date(),
+  });
+  return new ContasController(service, { id: new IdDaContaValidator(), listar: new ListarContasValidator() });
+}

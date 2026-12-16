@@ -237,6 +237,7 @@ model Organizacao {
   categorias         Categoria[]
   centrosCusto       CentroCusto[]
   pessoas            Pessoa[]
+  contasFinanceiras  ContaFinanceira[]
 
   /// Alvo da FK composta grupos_economicos (titular_organizacao_id, id).
   @@unique([id, grupoId], map: "organizacoes_id_grupo_uk")
@@ -600,7 +601,8 @@ model Pessoa {
   cidade                 String?
   uf                     String?     @db.Char(2)
   observacoes            String?
-  /// AES-256-GCM na aplicação, formato `v1:iv:tag:dado` (JSON com banco, agência, conta e Pix).
+  /// AES-256-GCM na aplicação (JSON com banco, agência, conta e Pix), formato `v1:<iv>:<tag>:<dado>`
+  /// em base64url sem preenchimento: IV de 12 bytes (16 caracteres), tag de 16 bytes (22 caracteres).
   dadosBancariosCifrados String?     @map("dados_bancarios_cifrados")
   ativo                  Boolean     @default(true)
   versao                 Int         @default(1)
@@ -614,4 +616,36 @@ model Pessoa {
   @@unique([organizacaoId, documento], map: "pessoas_documento_uk")
   @@index([organizacaoId, nome, id], map: "pessoas_nome_ix")
   @@map("pessoas")
+}
+
+/// Conta financeira da empresa (banco, caixa, gateway ou aplicação), D48. O saldo inicial vale na
+/// abertura do dia de corte; saldo_atual é materializado (nasce igual ao saldo inicial e, a partir da
+/// S6, muda pelas movimentações). Dados bancários não cifrados (da própria empresa; o RLS isola).
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model ContaFinanceira {
+  id               String      @id @db.Uuid
+  organizacaoId    String      @map("organizacao_id") @db.Uuid
+  /// `banco`, `caixa`, `gateway` ou `aplicacao`.
+  tipo             String
+  nome             String      @db.Citext
+  /// Código COMPE de 3 dígitos; com agencia e conta: os três juntos ou nenhum.
+  bancoCodigo      String?     @map("banco_codigo")
+  agencia          String?
+  conta            String?
+  saldoInicial     Decimal     @map("saldo_inicial") @db.Decimal(15, 2)
+  dataSaldoInicial DateTime    @map("data_saldo_inicial") @db.Date
+  saldoAtual       Decimal     @map("saldo_atual") @db.Decimal(15, 2)
+  ativo            Boolean     @default(true)
+  versao           Int         @default(1)
+  createdAt        DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  organizacao      Organizacao @relation(fields: [organizacaoId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "contas_financeiras_organizacao_fk")
+
+  /// Alvo das FKs compostas (organizacao_id, conta_id) das próximas migrations.
+  @@unique([organizacaoId, id], map: "contas_financeiras_organizacao_id_uk")
+  /// Ativas e inativas, sem diferenciar maiúsculas (citext).
+  @@unique([organizacaoId, nome], map: "contas_financeiras_nome_uk")
+  /// Por tipo (a aplicação pode repetir a agência e a conta da conta corrente); sem trio não conflita.
+  @@unique([organizacaoId, tipo, bancoCodigo, agencia, conta], map: "contas_financeiras_bancaria_uk")
+  @@map("contas_financeiras")
 }

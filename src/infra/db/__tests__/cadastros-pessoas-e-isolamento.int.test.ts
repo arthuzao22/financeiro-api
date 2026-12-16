@@ -1,6 +1,8 @@
 // S3.1 · migration 04 cadastros (docs/04 P10, D24, D43): pessoas (papel, documento único por
 // empresa, documento coerente com PF/PJ, dados bancários só cifrados), RLS e GRANTs das tabelas da
-// empresa com o usuário da aplicação (zflow_app) e o modelo Zanart só para a plataforma.
+// empresa com o usuário da aplicação (zflow_app) e o modelo Zanart só para a plataforma. S3.6
+// (migration 05): contas_financeiras entra nas tabelas da empresa; pessoas e centros_custo deixam
+// de aceitar escrita do admin; dados bancários no formato exato do CifradorAesGcm.
 import { randomUUID } from 'node:crypto';
 import type pg from 'pg';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -15,6 +17,7 @@ import {
   inserirCategoria,
   inserirCategoriaDoModelo,
   inserirCentro,
+  inserirConta,
   inserirLinha,
   inserirLinhaDoModelo,
   inserirPessoa,
@@ -27,10 +30,15 @@ afterAll(async () => {
   await encerrarPools();
 });
 
-const TABELAS_DA_EMPRESA = ['linhas_dre', 'categorias', 'centros_custo', 'pessoas'];
+const TABELAS_DA_EMPRESA = ['linhas_dre', 'categorias', 'centros_custo', 'pessoas', 'contas_financeiras'];
+/** Tabelas em que a plataforma (admin) lê, mas não grava (S3.6, D48). */
+const SO_LEITURA_DO_ADMIN = ['centros_custo', 'pessoas', 'contas_financeiras'];
 const recusa = (constraint: string): object => ({ code: '23514', constraint });
 const SEM_PERMISSAO = { code: '42501' };
-const CIFRADO = 'v1:aXY=:dGFn:ZGFkbw==';
+/** Formato do CifradorAesGcm: base64url sem '=', IV de 16 caracteres e tag de 22. */
+const IV = 'AAAAAAAAAAAAAAAA';
+const TAG = 'AAAAAAAAAAAAAAAAAAAAAA';
+const CIFRADO = `v1:${IV}:${TAG}:ZGFkbw`;
 
 /** Uma linha de cada tabela da empresa, criada pelo dono. */
 async function umaDeCada(organizacaoId: string): Promise<Record<string, string>> {
@@ -39,6 +47,7 @@ async function umaDeCada(organizacaoId: string): Promise<Record<string, string>>
     categorias: await inserirCategoria({ organizacaoId }),
     centros_custo: await inserirCentro({ organizacaoId }),
     pessoas: await inserirPessoa({ organizacaoId }),
+    contas_financeiras: await inserirConta({ organizacaoId }),
   };
 }
 
@@ -49,6 +58,7 @@ async function inserirNa(tabela: string, organizacaoId: string, conexao: pg.Pool
     categorias: async () => inserirCategoria({ organizacaoId }, conexao),
     centros_custo: async () => inserirCentro({ organizacaoId }, conexao),
     pessoas: async () => inserirPessoa({ organizacaoId }, conexao),
+    contas_financeiras: async () => inserirConta({ organizacaoId }, conexao),
   };
   const inserir = insercoes[tabela];
   if (inserir === undefined) throw new Error(`tabela sem inserção: ${tabela}`);
@@ -135,6 +145,36 @@ describe('cadastros: pessoas', () => {
       );
     }
     await expect(inserirPessoa({ organizacaoId, dadosBancarios: CIFRADO })).resolves.toBeTypeOf('string');
+    await expect(
+      inserirPessoa({ organizacaoId, dadosBancarios: `v1:aB-_09zZaB-_09zZ:${'x_-Y'.repeat(5)}Q9:a-b_C` }),
+    ).resolves.toBeTypeOf('string');
+  });
+
+  it('S3.6: dados bancários fora do formato exato do cifrador são recusados', async () => {
+    const organizacaoId = await criarEmpresa();
+    const foraDoFormato = [
+      'v1:aXY=:dGFn:ZGFkbw==',
+      `v1:${IV}:${TAG}:ZGFkbw==`,
+      `v1:${IV}:${TAG}:ZGF+kw`,
+      `v1:${IV}:${TAG}:ZGF/kw`,
+      `v1:AAAAAAAAAAAAAAA=:${TAG}:ZGFkbw`,
+      `v1:AAAAAAAAAAAAAAA+:${TAG}:ZGFkbw`,
+      `v1:${IV}:AAAAAAAAAAAAAAAAAAAAA/:ZGFkbw`,
+      `v1:AAAAAAAAAAAAAAA:${TAG}:ZGFkbw`,
+      `v1:AAAAAAAAAAAAAAAAA:${TAG}:ZGFkbw`,
+      `v1:${IV}:AAAAAAAAAAAAAAAAAAAAA:ZGFkbw`,
+      `v1:${IV}:AAAAAAAAAAAAAAAAAAAAAAA:ZGFkbw`,
+      `v1:${IV}:${TAG}:`,
+      `v2:${IV}:${TAG}:ZGFkbw`,
+      `v1:${IV}:${TAG}:ZGFkbw:extra`,
+      ` v1:${IV}:${TAG}:ZGFkbw`,
+      `v1:${IV}:${TAG}:ZGFkbw\n`,
+    ];
+    for (const dadosBancarios of foraDoFormato) {
+      await expect(inserirPessoa({ organizacaoId, dadosBancarios })).rejects.toMatchObject(
+        recusa('pessoas_dados_bancarios_ck'),
+      );
+    }
   });
 
   it('UF fora do formato (minúscula, dígito) é recusada; SP aceita', async () => {
@@ -262,6 +302,39 @@ describe('cadastros: RLS e GRANTs das tabelas da empresa (zflow_app)', () => {
       }
     },
   );
+
+  it.each(SO_LEITURA_DO_ADMIN)(
+    'D48: admin (suporte) lê %s da empresa, mas não grava nem altera',
+    async (tabela) => {
+      const organizacaoId = await criarEmpresa();
+      const linhas = await umaDeCada(organizacaoId);
+      expect(await contarComo({ admin: true }, tabela, organizacaoId)).toBe(1);
+      await expect(
+        comoApp({ admin: true }, async (c) => inserirNa(tabela, organizacaoId, c)),
+      ).rejects.toMatchObject(SEM_PERMISSAO);
+      const alterados = await comoApp({ admin: true }, async (c) =>
+        c.query(`update ${tabela} set versao = versao + 1 where id = $1`, [linhas[tabela]]),
+      );
+      expect(alterados.rowCount).toBe(0);
+      const { rows } = await dono.query<{ versao: number }>(`select versao from ${tabela} where id = $1`, [
+        linhas[tabela],
+      ]);
+      expect(rows[0]?.versao).toBe(1);
+    },
+  );
+
+  it.each(TABELAS_DA_EMPRESA)('sistema lê, grava e altera %s de qualquer empresa', async (tabela) => {
+    const organizacaoId = await criarEmpresa();
+    const linhas = await umaDeCada(organizacaoId);
+    await expect(
+      comoApp({ sistema: true }, async (c) => inserirNa(tabela, organizacaoId, c)),
+    ).resolves.toBeTypeOf('string');
+    const alterados = await comoApp({ sistema: true }, async (c) =>
+      c.query(`update ${tabela} set versao = versao + 1 where id = $1`, [linhas[tabela]]),
+    );
+    expect(alterados.rowCount).toBe(1);
+    expect(await contarComo({ sistema: true }, tabela, organizacaoId)).toBe(2);
+  });
 
   it('admin e sistema leem e gravam nas tabelas da empresa', async () => {
     const organizacaoId = await criarEmpresa();

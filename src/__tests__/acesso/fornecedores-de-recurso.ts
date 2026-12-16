@@ -147,6 +147,27 @@ function linhaDreDaEmpresa(ativo: boolean): FornecedorDeRecurso['criar'] {
   };
 }
 
+/** Conta financeira (`/contas/{id}`) da empresa dada, caixa com saldo zero; `ativo` decide o estado. */
+function contaDaEmpresa(ativo: boolean): FornecedorDeRecurso['criar'] {
+  return async (organizacaoId) => {
+    const id = novoUuidV7();
+    await banco.comSistema(
+      async (tx) => tx.$executeRaw`
+        INSERT INTO contas_financeiras (id, organizacao_id, tipo, nome, saldo_inicial, data_saldo_inicial,
+                                        saldo_atual, ativo)
+        VALUES (${id}::uuid, ${organizacaoId}::uuid, 'caixa', 'Caixa de B', 0, '2026-12-01', 0, ${ativo})`,
+    );
+    return {
+      parametros: { id },
+      retrato: async () =>
+        banco.comSistema(async (tx) => ({
+          conta: await tx.contaFinanceira.findUnique({ where: { id } }),
+          auditoria: await tx.auditoriaLog.findMany({ where: { entidadeTipo: 'conta', entidadeId: id } }),
+        })),
+    };
+  };
+}
+
 export const FORNECEDORES: readonly FornecedorDeRecurso[] = [
   {
     padrao: /^PATCH \/equipe\/\{id\}$/,
@@ -206,6 +227,14 @@ export const FORNECEDORES: readonly FornecedorDeRecurso[] = [
     corpo: { versao: 1 },
     criar: linhaDreDaEmpresa(false),
   },
+  { padrao: /^GET \/contas\/\{id\}$/, criar: contaDaEmpresa(true) },
+  {
+    padrao: /^PATCH \/contas\/\{id\}$/,
+    corpo: { versao: 1, nome: 'Outro nome' },
+    criar: contaDaEmpresa(true),
+  },
+  { padrao: /^POST \/contas\/\{id\}\/desativar$/, corpo: { versao: 1 }, criar: contaDaEmpresa(true) },
+  { padrao: /^POST \/contas\/\{id\}\/ativar$/, corpo: { versao: 1 }, criar: contaDaEmpresa(false) },
 ];
 
 /** O fornecedor da rota; sem ele, erro dizendo o que cadastrar. */
