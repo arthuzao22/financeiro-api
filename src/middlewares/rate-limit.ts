@@ -20,6 +20,8 @@ const MINUTOS_POR_HORA = 60;
 const JANELA_DO_CADASTRO_MS = MINUTOS_POR_HORA * MS_POR_MINUTO;
 const CADASTROS_POR_IP = 5;
 const CADASTROS_POR_EMAIL = 3;
+/** Pedido de envio de arquivo (S2.7): 30 por minuto por usuário. */
+const ENVIOS_DE_ARQUIVO_POR_MINUTO = 30;
 /** Tamanho máximo de um e-mail (RFC 5321): o resto não muda o balde. */
 const TAMANHO_MAXIMO_EMAIL = 254;
 
@@ -181,6 +183,22 @@ export function limitarSegundoFator(armazem: ArmazemDeLimites | null = null): Re
     limit: TENTATIVAS_DE_SEGUNDO_FATOR,
     keyGenerator: (req: Request): string => `usuario:${req.sessao?.usuarioId ?? ''}`,
   };
+  return [limite(regra, armazem)];
+}
+
+/**
+ * Pedido de envio de arquivo (S2.7): cada pedido gera uma URL pré-assinada e um registro pendente.
+ * Um balde por usuário da sessão (vem depois do `autenticar`), 30 por minuto. Estourado, 429
+ * `limite_excedido`; Valkey fora, 503 `limite_indisponivel` (fechado, como o 2FA).
+ */
+export function limitarEnvioDeArquivo(armazem: ArmazemDeLimites | null = null): RequestHandler[] {
+  const regra = {
+    windowMs: MS_POR_MINUTO,
+    semStore: 'bloquear',
+    nome: 'envio-de-arquivo-usuario',
+    limit: ENVIOS_DE_ARQUIVO_POR_MINUTO,
+    keyGenerator: (req: Request): string => `usuario:${req.sessao?.usuarioId ?? ''}`,
+  } as const;
   return [limite(regra, armazem)];
 }
 

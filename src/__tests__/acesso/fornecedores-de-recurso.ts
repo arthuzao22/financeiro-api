@@ -4,6 +4,8 @@ import {
   linhaDoVinculo,
   type StatusDoVinculo,
 } from '../../modules/equipe/__tests__/cenario-de-equipe.js';
+import { banco } from '../../modules/auth/__tests__/cenario-de-auth.js';
+import { novoUuidV7 } from '../../infra/ids/uuid-v7.js';
 import type { RotaDoContrato } from './matriz-de-acesso.js';
 
 /**
@@ -42,6 +44,23 @@ function vinculoDeEquipe(status: StatusDoVinculo): FornecedorDeRecurso['criar'] 
   };
 }
 
+/** Arquivo (`/arquivos/{id}`) da empresa dada, gravado pelo sistema; `confirmado` decide o estado. */
+function arquivoDaEmpresa(confirmado: boolean): FornecedorDeRecurso['criar'] {
+  return async (organizacaoId) => {
+    const id = novoUuidV7();
+    const chaveStorage = `org/${organizacaoId}/outro/2026/12/${id}.pdf`;
+    const confirmadoEm = confirmado ? new Date() : null;
+    const dados = { id, organizacaoId, chaveStorage, mime: 'application/pdf', categoria: 'outro' };
+    await banco.comSistema(async (tx) =>
+      tx.arquivo.create({ data: { ...dados, tamanhoBytes: BigInt(1), confirmadoEm } }),
+    );
+    return {
+      parametros: { id },
+      retrato: async () => banco.comSistema(async (tx) => tx.arquivo.findUnique({ where: { id } })),
+    };
+  };
+}
+
 export const FORNECEDORES: readonly FornecedorDeRecurso[] = [
   {
     padrao: /^PATCH \/equipe\/\{id\}$/,
@@ -58,6 +77,8 @@ export const FORNECEDORES: readonly FornecedorDeRecurso[] = [
     corpo: { versao: 1 },
     criar: vinculoDeEquipe('suspenso'),
   },
+  { padrao: /^POST \/arquivos\/\{id\}\/confirmar$/, criar: arquivoDaEmpresa(false) },
+  { padrao: /^GET \/arquivos\/\{id\}\/url$/, criar: arquivoDaEmpresa(true) },
 ];
 
 /** O fornecedor da rota; sem ele, erro dizendo o que cadastrar. */

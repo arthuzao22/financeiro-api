@@ -16,6 +16,7 @@ import { idempotencia } from '../middlewares/idempotencia.js';
 import {
   type ArmazemDeLimites,
   limitarCadastro,
+  limitarEnvioDeArquivo,
   limitarEsqueciSenha,
   limitarGeral,
   limitarLinkDeSenha,
@@ -76,12 +77,36 @@ export interface MiddlewaresContainer {
   readonly limitarSegundoFator: readonly RequestHandler[];
   /** Autocadastro (S2.5): 5 por IP e 3 por e-mail do admin a cada hora. */
   readonly limitarCadastro: readonly RequestHandler[];
+  /** Pedido de envio de arquivo (S2.7): 30 por minuto por usuário. */
+  readonly limitarEnvioDeArquivo: readonly RequestHandler[];
 }
 
 /** Com Valkey, a contagem é compartilhada entre as instâncias; sem ele, fica na memória. */
 function montarArmazem(redis: ConexaoRedis | null, base: Pick<Base, 'logger'>): ArmazemDeLimites | null {
   if (redis === null) return null;
   return { criar: (nome) => new StoreDeLimiteRedis(redis.comandos, nome), logger: base.logger };
+}
+
+type Limitadores = Pick<
+  MiddlewaresContainer,
+  | 'limitarLogin'
+  | 'limitarEsqueciSenha'
+  | 'limitarLinkDeSenha'
+  | 'limitarSegundoFator'
+  | 'limitarCadastro'
+  | 'limitarEnvioDeArquivo'
+>;
+
+/** Os limitadores de rota (o geral fica à parte: precisa do cookie de sessão). */
+function montarLimitadores(armazem: ArmazemDeLimites | null): Limitadores {
+  return {
+    limitarLogin: limitarLogin(armazem),
+    limitarEsqueciSenha: limitarEsqueciSenha(armazem),
+    limitarLinkDeSenha: limitarLinkDeSenha(armazem),
+    limitarSegundoFator: limitarSegundoFator(armazem),
+    limitarCadastro: limitarCadastro(armazem),
+    limitarEnvioDeArquivo: limitarEnvioDeArquivo(armazem),
+  };
 }
 
 export function montarMiddlewares(
@@ -107,10 +132,6 @@ export function montarMiddlewares(
     exigirSegundoFator: exigirSegundoFator(auth.segundoFator.service),
     idempotencia: idempotencia(chaves),
     idempotenciaDeIdentidade: idempotencia(chaves, { exigeEmpresa: false }),
-    limitarLogin: limitarLogin(armazem),
-    limitarEsqueciSenha: limitarEsqueciSenha(armazem),
-    limitarLinkDeSenha: limitarLinkDeSenha(armazem),
-    limitarSegundoFator: limitarSegundoFator(armazem),
-    limitarCadastro: limitarCadastro(armazem),
+    ...montarLimitadores(armazem),
   };
 }

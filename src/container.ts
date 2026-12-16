@@ -1,3 +1,4 @@
+import { montarArmazenamento, montarArquivos } from './composicao/arquivos.js';
 import { type ControllersAssinaturas, montarAssinaturas } from './composicao/assinaturas.js';
 import { montarAuth } from './composicao/auth.js';
 import { montarCadastro } from './composicao/cadastro.js';
@@ -10,6 +11,7 @@ import { montarSaude } from './composicao/saude.js';
 import { montarSenha } from './composicao/senha.js';
 import type { Env } from './config/env.js';
 import type { ConexaoRedis } from './infra/redis/conexao-redis.js';
+import type { ArquivosController } from './modules/arquivos/controllers/arquivos.controller.js';
 import type { SenhaController } from './modules/auth/controllers/senha.controller.js';
 import type { SegundoFatorController } from './modules/auth/controllers/segundo-fator.controller.js';
 import type { WebAuthController } from './modules/auth/controllers/web-auth.controller.js';
@@ -40,6 +42,8 @@ export interface Container extends Base {
     readonly cadastro: CadastroController;
     /** Assinaturas: as da plataforma e a que cobre a empresa ativa (S2.6). */
     readonly assinaturas: ControllersAssinaturas;
+    /** Envio direto ao storage, confirmação e URL de leitura (S2.7). */
+    readonly arquivos: ArquivosController;
   };
   readonly middlewares: MiddlewaresContainer;
 }
@@ -61,6 +65,7 @@ export function montarContainer(env: Env): Container {
       plataforma: montarPlataforma(base, auth.sessoes),
       cadastro: montarCadastro(base),
       assinaturas: montarAssinaturas(base),
+      arquivos: montarArquivos(base, montarArmazenamento(env)),
     },
     middlewares: montarMiddlewares(base, auth, redis),
   };

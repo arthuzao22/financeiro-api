@@ -1,4 +1,5 @@
 import { VERSAO_API } from '../config/versao.js';
+import { ROTAS_ARQUIVOS } from '../modules/arquivos/openapi/arquivos.openapi.js';
 import { ROTAS_ASSINATURAS } from '../modules/assinaturas/openapi/assinaturas.openapi.js';
 import { ROTAS_AUTH } from '../modules/auth/openapi/auth.openapi.js';
 import { ROTAS_CADASTRO } from '../modules/cadastro/openapi/cadastro.openapi.js';
@@ -22,6 +23,7 @@ export const ROTAS_DOCUMENTADAS: readonly RotaDocumentada[] = [
   ...ROTAS_PLATAFORMA_ORGANIZACOES,
   ...ROTAS_PLATAFORMA_GRUPOS,
   ...ROTAS_ASSINATURAS,
+  ...ROTAS_ARQUIVOS,
 ];
 
 const INDENTACAO_JSON = 2;

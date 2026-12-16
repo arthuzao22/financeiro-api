@@ -5,6 +5,7 @@ import type { Container } from './container.js';
 import { rotaInexistente, tratarErros } from './middlewares/erros.js';
 import { requestId } from './middlewares/request-id.js';
 import { semCache } from './middlewares/sem-cache.js';
+import { rotasArquivos } from './modules/arquivos/arquivos.routes.js';
 import {
   rotasAssinaturaDaOrganizacao,
   rotasAssinaturasDaPlataforma,
@@ -50,6 +51,7 @@ export class App {
       )
       .use('/organizacao', rotasOrganizacao(controllers.organizacao, middlewares))
       .use('/equipe', rotasEquipe(controllers.equipe, middlewares))
+      .use('/arquivos', rotasArquivos(controllers.arquivos, middlewares))
       .use('/plataforma', rotasPlataforma(controllers.plataforma, this.middlewaresDaPlataforma()))
       .use(
         '/plataforma',

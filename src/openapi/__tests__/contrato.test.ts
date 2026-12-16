@@ -65,6 +65,9 @@ const MUTACOES_SEM_IDEMPOTENCIA: readonly string[] = [
   // resposta é sempre a mesma) e a confirmação com o token de uso único do link.
   'cadastro.criar',
   'cadastro.confirmar',
+  // S2.7 (D40): a resposta traz a URL pré-assinada do envio (segredo de curta duração); a chave a
+  // guardaria por 48 h. Repetir o pedido só cria outro registro pendente.
+  'arquivos.pedirEnvio',
 ];
 
 function cabecalhoDeIdempotencia(operacao: z.infer<typeof Operacao>): z.infer<typeof Parametro> | undefined {

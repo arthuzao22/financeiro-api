@@ -184,7 +184,9 @@ Portão S1: aprovado em 14/12/2026. S1.1–S1.9 prontas; verificação completa 
 - [x] **S2.6 Assinaturas (plataforma).** `GET/POST /plataforma/organizacoes/:id/assinaturas` e `GET/POST /plataforma/grupos/:id/assinaturas` (nova vigência; a anterior fecha). Ao incluir no grupo uma empresa com assinatura própria, encerrar a dela no fim do mês pago (P-16). `GET /organizacao/assinatura` mostra a assinatura que cobre a empresa (própria ou do grupo). Faturamento automático só na S13.
   - Verificação: verde (`db:verificar`, `audit`, `lint`, `typecheck`, `prettier`, `openapi:verificar`, `test` 1861, `test:int` 1282, `build`). Sem migration. Decisão: D39 (P-16 resolvida). Contrato: `plataforma.assinaturas.listarDaOrganizacao`, `.criarDaOrganizacao`, `.encerrarDaOrganizacao`, `.listarDoGrupo`, `.criarDoGrupo`, `.encerrarDoGrupo` e `organizacao.assinatura` (tag `Plataforma: planos e assinaturas`); 409 `assinatura_propria_agendada` em `plataforma.grupos.incluirEmpresa`. Vigência: `docs/02` §8; auditoria: §9; erros: §13; rotas: §17; como ficou: `docs/04` P08.
   - Ficou para depois: (a) Cancelar assinatura agendada (P-26); por ora, trocar as condições pela mesma data. (b) Cobrança do mês de entrada no grupo (P-27, S13). (c) O `42501` de fatura terminal → 409 e o DTO da fatura seguem para a S13 (S2.1 b). (d) Rota para ativar ou inativar grupo (hoje o grupo nasce `ativo` e `inativo` não tem rota). (e) `DataDeNegocio.somarDias` anda dia a dia: só para deslocamentos curtos. (f) O histórico de assinaturas (`GET .../assinaturas`) não tem paginação.
-- [ ] **S2.7 Arquivos.** Porta `ArmazenamentoDeArquivos` (copiada do ZGo): `POST /arquivos/envios` (URL assinada com tipo e tamanho), confirmar, `GET /arquivos/:id/url`. Bucket privado.
+- [x] **S2.7 Arquivos.** Porta `ArmazenamentoDeArquivos` (copiada do ZGo): `POST /arquivos/envios` (URL assinada com tipo e tamanho), confirmar, `GET /arquivos/:id/url`. Bucket privado.
+  - Verificação: verde (`db:verificar`, `audit`, `lint`, `typecheck`, `prettier`, `openapi:verificar`, `test` 1893, `test:int` 1361, `build`). Sem migration. Decisão: D40. Contrato: `arquivos.pedirEnvio`, `arquivos.confirmar` e `arquivos.url` (tag `Arquivos`). Rate limit: `docs/02` §6; erros: §13; segurança: §15; rotas: §17; como ficou: `docs/04` P09.
+  - Ficou para depois: (a) Arquivos pendentes órfãos: teto por empresa e job que remove o blob dos pendentes com mais de 1 h (P-28, S13). (b) Teste manual com um store Vercel Blob real em staging, conferindo os cabeçalhos de `text/plain` e `text/csv`. (c) `pedirEnvioComoPlataforma` e a leitura da NF entre empresas (S13). (d) `exigirConfirmado` ao ligar o arquivo ao anexo (S4). (e) O 503 `limite_indisponivel` do `POST /arquivos/envios` não tem teste.
 - [ ] **S2.8 Notificações.** `GET /notificacoes`, marcar como lida; gravação via outbox (usada a partir da S5).
 - [ ] **S2.9 Suporte e auditoria (plataforma).** `/plataforma/suporte/:id/*` (só leitura, motivo obrigatório, `acesso_excepcional`), `GET /plataforma/auditoria`.
 
@@ -372,6 +374,7 @@ Portão S1: aprovado em 14/12/2026. S1.1–S1.9 prontas; verificação completa 
 | P-25 (texto e versão dos termos de uso; hoje `TERMOS_VERSAO` provisória) | Antes do lançamento público | Você |
 | P-26 (cancelar assinatura agendada; proposta: estado `cancelada`, sem DELETE) | A definir (surgiu na S2.6) | Você |
 | P-27 (cobrança do mês de entrada no grupo; proposta: a fatura do grupo ignora o membro com assinatura própria vigente no mês) | S13 (faturamento) | Você |
+| P-28 (arquivos pendentes órfãos; proposta: teto de pendentes por empresa e job que remove o blob dos pendentes com mais de 1 h, sem DELETE da linha) | S13 (com o agendamento da limpeza); números a decidir | Você |
 
 ## Definição de pronto
 
