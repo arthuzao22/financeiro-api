@@ -309,7 +309,7 @@ Todos filtráveis e **exportáveis em Excel (.xlsx), CSV e PDF**. Exportações 
 
 | # | Pendência | Proposta |
 | --- | --- | --- |
-| P-01 | Quais módulos entram em cada plano e o preço | Plano **Essencial** (núcleo, pagar, receber, relatórios, auditoria); **Gestão** (+ bancário/conciliação, fluxo, DRE, aprovações, fiscal); **Grupo** (+ grupos econômicos, cobrança) |
+| P-01 | Quais módulos entram em cada plano e o preço | Plano **Essencial** (núcleo, pagar, receber, relatórios, auditoria); **Gestão** (+ bancário/conciliação, fluxo, DRE, aprovações, fiscal); **Grupo** (+ grupos econômicos, cobrança). **Adiada no portão S2 (16/12/2026):** a divisão de módulos acima está em uso como provisória (seed da S2.3); o preço (hoje `0.00`) é decidido até a S13 |
 | P-02 | Execução de pagamentos (`ProvedorDePagamento`): qual provedor e quando | Fora do MVP; a interface fica definida e sem implementação |
 | P-03 | Cobrança Asaas: última etapa do MVP ou primeira pós-MVP? | Última etapa do MVP (E10), se o primeiro cliente emitir boletos |
 | ~~P-04~~ | ~~Assinatura por empresa ou por grupo~~ | **Decidido em 11/12/2026: os dois (D16)** |

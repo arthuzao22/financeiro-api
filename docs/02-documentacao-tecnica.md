@@ -1224,8 +1224,8 @@ Resposta de uma notificação: **`Notificacao`** = `id`, `tipo` (`snake_case`, e
 | Saúde | `/saude` | S0 | Pronta |
 | Autenticação e conta | `/auth/*` | S1 | Em construção |
 | Organização e equipe | `/organizacao`, `/equipe` | S1 | Pronta (`/organizacao` na S1.6, `/equipe` na S1.7) |
-| Plataforma | `/plataforma/*`, `/cadastro`, `/organizacao/assinatura` | S2 | Em construção (`/plataforma/planos` na S2.3; `/plataforma/organizacoes` e `/plataforma/grupos` na S2.4b; `/cadastro` na S2.5; `/plataforma/{organizacoes,grupos}/:id/assinaturas` e `/organizacao/assinatura` na S2.6; `/plataforma/suporte` e `/plataforma/auditoria` na S2.9) |
-| Arquivos e notificações | `/arquivos`, `/notificacoes` | S2 | Em construção (`/arquivos` na S2.7; `/notificacoes` na S2.8) |
+| Plataforma | `/plataforma/*`, `/cadastro`, `/organizacao/assinatura` | S2 | Pronta (portão S2 em 16/12/2026) |
+| Arquivos e notificações | `/arquivos`, `/notificacoes` | S2 | Pronta (portão S2 em 16/12/2026) |
 | Cadastros | `/pessoas`, `/categorias`, `/dre/estrutura`, `/centros-custo`, `/contas` | S3 | Planejada |
 | Títulos | `/titulos`, `/parcelas` | S4 | Planejada |
 | Aprovações | `/aprovacoes/*` | S5 | Planejada |

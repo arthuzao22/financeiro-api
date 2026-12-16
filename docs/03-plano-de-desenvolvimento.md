@@ -196,6 +196,8 @@ Portão S1: aprovado em 14/12/2026. S1.1–S1.9 prontas; verificação completa 
 
 **Portão S2:** Zanart cadastra empresa e grupo, liga plano, módulos refletem no `/auth/me`. **Decidir P-01 (planos) e P-16 (convivência da assinatura própria com a do grupo) até aqui.**
 
+Portão S2: aprovado em 16/12/2026. S2.1–S2.9 prontas; verificação completa verde no `main` (1953 unidade, 1506 integração); migrations `plataforma_planos`, `plataforma_planos_protecoes`, `segundo_fator` e `organizacoes_documento_parcial` só no banco local; rotas de plataforma (planos, empresas, grupos, assinaturas, suporte, auditoria), 2FA, auto-cadastro, `/organizacao/assinatura`, `/arquivos` e `/notificacoes` no contrato. Decisões D34–D42; P-16 resolvida (D39). **P-01 adiada pelo usuário:** a divisão de módulos dos planos fica como está (provisória) e o preço (hoje `0.00`) é decidido até a S13. Ressalvas: CI no GitHub ainda sem push; antes do deploy, `SEGUNDO_FATOR_CHAVE_CIFRA` e `BLOB_READ_WRITE_TOKEN` no Render e o script `plataforma:admin` (aponta para arquivo ausente); Vercel Blob sem teste em staging; auto-cadastro sem CAPTCHA. Pendências abertas P-24 a P-30.
+
 ### S3 — Cadastros do núcleo
 
 > Depende da planilha Gbox (P-14) para validar o plano de contas padrão. Sem ela, entra a versão proposta e marcada como provisória.
@@ -361,7 +363,7 @@ Portão S1: aprovado em 14/12/2026. S1.1–S1.9 prontas; verificação completa 
 | ~~Pasta do projeto~~ | Decidida em 11/12/2026: `C:\ProjetoFinanceiro\financeiro-api` (D19) | — |
 | Subdomínios (`zflow.zanart.com.br`, `api-zflow.zanart.com.br`) | S13.4 | Você |
 | ~~P-04, P-12, P-13~~ | Decididas em 11/12/2026 (D16, D17, D18) | — |
-| P-01 (planos e módulos) | S2 | Você |
+| P-01 (planos e módulos) | Adiada no portão S2 (16/12/2026): módulos provisórios em uso; preço até a S13 | Você |
 | ~~P-16 (assinatura própria × do grupo)~~ | Resolvida pela D39 em 15/12/2026 (S2.6) | — |
 | ~~P-19 (2FA do admin da plataforma sem tarefa; proposta: junto da S2.4)~~ | Resolvida pela D36 em 15/12/2026 (S2.4a) | — |
 | P-14 planilha Gbox (plano de contas padrão) | S3.2 | Você manda a planilha |
