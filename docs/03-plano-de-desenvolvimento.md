@@ -235,6 +235,8 @@ Portão S2: aprovado em 16/12/2026. S2.1–S2.9 prontas; verificação completa 
 
 **Portão S3:** cadastros completos no contrato — **painel pode fazer todas as telas de cadastro.**
 
+Portão S3: aprovado em 16/12/2026. S3.1–S3.7 prontas; verificação completa verde no `main` (2390 unidade, 2366 integração); migrations `cadastros`, `modelo_plano_de_contas_inicial` e `contas_financeiras` só no banco local; 33 operações novas no contrato (`/pessoas`, `/categorias`, `/dre/estrutura`, `/contas`, `/centros-custo` e `/plataforma/modelo-plano-de-contas`). Decisões D43–D49; P-31 resolvida (D47). P-14 segue aberta com o modelo provisório (D44). Nenhuma pendência bloqueia a S4; se a S4.1 precisar de valor padrão de encargos (P-05), perguntar antes.
+
 ### S4 — Títulos (pagar e receber)
 
 - [ ] **S4.1 Domínio.** `Parcelamento` (N parcelas, intervalo, resto na última), `Rateio` (percentual ou valor, fecha 100%/total), `RegraDeEncargos` (multa %, juros % ao mês pró-rata por dia, desconto até data), `LinhaDigitavel` (normaliza, valida os dígitos verificadores, extrai valor, vencimento e banco — mesma lógica do leitor de boletos já existente), máquinas `titulo` e `parcela` (`02` §8).

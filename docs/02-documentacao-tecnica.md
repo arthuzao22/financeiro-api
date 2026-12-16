@@ -1425,7 +1425,7 @@ Erros comuns: GET → 400 `validacao` · 401 `nao_autenticado`, `sessao_invalida
 | Organização e equipe | `/organizacao`, `/equipe` | S1 | Pronta (`/organizacao` na S1.6, `/equipe` na S1.7) |
 | Plataforma | `/plataforma/*`, `/cadastro`, `/organizacao/assinatura` | S2 | Pronta (portão S2 em 16/12/2026); `/plataforma/modelo-plano-de-contas` entrou na S3.2 |
 | Arquivos e notificações | `/arquivos`, `/notificacoes` | S2 | Pronta (portão S2 em 16/12/2026) |
-| Cadastros | `/pessoas`, `/categorias`, `/dre/estrutura`, `/centros-custo`, `/contas` | S3 | Em construção (`/pessoas` na S3.4; `/categorias` e `/dre/estrutura` na S3.5; `/contas` na S3.6; `/centros-custo` na S3.7) |
+| Cadastros | `/pessoas`, `/categorias`, `/dre/estrutura`, `/centros-custo`, `/contas` | S3 | Pronta (portão S3 em 16/12/2026) |
 | Títulos | `/titulos`, `/parcelas` | S4 | Planejada |
 | Aprovações | `/aprovacoes/*` | S5 | Planejada |
 | Livro e baixas | `/titulos/:id/baixas`, `/baixas`, `/movimentacoes`, `/transferencias`, `/contas/:id/extrato`, `/contas/saldos` | S6 | Planejada |
