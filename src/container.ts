@@ -10,7 +10,11 @@ import { type MiddlewaresContainer, montarMiddlewares } from './composicao/middl
 import { montarOrganizacoes } from './composicao/organizacoes.js';
 import { montarPessoas } from './composicao/pessoas.js';
 import { montarPlataforma } from './composicao/plataforma.js';
-import { montarModeloDaPlataforma } from './composicao/plano-de-contas.js';
+import {
+  montarCategorias,
+  montarEstruturaDre,
+  montarModeloDaPlataforma,
+} from './composicao/plano-de-contas.js';
 import { montarSaude } from './composicao/saude.js';
 import { montarSenha } from './composicao/senha.js';
 import type { Env } from './config/env.js';
@@ -26,6 +30,8 @@ import type { NotificacoesController } from './modules/notificacoes/controllers/
 import type { OrganizacaoController } from './modules/organizacoes/controllers/organizacao.controller.js';
 import type { PessoasController } from './modules/pessoas/controllers/pessoas.controller.js';
 import type { ControllersPlataforma } from './modules/plataforma/plataforma.routes.js';
+import type { CategoriasController } from './modules/plano-de-contas/controllers/categorias.controller.js';
+import type { EstruturaDreController } from './modules/plano-de-contas/controllers/estrutura-dre.controller.js';
 import type { ModeloDaPlataformaController } from './modules/plano-de-contas/controllers/modelo-da-plataforma.controller.js';
 import type { SaudeController } from './modules/saude/controllers/saude.controller.js';
 
@@ -60,6 +66,10 @@ export interface Container extends Base {
     readonly modeloPlanoDeContas: ModeloDaPlataformaController;
     /** Clientes e fornecedores da empresa ativa (S3.4). */
     readonly pessoas: PessoasController;
+    /** Plano de contas da empresa ativa (S3.5). */
+    readonly categorias: CategoriasController;
+    /** Estrutura da DRE da empresa ativa (S3.5). */
+    readonly estruturaDre: EstruturaDreController;
   };
   readonly middlewares: MiddlewaresContainer;
 }
@@ -86,6 +96,8 @@ export function montarContainer(env: Env): Container {
       auditoria: montarAuditoria(base),
       modeloPlanoDeContas: montarModeloDaPlataforma(base),
       pessoas: montarPessoas(base),
+      categorias: montarCategorias(base),
+      estruturaDre: montarEstruturaDre(base),
     },
     middlewares: montarMiddlewares(base, auth, redis),
   };

@@ -15,7 +15,11 @@ import { montarEquipe } from '../../../composicao/equipe.js';
 import { montarMiddlewares } from '../../../composicao/middlewares.js';
 import { montarModulosDaEmpresa, montarOrganizacoes } from '../../../composicao/organizacoes.js';
 import { montarPessoas } from '../../../composicao/pessoas.js';
-import { montarModeloDaPlataforma } from '../../../composicao/plano-de-contas.js';
+import {
+  montarCategorias,
+  montarEstruturaDre,
+  montarModeloDaPlataforma,
+} from '../../../composicao/plano-de-contas.js';
 import { montarPlataforma } from '../../../composicao/plataforma.js';
 import { montarSaude } from '../../../composicao/saude.js';
 import { montarSegundoFator } from '../../../composicao/segundo-fator.js';
@@ -142,6 +146,8 @@ export function novaAppCom(subst: Substitutos): Express {
       auditoria: montarAuditoria(base),
       modeloPlanoDeContas: montarModeloDaPlataforma(base),
       pessoas: montarPessoas(base),
+      categorias: montarCategorias(base),
+      estruturaDre: montarEstruturaDre(base),
     },
     middlewares: montarMiddlewares(base, auth, null),
   };

@@ -18,7 +18,11 @@ import { rotasNotificacoes } from './modules/notificacoes/notificacoes.routes.js
 import { rotasOrganizacao } from './modules/organizacoes/organizacoes.routes.js';
 import { rotasPessoas } from './modules/pessoas/pessoas.routes.js';
 import { type MiddlewaresPlataforma, rotasPlataforma } from './modules/plataforma/plataforma.routes.js';
-import { rotasModeloDaPlataforma } from './modules/plano-de-contas/plano-de-contas.routes.js';
+import {
+  rotasCategorias,
+  rotasEstruturaDre,
+  rotasModeloDaPlataforma,
+} from './modules/plano-de-contas/plano-de-contas.routes.js';
 import { rotasSaude } from './modules/saude/saude.routes.js';
 
 const LIMITE_CORPO = '100kb';
@@ -55,7 +59,7 @@ export class App {
       )
       .use('/organizacao', rotasOrganizacao(controllers.organizacao, middlewares))
       .use('/equipe', rotasEquipe(controllers.equipe, middlewares))
-      .use('/pessoas', rotasPessoas(controllers.pessoas, middlewares))
+      .use(this.rotasDeCadastros())
       .use('/arquivos', rotasArquivos(controllers.arquivos, middlewares))
       .use('/notificacoes', rotasNotificacoes(controllers.notificacoes, middlewares))
       .use('/plataforma', rotasPlataforma(controllers.plataforma, this.middlewaresDaPlataforma()))
@@ -71,6 +75,15 @@ export class App {
         '/plataforma',
         rotasAssinaturasDaPlataforma(controllers.assinaturas.plataforma, this.middlewaresDaPlataforma()),
       );
+  }
+
+  /** Cadastros da empresa ativa (núcleo): pessoas, plano de contas e estrutura da DRE. */
+  private rotasDeCadastros(): Router {
+    const { controllers, middlewares } = this.container;
+    return Router()
+      .use('/pessoas', rotasPessoas(controllers.pessoas, middlewares))
+      .use('/categorias', rotasCategorias(controllers.categorias, middlewares))
+      .use('/dre/estrutura', rotasEstruturaDre(controllers.estruturaDre, middlewares));
   }
 
   private controllersAuth(): ControllersAuth {

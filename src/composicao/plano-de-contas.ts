@@ -1,11 +1,21 @@
+import { ConferenciaDaCategoria } from '../domain/plano-de-contas/categoria/conferencia-da-categoria.js';
 import { Auditor } from '../infra/auditoria/auditor.js';
+import { CategoriasController } from '../modules/plano-de-contas/controllers/categorias.controller.js';
+import { EstruturaDreController } from '../modules/plano-de-contas/controllers/estrutura-dre.controller.js';
 import { ModeloDaPlataformaController } from '../modules/plano-de-contas/controllers/modelo-da-plataforma.controller.js';
+import { CategoriaMapper } from '../modules/plano-de-contas/mappers/categoria.mapper.js';
+import { LinhaDreMapper } from '../modules/plano-de-contas/mappers/linha-dre.mapper.js';
 import { ModeloMapper } from '../modules/plano-de-contas/mappers/modelo.mapper.js';
 import { CategoriasRepository } from '../modules/plano-de-contas/repositories/categorias.repository.js';
 import { LinhasDreRepository } from '../modules/plano-de-contas/repositories/linhas-dre.repository.js';
 import { ModeloRepository } from '../modules/plano-de-contas/repositories/modelo.repository.js';
+import { CategoriasService } from '../modules/plano-de-contas/services/categorias.service.js';
 import { CopiaDoModeloService } from '../modules/plano-de-contas/services/copia-do-modelo.service.js';
+import { EstruturaDreService } from '../modules/plano-de-contas/services/estrutura-dre.service.js';
 import { ModeloDaPlataformaService } from '../modules/plano-de-contas/services/modelo-da-plataforma.service.js';
+import { IdNoPlanoValidator } from '../modules/plano-de-contas/validators/id-no-plano.validator.js';
+import { ListarCategoriasValidator } from '../modules/plano-de-contas/validators/listar-categorias.validator.js';
+import { ListarLinhasDreValidator } from '../modules/plano-de-contas/validators/listar-linhas-dre.validator.js';
 import type { Base } from './base.js';
 
 /** /plataforma/modelo-plano-de-contas (S3.2, D44). */
@@ -26,5 +36,36 @@ export function montarCopiaDoModelo(): CopiaDoModeloService {
     linhas: new LinhasDreRepository(),
     categorias: new CategoriasRepository(),
     auditor: new Auditor(),
+  });
+}
+
+/** /categorias (S3.5): plano de contas da empresa ativa. */
+export function montarCategorias(base: Pick<Base, 'banco'>): CategoriasController {
+  const service = new CategoriasService({
+    banco: base.banco,
+    categorias: new CategoriasRepository(),
+    linhas: new LinhasDreRepository(),
+    conferencia: new ConferenciaDaCategoria(),
+    mapper: new CategoriaMapper(),
+    auditor: new Auditor(),
+  });
+  return new CategoriasController(service, {
+    id: new IdNoPlanoValidator(),
+    listar: new ListarCategoriasValidator(),
+  });
+}
+
+/** /dre/estrutura (S3.5): linhas da DRE da empresa ativa. */
+export function montarEstruturaDre(base: Pick<Base, 'banco'>): EstruturaDreController {
+  const service = new EstruturaDreService({
+    banco: base.banco,
+    linhas: new LinhasDreRepository(),
+    categorias: new CategoriasRepository(),
+    mapper: new LinhaDreMapper(),
+    auditor: new Auditor(),
+  });
+  return new EstruturaDreController(service, {
+    id: new IdNoPlanoValidator(),
+    listar: new ListarLinhasDreValidator(),
   });
 }

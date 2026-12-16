@@ -12,6 +12,8 @@ import { ROTAS_PLATAFORMA_GRUPOS } from '../modules/plataforma/openapi/plataform
 import { ROTAS_PLATAFORMA_ORGANIZACOES } from '../modules/plataforma/openapi/plataforma-organizacoes.openapi.js';
 import { ROTAS_PLATAFORMA_SUPORTE } from '../modules/plataforma/openapi/plataforma-suporte.openapi.js';
 import { ROTAS_PLATAFORMA_PLANOS } from '../modules/plataforma/openapi/plataforma-planos.openapi.js';
+import { ROTAS_CATEGORIAS } from '../modules/plano-de-contas/openapi/categorias.openapi.js';
+import { ROTAS_ESTRUTURA_DRE } from '../modules/plano-de-contas/openapi/estrutura-dre.openapi.js';
 import { ROTAS_MODELO_DA_PLATAFORMA } from '../modules/plano-de-contas/openapi/modelo-da-plataforma.openapi.js';
 import { ROTAS_SAUDE } from '../modules/saude/openapi/saude.openapi.js';
 import type { RotaDocumentada } from '../shared/http/documentacao.js';
@@ -25,6 +27,8 @@ export const ROTAS_DOCUMENTADAS: readonly RotaDocumentada[] = [
   ...ROTAS_ORGANIZACAO,
   ...ROTAS_EQUIPE,
   ...ROTAS_PESSOAS,
+  ...ROTAS_CATEGORIAS,
+  ...ROTAS_ESTRUTURA_DRE,
   ...ROTAS_PLATAFORMA_PLANOS,
   ...ROTAS_PLATAFORMA_ORGANIZACOES,
   ...ROTAS_PLATAFORMA_GRUPOS,

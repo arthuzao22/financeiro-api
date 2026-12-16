@@ -94,6 +94,59 @@ function pessoaDaEmpresa(ativo: boolean): FornecedorDeRecurso['criar'] {
   };
 }
 
+/** Linha soma ativa da DRE da empresa dada, gravada pelo sistema. */
+async function inserirLinhaDre(organizacaoId: string): Promise<string> {
+  const id = novoUuidV7();
+  await banco.comSistema(
+    async (tx) => tx.$executeRaw`
+      INSERT INTO linhas_dre (id, organizacao_id, codigo, nome, ordem, tipo, sinal)
+      VALUES (${id}::uuid, ${organizacaoId}::uuid, 'linha_de_b', 'Linha de B', 10, 'soma', 'negativo')`,
+  );
+  return id;
+}
+
+/** Retrato de uma linha do plano (categoria ou linha da DRE) e da auditoria dela. */
+async function retratoDoPlano(entidadeTipo: 'categoria' | 'linha_dre', id: string): Promise<unknown> {
+  return banco.comSistema(async (tx) => ({
+    linha:
+      entidadeTipo === 'categoria'
+        ? await tx.categoria.findUnique({ where: { id } })
+        : await tx.linhaDre.findUnique({ where: { id } }),
+    auditoria: await tx.auditoriaLog.findMany({ where: { entidadeTipo, entidadeId: id } }),
+  }));
+}
+
+/**
+ * Categoria (`/categorias/{id}`) da empresa dada: analítica financeira na raiz, numa linha soma, sem
+ * função; `ativo` decide o estado.
+ */
+function categoriaDaEmpresa(ativo: boolean): FornecedorDeRecurso['criar'] {
+  return async (organizacaoId) => {
+    const linhaDreId = await inserirLinhaDre(organizacaoId);
+    const id = novoUuidV7();
+    await banco.comSistema(
+      async (tx) => tx.$executeRaw`
+        INSERT INTO categorias (id, organizacao_id, codigo, nome, natureza, analitica, linha_dre_id, ativo)
+        VALUES (${id}::uuid, ${organizacaoId}::uuid, '9.01', 'Categoria de B', 'financeira', true,
+                ${linhaDreId}::uuid, ${ativo})`,
+    );
+    return { parametros: { id }, retrato: async () => retratoDoPlano('categoria', id) };
+  };
+}
+
+/** Linha da DRE (`/dre/estrutura/{id}`) da empresa dada; `ativo` decide o estado. */
+function linhaDreDaEmpresa(ativo: boolean): FornecedorDeRecurso['criar'] {
+  return async (organizacaoId) => {
+    const id = await inserirLinhaDre(organizacaoId);
+    if (!ativo) {
+      await banco.comSistema(
+        async (tx) => tx.$executeRaw`UPDATE linhas_dre SET ativo = false WHERE id = ${id}::uuid`,
+      );
+    }
+    return { parametros: { id }, retrato: async () => retratoDoPlano('linha_dre', id) };
+  };
+}
+
 export const FORNECEDORES: readonly FornecedorDeRecurso[] = [
   {
     padrao: /^PATCH \/equipe\/\{id\}$/,
@@ -121,6 +174,38 @@ export const FORNECEDORES: readonly FornecedorDeRecurso[] = [
   },
   { padrao: /^POST \/pessoas\/\{id\}\/desativar$/, corpo: { versao: 1 }, criar: pessoaDaEmpresa(true) },
   { padrao: /^POST \/pessoas\/\{id\}\/ativar$/, corpo: { versao: 1 }, criar: pessoaDaEmpresa(false) },
+  {
+    padrao: /^PATCH \/categorias\/\{id\}$/,
+    corpo: { versao: 1, nome: 'Outro nome' },
+    criar: categoriaDaEmpresa(true),
+  },
+  {
+    padrao: /^POST \/categorias\/\{id\}\/mover$/,
+    corpo: { versao: 1, paiId: null },
+    criar: categoriaDaEmpresa(true),
+  },
+  { padrao: /^POST \/categorias\/\{id\}\/desativar$/, corpo: { versao: 1 }, criar: categoriaDaEmpresa(true) },
+  { padrao: /^POST \/categorias\/\{id\}\/ativar$/, corpo: { versao: 1 }, criar: categoriaDaEmpresa(false) },
+  {
+    padrao: /^POST \/categorias\/\{id\}\/atribuir-funcao$/,
+    corpo: { versao: 1, funcao: 'juros_pagos' },
+    criar: categoriaDaEmpresa(true),
+  },
+  {
+    padrao: /^PATCH \/dre\/estrutura\/\{id\}$/,
+    corpo: { versao: 1, nome: 'Outro nome' },
+    criar: linhaDreDaEmpresa(true),
+  },
+  {
+    padrao: /^POST \/dre\/estrutura\/\{id\}\/desativar$/,
+    corpo: { versao: 1 },
+    criar: linhaDreDaEmpresa(true),
+  },
+  {
+    padrao: /^POST \/dre\/estrutura\/\{id\}\/ativar$/,
+    corpo: { versao: 1 },
+    criar: linhaDreDaEmpresa(false),
+  },
 ];
 
 /** O fornecedor da rota; sem ele, erro dizendo o que cadastrar. */
