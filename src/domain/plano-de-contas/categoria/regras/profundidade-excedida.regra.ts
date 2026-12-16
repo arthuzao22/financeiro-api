@@ -1,5 +1,5 @@
 import type { NoDaCategoria } from '../../arvore-de-categorias.js';
-import { PROFUNDIDADE_MAXIMA_RECUSADA } from '../../regras/profundidade-excedida.regra.js';
+import { PROFUNDIDADE_MAXIMA_RECUSADA } from '../../../arvore/profundidade-maxima.js';
 import type { ContextoDaCategoria, RegraDaCategoria } from '../regra-da-categoria.js';
 
 /**

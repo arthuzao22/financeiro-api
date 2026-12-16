@@ -168,6 +168,28 @@ function contaDaEmpresa(ativo: boolean): FornecedorDeRecurso['criar'] {
   };
 }
 
+/** Centro de custo (`/centros-custo/{id}`) raiz da empresa dada, gravado pelo sistema; `ativo` decide o estado. */
+function centroDeCustoDaEmpresa(ativo: boolean): FornecedorDeRecurso['criar'] {
+  return async (organizacaoId) => {
+    const id = novoUuidV7();
+    await banco.comSistema(
+      async (tx) => tx.$executeRaw`
+        INSERT INTO centros_custo (id, organizacao_id, codigo, nome, ativo)
+        VALUES (${id}::uuid, ${organizacaoId}::uuid, 'CC-B', 'Centro de B', ${ativo})`,
+    );
+    return {
+      parametros: { id },
+      retrato: async () =>
+        banco.comSistema(async (tx) => ({
+          centro: await tx.centroCusto.findUnique({ where: { id } }),
+          auditoria: await tx.auditoriaLog.findMany({
+            where: { entidadeTipo: 'centro_custo', entidadeId: id },
+          }),
+        })),
+    };
+  };
+}
+
 export const FORNECEDORES: readonly FornecedorDeRecurso[] = [
   {
     padrao: /^PATCH \/equipe\/\{id\}$/,
@@ -235,6 +257,26 @@ export const FORNECEDORES: readonly FornecedorDeRecurso[] = [
   },
   { padrao: /^POST \/contas\/\{id\}\/desativar$/, corpo: { versao: 1 }, criar: contaDaEmpresa(true) },
   { padrao: /^POST \/contas\/\{id\}\/ativar$/, corpo: { versao: 1 }, criar: contaDaEmpresa(false) },
+  {
+    padrao: /^PATCH \/centros-custo\/\{id\}$/,
+    corpo: { versao: 1, nome: 'Outro nome' },
+    criar: centroDeCustoDaEmpresa(true),
+  },
+  {
+    padrao: /^POST \/centros-custo\/\{id\}\/mover$/,
+    corpo: { versao: 1, paiId: null },
+    criar: centroDeCustoDaEmpresa(true),
+  },
+  {
+    padrao: /^POST \/centros-custo\/\{id\}\/desativar$/,
+    corpo: { versao: 1 },
+    criar: centroDeCustoDaEmpresa(true),
+  },
+  {
+    padrao: /^POST \/centros-custo\/\{id\}\/ativar$/,
+    corpo: { versao: 1 },
+    criar: centroDeCustoDaEmpresa(false),
+  },
 ];
 
 /** O fornecedor da rota; sem ele, erro dizendo o que cadastrar. */

@@ -3,6 +3,7 @@ import { type ControllersAssinaturas, montarAssinaturas } from './composicao/ass
 import { montarAuditoria } from './composicao/auditoria.js';
 import { montarAuth } from './composicao/auth.js';
 import { montarCadastro } from './composicao/cadastro.js';
+import { montarCentrosDeCusto } from './composicao/centros-de-custo.js';
 import { montarContasFinanceiras } from './composicao/contas-financeiras.js';
 import { montarBase, montarRedis, type Base } from './composicao/base.js';
 import { montarEquipe } from './composicao/equipe.js';
@@ -26,6 +27,7 @@ import type { SenhaController } from './modules/auth/controllers/senha.controlle
 import type { SegundoFatorController } from './modules/auth/controllers/segundo-fator.controller.js';
 import type { WebAuthController } from './modules/auth/controllers/web-auth.controller.js';
 import type { CadastroController } from './modules/cadastro/controllers/cadastro.controller.js';
+import type { CentrosDeCustoController } from './modules/centros-de-custo/controllers/centros-de-custo.controller.js';
 import type { ContasController } from './modules/contas-financeiras/controllers/contas.controller.js';
 import type { EquipeController } from './modules/equipe/controllers/equipe.controller.js';
 import type { NotificacoesController } from './modules/notificacoes/controllers/notificacoes.controller.js';
@@ -74,6 +76,8 @@ export interface Container extends Base {
     readonly estruturaDre: EstruturaDreController;
     /** Contas financeiras da empresa ativa (S3.6). */
     readonly contas: ContasController;
+    /** Centros de custo da empresa ativa (S3.7). */
+    readonly centrosDeCusto: CentrosDeCustoController;
   };
   readonly middlewares: MiddlewaresContainer;
 }
@@ -103,6 +107,7 @@ export function montarContainer(env: Env): Container {
       categorias: montarCategorias(base),
       estruturaDre: montarEstruturaDre(base),
       contas: montarContasFinanceiras(base),
+      centrosDeCusto: montarCentrosDeCusto(base),
     },
     middlewares: montarMiddlewares(base, auth, redis),
   };

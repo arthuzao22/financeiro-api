@@ -13,6 +13,7 @@ import {
 } from './modules/assinaturas/assinaturas.routes.js';
 import { type ControllersAuth, rotasAuth } from './modules/auth/auth.routes.js';
 import { rotasCadastro } from './modules/cadastro/cadastro.routes.js';
+import { rotasCentrosDeCusto } from './modules/centros-de-custo/centros-de-custo.routes.js';
 import { rotasContas } from './modules/contas-financeiras/contas.routes.js';
 import { rotasEquipe } from './modules/equipe/equipe.routes.js';
 import { rotasNotificacoes } from './modules/notificacoes/notificacoes.routes.js';
@@ -78,14 +79,15 @@ export class App {
       );
   }
 
-  /** Cadastros da empresa ativa (núcleo): pessoas, plano de contas, estrutura da DRE e contas. */
+  /** Cadastros da empresa ativa (núcleo): pessoas, plano de contas, estrutura da DRE, contas e centros de custo. */
   private rotasDeCadastros(): Router {
     const { controllers, middlewares } = this.container;
     return Router()
       .use('/pessoas', rotasPessoas(controllers.pessoas, middlewares))
       .use('/categorias', rotasCategorias(controllers.categorias, middlewares))
       .use('/dre/estrutura', rotasEstruturaDre(controllers.estruturaDre, middlewares))
-      .use('/contas', rotasContas(controllers.contas, middlewares));
+      .use('/contas', rotasContas(controllers.contas, middlewares))
+      .use('/centros-custo', rotasCentrosDeCusto(controllers.centrosDeCusto, middlewares));
   }
 
   private controllersAuth(): ControllersAuth {
