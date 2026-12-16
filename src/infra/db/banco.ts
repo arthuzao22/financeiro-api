@@ -50,6 +50,40 @@ export class Banco {
     return this.comContexto(contexto, operacao);
   }
 
+  /**
+   * Suporte da plataforma (acesso excepcional do admin aos dados de uma empresa, S2.9). Uma única
+   * transação, em quatro passos:
+   * 1. contexto `{ admin: true, somenteLeitura: true }` em nome do usuário do admin;
+   * 2. `auditar(tx)` grava a auditoria `acesso_excepcional` (a política `gravar` de
+   *    `auditoria_logs` não exige `NOT app_somente_leitura()`, então o admin grava);
+   * 3. `SET TRANSACTION READ ONLY`: daqui em diante o Postgres recusa qualquer escrita (25006),
+   *    inclusive nas tabelas cujas políticas aceitam `app_admin()` sem olhar o `somenteLeitura`
+   *    (`usuarios`, `sessoes`, `planos`, `assinaturas_plataforma`...);
+   * 4. `ler(tx)` consulta e devolve o resultado.
+   *
+   * Atomicidade: é uma transação só. Se `ler` lançar, tudo é desfeito, **inclusive a auditoria**:
+   * leitura que falhou não entregou dado, e não fica registro de um acesso que não aconteceu. Se
+   * `auditar` lançar, `ler` nem roda (sem auditoria, sem acesso).
+   */
+  async comSuporte<T>(
+    admin: AdminNoBanco,
+    auditar: (tx: Tx) => Promise<void>,
+    ler: (tx: Tx) => Promise<T>,
+  ): Promise<T> {
+    const contexto = {
+      organizacaoId: null,
+      usuarioId: admin.usuarioId,
+      sistema: false,
+      admin: true,
+      somenteLeitura: true,
+    };
+    return this.comContexto(contexto, async (tx) => {
+      await auditar(tx);
+      await this.travarEscrita(tx);
+      return ler(tx);
+    });
+  }
+
   /** Só no worker (outbox, jobs e provedores) e nos scripts locais (seed). Nunca numa requisição. */
   async comSistema<T>(operacao: (tx: Tx) => Promise<T>, opcoes: OpcoesDeTransacao = {}): Promise<T> {
     return this.comContexto({ organizacaoId: null, usuarioId: null, sistema: true }, operacao, opcoes);
@@ -79,6 +113,14 @@ export class Banco {
 
   async encerrar(): Promise<void> {
     await this.prisma.$disconnect();
+  }
+
+  /**
+   * Torna o resto da transação somente leitura. O Postgres aceita passar para READ ONLY mesmo
+   * depois de escritas na mesma transação (o contrário, voltar a READ WRITE, ele recusa).
+   */
+  protected async travarEscrita(tx: Tx): Promise<void> {
+    await tx.$executeRaw`set transaction read only`;
   }
 
   private async definirContexto(tx: Tx, contexto: ContextoBanco): Promise<void> {

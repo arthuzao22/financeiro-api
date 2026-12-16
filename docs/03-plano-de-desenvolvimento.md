@@ -190,7 +190,9 @@ Portão S1: aprovado em 14/12/2026. S1.1–S1.9 prontas; verificação completa 
 - [x] **S2.8 Notificações.** `GET /notificacoes`, marcar como lida; gravação via outbox (usada a partir da S5).
   - Verificação: verde (`db:verificar`, `audit`, `lint`, `typecheck`, `prettier`, `openapi:verificar`, `test` 1920, `test:int` 1425, `build`). Sem migration. Decisão: D41. Contrato: `notificacoes.listar`, `notificacoes.contar`, `notificacoes.marcarLida` e `notificacoes.marcarTodas` (tag `Notificações`). Campo reservado: `docs/02` §4.2; acesso e 2FA do admin: §6; evento `notificacao.criar`: §10; erros: §13; rotas: §17; como ficou: `docs/04` P09.
   - Ficou para depois: (a) Outbox sem erro permanente: payload inválido gasta as 10 tentativas; e índice para a deduplicação de notificações antes da S5 publicar em escala (P-29). (b) `usuarioIds` vazio é recusado pelo payload e o evento volta ao outbox (até a 10ª tentativa), em vez de ser descartado.
-- [ ] **S2.9 Suporte e auditoria (plataforma).** `/plataforma/suporte/:id/*` (só leitura, motivo obrigatório, `acesso_excepcional`), `GET /plataforma/auditoria`.
+- [x] **S2.9 Suporte e auditoria (plataforma).** `/plataforma/suporte/:id/*` (só leitura, motivo obrigatório, `acesso_excepcional`), `GET /plataforma/auditoria`.
+  - Verificação: verde (`db:verificar`, `audit`, `lint`, `typecheck`, `prettier`, `openapi:verificar`, `test` 1953, `test:int` 1506, `build`). Sem migration. Decisão: D42. Contrato: `plataforma.suporte.equipe`, `plataforma.suporte.arquivos` (tag `Plataforma: suporte`) e `plataforma.auditoria.listar` (tag `Plataforma: auditoria`). `comSuporte`: `docs/02` §5.7; cadeia: §6; ações: §9; erros: §13; rotas: §17; como ficou: `docs/04` P08.
+  - Ficou para depois: (a) Índices dos filtros da auditoria e `userAgent`/`operador` dentro de `depois` (P-30, S11.5). (b) Extrair o helper de paginação por cursor, repetido em 6 services. (c) Avaliar `NOT app_somente_leitura()` nas políticas que aceitam `app_admin()` (migration futura; hoje o READ ONLY do `comSuporte` é a garantia). (d) Confirmar se o log HTTP do Render grava a query string (filtros da auditoria na URL).
 
 **Portão S2:** Zanart cadastra empresa e grupo, liga plano, módulos refletem no `/auth/me`. **Decidir P-01 (planos) e P-16 (convivência da assinatura própria com a do grupo) até aqui.**
 
@@ -324,7 +326,7 @@ Portão S1: aprovado em 14/12/2026. S1.1–S1.9 prontas; verificação completa 
 - [ ] **S11.2 Relatórios.** `GET /relatorios/{contas-a-pagar, contas-a-receber, inadimplencia, fluxo-de-caixa, dre, dre-consolidada, despesas-por-categoria, despesas-por-fornecedor, receitas-por-cliente, movimentacoes-bancarias, conciliacoes-pendentes, auditoria}` com filtros, cursor e totais.
 - [ ] **S11.3 Exportadores.** `infra/exportacao`: xlsx, csv e pdf atrás de uma porta `Exportador` (dependências novas justificadas: uma biblioteca de xlsx e uma de pdf).
 - [ ] **S11.4 Exportações.** `POST /exportacoes` (relatório + filtros + formato) → job `exportacoes.gerar` → notificação; `GET /exportacoes`, `GET /exportacoes/:id/url`; job `exportacoes.limpar`.
-- [ ] **S11.5 Auditoria.** `GET /auditoria` (filtros por entidade, usuário, ação, período) e `GET /<entidade>/:id/historico` padronizado.
+- [ ] **S11.5 Auditoria.** `GET /auditoria` (filtros por entidade, usuário, ação, período) e `GET /<entidade>/:id/historico` padronizado. Nota (S2.9, D42 e): filtro `acessoExcepcional` e autor 'Suporte Zanart' nos acessos do suporte; P-30.
   - Testes: critérios "Relatórios" (totais da exportação = totais da tela).
 
 **Portão S11:** **MVP financeiro completo na API.**
@@ -378,6 +380,7 @@ Portão S1: aprovado em 14/12/2026. S1.1–S1.9 prontas; verificação completa 
 | P-27 (cobrança do mês de entrada no grupo; proposta: a fatura do grupo ignora o membro com assinatura própria vigente no mês) | S13 (faturamento) | Você |
 | P-28 (arquivos pendentes órfãos; proposta: teto de pendentes por empresa e job que remove o blob dos pendentes com mais de 1 h, sem DELETE da linha) | S13 (com o agendamento da limpeza); números a decidir | Você |
 | P-29 (outbox sem erro permanente: payload inválido gasta 10 tentativas; índice para a deduplicação de notificações; proposta: classificar o erro permanente no despachante) | S5 (antes de publicar notificações em escala) | Você |
+| P-30 (auditoria: índices dos filtros `usuarioId`, `acao`, `acessoExcepcional` e período; `userAgent`/`operador` gravados em `depois` aparecem na consulta) | S11.5 | Você |
 
 ## Definição de pronto
 

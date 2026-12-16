@@ -4,6 +4,7 @@ import request, { type Response } from 'supertest';
 import { z } from 'zod';
 import { App } from '../../../app.js';
 import { Env } from '../../../config/env.js';
+import { montarAuditoria } from '../../../composicao/auditoria.js';
 import type { PecasAuth } from '../../../composicao/auth.js';
 import { montarBase, type Base } from '../../../composicao/base.js';
 import { montarNotificacoes } from '../../../composicao/notificacoes.js';
@@ -136,6 +137,7 @@ export function novaAppCom(subst: Substitutos): Express {
       assinaturas: montarAssinaturas(base),
       arquivos: montarArquivos(base, montarArmazenamento(base.env)),
       notificacoes: montarNotificacoes(base),
+      auditoria: montarAuditoria(base),
     },
     middlewares: montarMiddlewares(base, auth, null),
   };

@@ -3,8 +3,10 @@ import { comCorpo } from '../../shared/validators/com-corpo.js';
 import type { PlataformaGruposController } from './controllers/plataforma-grupos.controller.js';
 import type { PlataformaOrganizacoesController } from './controllers/plataforma-organizacoes.controller.js';
 import type { PlataformaPlanosController } from './controllers/plataforma-planos.controller.js';
+import type { PlataformaSuporteController } from './controllers/plataforma-suporte.controller.js';
 import { CriarGrupoValidator } from './validators/criar-grupo.validator.js';
 import { CriarOrganizacaoValidator } from './validators/criar-organizacao.validator.js';
+import { ConsultaDeSuporteValidator } from './validators/consulta-de-suporte.validator.js';
 import { CriarPlanoValidator } from './validators/criar-plano.validator.js';
 import { EditarPlanoValidator } from './validators/editar-plano.validator.js';
 import { IncluirEmpresaValidator } from './validators/incluir-empresa.validator.js';
@@ -28,6 +30,8 @@ export interface ControllersPlataforma {
   readonly organizacoes: PlataformaOrganizacoesController;
   /** Grupos econômicos (S2.4b). */
   readonly grupos: PlataformaGruposController;
+  /** Leitura de suporte de uma empresa, com motivo e auditoria (S2.9). */
+  readonly suporte: PlataformaSuporteController;
 }
 
 /** As duas cadeias: leitura (`acesso`) e escrita (`acesso` + idempotência). */
@@ -66,6 +70,17 @@ function rotasDosGrupos(c: PlataformaGruposController, m: Cadeias): Router {
 }
 
 /**
+ * /plataforma/suporte/:organizacaoId (S2.9, D42): leitura por POST, com o motivo no corpo (fora da
+ * URL) e o CSRF da cadeia. Sem idempotência: é leitura, e cada consulta grava a própria auditoria.
+ */
+function rotasDoSuporte(c: PlataformaSuporteController, acesso: readonly RequestHandler[]): Router {
+  const consulta = new ConsultaDeSuporteValidator();
+  return Router()
+    .post('/:organizacaoId/equipe', ...acesso, comCorpo(consulta, c.equipe))
+    .post('/:organizacaoId/arquivos', ...acesso, comCorpo(consulta, c.arquivos));
+}
+
+/**
  * /plataforma (S2.3): só o admin da plataforma, sem empresa ativa, sem permissão de empresa e sem
  * módulo do plano. `autenticar → csrf → exigirAdminPlataforma → exigirSegundoFator (S2.4a) →
  * idempotencia (escritas) → handler`.
@@ -79,5 +94,6 @@ export function rotasPlataforma(c: ControllersPlataforma, m: MiddlewaresPlatafor
     .post('/planos', ...escrita, comCorpo(new CriarPlanoValidator(), c.planos.criar))
     .patch('/planos/:id', ...escrita, comCorpo(new EditarPlanoValidator(), c.planos.editar))
     .use('/organizacoes', rotasDasOrganizacoes(c.organizacoes, { acesso, escrita }))
-    .use('/grupos', rotasDosGrupos(c.grupos, { acesso, escrita }));
+    .use('/grupos', rotasDosGrupos(c.grupos, { acesso, escrita }))
+    .use('/suporte', rotasDoSuporte(c.suporte, acesso));
 }

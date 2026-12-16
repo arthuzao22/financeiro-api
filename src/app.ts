@@ -5,6 +5,7 @@ import type { Container } from './container.js';
 import { rotaInexistente, tratarErros } from './middlewares/erros.js';
 import { requestId } from './middlewares/request-id.js';
 import { semCache } from './middlewares/sem-cache.js';
+import { rotasAuditoriaDaPlataforma } from './modules/auditoria/auditoria.routes.js';
 import { rotasArquivos } from './modules/arquivos/arquivos.routes.js';
 import {
   rotasAssinaturaDaOrganizacao,
@@ -55,6 +56,10 @@ export class App {
       .use('/arquivos', rotasArquivos(controllers.arquivos, middlewares))
       .use('/notificacoes', rotasNotificacoes(controllers.notificacoes, middlewares))
       .use('/plataforma', rotasPlataforma(controllers.plataforma, this.middlewaresDaPlataforma()))
+      .use(
+        '/plataforma/auditoria',
+        rotasAuditoriaDaPlataforma(controllers.auditoria, this.middlewaresDaPlataforma()),
+      )
       .use(
         '/plataforma',
         rotasAssinaturasDaPlataforma(controllers.assinaturas.plataforma, this.middlewaresDaPlataforma()),

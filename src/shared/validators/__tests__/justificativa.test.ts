@@ -23,6 +23,8 @@ describe('exigirJustificativa', () => {
     ['só espaços', '            '],
     ['9 caracteres', 'a'.repeat(9)],
     ['9 caracteres com espaços em volta', `   ${'a'.repeat(9)}   `],
+    ['só largura zero', '\u200B'.repeat(20)],
+    ['9 caracteres completados com invisíveis', `${'a'.repeat(9)}\u200B\u200D\u2060\uFEFF\u200E`],
   ])('RN-17: recusa justificativa %s com 422 justificativa_obrigatoria', (_caso, texto) => {
     const erro = erroAoExigir(texto);
     expect(erro.status).toBe(422);
@@ -33,5 +35,9 @@ describe('exigirJustificativa', () => {
   it('RN-17: aceita 10 caracteres e devolve o texto aparado', () => {
     expect(exigirJustificativa('a'.repeat(10))).toBe('a'.repeat(10));
     expect(exigirJustificativa('  pagamento duplicado  ')).toBe('pagamento duplicado');
+  });
+
+  it('RN-17: devolve o texto normalizado (NFC), sem invisíveis e aparado', () => {
+    expect(exigirJustificativa(' \u200BMotivo\u200D válido e\u0301 ')).toBe('Motivo válido é');
   });
 });

@@ -13,6 +13,10 @@ export const CAMPOS_SENSIVEIS: readonly string[] = [
   'token',
   'csrfToken',
   'segredo',
+  'segredoTotp',
+  'codigos',
+  'tokenHash',
+  'senhaHash',
   // Provedores (Asaas e futuros): chaves e tokens, em claro ou cifrados
   'apiKey',
   'accessToken',

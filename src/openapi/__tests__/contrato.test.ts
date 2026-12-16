@@ -68,6 +68,10 @@ const MUTACOES_SEM_IDEMPOTENCIA: readonly string[] = [
   // S2.7 (D40): a resposta traz a URL pré-assinada do envio (segredo de curta duração); a chave a
   // guardaria por 48 h. Repetir o pedido só cria outro registro pendente.
   'arquivos.pedirEnvio',
+  // S2.9 (D42, revisão de segurança): leituras de suporte por POST (motivo no corpo, CSRF); repetir
+  // só lê de novo e grava outra auditoria de acesso excepcional.
+  'plataforma.suporte.equipe',
+  'plataforma.suporte.arquivos',
 ];
 
 function cabecalhoDeIdempotencia(operacao: z.infer<typeof Operacao>): z.infer<typeof Parametro> | undefined {

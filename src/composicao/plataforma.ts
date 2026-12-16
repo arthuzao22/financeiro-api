@@ -5,6 +5,11 @@ import type { SessoesService } from '../modules/auth/services/sessoes.service.js
 import { PlataformaGruposController } from '../modules/plataforma/controllers/plataforma-grupos.controller.js';
 import { PlataformaOrganizacoesController } from '../modules/plataforma/controllers/plataforma-organizacoes.controller.js';
 import { PlataformaPlanosController } from '../modules/plataforma/controllers/plataforma-planos.controller.js';
+import { PlataformaSuporteController } from '../modules/plataforma/controllers/plataforma-suporte.controller.js';
+import { SuporteMapper } from '../modules/plataforma/mappers/suporte.mapper.js';
+import { SuporteRepository } from '../modules/plataforma/repositories/suporte.repository.js';
+import { SuporteService } from '../modules/plataforma/services/suporte.service.js';
+import { EmpresaDoSuporteValidator } from '../modules/plataforma/validators/empresa-do-suporte.validator.js';
 import { GrupoMapper } from '../modules/plataforma/mappers/grupo.mapper.js';
 import { OrganizacaoDaPlataformaMapper } from '../modules/plataforma/mappers/organizacao-da-plataforma.mapper.js';
 import { PlanoMapper } from '../modules/plataforma/mappers/plano.mapper.js';
@@ -70,8 +75,18 @@ function montarGruposDaPlataforma(base: Pick<Base, 'banco'>): PlataformaGruposCo
   return new PlataformaGruposController(service, validadores);
 }
 
+function montarSuporte(base: Pick<Base, 'banco'>): PlataformaSuporteController {
+  const service = new SuporteService({
+    banco: base.banco,
+    suporte: new SuporteRepository(),
+    mapper: new SuporteMapper(),
+    auditor: new Auditor(),
+  });
+  return new PlataformaSuporteController(service, new EmpresaDoSuporteValidator());
+}
+
 /**
- * /plataforma: planos (S2.3), empresas e grupos (S2.4b). A suspensão da empresa derruba as sessões
+ * /plataforma: planos (S2.3), empresas e grupos (S2.4b), suporte (S2.9). A suspensão da empresa derruba as sessões
  * pelo service do auth; o convite do primeiro admin, pelo convidador da equipe.
  */
 export function montarPlataforma(base: Pick<Base, 'banco'>, sessoes: SessoesService): ControllersPlataforma {
@@ -79,6 +94,7 @@ export function montarPlataforma(base: Pick<Base, 'banco'>, sessoes: SessoesServ
     planos: montarPlanos(base),
     organizacoes: montarOrganizacoesDaPlataforma(base, sessoes),
     grupos: montarGruposDaPlataforma(base),
+    suporte: montarSuporte(base),
   };
 }
 

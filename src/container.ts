@@ -1,5 +1,6 @@
 import { montarArmazenamento, montarArquivos } from './composicao/arquivos.js';
 import { type ControllersAssinaturas, montarAssinaturas } from './composicao/assinaturas.js';
+import { montarAuditoria } from './composicao/auditoria.js';
 import { montarAuth } from './composicao/auth.js';
 import { montarCadastro } from './composicao/cadastro.js';
 import { montarBase, montarRedis, type Base } from './composicao/base.js';
@@ -12,6 +13,7 @@ import { montarSaude } from './composicao/saude.js';
 import { montarSenha } from './composicao/senha.js';
 import type { Env } from './config/env.js';
 import type { ConexaoRedis } from './infra/redis/conexao-redis.js';
+import type { PlataformaAuditoriaController } from './modules/auditoria/controllers/plataforma-auditoria.controller.js';
 import type { ArquivosController } from './modules/arquivos/controllers/arquivos.controller.js';
 import type { SenhaController } from './modules/auth/controllers/senha.controller.js';
 import type { SegundoFatorController } from './modules/auth/controllers/segundo-fator.controller.js';
@@ -48,6 +50,8 @@ export interface Container extends Base {
     readonly arquivos: ArquivosController;
     /** Notificações do próprio usuário: listar, contar e marcar como lida (S2.8). */
     readonly notificacoes: NotificacoesController;
+    /** Trilha de auditoria da plataforma (S2.9). */
+    readonly auditoria: PlataformaAuditoriaController;
   };
   readonly middlewares: MiddlewaresContainer;
 }
@@ -71,6 +75,7 @@ export function montarContainer(env: Env): Container {
       assinaturas: montarAssinaturas(base),
       arquivos: montarArquivos(base, montarArmazenamento(env)),
       notificacoes: montarNotificacoes(base),
+      auditoria: montarAuditoria(base),
     },
     middlewares: montarMiddlewares(base, auth, redis),
   };
