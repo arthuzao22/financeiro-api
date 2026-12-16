@@ -233,6 +233,10 @@ model Organizacao {
   faturas            FaturaPlataforma[]
   notificacoes       Notificacao[]
   arquivos           Arquivo[]
+  linhasDre          LinhaDre[]
+  categorias         Categoria[]
+  centrosCusto       CentroCusto[]
+  pessoas            Pessoa[]
 
   /// Alvo da FK composta grupos_economicos (titular_organizacao_id, id).
   @@unique([id, grupoId], map: "organizacoes_id_grupo_uk")
@@ -445,4 +449,161 @@ model Arquivo {
   /// Alvo das FKs compostas (organizacao_id, arquivo_id) das próximas migrations.
   @@unique([organizacaoId, id], map: "arquivos_organizacao_id_uk")
   @@map("arquivos")
+}
+
+// ---------------------------------------------------------------------------
+// Migration 04 cadastros (S3.1, docs/04 P10; decisão D43): modelo global do plano de contas e da
+// DRE, plano de contas e estrutura da DRE da empresa, centros de custo e pessoas. CHECKs, gatilhos
+// de hierarquia (sem ciclo, pai sintético, mesma natureza, ativo) e RLS ficam no migration.sql.
+// ---------------------------------------------------------------------------
+
+/// Linha da DRE do modelo Zanart (global). Só a plataforma grava; sem UPDATE (troca = apagar e inserir).
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model ModeloLinhaDre {
+  id         String            @id @db.Uuid
+  codigo     String            @unique(map: "modelo_linhas_dre_codigo_uk")
+  nome       String
+  ordem      Int               @unique(map: "modelo_linhas_dre_ordem_uk")
+  /// `soma` (recebe categorias, tem sinal) ou `subtotal` (calculada, sem sinal).
+  tipo       String
+  /// `positivo`, `negativo` ou `misto`; só na linha `soma`.
+  sinal      String?
+  createdAt  DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  categorias ModeloCategoria[]
+
+  @@map("modelo_linhas_dre")
+}
+
+/// Categoria do modelo Zanart (global). Mesmas regras de `categorias`, sem empresa e sem `ativo`.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model ModeloCategoria {
+  id         String            @id @db.Uuid
+  codigo     String            @unique(map: "modelo_categorias_codigo_uk")
+  nome       String
+  paiId      String?           @map("pai_id") @db.Uuid
+  natureza   String
+  linhaDreId String?           @map("linha_dre_id") @db.Uuid
+  analitica  Boolean
+  createdAt  DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  pai        ModeloCategoria?  @relation("modelo_categorias_arvore", fields: [paiId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "modelo_categorias_pai_fk")
+  filhas     ModeloCategoria[] @relation("modelo_categorias_arvore")
+  linhaDre   ModeloLinhaDre?   @relation(fields: [linhaDreId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "modelo_categorias_linha_dre_fk")
+
+  @@index([paiId], map: "modelo_categorias_pai_ix")
+  @@map("modelo_categorias")
+}
+
+/// Linha da estrutura da DRE da empresa (copiada do modelo). `tipo` nunca muda (fora do GRANT).
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model LinhaDre {
+  id            String      @id @db.Uuid
+  organizacaoId String      @map("organizacao_id") @db.Uuid
+  codigo        String
+  nome          String
+  /// Posição na DRE; única por empresa, conferida no COMMIT (permite trocar duas de lugar).
+  ordem         Int
+  tipo          String
+  sinal         String?
+  ativo         Boolean     @default(true)
+  versao        Int         @default(1)
+  createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  organizacao   Organizacao @relation(fields: [organizacaoId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "linhas_dre_organizacao_fk")
+  categorias    Categoria[]
+
+  /// Alvo da FK composta (organizacao_id, linha_dre_id).
+  @@unique([organizacaoId, id], map: "linhas_dre_organizacao_id_uk")
+  @@unique([organizacaoId, codigo], map: "linhas_dre_codigo_uk")
+  @@unique([organizacaoId, ordem], map: "linhas_dre_ordem_uk")
+  @@map("linhas_dre")
+}
+
+/// Categoria do plano de contas da empresa. Analítica e não patrimonial exige linha da DRE (CHECK).
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model Categoria {
+  id            String      @id @db.Uuid
+  organizacaoId String      @map("organizacao_id") @db.Uuid
+  codigo        String
+  nome          String
+  paiId         String?     @map("pai_id") @db.Uuid
+  natureza      String
+  linhaDreId    String?     @map("linha_dre_id") @db.Uuid
+  analitica     Boolean
+  ativo         Boolean     @default(true)
+  versao        Int         @default(1)
+  createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  organizacao   Organizacao @relation(fields: [organizacaoId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "categorias_organizacao_fk")
+  pai           Categoria?  @relation("categorias_arvore", fields: [organizacaoId, paiId], references: [organizacaoId, id], onDelete: NoAction, onUpdate: NoAction, map: "categorias_pai_fk")
+  filhas        Categoria[] @relation("categorias_arvore")
+  linhaDre      LinhaDre?   @relation(fields: [organizacaoId, linhaDreId], references: [organizacaoId, id], onDelete: NoAction, onUpdate: NoAction, map: "categorias_linha_dre_fk")
+
+  /// Alvo das FKs compostas (organizacao_id, categoria_id) das próximas migrations.
+  @@unique([organizacaoId, id], map: "categorias_organizacao_id_uk")
+  /// Vale também para as inativas.
+  @@unique([organizacaoId, codigo], map: "categorias_codigo_uk")
+  @@index([organizacaoId, paiId], map: "categorias_pai_ix")
+  @@index([organizacaoId, linhaDreId], map: "categorias_linha_dre_ix", where: raw("(linha_dre_id IS NOT NULL)"))
+  @@map("categorias")
+}
+
+/// Centro de custo da empresa (hierarquia simples, sem limite de níveis no banco).
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model CentroCusto {
+  id            String        @id @db.Uuid
+  organizacaoId String        @map("organizacao_id") @db.Uuid
+  codigo        String
+  nome          String
+  paiId         String?       @map("pai_id") @db.Uuid
+  ativo         Boolean       @default(true)
+  versao        Int           @default(1)
+  createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  organizacao   Organizacao   @relation(fields: [organizacaoId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "centros_custo_organizacao_fk")
+  pai           CentroCusto?  @relation("centros_custo_arvore", fields: [organizacaoId, paiId], references: [organizacaoId, id], onDelete: NoAction, onUpdate: NoAction, map: "centros_custo_pai_fk")
+  filhos        CentroCusto[] @relation("centros_custo_arvore")
+
+  /// Alvo das FKs compostas (organizacao_id, centro_custo_id) das próximas migrations.
+  @@unique([organizacaoId, id], map: "centros_custo_organizacao_id_uk")
+  @@unique([organizacaoId, codigo], map: "centros_custo_codigo_uk")
+  @@index([organizacaoId, paiId], map: "centros_custo_pai_ix")
+  @@map("centros_custo")
+}
+
+/// Cliente e/ou fornecedor da empresa. Documento (CPF/CNPJ normalizado, D24) único por empresa.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model Pessoa {
+  id                     String      @id @db.Uuid
+  organizacaoId          String      @map("organizacao_id") @db.Uuid
+  /// `pf` ou `pj`.
+  tipoPessoa             String      @map("tipo_pessoa")
+  documento              String?
+  nome                   String
+  nomeFantasia           String?     @map("nome_fantasia")
+  ehCliente              Boolean     @default(false) @map("eh_cliente")
+  ehFornecedor           Boolean     @default(false) @map("eh_fornecedor")
+  email                  String?     @db.Citext
+  telefone               String?
+  cep                    String?
+  logradouro             String?
+  numero                 String?
+  complemento            String?
+  bairro                 String?
+  cidade                 String?
+  uf                     String?     @db.Char(2)
+  observacoes            String?
+  /// AES-256-GCM na aplicação, formato `v1:iv:tag:dado` (JSON com banco, agência, conta e Pix).
+  dadosBancariosCifrados String?     @map("dados_bancarios_cifrados")
+  ativo                  Boolean     @default(true)
+  versao                 Int         @default(1)
+  createdAt              DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  organizacao            Organizacao @relation(fields: [organizacaoId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "pessoas_organizacao_fk")
+
+  /// Alvo das FKs compostas (organizacao_id, pessoa_id) das próximas migrations.
+  @@unique([organizacaoId, id], map: "pessoas_organizacao_id_uk")
+  /// Ativas e inativas; documento nulo não conflita.
+  @@unique([organizacaoId, documento], map: "pessoas_documento_uk")
+  @@index([organizacaoId, nome, id], map: "pessoas_nome_ix")
+  @@map("pessoas")
 }

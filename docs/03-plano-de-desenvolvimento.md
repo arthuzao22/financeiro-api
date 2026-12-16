@@ -68,7 +68,8 @@ Cada migration nasce com `npm run db:migrate:criar -- --name <nome>` e é comple
 | 02 | `identidade` (+ `identidade_protecoes`, `identidade_convite`; `equipe_convidados` na S1.7) | S1.1 | `usuarios`, `sessoes`, `tokens_senha`, `grupos_economicos`, `organizacoes`, `organizacao_usuarios`, `grupo_usuarios`; RLS; `app_usuario_no_grupo()` e `app_mesmo_grupo()` (`SECURITY DEFINER`) |
 | 03 | `plataforma_planos` | S2.1 | `planos`, `plano_modulos`, `assinaturas_plataforma`, `faturas_plataforma` (+ sequência do número), `notificacoes`, `arquivos` |
 | 03b | `segundo_fator` (`20261215114114_segundo_fator`) | S2.4a | `usuarios_segundo_fator` (segredo cifrado, anti-replay, códigos em hash; RLS só do próprio usuário ou do sistema, sem DELETE), `sessoes.segundo_fator_em`, nova versão do trigger `sessoes_proteger` |
-| 04 | `cadastros` | S3.1 | `modelo_linhas_dre`, `modelo_categorias`, `linhas_dre`, `categorias` (CHECK linha DRE), `centros_custo`, `pessoas` |
+| 03c | `organizacoes_documento_parcial` (`20261215205634_organizacoes_documento_parcial`) | S2.5 | Único de `organizacoes.documento` só entre as não rejeitadas (D38 f) |
+| 04 | `cadastros` (`20261216131318_cadastros`) | S3.1 | `modelo_linhas_dre`, `modelo_categorias`, `linhas_dre`, `categorias` (CHECK linha DRE), `centros_custo`, `pessoas`; gatilhos de hierarquia, RLS e GRANTs sem DELETE (D43; `docs/02` §4.2 e §5.8) |
 | 05 | `contas_financeiras` | S3.6 | `contas_financeiras` |
 | 06 | `titulos` | S4.2 | `titulos`, `parcelas`, `titulo_rateios`, `titulo_anexos`, `notas_fiscais`; índice único da linha digitável (RN-07a); índices de vencimento e duplicidade |
 | 07 | `aprovacoes` | S5.2 | `regras_aprovacao`, `regra_niveis`, `solicitacoes_aprovacao`, `aprovacao_decisoes` (sem UPDATE/DELETE; trigger criador ≠ aprovador) |
@@ -80,7 +81,7 @@ Cada migration nasce com `npm run db:migrate:criar -- --name <nome>` e é comple
 | 13 | `exportacoes` | S11.1 | `exportacoes` |
 | 14 | `cobranca_integracoes` | S12.2 | `provedor_conexoes`, `provedor_credenciais_segredos` (FORCE RLS), `cobrancas`, `integracao_eventos` |
 
-O nome real leva o carimbo de data do Prisma (`20261215000000_fundacao`).
+O nome real leva o carimbo de data do Prisma (`20261215000000_fundacao`). A numeração desta tabela vale sobre a do cabeçalho do SQL: os cabeçalhos de `segundo_fator` e `organizacoes_documento_parcial` dizem "migration 04" e "migration 05" (aqui, 03b e 03c); migration aplicada não é editada.
 
 ---
 
@@ -202,7 +203,10 @@ Portão S2: aprovado em 16/12/2026. S2.1–S2.9 prontas; verificação completa 
 
 > Depende da planilha Gbox (P-14) para validar o plano de contas padrão. Sem ela, entra a versão proposta e marcada como provisória.
 
-- [ ] **S3.1 Migration 04 `cadastros`.** Ver a tabela. `CHECK`: categoria analítica não patrimonial exige `linha_dre_id`; código único por empresa; hierarquia sem ciclo (trigger).
+- [x] **S3.1 Migration 04 `cadastros`.** Ver a tabela. `CHECK`: categoria analítica não patrimonial exige `linha_dre_id`; código único por empresa; hierarquia sem ciclo (trigger).
+  - Testes: integração — `src/infra/db/__tests__/cadastros-plano-de-contas.int.test.ts` e `cadastros-pessoas-e-isolamento.int.test.ts` (67 testes: CHECKs, únicos, árvore sem ciclo, pai sintético, mesma natureza, pai ativo, linha `soma`, ordem adiável, isolamento entre empresas, modelo só da plataforma, sem DELETE).
+  - Verificação: completa verde no `main` (1953 unidade, 1573 integração). Migration `20261216131318_cadastros` (aplicada só no local). Sem rotas (contrato sem mudança). Decisão: D43; pendência nova: P-31. Tabelas: `docs/02` §4.2; RLS, GRANTs e gatilhos: `docs/02` §5.8.
+  - Ficou para depois: (a) S3.4: o CHECK de `dados_bancarios_cifrados` aceita qualquer texto sem `:` nas partes (apertar para base64url numa migration futura); `dadosBancariosCifrados` em `CAMPOS_SENSIVEIS` ou auditar como `dadosBancarios`; `.max()` nos validators; chave `CADASTROS_CHAVE_CIFRA`. (b) S3.5/S3.7: pegar a trava da árvore (`pg_advisory_xact_lock(hashtext('<tabela>'), hashtext(org))`, com `<tabela>` = `categorias` ou `centros_custo`) antes do primeiro UPDATE em lote (evita impasse); `SET CONSTRAINTS linhas_dre_ordem_uk IMMEDIATE` dentro da escrita convertida (o 23505 adiado vira 500 no COMMIT) e nunca `upsert` por ordem; os repositories gravam só o escalar `paiId` (sem `connect`/`disconnect`). (c) S3.3: a cópia do modelo roda em `comAdmin`/`comSistema` (a empresa não lê `modelo_*`) e insere direto, sem upsert. (d) S4: categoria com lançamento não muda natureza nem analítica (confirmar com o finance-analyst). (e) Avaliar tirar `app_admin()` da escrita de `pessoas` e `centros_custo` (menor privilégio). (f) `pg_trgm` se a busca de pessoas por trecho pesar.
 - [ ] **S3.2 Modelo Zanart.** Seed de `modelo_linhas_dre` (estrutura de `01` §5.5) e `modelo_categorias` (plano padrão, com natureza e linha da DRE). Rotas da plataforma para manter o modelo: `GET/PUT /plataforma/modelo-plano-de-contas`.
 - [ ] **S3.3 Cópia na criação.** Ao criar/aprovar uma empresa, copiar o modelo para `linhas_dre` e `categorias` dela (mesma transação). Editar a da empresa não toca o modelo.
   - Testes: critério "Núcleo" de `01` §9.
@@ -383,6 +387,7 @@ Portão S2: aprovado em 16/12/2026. S2.1–S2.9 prontas; verificação completa 
 | P-28 (arquivos pendentes órfãos; proposta: teto de pendentes por empresa e job que remove o blob dos pendentes com mais de 1 h, sem DELETE da linha) | S13 (com o agendamento da limpeza); números a decidir | Você |
 | P-29 (outbox sem erro permanente: payload inválido gasta 10 tentativas; índice para a deduplicação de notificações; proposta: classificar o erro permanente no despachante) | S5 (antes de publicar notificações em escala) | Você |
 | P-30 (auditoria: índices dos filtros `usuarioId`, `acao`, `acessoExcepcional` e período; `userAgent`/`operador` gravados em `depois` aparecem na consulta) | S11.5 | Você |
+| P-31 (coerência natureza da categoria × linha da DRE; proposta: livre e auditada no MVP, ou `naturezas_aceitas` na linha conferida no service) | S3.5 | Você |
 
 ## Definição de pronto
 

@@ -547,6 +547,9 @@ Ao fechar uma parte com rotas: `contrato/openapi.json` regenerado e commitado + 
 | Seed | Modelo Zanart do plano de contas e da DRE (provisório até a planilha Gbox — P-14) |
 
 **Banco — migrations 04 `cadastros` e 05 `contas_financeiras`.**
+
+**Como ficou (S3.1).** Migration `20261216131318_cadastros` (D43): seis tabelas, gatilhos `categorias_conferir`, `centros_custo_conferir` e `modelo_categorias_conferir` (com `arvore_tem_ciclo`), RLS e GRANTs sem DELETE nas tabelas da empresa (`docs/02` §4.2 e §5.8). Sem rotas. O backend das S3.4, S3.5 e S3.7 traduz as constraints pelo nome: `categorias_linha_dre_ck` e `categorias_linha_dre_soma` → `categoria_sem_linha_dre`; os demais `23514` dos gatilhos (`categorias_sem_ciclo`, `categorias_pai_sintetico`, `categorias_mesma_natureza`, `categorias_pai_ativo`, `categorias_sem_filha_ativa`, `centros_custo_*`) e os `23505` dos únicos (`*_codigo_uk`, `pessoas_documento_uk`, `linhas_dre_ordem_uk`) ganham código próprio na tarefa da rota.
+
 **Contrato:** tags `Cadastros: pessoas`, `Cadastros: plano de contas` (`categorias.*`, `dre.estrutura.*`), `Cadastros: centros de custo`, `Contas`; `plataforma.modeloPlanoDeContas.*`.
 **Testes:** critérios "Núcleo" (01 §9).
 

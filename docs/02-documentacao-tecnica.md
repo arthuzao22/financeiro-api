@@ -212,11 +212,12 @@ Anatomia de cada módulo, igual ao ZGo: só o `*.routes.ts` na raiz; `controller
 **Cadastros**
 | Tabela | Campos principais |
 | --- | --- |
-| `pessoas` | `organizacao_id`, `tipo_pessoa` (PF/PJ), `documento?`, `nome`, `eh_cliente`, `eh_fornecedor`, contatos, dados bancários/Pix (cifrados), `organizacao_espelho_id?` (quando a pessoa é outra empresa do grupo), `ativo` |
-| `centros_custo` | `organizacao_id`, `codigo`, `nome`, `pai_id?`, `ativo` |
-| `modelo_categorias` · `modelo_linhas_dre` | Plano padrão Zanart (global, só a plataforma grava) |
-| `linhas_dre` | `organizacao_id`, `codigo`, `nome`, `ordem`, `tipo` (`soma`, `subtotal`), `sinal` |
-| `categorias` | `organizacao_id`, `codigo`, `nome`, `pai_id?`, `natureza` (`receita`, `deducao`, `custo`, `despesa`, `financeira`, `imposto_lucro`, `patrimonial`), `linha_dre_id?` (obrigatória se analítica e não patrimonial — CHECK), `analitica`, `ativo` |
+| `modelo_linhas_dre` | Migration `cadastros` (S3.1, D43). Estrutura padrão da DRE Zanart, **global** (sem `organizacao_id`, sem `ativo`, sem `versao`): `codigo` (único, não vazio), `nome` (não vazio), `ordem` (> 0, única), `tipo` (`soma`, `subtotal`), `sinal?` (`positivo`, `negativo`, `misto`; preenchido **se e só se** `tipo = 'soma'`, `modelo_linhas_dre_sinal_ck`). Só a plataforma lê e grava; a empresa não lê o modelo (recebe uma cópia na S3.3). Sem UPDATE: trocar o modelo (S3.2) é apagar e inserir de novo |
+| `modelo_categorias` | Plano de contas padrão Zanart, global: `codigo` (único, não vazio), `nome`, `pai_id?` (FK `modelo_categorias_pai_fk`), `natureza`, `linha_dre_id?` (FK para `modelo_linhas_dre`), `analitica`. Mesmos CHECKs e regras de árvore de `categorias` (abaixo), sem `ativo` e sem trava por empresa (gatilho `modelo_categorias_conferir`; constraints `modelo_categorias_*`). Sem UPDATE, como o modelo da DRE |
+| `linhas_dre` | `organizacao_id`, `codigo` (único por empresa, não vazio), `nome` (não vazio), `ordem` (> 0; **única por empresa e adiável**: `linhas_dre_ordem_uk` `UNIQUE (organizacao_id, ordem) DEFERRABLE INITIALLY DEFERRED`, conferida no COMMIT para reordenar sem posição provisória; por ser adiável, não serve de alvo de `ON CONFLICT`), `tipo` (`soma`, `subtotal`; **não muda**, fora do GRANT de UPDATE), `sinal?` (`positivo`, `negativo`, `misto`; preenchido se e só se `tipo = 'soma'`, `linhas_dre_sinal_ck`), `ativo`, `versao`. **Sinal (D43 a):** o valor chega com o sinal da origem (receber/entrada +, pagar/saída −; desconto obtido +, concedido −); `sinal` só descreve a linha. O `subtotal` é o acumulado das linhas `soma` de `ordem` menor e não recebe categoria |
+| `categorias` | `organizacao_id`, `codigo` (único por empresa, entre ativas e inativas), `nome`, `pai_id?`, `natureza` (`receita`, `deducao`, `custo`, `despesa`, `financeira`, `imposto_lucro`, `patrimonial`; a classe `Natureza` do domínio, P10, vai espelhar esta lista), `linha_dre_id?`, `analitica`, `ativo`, `versao`. **CHECK `categorias_linha_dre_ck`:** `linha_dre_id` preenchida **se e só se** analítica e não patrimonial (D43 b). FKs compostas `categorias_pai_fk` `(organizacao_id, pai_id)` e `categorias_linha_dre_fk` `(organizacao_id, linha_dre_id)`: pai e linha sempre da mesma empresa. Gatilho `categorias_conferir` (§5.8): sem ciclo, pai sintético, mesma natureza do pai, pai ativo, sem desativar com filha ativa, linha do tipo `soma`. Coerência natureza × linha da DRE: livre (P-31). Linha da DRE inativa com categoria ativa: regra do service da S3.5 (D43 g) |
+| `centros_custo` | `organizacao_id`, `codigo` (único por empresa), `nome`, `pai_id?` (FK composta `centros_custo_pai_fk`), `ativo`, `versao`. Gatilho `centros_custo_conferir` (§5.8): sem ciclo, filho ativo exige pai ativo, sem desativar com filho ativo |
+| `pessoas` | `organizacao_id`, `tipo_pessoa` (`pf`, `pj`), `documento?`, `nome` (não vazio), `nome_fantasia?`, `eh_cliente`, `eh_fornecedor` (pelo menos um: `pessoas_papel_ck`), `email?` (`citext`), `telefone?`, endereço (`cep?`, `logradouro?`, `numero?`, `complemento?`, `bairro?`, `cidade?`, `uf?` com 2 letras maiúsculas), `observacoes?`, `dados_bancarios_cifrados?`, `ativo`, `versao`. **Documento (D24, D43 e):** CPF de 11 dígitos só na PF, CNPJ (12 letras maiúsculas ou dígitos + 2 DV numéricos) só na PJ (`pessoas_documento_ck`; o DV é conferido pela classe `Documento`); **único por empresa entre ativas e inativas** (`pessoas_documento_uk`); sem documento não conflita. **Dados bancários e Pix:** um JSON cifrado pela aplicação (`CifradorAesGcm`, AES-256-GCM, formato `v1:<iv>:<tag>:<dado>`, `pessoas_dados_bancarios_ck`), com AAD `pessoas.dados_bancarios:<organizacao_id>:<pessoa_id>` (o texto cifrado não serve noutra linha); a chave própria entra na S3.4. Índice `pessoas_nome_ix` `(organizacao_id, nome, id)` para a listagem por cursor. `organizacao_espelho_id?` (quando a pessoa é outra empresa do grupo) entra na migration 11 (S9.1) |
 | `contas_financeiras` | `organizacao_id`, `tipo` (`banco`, `caixa`, `gateway`, `aplicacao`), `nome`, `banco_codigo?`, agência/conta, `saldo_inicial`, `data_saldo_inicial`, `saldo_atual` (materializado, §7), `ativo` |
 
 **Títulos (obrigações)**
@@ -473,6 +474,34 @@ Sem migration. O suporte lê dados de uma empresa numa **única transação** (`
 - **Atomicidade.** Se a leitura falhar, a auditoria também é desfeita (não houve acesso). Se a auditoria falhar, a leitura nem roda.
 
 Testes: `src/infra/db/__tests__/banco-suporte.int.test.ts` e `src/modules/plataforma/__tests__/suporte.int.test.ts`.
+
+### 5.8 Cadastros (migration `cadastros`, S3.1)
+
+Migration `20261216131318_cadastros` (D43). Cria `modelo_linhas_dre`, `modelo_categorias`, `linhas_dre`, `categorias`, `centros_custo` e `pessoas` (colunas e CHECKs na §4.2). Só cria objetos novos; o rollback está no cabeçalho da migration. Textos obrigatórios não aceitam só espaços (`*_codigo_ck`, `*_nome_ck`); o limite de tamanho fica na API.
+
+**Políticas** (RLS sem `FORCE`; toda política lista `app_admin()` e `app_sistema()`; escrita nunca com `app_somente_leitura()`):
+
+| Tabela | Lê | Cria | Altera | Apaga |
+| --- | --- | --- | --- | --- |
+| `modelo_linhas_dre`, `modelo_categorias` | admin, sistema (a empresa **não** lê o modelo) | admin, sistema | ninguém (sem política nem GRANT de UPDATE) | admin, sistema (trocar o modelo, S3.2) |
+| `linhas_dre`, `categorias`, `centros_custo`, `pessoas` | a empresa do contexto; admin; sistema (a leitura consolidada do grupo, §5.2, entra na migration 11) | a empresa do contexto, admin, sistema | a empresa do contexto, admin, sistema | ninguém (sem política nem GRANT de DELETE; desativar com `ativo = false`) |
+
+**GRANTs para `zflow_app`:** no modelo, SELECT, INSERT e DELETE. Nas tabelas da empresa, SELECT e INSERT, e UPDATE só nas colunas que mudam: `id`, `organizacao_id` e `created_at` nunca mudam, e o `tipo` da linha da DRE também não (soma × subtotal muda o que a linha aceita).
+
+**Gatilhos de hierarquia** (`AFTER ROW`, `SECURITY DEFINER` com `search_path` fixo; valem para todos, inclusive admin, sistema e dono do schema). Recusam com SQLSTATE **`23514`** (`check_violation`) e o nome da regra em `CONSTRAINT`, para a aplicação traduzir. Por rodarem no fim do comando, pegam também o ciclo criado num único `UPDATE` de várias linhas. `EXECUTE` das funções revogado de `PUBLIC`.
+
+| Gatilho (função) | Dispara em | Constraint na recusa |
+| --- | --- | --- |
+| `categorias_conferir` | INSERT; UPDATE de `pai_id`, `natureza`, `analitica`, `ativo`, `linha_dre_id` | `categorias_sem_ciclo`; `categorias_pai_sintetico` (pai analítico, ou categoria com filhas virando analítica); `categorias_mesma_natureza` (filha diferente do pai, ou pai diferente das filhas); `categorias_pai_ativo` (filha ativa com pai inativo); `categorias_sem_filha_ativa` (desativar com filha ativa); `categorias_linha_dre_soma` (linha do tipo `subtotal`) |
+| `centros_custo_conferir` | INSERT; UPDATE de `pai_id`, `ativo` | `centros_custo_sem_ciclo`; `centros_custo_pai_ativo`; `centros_custo_sem_filho_ativo` |
+| `modelo_categorias_conferir` | INSERT; UPDATE de `pai_id`, `natureza`, `analitica`, `linha_dre_id` | `modelo_categorias_sem_ciclo`; `modelo_categorias_pai_sintetico`; `modelo_categorias_mesma_natureza`; `modelo_categorias_linha_dre_soma` |
+
+- `arvore_tem_ciclo(regclass, uuid)` sobe pelos pais; devolve verdadeiro se voltar ao ponto de partida ou passar de 100 níveis (teto contra recursão sem fim, falha fechado). O banco não limita os níveis: "até 3 níveis sugeridos" (`docs/01` §5.5) fica na API.
+- **Concorrência:** os gatilhos da empresa pegam `pg_advisory_xact_lock(hashtext('categorias'|'centros_custo'), hashtext(organizacao_id::text))` antes de conferir e supõem READ COMMITTED. O service que move ou desativa em lote (S3.5/S3.7) pega a **mesma** trava antes do primeiro UPDATE, para não haver impasse entre duas transações de vários comandos.
+
+**Outras constraints que a aplicação traduz:** `23514` dos CHECKs (`categorias_linha_dre_ck`, `pessoas_documento_ck`, `pessoas_papel_ck`, `linhas_dre_sinal_ck`...), `23505` dos únicos (`categorias_codigo_uk`, `centros_custo_codigo_uk`, `linhas_dre_codigo_uk`, `pessoas_documento_uk`; `linhas_dre_ordem_uk` só no COMMIT, por ser adiável) e `23503` das FKs compostas (pai ou linha de outra empresa). O mapeamento para os códigos de erro da API entra nas rotas (S3.4, S3.5, S3.7).
+
+Testes: `src/infra/db/__tests__/cadastros-plano-de-contas.int.test.ts` e `src/infra/db/__tests__/cadastros-pessoas-e-isolamento.int.test.ts` (cenário em `cenario-de-cadastros.ts`).
 
 ---
 
