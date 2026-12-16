@@ -30,6 +30,17 @@ export interface VinculoDeGrupo {
   readonly permissoesNegadas: readonly PermissaoDoGrupo[];
 }
 
+/** Status de um autocadastro em análise (`organizacoes.status`), como o /auth/me mostra. */
+export const STATUS_DO_CADASTRO = ['pendente', 'rejeitada'] as const;
+export type StatusDoCadastro = (typeof STATUS_DO_CADASTRO)[number];
+
+/** Empresa de autocadastro (origem `auto`) ainda não liberada, com vínculo do usuário (S2.5). */
+export interface CadastroEmAnalise {
+  readonly organizacaoId: string;
+  readonly nomeFantasia: string;
+  readonly status: StatusDoCadastro;
+}
+
 export interface ChaveVinculo {
   readonly usuarioId: string;
   readonly organizacaoId: string;
@@ -57,6 +68,11 @@ interface LinhaDeGrupo {
 }
 
 const LinhaId = z.object({ id: z.uuid() });
+
+const LinhaDeCadastro = z.object({
+  organizacaoId: z.uuid(),
+  organizacao: z.object({ nomeFantasia: z.string(), status: z.enum(STATUS_DO_CADASTRO) }),
+});
 
 const ATIVO_EM_EMPRESA_ATIVA = { status: 'ativo', organizacao: { status: 'ativa' } } as const;
 const ATIVO_EM_GRUPO_ATIVO = { status: 'ativo', grupo: { status: 'ativo' } } as const;
@@ -151,6 +167,29 @@ export class VinculosRepository {
       select: { organizacao: { select: { nomeFantasia: true } } },
     });
     return linha?.organizacao.nomeFantasia ?? null;
+  }
+
+  /**
+   * Autocadastros do usuário ainda em análise (`pendente`) ou recusados (`rejeitada`), mais
+   * recentes primeiro (S2.5, /auth/me). Lido em `comUsuario`: o RLS mostra os vínculos dele e as
+   * empresas desses vínculos; o vínculo pode estar em qualquer status.
+   */
+  async listarCadastrosEmAnalise(tx: Tx, usuarioId: string): Promise<CadastroEmAnalise[]> {
+    const linhas = await tx.organizacaoUsuario.findMany({
+      where: { usuarioId, organizacao: { origemCadastro: 'auto', status: { in: [...STATUS_DO_CADASTRO] } } },
+      select: { organizacaoId: true, organizacao: { select: { nomeFantasia: true, status: true } } },
+      orderBy: { createdAt: 'desc' },
+    });
+    return linhas.map((linha) => {
+      const { organizacaoId, organizacao } = LinhaDeCadastro.parse(linha);
+      return { organizacaoId, nomeFantasia: organizacao.nomeFantasia, status: organizacao.status };
+    });
+  }
+
+  /** O autocadastro `pendente` mais recente do usuário (S2.5: verificação e confirmação); null sem ele. */
+  async obterCadastroPendente(tx: Tx, usuarioId: string): Promise<CadastroEmAnalise | null> {
+    const cadastros = await this.listarCadastrosEmAnalise(tx, usuarioId);
+    return cadastros.find((cadastro) => cadastro.status === 'pendente') ?? null;
   }
 
   private deEmpresa(linha: LinhaDeEmpresa): VinculoDeEmpresa[] {

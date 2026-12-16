@@ -5,6 +5,8 @@ const MINUTOS_POR_HORA = 60;
 /** Valores do ZGo (`PoliticaDeTokenSenha`): redefinição 30 min; convite 48 h. */
 const MINUTOS_REDEFINICAO = 30;
 const MINUTOS_CONVITE = 2880;
+/** Verificação do e-mail do autocadastro (S2.5, D38): 48 h, como o convite. */
+const MINUTOS_VERIFICACAO_DE_EMAIL = 2880;
 /** Contra e-mail em massa para a mesma pessoa: 1 link a cada 2 min e no máximo 5 por hora. */
 const MINUTOS_ENTRE_REDEFINICOES = 2;
 const REDEFINICOES_POR_HORA = 5;
@@ -12,16 +14,17 @@ const REDEFINICOES_POR_HORA = 5;
 const CONVITES_POR_DESTINATARIO_POR_DIA = 10;
 const HORAS_POR_DIA = 24;
 
-/** Todas as finalidades do CHECK de `tokens_senha` (`verificar_email` ainda sem fluxo). */
+/** Todas as finalidades do CHECK de `tokens_senha` (`verificar_email`: autocadastro, S2.5). */
 export const FINALIDADES_TOKEN_SENHA = ['redefinir_senha', 'convite', 'verificar_email'] as const;
 export type FinalidadeGravada = (typeof FINALIDADES_TOKEN_SENHA)[number];
 
-/** Finalidades que a aplicação emite. */
-export type FinalidadeTokenSenha = Exclude<FinalidadeGravada, 'verificar_email'>;
+/** Finalidades que a aplicação emite (todas as do CHECK desde a S2.5). */
+export type FinalidadeTokenSenha = FinalidadeGravada;
 
 const MINUTOS_POR_FINALIDADE: Readonly<Record<FinalidadeTokenSenha, number>> = {
   redefinir_senha: MINUTOS_REDEFINICAO,
   convite: MINUTOS_CONVITE,
+  verificar_email: MINUTOS_VERIFICACAO_DE_EMAIL,
 };
 
 /** Links de redefinição do usuário que a política consulta antes de emitir outro. */

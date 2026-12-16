@@ -161,7 +161,8 @@ export class WebAuthService {
     const perfil = await usuarios.obterPerfil(tx, sessao.usuarioId);
     const deEmpresa = await vinculos.listarDeEmpresa(tx, sessao.usuarioId);
     const grupos = await vinculos.listarDeGrupo(tx, sessao.usuarioId);
-    return { perfil, vinculos: deEmpresa, grupos, organizacaoAtivaId: sessao.organizacaoAtivaId };
+    const cadastros = await vinculos.listarCadastrosEmAnalise(tx, sessao.usuarioId);
+    return { perfil, vinculos: deEmpresa, grupos, cadastros, organizacaoAtivaId: sessao.organizacaoAtivaId };
   }
 
   private async mapear(dados: ColetaDoMe): Promise<MeDto> {

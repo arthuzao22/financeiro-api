@@ -8,6 +8,7 @@ const TOKEN = 'AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde';
 const cartas = new CartasDeEmail(ORIGEM, {
   redefinicaoMinutos: 30,
   conviteHoras: 48,
+  verificacaoHoras: 48,
   bloqueioMinutos: 15,
   falhasParaBloquear: 5,
 });

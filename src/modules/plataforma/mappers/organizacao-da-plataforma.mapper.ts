@@ -30,6 +30,8 @@ export interface OrganizacaoDaPlataformaDto {
   readonly origemCadastro: 'plataforma' | 'auto';
   readonly aprovadoPor: string | null;
   readonly aprovadoEm: string | null;
+  /** Autocadastro com o e-mail do admin de origem verificado; criada pela plataforma: true (S2.5). */
+  readonly cadastroConfirmado: boolean;
   readonly versao: number;
   readonly criadoEm: string;
   readonly atualizadoEm: string;
@@ -50,6 +52,7 @@ export class OrganizacaoDaPlataformaMapper {
       origemCadastro: dados.origemCadastro,
       aprovadoPor: dados.aprovadoPor,
       aprovadoEm: dados.aprovadoEm?.toISOString() ?? null,
+      cadastroConfirmado: dados.cadastroConfirmado,
       versao: dados.versao,
       criadoEm: dados.criadoEm.toISOString(),
       atualizadoEm: dados.atualizadoEm.toISOString(),

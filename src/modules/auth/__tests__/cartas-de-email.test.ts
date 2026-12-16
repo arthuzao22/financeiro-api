@@ -6,6 +6,7 @@ const TOKEN = 'AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcde';
 const cartas = new CartasDeEmail(ORIGEM, {
   redefinicaoMinutos: 30,
   conviteHoras: 48,
+  verificacaoHoras: 48,
   bloqueioMinutos: 15,
   falhasParaBloquear: 5,
 });
@@ -60,6 +61,7 @@ describe('CartasDeEmail (S1.4: textos e links dos e-mails de identidade)', () =>
     const comCaminho = new CartasDeEmail('http://localhost:5173/app/', {
       redefinicaoMinutos: 30,
       conviteHoras: 48,
+      verificacaoHoras: 48,
       bloqueioMinutos: 15,
       falhasParaBloquear: 5,
     });

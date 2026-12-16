@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import { ipKeyGenerator, rateLimit, type Store } from 'express-rate-limit';
+import { z } from 'zod';
 import type { Logger } from '../infra/logger.js';
 import { AppError, ErroIndisponivel, ErroLimiteExcedido } from '../shared/errors/index.js';
 import { cookieDa } from '../shared/http/cookies.js';
@@ -14,6 +15,11 @@ const TENTATIVAS_POR_IP = 30;
 const TENTATIVAS_POR_EMAIL = 10;
 /** 2FA (S2.4a, D36): 5 tentativas de código a cada 15 min por usuário. */
 const TENTATIVAS_DE_SEGUNDO_FATOR = 5;
+/** Autocadastro (S2.5, D38): 5 pedidos por IP e 3 por e-mail do admin a cada hora. */
+const MINUTOS_POR_HORA = 60;
+const JANELA_DO_CADASTRO_MS = MINUTOS_POR_HORA * MS_POR_MINUTO;
+const CADASTROS_POR_IP = 5;
+const CADASTROS_POR_EMAIL = 3;
 /** Tamanho máximo de um e-mail (RFC 5321): o resto não muda o balde. */
 const TAMANHO_MAXIMO_EMAIL = 254;
 
@@ -26,8 +32,20 @@ const resumo = (texto: string): string => createHash('sha256').update(texto).dig
 function emailDoCorpo(req: Request): string {
   const corpo: unknown = req.body;
   if (typeof corpo !== 'object' || corpo === null || !('email' in corpo)) return '';
-  if (typeof corpo.email !== 'string') return '';
-  return resumo(corpo.email.slice(0, TAMANHO_MAXIMO_EMAIL).trim().toLowerCase());
+  return emailEmHash(corpo.email);
+}
+
+function emailEmHash(email: unknown): string {
+  if (typeof email !== 'string') return '';
+  return resumo(email.slice(0, TAMANHO_MAXIMO_EMAIL).trim().toLowerCase());
+}
+
+const CorpoComAdmin = z.object({ admin: z.object({ email: z.unknown() }) });
+
+/** O e-mail do admin no corpo do autocadastro (`admin.email`), em hash como o do login. */
+function emailDoAdmin(req: Request): string {
+  const lido = CorpoComAdmin.safeParse(req.body);
+  return lido.success ? emailEmHash(lido.data.admin.email) : '';
 }
 
 /**
@@ -164,6 +182,27 @@ export function limitarSegundoFator(armazem: ArmazemDeLimites | null = null): Re
     keyGenerator: (req: Request): string => `usuario:${req.sessao?.usuarioId ?? ''}`,
   };
   return [limite(regra, armazem)];
+}
+
+/**
+ * Autocadastro (S2.5, D38): 5 pedidos por IP e 3 por e-mail do admin (`admin.email`) a cada hora,
+ * contra a reserva de CNPJ e o disparo de e-mail em massa. Estourado, 429 `limite_excedido`;
+ * Valkey fora, 503 `limite_indisponivel` (fechado, como o 2FA). Vem antes da validação do corpo.
+ */
+export function limitarCadastro(armazem: ArmazemDeLimites | null = null): RequestHandler[] {
+  const base = { windowMs: JANELA_DO_CADASTRO_MS, semStore: 'bloquear' } as const;
+  return [
+    limite({ ...base, nome: 'cadastro-ip', limit: CADASTROS_POR_IP, keyGenerator: porIpDoCliente }, armazem),
+    limite(
+      {
+        ...base,
+        nome: 'cadastro-email',
+        limit: CADASTROS_POR_EMAIL,
+        keyGenerator: (req: Request): string => `email:${emailDoAdmin(req)}`,
+      },
+      armazem,
+    ),
+  ];
 }
 
 const ipDe = (req: Request): string => `ip:${ipKeyGenerator(req.ip ?? '')}`;

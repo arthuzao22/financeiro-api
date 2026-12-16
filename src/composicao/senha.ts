@@ -10,9 +10,12 @@ import { VinculosRepository } from '../modules/auth/repositories/vinculos.reposi
 import { SenhaService } from '../modules/auth/services/senha.service.js';
 import type { Base } from './base.js';
 
-/** Rotas de senha e convite da API (S1.4). O e-mail sai no worker (`composicao/emails.ts`). */
-export function montarSenha(base: Pick<Base, 'banco'>): SenhaController {
-  const service = new SenhaService({
+/**
+ * O service de senha e convite (S1.4); também confirma o autocadastro (S2.5), que o módulo
+ * cadastro usa pelo service.
+ */
+export function montarServicoDeSenha(base: Pick<Base, 'banco'>): SenhaService {
+  return new SenhaService({
     banco: base.banco,
     usuarios: new UsuariosRepository(),
     tokens: new TokensSenhaRepository(),
@@ -23,5 +26,9 @@ export function montarSenha(base: Pick<Base, 'banco'>): SenhaController {
     outbox: new OutboxPublisher(),
     auditor: new Auditor(),
   });
-  return new SenhaController(service);
+}
+
+/** Rotas de senha e convite da API (S1.4). O e-mail sai no worker (`composicao/emails.ts`). */
+export function montarSenha(base: Pick<Base, 'banco'>): SenhaController {
+  return new SenhaController(montarServicoDeSenha(base));
 }

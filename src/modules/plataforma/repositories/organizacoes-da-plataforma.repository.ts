@@ -20,6 +20,11 @@ export interface DadosDaOrganizacaoNaPlataforma extends Readonly<CamposEditaveis
   readonly origemCadastro: (typeof ORIGENS)[number];
   readonly aprovadoPor: string | null;
   readonly aprovadoEm: Date | null;
+  /**
+   * Autocadastro (S2.5): o e-mail do admin de origem (o primeiro vínculo da empresa) já foi
+   * verificado pelo link. Empresa criada pela plataforma: sempre true (não há o que confirmar).
+   */
+  readonly cadastroConfirmado: boolean;
   readonly versao: number;
   readonly criadoEm: Date;
   readonly atualizadoEm: Date;
@@ -77,6 +82,7 @@ const LinhaDaOrganizacao = z.object({
   origem_cadastro: z.enum(ORIGENS),
   aprovado_por: z.uuid().nullable(),
   aprovado_em: z.date().nullable(),
+  cadastro_confirmado: z.boolean(),
   versao: z.number().int(),
   criado_em: z.date(),
   atualizado_em: z.date(),
@@ -91,10 +97,23 @@ const LinhasAdminConvidado = z.array(
 /** O cursor guarda milissegundos; `created_at` tem microssegundos (mesmo corte na ordem e no filtro). */
 const CRIADO_EM_MS = Prisma.sql`date_trunc('milliseconds', o.created_at)`;
 
+/**
+ * Critério do `cadastro_confirmado` (S2.5): empresa de origem `auto` cujo primeiro vínculo (o do
+ * autocadastro, criado junto com a empresa) é de um usuário com `email_verificado_em` preenchido.
+ * O e-mail só é verificado consumindo o link no banco (trigger de `usuarios`).
+ */
+const CADASTRO_CONFIRMADO = Prisma.sql`(o.origem_cadastro <> 'auto' OR EXISTS (
+    SELECT 1
+      FROM (SELECT ou.usuario_id FROM organizacao_usuarios ou
+             WHERE ou.organizacao_id = o.id ORDER BY ou.created_at, ou.id LIMIT 1) primeiro
+      JOIN usuarios u ON u.id = primeiro.usuario_id
+     WHERE u.email_verificado_em IS NOT NULL))`;
+
 const SELECT_ORGANIZACAO = Prisma.sql`
   SELECT o.id, o.razao_social, o.nome_fantasia, o.documento, o.email::text AS email, o.telefone,
          o.cep, o.logradouro, o.numero, o.complemento, o.bairro, o.cidade, o.uf, o.fuso, o.status,
          o.grupo_id, o.origem_cadastro, o.aprovado_por, o.aprovado_em, o.versao,
+         ${CADASTRO_CONFIRMADO} AS cadastro_confirmado,
          ${CRIADO_EM_MS} AS criado_em, o.updated_at AS atualizado_em
     FROM organizacoes o`;
 
@@ -124,6 +143,7 @@ function deLinha(linha: z.infer<typeof LinhaDaOrganizacao>): DadosDaOrganizacaoN
     origemCadastro: linha.origem_cadastro,
     aprovadoPor: linha.aprovado_por,
     aprovadoEm: linha.aprovado_em,
+    cadastroConfirmado: linha.cadastro_confirmado,
     versao: linha.versao,
     criadoEm: linha.criado_em,
     atualizadoEm: linha.atualizado_em,
@@ -188,7 +208,11 @@ export class OrganizacoesDaPlataformaRepository {
     return this.obter(tx, id);
   }
 
-  /** `false` se o documento já existe (`ON CONFLICT DO NOTHING` em `organizacoes_documento_uk`). */
+  /**
+   * `false` se o documento já é de uma empresa não rejeitada (`ON CONFLICT DO NOTHING` no índice
+   * parcial `organizacoes_documento_uk`, `WHERE status <> 'rejeitada'`: o predicado é obrigatório
+   * para o Postgres inferir o índice; rejeitar libera o documento).
+   */
   async criar(tx: Tx, nova: NovaOrganizacao): Promise<boolean> {
     const inseridas = await tx.$executeRaw`
       INSERT INTO organizacoes (id, razao_social, nome_fantasia, documento, email, telefone, cep,
@@ -198,7 +222,7 @@ export class OrganizacoesDaPlataformaRepository {
               ${nova.email}::citext, ${nova.telefone}, ${nova.cep}, ${nova.logradouro}, ${nova.numero},
               ${nova.complemento}, ${nova.bairro}, ${nova.cidade}, ${nova.uf}, ${nova.fuso}, 'ativa',
               'plataforma', ${nova.aprovadoPor}::uuid, now())
-      ON CONFLICT (documento) DO NOTHING`;
+      ON CONFLICT (documento) WHERE status <> 'rejeitada' DO NOTHING`;
     return inseridas === 1;
   }
 

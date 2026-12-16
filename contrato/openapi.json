@@ -18,6 +18,9 @@
       "name": "Autenticação"
     },
     {
+      "name": "Cadastro"
+    },
+    {
       "name": "Organização"
     },
     {
@@ -427,6 +430,37 @@
                           },
                           "description": "Vínculos ativos com grupos ativos"
                         },
+                        "cadastrosEmAnalise": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "organizacaoId": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "nomeFantasia": {
+                                "type": "string"
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "pendente",
+                                  "rejeitada"
+                                ],
+                                "description": "pendente: aguarda a aprovação da Zanart; rejeitada: recusado (terminal)"
+                              }
+                            },
+                            "required": [
+                              "organizacaoId",
+                              "nomeFantasia",
+                              "status"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "Autocadastros (POST /cadastro) do usuário ainda não liberados, mais recentes primeiro. Enquanto a empresa não é aprovada, organizacaoAtiva sai null e as rotas de empresa respondem 403 sem_organizacao_ativa"
+                        },
                         "csrfToken": {
                           "type": "string",
                           "description": "Enviar no header X-CSRF-Token nas mutações (também no cookie csrf)"
@@ -437,6 +471,7 @@
                         "organizacaoAtiva",
                         "vinculos",
                         "grupos",
+                        "cadastrosEmAnalise",
                         "csrfToken"
                       ],
                       "additionalProperties": false
@@ -757,6 +792,37 @@
                           },
                           "description": "Vínculos ativos com grupos ativos"
                         },
+                        "cadastrosEmAnalise": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "organizacaoId": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "nomeFantasia": {
+                                "type": "string"
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "pendente",
+                                  "rejeitada"
+                                ],
+                                "description": "pendente: aguarda a aprovação da Zanart; rejeitada: recusado (terminal)"
+                              }
+                            },
+                            "required": [
+                              "organizacaoId",
+                              "nomeFantasia",
+                              "status"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "Autocadastros (POST /cadastro) do usuário ainda não liberados, mais recentes primeiro. Enquanto a empresa não é aprovada, organizacaoAtiva sai null e as rotas de empresa respondem 403 sem_organizacao_ativa"
+                        },
                         "csrfToken": {
                           "type": "string",
                           "description": "Enviar no header X-CSRF-Token nas mutações (também no cookie csrf)"
@@ -767,6 +833,7 @@
                         "organizacaoAtiva",
                         "vinculos",
                         "grupos",
+                        "cadastrosEmAnalise",
                         "csrfToken"
                       ],
                       "additionalProperties": false
@@ -1221,13 +1288,45 @@
                             "additionalProperties": false
                           },
                           "description": "Vínculos ativos com grupos ativos"
+                        },
+                        "cadastrosEmAnalise": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "organizacaoId": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "nomeFantasia": {
+                                "type": "string"
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "pendente",
+                                  "rejeitada"
+                                ],
+                                "description": "pendente: aguarda a aprovação da Zanart; rejeitada: recusado (terminal)"
+                              }
+                            },
+                            "required": [
+                              "organizacaoId",
+                              "nomeFantasia",
+                              "status"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "Autocadastros (POST /cadastro) do usuário ainda não liberados, mais recentes primeiro. Enquanto a empresa não é aprovada, organizacaoAtiva sai null e as rotas de empresa respondem 403 sem_organizacao_ativa"
                         }
                       },
                       "required": [
                         "usuario",
                         "organizacaoAtiva",
                         "vinculos",
-                        "grupos"
+                        "grupos",
+                        "cadastrosEmAnalise"
                       ],
                       "additionalProperties": false
                     }
@@ -2585,6 +2684,336 @@
             "description": "Regra de negócio recusou (regra_violada e códigos específicos). Códigos desta rota: codigo_invalido",
             "x-codigos": [
               "codigo_invalido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas (limite_excedido). Códigos desta rota: limite_excedido",
+            "x-codigos": [
+              "limite_excedido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro interno (erro_interno); o detalhe fica no log com o requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Serviço indisponível no momento. Códigos desta rota: limite_indisponivel",
+            "x-codigos": [
+              "limite_indisponivel"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/cadastro": {
+      "post": {
+        "operationId": "cadastro.criar",
+        "tags": [
+          "Cadastro"
+        ],
+        "summary": "Autocadastro: cria a empresa (pendente de aprovação da Zanart) e o primeiro admin, sem senha. Responde sempre 202 { recebido: true }: o link de confirmação (48 h) chega por e-mail; se o e-mail já tem conta ou o documento já está cadastrado, nada é criado e o aviso chega por e-mail. Sem CSRF (público). Rate limit: 5 por IP e 3 por e-mail a cada hora",
+        "security": [],
+        "x-idempotente": false,
+        "x-sem-idempotencia": "sem sessão para compor a chave; a resposta é sempre a mesma e nada se repete por ela",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "empresa": {
+                    "type": "object",
+                    "properties": {
+                      "razaoSocial": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 150,
+                        "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                      },
+                      "nomeFantasia": {
+                        "description": "Ausente: usa a razão social",
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 150,
+                        "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                      },
+                      "documento": {
+                        "description": "CPF ou CNPJ (inclusive alfanumérico), com dígito verificador",
+                        "type": "string",
+                        "maxLength": 18
+                      },
+                      "telefone": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "pattern": "^(?=(?:\\D*\\d){8})\\+?[\\d ().-]{8,20}$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "uf": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "minLength": 2,
+                            "maxLength": 2,
+                            "description": "Sigla da UF (AC a TO); minúsculas viram maiúsculas",
+                            "examples": [
+                              "SP"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "razaoSocial",
+                      "documento"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "admin": {
+                    "type": "object",
+                    "properties": {
+                      "nome": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 150,
+                        "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                      },
+                      "email": {
+                        "description": "Recebe o link de confirmação (e vira o login)",
+                        "type": "string",
+                        "maxLength": 254
+                      }
+                    },
+                    "required": [
+                      "nome",
+                      "email"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "aceiteDosTermos": {
+                    "type": "boolean",
+                    "const": true,
+                    "description": "Aceite dos termos de uso (obrigatório)"
+                  },
+                  "site": {
+                    "description": "Não preencher (campo invisível do formulário). Preenchido: o pedido é descartado com 202",
+                    "type": "string",
+                    "maxLength": 200
+                  }
+                },
+                "required": [
+                  "empresa",
+                  "admin",
+                  "aceiteDosTermos"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "object",
+                      "properties": {
+                        "recebido": {
+                          "type": "boolean",
+                          "const": true,
+                          "description": "Sempre true, qualquer que seja o caso (e-mail ou documento já cadastrados, honeypot): o resultado chega por e-mail"
+                        }
+                      },
+                      "required": [
+                        "recebido"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos (validacao, json_invalido). Códigos desta rota: validacao",
+            "x-codigos": [
+              "validacao"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas (limite_excedido). Códigos desta rota: limite_excedido",
+            "x-codigos": [
+              "limite_excedido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro interno (erro_interno); o detalhe fica no log com o requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Serviço indisponível no momento. Códigos desta rota: limite_indisponivel",
+            "x-codigos": [
+              "limite_indisponivel"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/cadastro/confirmar": {
+      "post": {
+        "operationId": "cadastro.confirmar",
+        "tags": [
+          "Cadastro"
+        ],
+        "summary": "Confirma o e-mail do autocadastro com o token do link e define a senha (se a conta ainda não tem uma). Não faz login: depois de entrar, /auth/me mostra a empresa em cadastrosEmAnalise até a aprovação. Token vencido, usado ou inválido: 422 token_invalido",
+        "security": [],
+        "x-idempotente": false,
+        "x-sem-idempotencia": "sem sessão para compor a chave; o token do link é de uso único",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "token": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "description": "Token do link do e-mail (parâmetro token da URL)"
+                  },
+                  "senha": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1024,
+                    "description": "Senha nova: 8 a 200 caracteres, fora da lista de senhas comuns (senão 422 senha_fraca)"
+                  }
+                },
+                "required": [
+                  "token",
+                  "senha"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "object",
+                      "properties": {
+                        "cadastroConfirmado": {
+                          "type": "boolean",
+                          "const": true
+                        }
+                      },
+                      "required": [
+                        "cadastroConfirmado"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos (validacao, json_invalido). Códigos desta rota: validacao",
+            "x-codigos": [
+              "validacao"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra de negócio recusou (regra_violada e códigos específicos). Códigos desta rota: senha_fraca, token_invalido",
+            "x-codigos": [
+              "senha_fraca",
+              "token_invalido"
             ],
             "content": {
               "application/json": {
@@ -6253,6 +6682,10 @@
                               }
                             ]
                           },
+                          "cadastroConfirmado": {
+                            "type": "boolean",
+                            "description": "Autocadastro (origem auto): o e-mail do admin de origem (primeiro vínculo) já foi verificado pelo link. Sem isso, aprovar responde 422 cadastro_nao_confirmado. Origem plataforma: sempre true"
+                          },
                           "versao": {
                             "type": "integer",
                             "minimum": -9007199254740991,
@@ -6303,6 +6736,7 @@
                           "origemCadastro",
                           "aprovadoPor",
                           "aprovadoEm",
+                          "cadastroConfirmado",
                           "versao",
                           "criadoEm",
                           "atualizadoEm",
@@ -6748,6 +7182,10 @@
                             }
                           ]
                         },
+                        "cadastroConfirmado": {
+                          "type": "boolean",
+                          "description": "Autocadastro (origem auto): o e-mail do admin de origem (primeiro vínculo) já foi verificado pelo link. Sem isso, aprovar responde 422 cadastro_nao_confirmado. Origem plataforma: sempre true"
+                        },
                         "versao": {
                           "type": "integer",
                           "minimum": -9007199254740991,
@@ -6798,6 +7236,7 @@
                         "origemCadastro",
                         "aprovadoPor",
                         "aprovadoEm",
+                        "cadastroConfirmado",
                         "versao",
                         "criadoEm",
                         "atualizadoEm",
@@ -7058,6 +7497,10 @@
                             }
                           ]
                         },
+                        "cadastroConfirmado": {
+                          "type": "boolean",
+                          "description": "Autocadastro (origem auto): o e-mail do admin de origem (primeiro vínculo) já foi verificado pelo link. Sem isso, aprovar responde 422 cadastro_nao_confirmado. Origem plataforma: sempre true"
+                        },
                         "versao": {
                           "type": "integer",
                           "minimum": -9007199254740991,
@@ -7108,6 +7551,7 @@
                         "origemCadastro",
                         "aprovadoPor",
                         "aprovadoEm",
+                        "cadastroConfirmado",
                         "versao",
                         "criadoEm",
                         "atualizadoEm",
@@ -7207,7 +7651,7 @@
         "tags": [
           "Plataforma: empresas"
         ],
-        "summary": "Aprova a empresa pendente (pendente → ativa) com a versao lida, gravando quem aprovou e quando. Auditado em plataforma.organizacao.aprovada",
+        "summary": "Aprova a empresa pendente (pendente → ativa) com a versao lida, gravando quem aprovou e quando. Autocadastro com cadastroConfirmado false (e-mail do admin ainda não verificado): 422 cadastro_nao_confirmado. Auditado em plataforma.organizacao.aprovada",
         "security": [
           {
             "cookieSessao": [],
@@ -7401,6 +7845,10 @@
                             }
                           ]
                         },
+                        "cadastroConfirmado": {
+                          "type": "boolean",
+                          "description": "Autocadastro (origem auto): o e-mail do admin de origem (primeiro vínculo) já foi verificado pelo link. Sem isso, aprovar responde 422 cadastro_nao_confirmado. Origem plataforma: sempre true"
+                        },
                         "versao": {
                           "type": "integer",
                           "minimum": -9007199254740991,
@@ -7451,6 +7899,7 @@
                         "origemCadastro",
                         "aprovadoPor",
                         "aprovadoEm",
+                        "cadastroConfirmado",
                         "versao",
                         "criadoEm",
                         "atualizadoEm",
@@ -7527,6 +7976,19 @@
               "transicao_invalida",
               "requisicao_em_andamento",
               "idempotencia_conflito"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra de negócio recusou (regra_violada e códigos específicos). Códigos desta rota: cadastro_nao_confirmado",
+            "x-codigos": [
+              "cadastro_nao_confirmado"
             ],
             "content": {
               "application/json": {
@@ -7768,6 +8230,10 @@
                             }
                           ]
                         },
+                        "cadastroConfirmado": {
+                          "type": "boolean",
+                          "description": "Autocadastro (origem auto): o e-mail do admin de origem (primeiro vínculo) já foi verificado pelo link. Sem isso, aprovar responde 422 cadastro_nao_confirmado. Origem plataforma: sempre true"
+                        },
                         "versao": {
                           "type": "integer",
                           "minimum": -9007199254740991,
@@ -7818,6 +8284,7 @@
                         "origemCadastro",
                         "aprovadoPor",
                         "aprovadoEm",
+                        "cadastroConfirmado",
                         "versao",
                         "criadoEm",
                         "atualizadoEm",
@@ -8148,6 +8615,10 @@
                             }
                           ]
                         },
+                        "cadastroConfirmado": {
+                          "type": "boolean",
+                          "description": "Autocadastro (origem auto): o e-mail do admin de origem (primeiro vínculo) já foi verificado pelo link. Sem isso, aprovar responde 422 cadastro_nao_confirmado. Origem plataforma: sempre true"
+                        },
                         "versao": {
                           "type": "integer",
                           "minimum": -9007199254740991,
@@ -8198,6 +8669,7 @@
                         "origemCadastro",
                         "aprovadoPor",
                         "aprovadoEm",
+                        "cadastroConfirmado",
                         "versao",
                         "criadoEm",
                         "atualizadoEm",
@@ -8522,6 +8994,10 @@
                             }
                           ]
                         },
+                        "cadastroConfirmado": {
+                          "type": "boolean",
+                          "description": "Autocadastro (origem auto): o e-mail do admin de origem (primeiro vínculo) já foi verificado pelo link. Sem isso, aprovar responde 422 cadastro_nao_confirmado. Origem plataforma: sempre true"
+                        },
                         "versao": {
                           "type": "integer",
                           "minimum": -9007199254740991,
@@ -8572,6 +9048,7 @@
                         "origemCadastro",
                         "aprovadoPor",
                         "aprovadoEm",
+                        "cadastroConfirmado",
                         "versao",
                         "criadoEm",
                         "atualizadoEm",
@@ -8862,6 +9339,10 @@
                             }
                           ]
                         },
+                        "cadastroConfirmado": {
+                          "type": "boolean",
+                          "description": "Autocadastro (origem auto): o e-mail do admin de origem (primeiro vínculo) já foi verificado pelo link. Sem isso, aprovar responde 422 cadastro_nao_confirmado. Origem plataforma: sempre true"
+                        },
                         "versao": {
                           "type": "integer",
                           "minimum": -9007199254740991,
@@ -8912,6 +9393,7 @@
                         "origemCadastro",
                         "aprovadoPor",
                         "aprovadoEm",
+                        "cadastroConfirmado",
                         "versao",
                         "criadoEm",
                         "atualizadoEm",

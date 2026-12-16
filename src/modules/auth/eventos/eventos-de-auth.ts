@@ -11,6 +11,13 @@ export const EVENTOS_DE_AUTH = {
   redefinicaoSolicitada: 'auth.redefinicao_solicitada',
   /** A 5ª falha seguida de login bloqueou a conta (D28). */
   contaBloqueada: 'auth.conta_bloqueada',
+  /** Autocadastro novo (S2.5, D38): o link de verificação do e-mail (48 h) nasce no worker. */
+  verificacaoDeCadastro: 'cadastro.verificacao_solicitada',
+  /**
+   * Autocadastro com e-mail que já tem conta (S2.5): o worker manda o aviso de conta existente ou,
+   * se a conta ainda não tem senha e tem cadastro `auto` pendente, reenvia a verificação.
+   */
+  cadastroContaExistente: 'cadastro.conta_existente',
 } as const;
 
 export type TipoDeEventoDeAuth = (typeof EVENTOS_DE_AUTH)[keyof typeof EVENTOS_DE_AUTH];
@@ -26,6 +33,14 @@ export function eventoDoUsuario(tipo: TipoDeEventoDeAuth, usuarioId: string): Ev
     agregadoId: usuarioId,
     payload: { usuarioId },
   };
+}
+
+/**
+ * Autocadastro novo (S2.5): gravado em `comTenant` da empresa recém-criada (a política do outbox
+ * só aceita a empresa do contexto). O payload leva só o usuário: o job relê o cadastro pendente.
+ */
+export function eventoDeVerificacaoDeCadastro(usuarioId: string, organizacaoId: string): EventoDeDominio {
+  return { ...eventoDoUsuario(EVENTOS_DE_AUTH.verificacaoDeCadastro, usuarioId), organizacaoId };
 }
 
 /**
@@ -52,11 +67,76 @@ export function eventoDeConvite(chave: ChaveDoConvite, vinculoId: string): Event
   };
 }
 
+/**
+ * Cadastro confirmado (S2.5): o usuário do autocadastro provou o e-mail e definiu a senha. O
+ * worker avisa os admins da plataforma (`notificacoes`). Payload: o usuário e a empresa pendente
+ * dele (null se não há mais cadastro pendente).
+ */
+export const EVENTO_CADASTRO_CONFIRMADO = 'cadastro.confirmado';
+
+export const PayloadDeCadastroConfirmado = z.object({
+  usuarioId: z.uuid(),
+  organizacaoId: z.uuid().nullable(),
+});
+
+export interface CadastroConfirmado {
+  readonly usuarioId: string;
+  readonly organizacaoId: string | null;
+}
+
+/** Sem empresa no evento: a confirmação roda em `comUsuario` (a empresa vai no payload). */
+export function eventoDeCadastroConfirmado(confirmado: CadastroConfirmado): EventoDeDominio {
+  return {
+    organizacaoId: null,
+    tipo: EVENTO_CADASTRO_CONFIRMADO,
+    agregadoTipo: 'usuario',
+    agregadoId: confirmado.usuarioId,
+    payload: { usuarioId: confirmado.usuarioId, organizacaoId: confirmado.organizacaoId },
+  };
+}
+
+/**
+ * Autocadastro com documento já usado por empresa não rejeitada (S2.5): o aviso vai para o e-mail
+ * informado, que pode não ter conta. É o único evento de identidade com e-mail no payload (não há
+ * usuário para reler); fica no outbox e no job até o envio, como o próprio e-mail na fila do SMTP.
+ */
+export const EVENTO_DOCUMENTO_EXISTENTE = 'cadastro.documento_existente';
+
+export const PayloadDeEndereco = z.object({ email: z.email() });
+
+/** Agregado: um id novo (não há linha de banco para o pedido recusado). */
+export function eventoDeDocumentoExistente(email: string, pedidoId: string): EventoDeDominio {
+  return {
+    organizacaoId: null,
+    tipo: EVENTO_DOCUMENTO_EXISTENTE,
+    agregadoTipo: 'cadastro',
+    agregadoId: pedidoId,
+    payload: { email },
+  };
+}
+
 /** Fila do pg-boss dos e-mails de identidade. */
 export const FILA_DE_EMAIL_DE_AUTH = 'auth.enviar-email';
 
+/** Fila dos e-mails para um endereço sem usuário relido (S2.5: documento já cadastrado). */
+export const FILA_DE_EMAIL_POR_ENDERECO = 'auth.enviar-email-por-endereco';
+
+/** Qual e-mail o job por endereço monta. */
+export const TIPOS_DE_EMAIL_POR_ENDERECO = ['cadastro_documento_existente'] as const;
+export type TipoDeEmailPorEndereco = (typeof TIPOS_DE_EMAIL_POR_ENDERECO)[number];
+
+export const PedidoDeEmailPorEndereco = z
+  .object({ tipo: z.enum(TIPOS_DE_EMAIL_POR_ENDERECO), email: z.email() })
+  .strict();
+
 /** Qual e-mail o job monta. */
-export const TIPOS_DE_EMAIL_DE_AUTH = ['redefinicao', 'aviso_bloqueio', 'convite'] as const;
+export const TIPOS_DE_EMAIL_DE_AUTH = [
+  'redefinicao',
+  'aviso_bloqueio',
+  'convite',
+  'verificacao_cadastro',
+  'cadastro_conta_existente',
+] as const;
 export type TipoDeEmailDeAuth = (typeof TIPOS_DE_EMAIL_DE_AUTH)[number];
 
 /** Só o convite leva a empresa; os outros tipos não. */

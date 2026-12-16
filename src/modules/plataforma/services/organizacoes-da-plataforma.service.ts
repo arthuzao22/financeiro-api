@@ -7,7 +7,7 @@ import {
 import type { Auditor, DadoAuditado } from '../../../infra/auditoria/auditor.js';
 import type { Banco, Tx } from '../../../infra/db/banco.js';
 import { novoUuidV7 } from '../../../infra/ids/uuid-v7.js';
-import { ErroConflito, ErroNaoEncontrado } from '../../../shared/errors/index.js';
+import { ErroConflito, ErroNaoEncontrado, ErroRegra } from '../../../shared/errors/index.js';
 import { Cursor, type Pagina } from '../../../shared/http/cursor.js';
 import type { AdminDaPlataforma } from '../../../shared/http/leitor-de-admin.js';
 import { exigirJustificativa } from '../../../shared/validators/justificativa.js';
@@ -58,13 +58,15 @@ interface EfeitosDaTransicao {
   readonly aprova: boolean;
   /** Revoga as sessões abertas na empresa (suspensão em massa, S1 ressalva). */
   readonly revogaSessoes: boolean;
+  /** Autocadastro sem o e-mail do admin verificado: 422 `cadastro_nao_confirmado` (S2.5, D38). */
+  readonly exigeCadastroConfirmado: boolean;
 }
 
 const EFEITOS: Readonly<Record<AcaoDaOrganizacao, EfeitosDaTransicao>> = {
-  aprovar: { evento: 'aprovada', aprova: true, revogaSessoes: false },
-  rejeitar: { evento: 'rejeitada', aprova: false, revogaSessoes: false },
-  suspender: { evento: 'suspensa', aprova: false, revogaSessoes: true },
-  reativar: { evento: 'reativada', aprova: false, revogaSessoes: false },
+  aprovar: { evento: 'aprovada', aprova: true, revogaSessoes: false, exigeCadastroConfirmado: true },
+  rejeitar: { evento: 'rejeitada', aprova: false, revogaSessoes: false, exigeCadastroConfirmado: false },
+  suspender: { evento: 'suspensa', aprova: false, revogaSessoes: true, exigeCadastroConfirmado: false },
+  reativar: { evento: 'reativada', aprova: false, revogaSessoes: false, exigeCadastroConfirmado: false },
 };
 
 interface Registro {
@@ -157,6 +159,12 @@ function decidir(transicao: Transicao, atual: DadosDaOrganizacaoNaPlataforma): D
   return { para, justificativa: { justificativa: exigirJustificativa(pedido.entrada.justificativa) } };
 }
 
+/** Aprovar um autocadastro exige o e-mail do admin de origem verificado (S2.5, D38). */
+function exigirCadastroConfirmado(acao: AcaoDaOrganizacao, atual: DadosDaOrganizacaoNaPlataforma): void {
+  if (!EFEITOS[acao].exigeCadastroConfirmado || atual.cadastroConfirmado) return;
+  throw new ErroRegra('cadastro_nao_confirmado');
+}
+
 /** O que a auditoria da criação guarda (o documento fica de fora: é dado pessoal no CPF). */
 function retratoDaCriacao(
   criada: DadosDaOrganizacaoNaPlataforma,
@@ -234,7 +242,10 @@ export class OrganizacoesDaPlataformaService {
     });
   }
 
-  /** `pendente` → `ativa`, gravando quem aprovou e quando. */
+  /**
+   * `pendente` → `ativa`, gravando quem aprovou e quando. Autocadastro ainda não confirmado (e-mail
+   * do admin de origem sem verificação): 422 `cadastro_nao_confirmado`.
+   */
   async aprovar(
     pedido: PedidoSobreOrganizacao<EntradaVersaoDaOrganizacao>,
   ): Promise<OrganizacaoDaPlataformaDto> {
@@ -293,6 +304,7 @@ export class OrganizacoesDaPlataformaService {
       const atual = existente(await this.deps.organizacoes.travar(tx, pedido.id));
       if (atual.versao !== pedido.entrada.versao) throw estadoAlterado(atual.versao);
       const decisao = decidir(transicao, atual);
+      exigirCadastroConfirmado(transicao.acao, atual);
       const sessoes = await this.aplicar(tx, { transicao, atual, para: decisao.para });
       const depois = existente(await this.deps.organizacoes.obter(tx, pedido.id));
       await this.auditar(tx, pedido, {

@@ -61,6 +61,10 @@ const MUTACOES_SEM_IDEMPOTENCIA: readonly string[] = [
   // S2.4a (D36): o corpo traz o código do 2FA; o anti-replay já existe (passo TOTP usado uma vez,
   // código de recuperação consumido), e a chave guardaria o pedido com o código.
   'auth.segundoFator.verificar',
+  // S2.5 (D38): autocadastro público, como o esqueci a senha (sem sessão para compor a chave; a
+  // resposta é sempre a mesma) e a confirmação com o token de uso único do link.
+  'cadastro.criar',
+  'cadastro.confirmar',
 ];
 
 function cabecalhoDeIdempotencia(operacao: z.infer<typeof Operacao>): z.infer<typeof Parametro> | undefined {

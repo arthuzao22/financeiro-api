@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { PAPEIS, PAPEIS_DO_GRUPO, PERMISSOES } from '../../../domain/permissoes/catalogo.js';
 import { MODULOS } from '../../../domain/permissoes/modulos.js';
+import { STATUS_DO_CADASTRO } from '../repositories/vinculos.repository.js';
 import type { MeComCsrfDto, MeDto } from '../mappers/me.mapper.js';
 import type {
   CadastroConfirmadoDto,
@@ -53,6 +54,21 @@ export const MeSchema = z.object({
     .describe('Null sem vínculo ativo em empresa ativa'),
   vinculos: z.array(VinculoDeEmpresaSchema).describe('Só vínculos ativos em empresas ativas (sem convites)'),
   grupos: z.array(VinculoDeGrupoSchema).describe('Vínculos ativos com grupos ativos'),
+  cadastrosEmAnalise: z
+    .array(
+      z.object({
+        organizacaoId: z.uuid(),
+        nomeFantasia: z.string(),
+        status: z
+          .enum(STATUS_DO_CADASTRO)
+          .describe('pendente: aguarda a aprovação da Zanart; rejeitada: recusado (terminal)'),
+      }),
+    )
+    .describe(
+      'Autocadastros (POST /cadastro) do usuário ainda não liberados, mais recentes primeiro. Enquanto ' +
+        'a empresa não é aprovada, organizacaoAtiva sai null e as rotas de empresa respondem 403 ' +
+        'sem_organizacao_ativa',
+    ),
 }) satisfies z.ZodType<MeDto>;
 
 export const MeComCsrfSchema = MeSchema.extend({

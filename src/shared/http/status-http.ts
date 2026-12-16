@@ -1,6 +1,7 @@
 export const StatusHttp = {
   OK: 200,
   CRIADO: 201,
+  ACEITO: 202,
   REQUISICAO_INVALIDA: 400,
   NAO_AUTENTICADO: 401,
   PROIBIDO: 403,

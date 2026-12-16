@@ -3,7 +3,12 @@ import type { Papel, PapelDoGrupo, Permissao } from '../../../domain/permissoes/
 import type { ModulosAtivos } from '../../../domain/permissoes/modulos-ativos.js';
 import type { Modulo } from '../../../domain/permissoes/modulos.js';
 import type { Perfil } from '../repositories/usuarios.repository.js';
-import type { VinculoDeEmpresa, VinculoDeGrupo } from '../repositories/vinculos.repository.js';
+import type {
+  CadastroEmAnalise,
+  StatusDoCadastro,
+  VinculoDeEmpresa,
+  VinculoDeGrupo,
+} from '../repositories/vinculos.repository.js';
 
 /** O próprio usuário no painel: campo a campo, nunca a linha do banco (sem `senha_hash`). */
 export interface UsuarioDto {
@@ -36,11 +41,19 @@ export interface EmpresaAtivaDto extends VinculoDeEmpresaDto {
   readonly modulos: Modulo[];
 }
 
+/** Autocadastro (origem `auto`) do usuário ainda não liberado: pendente ou rejeitado (S2.5). */
+export interface CadastroEmAnaliseDto {
+  readonly organizacaoId: string;
+  readonly nomeFantasia: string;
+  readonly status: StatusDoCadastro;
+}
+
 export interface MeDto {
   readonly usuario: UsuarioDto;
   readonly organizacaoAtiva: EmpresaAtivaDto | null;
   readonly vinculos: VinculoDeEmpresaDto[];
   readonly grupos: VinculoDeGrupoDto[];
+  readonly cadastrosEmAnalise: CadastroEmAnaliseDto[];
 }
 
 export interface MeComCsrfDto extends MeDto {
@@ -51,6 +64,8 @@ export interface DadosDoMe {
   readonly perfil: Perfil;
   readonly vinculos: readonly VinculoDeEmpresa[];
   readonly grupos: readonly VinculoDeGrupo[];
+  /** Autocadastros pendentes ou rejeitados com vínculo do usuário (S2.5). */
+  readonly cadastros: readonly CadastroEmAnalise[];
   readonly organizacaoAtivaId: string | null;
   /**
    * Módulos ativos da empresa ativa (S2.2, RN-23). Null só quando não há empresa ativa com vínculo
@@ -67,6 +82,11 @@ export class MeMapper {
       organizacaoAtiva: this.empresaAtiva(dados),
       vinculos: dados.vinculos.map((vinculo) => this.vinculo(vinculo)),
       grupos: dados.grupos.map(({ grupoId, nome, papel }) => ({ grupoId, nome, papel })),
+      cadastrosEmAnalise: dados.cadastros.map(({ organizacaoId, nomeFantasia, status }) => ({
+        organizacaoId,
+        nomeFantasia,
+        status,
+      })),
     };
   }
 

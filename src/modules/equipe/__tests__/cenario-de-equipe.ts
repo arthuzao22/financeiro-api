@@ -290,6 +290,7 @@ const ORIGEM_DO_PAINEL = 'http://painel.teste.local';
 export const cartas = new CartasDeEmail(ORIGEM_DO_PAINEL, {
   redefinicaoMinutos: 30,
   conviteHoras: 48,
+  verificacaoHoras: 48,
   bloqueioMinutos: 15,
   falhasParaBloquear: 5,
 });

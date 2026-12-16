@@ -1,4 +1,5 @@
 import { montarAuth } from './composicao/auth.js';
+import { montarCadastro } from './composicao/cadastro.js';
 import { montarBase, montarRedis, type Base } from './composicao/base.js';
 import { montarEquipe } from './composicao/equipe.js';
 import { type MiddlewaresContainer, montarMiddlewares } from './composicao/middlewares.js';
@@ -11,6 +12,7 @@ import type { ConexaoRedis } from './infra/redis/conexao-redis.js';
 import type { SenhaController } from './modules/auth/controllers/senha.controller.js';
 import type { SegundoFatorController } from './modules/auth/controllers/segundo-fator.controller.js';
 import type { WebAuthController } from './modules/auth/controllers/web-auth.controller.js';
+import type { CadastroController } from './modules/cadastro/controllers/cadastro.controller.js';
 import type { EquipeController } from './modules/equipe/controllers/equipe.controller.js';
 import type { OrganizacaoController } from './modules/organizacoes/controllers/organizacao.controller.js';
 import type { ControllersPlataforma } from './modules/plataforma/plataforma.routes.js';
@@ -33,6 +35,8 @@ export interface Container extends Base {
     readonly equipe: EquipeController;
     /** Rotas do admin da plataforma: planos (S2.3), empresas e grupos (S2.4b). */
     readonly plataforma: ControllersPlataforma;
+    /** Autocadastro público e confirmação do e-mail (S2.5). */
+    readonly cadastro: CadastroController;
   };
   readonly middlewares: MiddlewaresContainer;
 }
@@ -52,6 +56,7 @@ export function montarContainer(env: Env): Container {
       organizacao: montarOrganizacoes(base),
       equipe: montarEquipe(base, auth.sessoes),
       plataforma: montarPlataforma(base, auth.sessoes),
+      cadastro: montarCadastro(base),
     },
     middlewares: montarMiddlewares(base, auth, redis),
   };

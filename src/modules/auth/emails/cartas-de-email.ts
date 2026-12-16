@@ -59,6 +59,8 @@ const SE_NAO_RECONHECE = 'Se não reconhece esta empresa, ignore este e-mail: na
 export interface ValidadesDosLinks {
   readonly redefinicaoMinutos: number;
   readonly conviteHoras: number;
+  /** Link de verificação do e-mail do autocadastro (S2.5). */
+  readonly verificacaoHoras: number;
   readonly bloqueioMinutos: number;
   readonly falhasParaBloquear: number;
 }
@@ -111,6 +113,53 @@ export class CartasDeEmail {
         `${organizacao} convidou você para a equipe dela no ZFlow.\n\n` +
         `Entre com a sua conta e aceite em até ${String(this.validades.conviteHoras)} horas:\n${link}\n\n` +
         SE_NAO_RECONHECE,
+    };
+  }
+
+  /**
+   * S2.5: autocadastro novo. O link confirma o e-mail e define a senha (`/confirmar-cadastro`).
+   * O nome da empresa veio de um formulário público: entra limpo, como no convite.
+   */
+  verificacaoDeCadastro(dados: DadosConvite, token: string): Email {
+    const link = this.link('/confirmar-cadastro', token);
+    const organizacao = nomeDaEmpresaNoEmail(dados.organizacao);
+    return {
+      para: dados.email,
+      assunto: 'Confirme seu cadastro no ZFlow',
+      texto:
+        `Recebemos o cadastro de ${organizacao} no ZFlow com este e-mail.\n\n` +
+        `Confirme o e-mail e crie sua senha em até ${String(this.validades.verificacaoHoras)} horas:\n` +
+        `${link}\n\nDepois disso, a Zanart analisa o cadastro e avisa quando a empresa for liberada.\n\n` +
+        'Se não foi você, ignore este e-mail: nada será liberado sem a confirmação.',
+    };
+  }
+
+  /** S2.5: alguém tentou um autocadastro com este e-mail, que já tem conta. Sem dados do pedido. */
+  cadastroContaExistente(email: string): Email {
+    const entrar = new URL('/login', this.webOrigem).toString();
+    const esqueci = new URL('/esqueci-senha', this.webOrigem).toString();
+    return {
+      para: email,
+      assunto: 'Você já tem uma conta no ZFlow',
+      texto:
+        'Recebemos um pedido de cadastro de empresa com este e-mail, mas ele já tem uma conta no ZFlow.\n\n' +
+        `Entre com a sua senha:\n${entrar}\n\nSe esqueceu a senha, peça um link novo:\n${esqueci}\n\n` +
+        'Se não foi você, ignore este e-mail: nada mudou na sua conta.',
+    };
+  }
+
+  /**
+   * S2.5: o CPF/CNPJ informado já pertence a uma empresa no ZFlow. Texto neutro: não diz que o
+   * documento já é cliente nem repete dados do pedido (quem digita o documento de outro não descobre
+   * nada pelo e-mail).
+   */
+  cadastroDocumentoExistente(email: string): Email {
+    return {
+      para: email,
+      assunto: 'Não foi possível concluir o cadastro no ZFlow',
+      texto:
+        'Não foi possível concluir o cadastro com os dados informados. Se precisar de ajuda, fale com a ' +
+        'Zanart.\n\nSe não foi você, ignore este e-mail.',
     };
   }
 

@@ -49,6 +49,7 @@ const dados = (parcial: Partial<DadosDoMe> = {}): DadosDoMe => ({
   perfil,
   vinculos: [vinculoA, vinculoB],
   grupos: [],
+  cadastros: [],
   organizacaoAtivaId: EMPRESA_A,
   modulos: TODOS,
   ...parcial,
@@ -148,7 +149,13 @@ describe('MeMapper (/auth/login, /auth/me, troca de organização)', () => {
       organizacaoAtiva: null,
       vinculos: [],
       grupos: [],
+      cadastrosEmAnalise: [],
     });
+  });
+
+  it('S2.5: cadastrosEmAnalise sai com id, nome fantasia e status dos autocadastros', () => {
+    const cadastros = [{ organizacaoId: EMPRESA_B, nomeFantasia: 'Padaria', status: 'pendente' } as const];
+    expect(mapper.paraDto(dados({ cadastros })).cadastrosEmAnalise).toEqual(cadastros);
   });
 
   it('o usuário sai só com id, nome, email e adminPlataforma', () => {

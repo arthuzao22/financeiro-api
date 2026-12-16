@@ -9,7 +9,7 @@ import { convertendoRecusa } from '../../../infra/sqlstate/recusa-de-permissao.j
 import { ErroRegra } from '../../../shared/errors/index.js';
 import type { OrigemRequisicao } from '../../../shared/http/origem.js';
 import type { SessaoAutenticada } from '../../../shared/http/requisicao.js';
-import { EVENTOS_DE_AUTH, eventoDoUsuario } from '../eventos/eventos-de-auth.js';
+import { EVENTOS_DE_AUTH, eventoDeCadastroConfirmado, eventoDoUsuario } from '../eventos/eventos-de-auth.js';
 import type { SessoesRepository } from '../repositories/sessoes.repository.js';
 import type { TokenSenhaValido, TokensSenhaRepository } from '../repositories/tokens-senha.repository.js';
 import type { UsuariosRepository } from '../repositories/usuarios.repository.js';
@@ -40,6 +40,14 @@ interface Convite extends TokenSenhaValido {
 
 export interface ConviteAceito {
   readonly organizacaoId: string;
+}
+
+/** O que a confirmação do autocadastro grava na auditoria e no evento. */
+interface Confirmacao {
+  readonly usuarioId: string;
+  /** A senha do link foi gravada (false: o usuário já tinha senha, que não muda). */
+  readonly senhaDefinida: boolean;
+  readonly origem: OrigemRequisicao;
 }
 
 const tokenInvalido = (): ErroRegra => new ErroRegra('token_invalido');
@@ -138,6 +146,49 @@ export class SenhaService {
       await this.ativarVinculo(tx, convite, origem);
     });
     return { organizacaoId };
+  }
+
+  /**
+   * Autocadastro (S2.5, D38): o link `verificar_email` prova o e-mail. Consome o token (e anula os
+   * outros links de verificação), define a senha só se a conta ainda tem a inutilizável (`'!'`),
+   * marca o e-mail como verificado, audita `cadastro.confirmado` e publica o evento que avisa a
+   * plataforma. Tudo em `comUsuario` do dono do token, numa transação, sem savepoint (o trigger de
+   * `usuarios` exige o token consumido na mesma transação). Token vencido, usado ou de outra
+   * finalidade: 422 `token_invalido`, como na redefinição.
+   */
+  async confirmarCadastro(entrada: SenhaComToken, origem: OrigemRequisicao): Promise<void> {
+    this.exigirSenhaForte(entrada.senha);
+    const token = await this.tokenValido(entrada.token, 'verificar_email');
+    const senhaHash = await this.deps.hasher.gerarHash(entrada.senha);
+    const { usuarioId } = token;
+    await this.deps.banco.comUsuario(usuarioId, async (tx) => {
+      await this.consumir(tx, token);
+      const troca = { usuarioId, senhaHash, somenteSemSenha: true };
+      const senhaDefinida = await this.deps.usuarios.definirSenha(tx, troca);
+      await this.deps.usuarios.marcarEmailVerificado(tx, usuarioId);
+      await this.deps.tokens.anularPendentes(tx, {
+        usuarioId,
+        finalidade: 'verificar_email',
+        organizacaoId: null,
+      });
+      await this.registrarConfirmacao(tx, { usuarioId, senhaDefinida, origem });
+    });
+  }
+
+  private async registrarConfirmacao(tx: Tx, confirmacao: Confirmacao): Promise<void> {
+    const { usuarioId, senhaDefinida, origem } = confirmacao;
+    const cadastro = await this.deps.vinculos.obterCadastroPendente(tx, usuarioId);
+    const organizacaoId = cadastro?.organizacaoId ?? null;
+    await this.deps.auditor.registrar(tx, {
+      organizacaoId: null,
+      usuarioId,
+      acao: 'cadastro.confirmado',
+      entidadeTipo: 'usuario',
+      entidadeId: usuarioId,
+      depois: { emailVerificado: true, senhaDefinida, organizacaoId },
+      origem,
+    });
+    await this.deps.outbox.publicar(tx, eventoDeCadastroConfirmado({ usuarioId, organizacaoId }));
   }
 
   private exigirSenhaForte(senha: string): void {

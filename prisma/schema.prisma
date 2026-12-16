@@ -203,8 +203,8 @@ model Organizacao {
   id             String    @id @db.Uuid
   razaoSocial    String    @map("razao_social")
   nomeFantasia   String    @map("nome_fantasia")
-  /// CPF (11 dígitos) ou CNPJ (12 alfanuméricos + 2 DV), normalizado (D24).
-  documento      String    @unique(map: "organizacoes_documento_uk")
+  /// CPF (11 dígitos) ou CNPJ (12 alfanuméricos + 2 DV), normalizado (D24). Único entre as não rejeitadas (D38).
+  documento      String
   email          String?   @db.Citext
   telefone       String?
   cep            String?
@@ -236,6 +236,8 @@ model Organizacao {
 
   /// Alvo da FK composta grupos_economicos (titular_organizacao_id, id).
   @@unique([id, grupoId], map: "organizacoes_id_grupo_uk")
+  /// D38: a rejeitada (terminal) não reserva o documento.
+  @@unique([documento], map: "organizacoes_documento_uk", where: raw("(status <> 'rejeitada'::text)"))
   @@index([grupoId], map: "organizacoes_grupo_ix", where: raw("(grupo_id IS NOT NULL)"))
   @@index([status], map: "organizacoes_status_ix")
   @@map("organizacoes")

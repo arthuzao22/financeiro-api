@@ -15,6 +15,7 @@ import { exigirSegundoFator } from '../middlewares/exigir-segundo-fator.js';
 import { idempotencia } from '../middlewares/idempotencia.js';
 import {
   type ArmazemDeLimites,
+  limitarCadastro,
   limitarEsqueciSenha,
   limitarGeral,
   limitarLinkDeSenha,
@@ -73,6 +74,8 @@ export interface MiddlewaresContainer {
   readonly limitarLinkDeSenha: readonly RequestHandler[];
   /** Rotas do 2FA que conferem código: 5 a cada 15 min por usuário. */
   readonly limitarSegundoFator: readonly RequestHandler[];
+  /** Autocadastro (S2.5): 5 por IP e 3 por e-mail do admin a cada hora. */
+  readonly limitarCadastro: readonly RequestHandler[];
 }
 
 /** Com Valkey, a contagem é compartilhada entre as instâncias; sem ele, fica na memória. */
@@ -108,5 +111,6 @@ export function montarMiddlewares(
     limitarEsqueciSenha: limitarEsqueciSenha(armazem),
     limitarLinkDeSenha: limitarLinkDeSenha(armazem),
     limitarSegundoFator: limitarSegundoFator(armazem),
+    limitarCadastro: limitarCadastro(armazem),
   };
 }

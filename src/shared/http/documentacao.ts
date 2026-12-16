@@ -4,7 +4,8 @@ import type { Modulo } from '../../domain/permissoes/modulos.js';
 import type { StatusHttp } from './status-http.js';
 
 /** Status de sucesso que o contrato documenta. */
-export type StatusDeSucesso = typeof StatusHttp.OK | typeof StatusHttp.CRIADO;
+/** 202: pedido recebido e processado depois (autocadastro, S2.5). */
+export type StatusDeSucesso = typeof StatusHttp.OK | typeof StatusHttp.CRIADO | typeof StatusHttp.ACEITO;
 
 export type MetodoHttp = 'get' | 'post' | 'patch' | 'put' | 'delete';
 

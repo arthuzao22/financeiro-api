@@ -30,6 +30,12 @@ export const OrganizacaoDaPlataformaSchema = z.object({
   origemCadastro: z.enum(['plataforma', 'auto']),
   aprovadoPor: z.uuid().nullable().describe('Admin da plataforma que aprovou (ou criou) a empresa'),
   aprovadoEm: z.iso.datetime().nullable(),
+  cadastroConfirmado: z
+    .boolean()
+    .describe(
+      'Autocadastro (origem auto): o e-mail do admin de origem (primeiro vínculo) já foi verificado ' +
+        'pelo link. Sem isso, aprovar responde 422 cadastro_nao_confirmado. Origem plataforma: sempre true',
+    ),
   versao: z.number().int().describe('Enviada de volta em aprovar, rejeitar, suspender e reativar'),
   criadoEm: z.iso.datetime(),
   atualizadoEm: z.iso.datetime(),

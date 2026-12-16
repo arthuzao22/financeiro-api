@@ -1,5 +1,6 @@
 import { VERSAO_API } from '../config/versao.js';
 import { ROTAS_AUTH } from '../modules/auth/openapi/auth.openapi.js';
+import { ROTAS_CADASTRO } from '../modules/cadastro/openapi/cadastro.openapi.js';
 import { ROTAS_EQUIPE } from '../modules/equipe/openapi/equipe.openapi.js';
 import { ROTAS_ORGANIZACAO } from '../modules/organizacoes/openapi/organizacoes.openapi.js';
 import { ROTAS_PLATAFORMA_GRUPOS } from '../modules/plataforma/openapi/plataforma-grupos.openapi.js';
@@ -13,6 +14,7 @@ import { GeradorOpenApi } from './gerador-openapi.js';
 export const ROTAS_DOCUMENTADAS: readonly RotaDocumentada[] = [
   ...ROTAS_SAUDE,
   ...ROTAS_AUTH,
+  ...ROTAS_CADASTRO,
   ...ROTAS_ORGANIZACAO,
   ...ROTAS_EQUIPE,
   ...ROTAS_PLATAFORMA_PLANOS,

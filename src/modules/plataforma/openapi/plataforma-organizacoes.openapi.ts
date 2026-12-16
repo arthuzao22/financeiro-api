@@ -143,11 +143,19 @@ export const ROTAS_PLATAFORMA_ORGANIZACOES: readonly RotaDocumentada[] = [
       [LIMITE_EXCEDIDO]: LIMITE,
     },
   },
-  transicao(
-    'aprovar',
-    'Aprova a empresa pendente (pendente → ativa) com a versao lida, gravando quem aprovou e quando. ' +
-      'Auditado em plataforma.organizacao.aprovada',
-  ),
+  {
+    ...transicao(
+      'aprovar',
+      'Aprova a empresa pendente (pendente → ativa) com a versao lida, gravando quem aprovou e quando. ' +
+        'Autocadastro com cadastroConfirmado false (e-mail do admin ainda não verificado): 422 ' +
+        'cadastro_nao_confirmado. Auditado em plataforma.organizacao.aprovada',
+    ),
+    erros: [...ERROS_DE_ACAO, REGRA_VIOLADA],
+    codigos: {
+      ...codigosDeAcao(['estado_alterado', 'transicao_invalida']),
+      [REGRA_VIOLADA]: ['cadastro_nao_confirmado'],
+    },
+  },
   transicaoJustificada(
     'rejeitar',
     'Rejeita a empresa pendente (pendente → rejeitada, terminal) com a versao lida e a justificativa. ' +

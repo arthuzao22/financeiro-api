@@ -16,6 +16,11 @@ describe('PoliticaDeTokenSenha (S1.4: redefinição 30 min, convite 48 h)', () =
     expect(politica.expiraEm('convite', AGORA).toISOString()).toBe('2026-12-15T12:00:00.000Z');
   });
 
+  it('verificação de e-mail do autocadastro (S2.5) vale 48 horas', () => {
+    expect(politica.minutos('verificar_email')).toBe(2880);
+    expect(politica.expiraEm('verificar_email', AGORA).toISOString()).toBe('2026-12-15T12:00:00.000Z');
+  });
+
   it('não altera a data recebida', () => {
     const agora = new Date(AGORA);
     politica.expiraEm('convite', agora);
