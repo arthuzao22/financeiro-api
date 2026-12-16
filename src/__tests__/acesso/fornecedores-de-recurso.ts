@@ -73,6 +73,27 @@ const notificacaoDaEmpresa: FornecedorDeRecurso['criar'] = async (organizacaoId)
   };
 };
 
+/** Pessoa (`/pessoas/{id}`) da empresa dada, gravada pelo sistema; `ativo` decide o estado. */
+function pessoaDaEmpresa(ativo: boolean): FornecedorDeRecurso['criar'] {
+  return async (organizacaoId) => {
+    const id = novoUuidV7();
+    await banco.comSistema(
+      async (tx) => tx.$executeRaw`
+        INSERT INTO pessoas (id, organizacao_id, tipo_pessoa, nome, eh_cliente, ativo)
+        VALUES (${id}::uuid, ${organizacaoId}::uuid, 'pf', 'Pessoa de B', true, ${ativo})`,
+    );
+    return {
+      parametros: { id },
+      retrato: async () => ({
+        pessoa: await banco.comSistema(async (tx) => tx.pessoa.findUnique({ where: { id } })),
+        auditoria: await banco.comSistema(async (tx) =>
+          tx.auditoriaLog.findMany({ where: { entidadeTipo: 'pessoa', entidadeId: id } }),
+        ),
+      }),
+    };
+  };
+}
+
 export const FORNECEDORES: readonly FornecedorDeRecurso[] = [
   {
     padrao: /^PATCH \/equipe\/\{id\}$/,
@@ -92,6 +113,14 @@ export const FORNECEDORES: readonly FornecedorDeRecurso[] = [
   { padrao: /^POST \/arquivos\/\{id\}\/confirmar$/, criar: arquivoDaEmpresa(false) },
   { padrao: /^GET \/arquivos\/\{id\}\/url$/, criar: arquivoDaEmpresa(true) },
   { padrao: /^POST \/notificacoes\/\{id\}\/lida$/, criar: notificacaoDaEmpresa },
+  { padrao: /^GET \/pessoas\/\{id\}$/, criar: pessoaDaEmpresa(true) },
+  {
+    padrao: /^PATCH \/pessoas\/\{id\}$/,
+    corpo: { versao: 1, nome: 'Outro nome' },
+    criar: pessoaDaEmpresa(true),
+  },
+  { padrao: /^POST \/pessoas\/\{id\}\/desativar$/, corpo: { versao: 1 }, criar: pessoaDaEmpresa(true) },
+  { padrao: /^POST \/pessoas\/\{id\}\/ativar$/, corpo: { versao: 1 }, criar: pessoaDaEmpresa(false) },
 ];
 
 /** O fornecedor da rota; sem ele, erro dizendo o que cadastrar. */

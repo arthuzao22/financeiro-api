@@ -8,6 +8,7 @@ import { montarEquipe } from './composicao/equipe.js';
 import { montarNotificacoes } from './composicao/notificacoes.js';
 import { type MiddlewaresContainer, montarMiddlewares } from './composicao/middlewares.js';
 import { montarOrganizacoes } from './composicao/organizacoes.js';
+import { montarPessoas } from './composicao/pessoas.js';
 import { montarPlataforma } from './composicao/plataforma.js';
 import { montarModeloDaPlataforma } from './composicao/plano-de-contas.js';
 import { montarSaude } from './composicao/saude.js';
@@ -23,6 +24,7 @@ import type { CadastroController } from './modules/cadastro/controllers/cadastro
 import type { EquipeController } from './modules/equipe/controllers/equipe.controller.js';
 import type { NotificacoesController } from './modules/notificacoes/controllers/notificacoes.controller.js';
 import type { OrganizacaoController } from './modules/organizacoes/controllers/organizacao.controller.js';
+import type { PessoasController } from './modules/pessoas/controllers/pessoas.controller.js';
 import type { ControllersPlataforma } from './modules/plataforma/plataforma.routes.js';
 import type { ModeloDaPlataformaController } from './modules/plano-de-contas/controllers/modelo-da-plataforma.controller.js';
 import type { SaudeController } from './modules/saude/controllers/saude.controller.js';
@@ -56,6 +58,8 @@ export interface Container extends Base {
     readonly auditoria: PlataformaAuditoriaController;
     /** Modelo Zanart do plano de contas e da DRE (S3.2). */
     readonly modeloPlanoDeContas: ModeloDaPlataformaController;
+    /** Clientes e fornecedores da empresa ativa (S3.4). */
+    readonly pessoas: PessoasController;
   };
   readonly middlewares: MiddlewaresContainer;
 }
@@ -81,6 +85,7 @@ export function montarContainer(env: Env): Container {
       notificacoes: montarNotificacoes(base),
       auditoria: montarAuditoria(base),
       modeloPlanoDeContas: montarModeloDaPlataforma(base),
+      pessoas: montarPessoas(base),
     },
     middlewares: montarMiddlewares(base, auth, redis),
   };

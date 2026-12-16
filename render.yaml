@@ -105,6 +105,12 @@ services:
         sync: false
       - key: SEGUNDO_FATOR_CHAVE_CIFRA_ANTERIOR # só na rotação; manter até todo 2FA ser recifrado ou resetado (docs/02 §15.1)
         sync: false
+      # Chave dos dados bancários e do Pix das pessoas: 32 bytes em base64, o MESMO valor na API e no
+      # worker (o env.ts exige em produção nos dois). Gerar com: openssl rand -base64 32
+      - key: CADASTROS_CHAVE_CIFRA
+        sync: false
+      - key: CADASTROS_CHAVE_CIFRA_ANTERIOR # só na rotação; manter até todos os dados bancários e Pix serem recifrados
+        sync: false
 
   # NÃO PUBLICAR antes do papel zflow_jobs + DATABASE_URL_JOBS (ver o cabeçalho, item 2).
   - type: worker
@@ -152,4 +158,10 @@ services:
       - key: SEGUNDO_FATOR_CHAVE_CIFRA
         sync: false
       - key: SEGUNDO_FATOR_CHAVE_CIFRA_ANTERIOR # só na rotação; manter até todo 2FA ser recifrado ou resetado (docs/02 §15.1)
+        sync: false
+      # Chave dos dados bancários e do Pix das pessoas: 32 bytes em base64, o MESMO valor na API e no
+      # worker (o env.ts exige em produção nos dois). Gerar com: openssl rand -base64 32
+      - key: CADASTROS_CHAVE_CIFRA
+        sync: false
+      - key: CADASTROS_CHAVE_CIFRA_ANTERIOR # só na rotação; manter até todos os dados bancários e Pix serem recifrados
         sync: false

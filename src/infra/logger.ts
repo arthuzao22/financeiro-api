@@ -37,6 +37,7 @@ export const CAMPOS_SENSIVEIS: readonly string[] = [
   'digitoConta',
   'chavePix',
   'dadosBancarios',
+  'dadosBancariosCifrados',
 ];
 
 /** Campos que nunca podem aparecer em log (docs/02, segurança). */

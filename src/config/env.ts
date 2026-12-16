@@ -57,27 +57,37 @@ const EsquemaEnv = z.object({
    */
   SEGUNDO_FATOR_CHAVE_CIFRA: ChaveDeCifra.optional(),
   SEGUNDO_FATOR_CHAVE_CIFRA_ANTERIOR: ChaveDeCifra.optional(),
+  /**
+   * Chave da cifra dos dados bancários e Pix das pessoas (AES-256-GCM, 32 bytes em base64).
+   * Obrigatória em produção. A anterior só decifra, durante a troca da chave.
+   */
+  CADASTROS_CHAVE_CIFRA: ChaveDeCifra.optional(),
+  CADASTROS_CHAVE_CIFRA_ANTERIOR: ChaveDeCifra.optional(),
 });
 
 export type ValoresEnv = z.infer<typeof EsquemaEnv>;
 
 /**
  * Sem elas a API até subiria, mas e-mail iria para o log, o rate limit não valeria entre
- * instâncias e o 2FA do admin da plataforma não teria como guardar o segredo.
+ * instâncias e o 2FA do admin da plataforma e os dados bancários das pessoas não teriam como
+ * guardar o segredo.
  */
 const OBRIGATORIAS_EM_PRODUCAO = [
   'SMTP_URL',
   'REDIS_URL',
   'SEGUNDO_FATOR_CHAVE_CIFRA',
+  'CADASTROS_CHAVE_CIFRA',
 ] as const satisfies readonly (keyof ValoresEnv)[];
 
 /** Pares chave atual e anterior (rotação) das cifras AES-256-GCM. */
 const PARES_DE_CHAVES_DE_CIFRA = [
   ['INTEGRACOES_CHAVE_CIFRA', 'INTEGRACOES_CHAVE_CIFRA_ANTERIOR'],
   ['SEGUNDO_FATOR_CHAVE_CIFRA', 'SEGUNDO_FATOR_CHAVE_CIFRA_ANTERIOR'],
+  ['CADASTROS_CHAVE_CIFRA', 'CADASTROS_CHAVE_CIFRA_ANTERIOR'],
 ] as const satisfies readonly (readonly [keyof ValoresEnv, keyof ValoresEnv])[];
 
-type ParDeChaves = (typeof PARES_DE_CHAVES_DE_CIFRA)[number];
+/** Par (atual, anterior) de uma cifra AES-256-GCM, pelos nomes das variáveis. */
+export type ParDeChaves = (typeof PARES_DE_CHAVES_DE_CIFRA)[number];
 
 /**
  * DATABASE_URL explícita vence. Sem ela, troca usuário e senha da URL de migração pelos da

@@ -1,12 +1,11 @@
 // Composição do 2FA (S2.4a, D36): os `new` do segundo fator e do reset pelo operador ficam aqui.
-import { hkdfSync, randomBytes } from 'node:crypto';
+import { hkdfSync } from 'node:crypto';
 import { hostname, userInfo } from 'node:os';
 import type { Env } from '../config/env.js';
 import type { Cifrador } from '../domain/autenticacao/cifrador.js';
 import { CodigosDeRecuperacao } from '../domain/autenticacao/codigos-de-recuperacao.js';
 import { Totp } from '../domain/autenticacao/totp.js';
 import { Auditor } from '../infra/auditoria/auditor.js';
-import { CifradorAesGcm } from '../infra/cripto/cifrador-aes-gcm.js';
 import { GeradorDeAleatoriosNode } from '../infra/cripto/gerador-de-aleatorios-node.js';
 import { Banco } from '../infra/db/banco.js';
 import { criarLogger, type Logger } from '../infra/logger.js';
@@ -21,25 +20,14 @@ import {
 } from '../modules/auth/services/reset-de-segundo-fator.service.js';
 import { SegundoFatorService } from '../modules/auth/services/segundo-fator.service.js';
 import type { Base } from './base.js';
+import { chaveBaseDeCifra, montarCifradorAesGcm } from './cifradores.js';
 
 const BYTES_DA_CHAVE = 32;
 /** HKDF da chave dos códigos de recuperação: separa o uso (HMAC) da cifra AES do segredo TOTP. */
 const INFO_DOS_CODIGOS = 'zflow:codigos-de-recuperacao';
 const DIGEST_DO_HKDF = 'sha256';
 const OPERADOR_DESCONHECIDO = 'desconhecido';
-
-/** Uma chave por processo quando a variável falta fora de produção (o segredo não sobrevive ao restart). */
-let chaveEfemera: Buffer | undefined;
-
-function chaveEfemeraDoProcesso(logger: Logger): Buffer {
-  if (chaveEfemera !== undefined) return chaveEfemera;
-  chaveEfemera = randomBytes(BYTES_DA_CHAVE);
-  logger.warn(
-    'SEGUNDO_FATOR_CHAVE_CIFRA ausente: chave efêmera gerada para este processo (só fora de produção); ' +
-      'os cadastros de 2FA não decifram depois de reiniciar',
-  );
-  return chaveEfemera;
-}
+const PAR_DO_SEGUNDO_FATOR = ['SEGUNDO_FATOR_CHAVE_CIFRA', 'SEGUNDO_FATOR_CHAVE_CIFRA_ANTERIOR'] as const;
 
 /**
  * AES-256-GCM do segredo TOTP com `SEGUNDO_FATOR_CHAVE_CIFRA` (e a anterior, só para decifrar).
@@ -47,16 +35,12 @@ function chaveEfemeraDoProcesso(logger: Logger): Buffer {
  * efêmera por processo.
  */
 export function montarCifradorDoSegundoFator(env: Env, logger: Logger): Cifrador {
-  const anterior = env.valores.SEGUNDO_FATOR_CHAVE_CIFRA_ANTERIOR;
-  const chaves = { atual: chaveBaseDoSegundoFator(env, logger) };
-  if (anterior === undefined) return new CifradorAesGcm(chaves);
-  return new CifradorAesGcm({ ...chaves, anterior: CifradorAesGcm.chaveDeBase64(anterior) });
+  return montarCifradorAesGcm(env, logger, PAR_DO_SEGUNDO_FATOR);
 }
 
 /** A chave base do 2FA: `SEGUNDO_FATOR_CHAVE_CIFRA` ou, fora de produção sem ela, a efêmera. */
 function chaveBaseDoSegundoFator(env: Env, logger: Logger): Buffer {
-  const atual = env.valores.SEGUNDO_FATOR_CHAVE_CIFRA;
-  return atual === undefined ? chaveEfemeraDoProcesso(logger) : CifradorAesGcm.chaveDeBase64(atual);
+  return chaveBaseDeCifra(env, logger, PAR_DO_SEGUNDO_FATOR[0]);
 }
 
 /** Chave do HMAC dos códigos de recuperação: HKDF-SHA256 da chave base, 32 bytes. */

@@ -15,6 +15,7 @@ const producao = {
   SMTP_URL: 'smtp://u:s@smtp.interno:587',
   WEB_ORIGEM: 'https://painel.zflow.test',
   SEGUNDO_FATOR_CHAVE_CIFRA: CHAVE,
+  CADASTROS_CHAVE_CIFRA: OUTRA_CHAVE,
 };
 
 const camposDoErro = (carregar: () => unknown): unknown => {
@@ -86,12 +87,13 @@ describe('Env: REDIS_URL', () => {
     expect(Env.carregar(base).valores.REDIS_URL).toBeUndefined();
   });
 
-  it('em produção sem SMTP_URL, REDIS_URL, chave do 2FA nem WEB_ORIGEM https, lista as quatro', () => {
+  it('em produção sem SMTP_URL, REDIS_URL, chaves do 2FA e dos cadastros nem WEB_ORIGEM https, lista as cinco', () => {
     expect(camposDoErro(() => Env.carregar({ ...base, NODE_ENV: 'production' }))).toEqual({
       campos: [
         { caminho: 'SMTP_URL', mensagem: 'Obrigatória em produção' },
         { caminho: 'REDIS_URL', mensagem: 'Obrigatória em produção' },
         { caminho: 'SEGUNDO_FATOR_CHAVE_CIFRA', mensagem: 'Obrigatória em produção' },
+        { caminho: 'CADASTROS_CHAVE_CIFRA', mensagem: 'Obrigatória em produção' },
         { caminho: 'WEB_ORIGEM', mensagem: 'Em produção, a origem do painel precisa ser https' },
       ],
     });
@@ -193,6 +195,39 @@ describe('Env: chave de cifra do segundo fator', () => {
         { caminho: 'INTEGRACOES_CHAVE_CIFRA_ANTERIOR', mensagem: 'Exige INTEGRACOES_CHAVE_CIFRA' },
         { caminho: 'SEGUNDO_FATOR_CHAVE_CIFRA_ANTERIOR', mensagem: 'Exige SEGUNDO_FATOR_CHAVE_CIFRA' },
       ],
+    });
+  });
+});
+
+describe('Env: chave de cifra dos cadastros (dados bancários das pessoas)', () => {
+  const comRedis = { ...producao, REDIS_URL: 'redis://redis.interno:6379/0' };
+
+  it('fora de produção é opcional', () => {
+    expect(Env.carregar(base).valores.CADASTROS_CHAVE_CIFRA).toBeUndefined();
+  });
+
+  it('em produção é obrigatória (vazia conta como faltando)', () => {
+    expect(camposDoErro(() => Env.carregar({ ...comRedis, CADASTROS_CHAVE_CIFRA: ' ' }))).toEqual({
+      campos: [{ caminho: 'CADASTROS_CHAVE_CIFRA', mensagem: 'Obrigatória em produção' }],
+    });
+    expect(Env.carregar(comRedis).valores.CADASTROS_CHAVE_CIFRA).toBe(OUTRA_CHAVE);
+  });
+
+  it('recusa formato que não seja 32 bytes em base64', () => {
+    expect(camposDoErro(() => Env.carregar({ ...base, CADASTROS_CHAVE_CIFRA: 'curta' }))).toMatchObject({
+      campos: [{ caminho: 'CADASTROS_CHAVE_CIFRA' }],
+    });
+  });
+
+  it('aceita a anterior diferente; recusa sem a atual ou igual a ela', () => {
+    const rotacao = { ...base, CADASTROS_CHAVE_CIFRA: OUTRA_CHAVE, CADASTROS_CHAVE_CIFRA_ANTERIOR: CHAVE };
+    expect(Env.carregar(rotacao).valores.CADASTROS_CHAVE_CIFRA_ANTERIOR).toBe(CHAVE);
+    const semAtual = { ...base, CADASTROS_CHAVE_CIFRA_ANTERIOR: CHAVE };
+    expect(camposDoErro(() => Env.carregar(semAtual))).toEqual({
+      campos: [{ caminho: 'CADASTROS_CHAVE_CIFRA_ANTERIOR', mensagem: 'Exige CADASTROS_CHAVE_CIFRA' }],
+    });
+    expect(camposDoErro(() => Env.carregar({ ...semAtual, CADASTROS_CHAVE_CIFRA: CHAVE }))).toEqual({
+      campos: [{ caminho: 'CADASTROS_CHAVE_CIFRA_ANTERIOR', mensagem: 'Igual à chave atual' }],
     });
   });
 });

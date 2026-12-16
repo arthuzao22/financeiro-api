@@ -7,6 +7,7 @@ import { ROTAS_CADASTRO } from '../modules/cadastro/openapi/cadastro.openapi.js'
 import { ROTAS_EQUIPE } from '../modules/equipe/openapi/equipe.openapi.js';
 import { ROTAS_NOTIFICACOES } from '../modules/notificacoes/openapi/notificacoes.openapi.js';
 import { ROTAS_ORGANIZACAO } from '../modules/organizacoes/openapi/organizacoes.openapi.js';
+import { ROTAS_PESSOAS } from '../modules/pessoas/openapi/pessoas.openapi.js';
 import { ROTAS_PLATAFORMA_GRUPOS } from '../modules/plataforma/openapi/plataforma-grupos.openapi.js';
 import { ROTAS_PLATAFORMA_ORGANIZACOES } from '../modules/plataforma/openapi/plataforma-organizacoes.openapi.js';
 import { ROTAS_PLATAFORMA_SUPORTE } from '../modules/plataforma/openapi/plataforma-suporte.openapi.js';
@@ -23,6 +24,7 @@ export const ROTAS_DOCUMENTADAS: readonly RotaDocumentada[] = [
   ...ROTAS_CADASTRO,
   ...ROTAS_ORGANIZACAO,
   ...ROTAS_EQUIPE,
+  ...ROTAS_PESSOAS,
   ...ROTAS_PLATAFORMA_PLANOS,
   ...ROTAS_PLATAFORMA_ORGANIZACOES,
   ...ROTAS_PLATAFORMA_GRUPOS,

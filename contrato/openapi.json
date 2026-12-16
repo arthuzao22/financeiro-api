@@ -27,6 +27,9 @@
       "name": "Equipe"
     },
     {
+      "name": "Cadastros: pessoas"
+    },
+    {
       "name": "Plataforma: planos e assinaturas"
     },
     {
@@ -5564,6 +5567,2534 @@
             "description": "Regra de negócio recusou (regra_violada e códigos específicos). Códigos desta rota: proprio_vinculo",
             "x-codigos": [
               "proprio_vinculo"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas (limite_excedido). Códigos desta rota: limite_excedido",
+            "x-codigos": [
+              "limite_excedido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro interno (erro_interno); o detalhe fica no log com o requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pessoas": {
+      "get": {
+        "operationId": "pessoas.listar",
+        "tags": [
+          "Cadastros: pessoas"
+        ],
+        "summary": "Pessoas da empresa ativa (ativas e inativas), mais recentes primeiro, por cursor. Busca por parte do nome, do nome fantasia ou do documento (com ou sem máscara); filtros por papel (quem é cliente e fornecedor aparece nos dois) e situação. Nunca traz os dados bancários (só temDadosBancarios)",
+        "security": [
+          {
+            "cookieSessao": []
+          }
+        ],
+        "x-permissao": "cadastros.ver",
+        "x-modulo": "nucleo",
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "limite",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            }
+          },
+          {
+            "name": "busca",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "Parte do nome, do nome fantasia ou do documento (com ou sem máscara)",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "papel",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "Quem é cliente e fornecedor aparece nos dois",
+              "type": "string",
+              "enum": [
+                "cliente",
+                "fornecedor"
+              ]
+            }
+          },
+          {
+            "name": "ativo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "Sem o filtro, ativas e inativas",
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados",
+                    "meta"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "tipoPessoa": {
+                            "type": "string",
+                            "enum": [
+                              "pf",
+                              "pj"
+                            ],
+                            "description": "pf (CPF) ou pj (CNPJ)"
+                          },
+                          "documento": {
+                            "description": "CPF ou CNPJ normalizado (sem máscara, letras maiúsculas no CNPJ alfanumérico)",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "nome": {
+                            "type": "string"
+                          },
+                          "nomeFantasia": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "ehCliente": {
+                            "type": "boolean"
+                          },
+                          "ehFornecedor": {
+                            "type": "boolean"
+                          },
+                          "email": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "telefone": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "cep": {
+                            "description": "Só os 8 dígitos",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "logradouro": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "numero": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "complemento": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "bairro": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "cidade": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "uf": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "observacoes": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "ativo": {
+                            "type": "boolean"
+                          },
+                          "temDadosBancarios": {
+                            "type": "boolean",
+                            "description": "Há conta ou chave Pix gravada; os dados só em GET /pessoas/{id}, com cadastros.gerenciar"
+                          },
+                          "versao": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991,
+                            "description": "Enviada de volta em PATCH, desativar e ativar (trava otimista)"
+                          },
+                          "criadoEm": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          },
+                          "acoesPermitidas": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "alterar",
+                                "desativar",
+                                "ativar"
+                              ]
+                            },
+                            "description": "Vazia sem cadastros.gerenciar"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "tipoPessoa",
+                          "documento",
+                          "nome",
+                          "nomeFantasia",
+                          "ehCliente",
+                          "ehFornecedor",
+                          "email",
+                          "telefone",
+                          "cep",
+                          "logradouro",
+                          "numero",
+                          "complemento",
+                          "bairro",
+                          "cidade",
+                          "uf",
+                          "observacoes",
+                          "ativo",
+                          "temDadosBancarios",
+                          "versao",
+                          "criadoEm",
+                          "acoesPermitidas"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "meta": {
+                      "type": "object",
+                      "required": [
+                        "proximoCursor"
+                      ],
+                      "properties": {
+                        "proximoCursor": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "Repasse em ?cursor= para a próxima página"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos (validacao, json_invalido). Códigos desta rota: validacao, cursor_invalido",
+            "x-codigos": [
+              "validacao",
+              "cursor_invalido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou sessão expirada (nao_autenticado). Códigos desta rota: nao_autenticado, sessao_invalida",
+            "x-codigos": [
+              "nao_autenticado",
+              "sessao_invalida"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão (sem_permissao, csrf_invalido, sem_organizacao_ativa, modulo_inativo e códigos específicos). Códigos desta rota: sem_organizacao_ativa, sem_permissao",
+            "x-codigos": [
+              "sem_organizacao_ativa",
+              "sem_permissao"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas (limite_excedido). Códigos desta rota: limite_excedido",
+            "x-codigos": [
+              "limite_excedido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro interno (erro_interno); o detalhe fica no log com o requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "pessoas.criar",
+        "tags": [
+          "Cadastros: pessoas"
+        ],
+        "summary": "Cadastra cliente, fornecedor ou os dois. PF só com CPF, PJ só com CNPJ (inclusive o alfanumérico), documento opcional e único na empresa entre ativas e inativas (409 pessoa_documento_existente). Conta (banco, agência, conta e tipo juntos) e/ou chave Pix (tipo e chave juntos), gravadas cifradas; a resposta não as traz. Auditado em pessoa.criar",
+        "security": [
+          {
+            "cookieSessao": [],
+            "csrf": []
+          }
+        ],
+        "x-permissao": "cadastros.gerenciar",
+        "x-modulo": "nucleo",
+        "x-idempotente": true,
+        "x-regras": [
+          "RN-18"
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Chave única por ação (8 a 100 caracteres). Repetir com o mesmo corpo devolve a mesma resposta; com corpo diferente, 409 idempotencia_conflito.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 100
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "tipoPessoa": {
+                    "type": "string",
+                    "enum": [
+                      "pf",
+                      "pj"
+                    ]
+                  },
+                  "documento": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 18
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "nome": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 150,
+                    "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                  },
+                  "nomeFantasia": {
+                    "default": null,
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 150,
+                        "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "ehCliente": {
+                    "type": "boolean"
+                  },
+                  "ehFornecedor": {
+                    "type": "boolean"
+                  },
+                  "email": {
+                    "default": null,
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 254
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "telefone": {
+                    "default": null,
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^(?=(?:\\D*\\d){8})\\+?[\\d ().-]{8,20}$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "cep": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^\\d{5}-?\\d{3}$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "logradouro": {
+                    "default": null,
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 150,
+                        "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "numero": {
+                    "default": null,
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 20,
+                        "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "complemento": {
+                    "default": null,
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100,
+                        "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "bairro": {
+                    "default": null,
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100,
+                        "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "cidade": {
+                    "default": null,
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100,
+                        "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "uf": {
+                    "default": null,
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 2,
+                        "maxLength": 2,
+                        "description": "Sigla da UF (AC a TO); minúsculas viram maiúsculas",
+                        "examples": [
+                          "SP"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "observacoes": {
+                    "anyOf": [
+                      {
+                        "pattern": "^[^\\u0000-\\u0009\\u000B-\\u000C\\u000E-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$",
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 2000
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "dadosBancarios": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "banco": {
+                            "default": null,
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "pattern": "^\\d{3}$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "agencia": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "pattern": "^\\d{1,5}(-[0-9Xx])?$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "conta": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "pattern": "^\\d{1,20}(-[0-9Xx]{1,2})?$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "tipoConta": {
+                            "default": null,
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "corrente",
+                                  "poupanca",
+                                  "pagamento"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "tipoChavePix": {
+                            "default": null,
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "cpf",
+                                  "cnpj",
+                                  "email",
+                                  "telefone",
+                                  "aleatoria"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "chavePix": {
+                            "default": null,
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 77
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "tipoPessoa",
+                  "nome",
+                  "ehCliente",
+                  "ehFornecedor"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "tipoPessoa": {
+                          "type": "string",
+                          "enum": [
+                            "pf",
+                            "pj"
+                          ],
+                          "description": "pf (CPF) ou pj (CNPJ)"
+                        },
+                        "documento": {
+                          "description": "CPF ou CNPJ normalizado (sem máscara, letras maiúsculas no CNPJ alfanumérico)",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "nome": {
+                          "type": "string"
+                        },
+                        "nomeFantasia": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "ehCliente": {
+                          "type": "boolean"
+                        },
+                        "ehFornecedor": {
+                          "type": "boolean"
+                        },
+                        "email": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "telefone": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "cep": {
+                          "description": "Só os 8 dígitos",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "logradouro": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "numero": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "complemento": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "bairro": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "cidade": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "uf": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "observacoes": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "ativo": {
+                          "type": "boolean"
+                        },
+                        "temDadosBancarios": {
+                          "type": "boolean",
+                          "description": "Há conta ou chave Pix gravada; os dados só em GET /pessoas/{id}, com cadastros.gerenciar"
+                        },
+                        "versao": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "Enviada de volta em PATCH, desativar e ativar (trava otimista)"
+                        },
+                        "criadoEm": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "acoesPermitidas": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "alterar",
+                              "desativar",
+                              "ativar"
+                            ]
+                          },
+                          "description": "Vazia sem cadastros.gerenciar"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "tipoPessoa",
+                        "documento",
+                        "nome",
+                        "nomeFantasia",
+                        "ehCliente",
+                        "ehFornecedor",
+                        "email",
+                        "telefone",
+                        "cep",
+                        "logradouro",
+                        "numero",
+                        "complemento",
+                        "bairro",
+                        "cidade",
+                        "uf",
+                        "observacoes",
+                        "ativo",
+                        "temDadosBancarios",
+                        "versao",
+                        "criadoEm",
+                        "acoesPermitidas"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos (validacao, json_invalido). Códigos desta rota: validacao, idempotency_key_obrigatoria",
+            "x-codigos": [
+              "validacao",
+              "idempotency_key_obrigatoria"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou sessão expirada (nao_autenticado). Códigos desta rota: nao_autenticado, sessao_invalida",
+            "x-codigos": [
+              "nao_autenticado",
+              "sessao_invalida"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão (sem_permissao, csrf_invalido, sem_organizacao_ativa, modulo_inativo e códigos específicos). Códigos desta rota: sem_organizacao_ativa, sem_permissao, csrf_invalido",
+            "x-codigos": [
+              "sem_organizacao_ativa",
+              "sem_permissao",
+              "csrf_invalido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Estado alterado por outra requisição ou chave de idempotência reutilizada. Códigos desta rota: pessoa_documento_existente, idempotencia_conflito, requisicao_em_andamento",
+            "x-codigos": [
+              "pessoa_documento_existente",
+              "idempotencia_conflito",
+              "requisicao_em_andamento"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas (limite_excedido). Códigos desta rota: limite_excedido",
+            "x-codigos": [
+              "limite_excedido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro interno (erro_interno); o detalhe fica no log com o requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pessoas/{id}": {
+      "get": {
+        "operationId": "pessoas.obter",
+        "tags": [
+          "Cadastros: pessoas"
+        ],
+        "summary": "Uma pessoa da empresa ativa. Com cadastros.gerenciar, traz a conta e a chave Pix decifradas; sem ela, dadosBancarios vem null (temDadosBancarios diz se há)",
+        "security": [
+          {
+            "cookieSessao": []
+          }
+        ],
+        "x-permissao": "cadastros.ver",
+        "x-modulo": "nucleo",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "tipoPessoa": {
+                          "type": "string",
+                          "enum": [
+                            "pf",
+                            "pj"
+                          ],
+                          "description": "pf (CPF) ou pj (CNPJ)"
+                        },
+                        "documento": {
+                          "description": "CPF ou CNPJ normalizado (sem máscara, letras maiúsculas no CNPJ alfanumérico)",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "nome": {
+                          "type": "string"
+                        },
+                        "nomeFantasia": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "ehCliente": {
+                          "type": "boolean"
+                        },
+                        "ehFornecedor": {
+                          "type": "boolean"
+                        },
+                        "email": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "telefone": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "cep": {
+                          "description": "Só os 8 dígitos",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "logradouro": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "numero": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "complemento": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "bairro": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "cidade": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "uf": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "observacoes": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "ativo": {
+                          "type": "boolean"
+                        },
+                        "temDadosBancarios": {
+                          "type": "boolean",
+                          "description": "Há conta ou chave Pix gravada; os dados só em GET /pessoas/{id}, com cadastros.gerenciar"
+                        },
+                        "versao": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "Enviada de volta em PATCH, desativar e ativar (trava otimista)"
+                        },
+                        "criadoEm": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "acoesPermitidas": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "alterar",
+                              "desativar",
+                              "ativar"
+                            ]
+                          },
+                          "description": "Vazia sem cadastros.gerenciar"
+                        },
+                        "dadosBancarios": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "banco": {
+                                  "description": "Código COMPE (3 dígitos)",
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "agencia": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "conta": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "tipoConta": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "corrente",
+                                        "poupanca",
+                                        "pagamento"
+                                      ]
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "tipoChavePix": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "cpf",
+                                        "cnpj",
+                                        "email",
+                                        "telefone",
+                                        "aleatoria"
+                                      ]
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "chavePix": {
+                                  "description": "Normalizada (telefone +55DDDNUMERO, e-mail e aleatória em minúsculas)",
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "banco",
+                                "agencia",
+                                "conta",
+                                "tipoConta",
+                                "tipoChavePix",
+                                "chavePix"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Conta e chave Pix decifradas; null quando não há ou sem cadastros.gerenciar"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "tipoPessoa",
+                        "documento",
+                        "nome",
+                        "nomeFantasia",
+                        "ehCliente",
+                        "ehFornecedor",
+                        "email",
+                        "telefone",
+                        "cep",
+                        "logradouro",
+                        "numero",
+                        "complemento",
+                        "bairro",
+                        "cidade",
+                        "uf",
+                        "observacoes",
+                        "ativo",
+                        "temDadosBancarios",
+                        "versao",
+                        "criadoEm",
+                        "acoesPermitidas",
+                        "dadosBancarios"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos (validacao, json_invalido). Códigos desta rota: validacao",
+            "x-codigos": [
+              "validacao"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou sessão expirada (nao_autenticado). Códigos desta rota: nao_autenticado, sessao_invalida",
+            "x-codigos": [
+              "nao_autenticado",
+              "sessao_invalida"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão (sem_permissao, csrf_invalido, sem_organizacao_ativa, modulo_inativo e códigos específicos). Códigos desta rota: sem_organizacao_ativa, sem_permissao",
+            "x-codigos": [
+              "sem_organizacao_ativa",
+              "sem_permissao"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado, ou de outra empresa (nao_encontrado). Códigos desta rota: nao_encontrado",
+            "x-codigos": [
+              "nao_encontrado"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas (limite_excedido). Códigos desta rota: limite_excedido",
+            "x-codigos": [
+              "limite_excedido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro interno (erro_interno); o detalhe fica no log com o requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "pessoas.alterar",
+        "tags": [
+          "Cadastros: pessoas"
+        ],
+        "summary": "Altera o cadastro com a versao lida: ausente mantém, null limpa, dadosBancarios enviado substitui o gravado inteiro. tipoPessoa e documento andam juntos, ehCliente e ehFornecedor também. Pessoa inativa pode ser editada. Sem mudança real: devolve a atual sem gravar. Auditado em pessoa.alterar (só os campos que mudaram; dos dados bancários, só que mudaram)",
+        "security": [
+          {
+            "cookieSessao": [],
+            "csrf": []
+          }
+        ],
+        "x-permissao": "cadastros.gerenciar",
+        "x-modulo": "nucleo",
+        "x-idempotente": true,
+        "x-regras": [
+          "RN-18"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Chave única por ação (8 a 100 caracteres). Repetir com o mesmo corpo devolve a mesma resposta; com corpo diferente, 409 idempotencia_conflito.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 100
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "versao": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  },
+                  "tipoPessoa": {
+                    "type": "string",
+                    "enum": [
+                      "pf",
+                      "pj"
+                    ]
+                  },
+                  "documento": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 18
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "nome": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 150,
+                    "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                  },
+                  "nomeFantasia": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 150,
+                        "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "ehCliente": {
+                    "type": "boolean"
+                  },
+                  "ehFornecedor": {
+                    "type": "boolean"
+                  },
+                  "email": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 254
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "telefone": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^(?=(?:\\D*\\d){8})\\+?[\\d ().-]{8,20}$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "cep": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^\\d{5}-?\\d{3}$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "logradouro": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 150,
+                        "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "numero": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 20,
+                        "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "complemento": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100,
+                        "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "bairro": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100,
+                        "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "cidade": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100,
+                        "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "uf": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 2,
+                        "maxLength": 2,
+                        "description": "Sigla da UF (AC a TO); minúsculas viram maiúsculas",
+                        "examples": [
+                          "SP"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "observacoes": {
+                    "anyOf": [
+                      {
+                        "pattern": "^[^\\u0000-\\u0009\\u000B-\\u000C\\u000E-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$",
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 2000
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "dadosBancarios": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "banco": {
+                            "default": null,
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "pattern": "^\\d{3}$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "agencia": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "pattern": "^\\d{1,5}(-[0-9Xx])?$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "conta": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "pattern": "^\\d{1,20}(-[0-9Xx]{1,2})?$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "tipoConta": {
+                            "default": null,
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "corrente",
+                                  "poupanca",
+                                  "pagamento"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "tipoChavePix": {
+                            "default": null,
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "cpf",
+                                  "cnpj",
+                                  "email",
+                                  "telefone",
+                                  "aleatoria"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "chavePix": {
+                            "default": null,
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 77
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "versao"
+                ],
+                "additionalProperties": false,
+                "minProperties": 2
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "tipoPessoa": {
+                          "type": "string",
+                          "enum": [
+                            "pf",
+                            "pj"
+                          ],
+                          "description": "pf (CPF) ou pj (CNPJ)"
+                        },
+                        "documento": {
+                          "description": "CPF ou CNPJ normalizado (sem máscara, letras maiúsculas no CNPJ alfanumérico)",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "nome": {
+                          "type": "string"
+                        },
+                        "nomeFantasia": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "ehCliente": {
+                          "type": "boolean"
+                        },
+                        "ehFornecedor": {
+                          "type": "boolean"
+                        },
+                        "email": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "telefone": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "cep": {
+                          "description": "Só os 8 dígitos",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "logradouro": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "numero": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "complemento": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "bairro": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "cidade": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "uf": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "observacoes": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "ativo": {
+                          "type": "boolean"
+                        },
+                        "temDadosBancarios": {
+                          "type": "boolean",
+                          "description": "Há conta ou chave Pix gravada; os dados só em GET /pessoas/{id}, com cadastros.gerenciar"
+                        },
+                        "versao": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "Enviada de volta em PATCH, desativar e ativar (trava otimista)"
+                        },
+                        "criadoEm": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "acoesPermitidas": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "alterar",
+                              "desativar",
+                              "ativar"
+                            ]
+                          },
+                          "description": "Vazia sem cadastros.gerenciar"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "tipoPessoa",
+                        "documento",
+                        "nome",
+                        "nomeFantasia",
+                        "ehCliente",
+                        "ehFornecedor",
+                        "email",
+                        "telefone",
+                        "cep",
+                        "logradouro",
+                        "numero",
+                        "complemento",
+                        "bairro",
+                        "cidade",
+                        "uf",
+                        "observacoes",
+                        "ativo",
+                        "temDadosBancarios",
+                        "versao",
+                        "criadoEm",
+                        "acoesPermitidas"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos (validacao, json_invalido). Códigos desta rota: validacao, idempotency_key_obrigatoria",
+            "x-codigos": [
+              "validacao",
+              "idempotency_key_obrigatoria"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou sessão expirada (nao_autenticado). Códigos desta rota: nao_autenticado, sessao_invalida",
+            "x-codigos": [
+              "nao_autenticado",
+              "sessao_invalida"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão (sem_permissao, csrf_invalido, sem_organizacao_ativa, modulo_inativo e códigos específicos). Códigos desta rota: sem_organizacao_ativa, sem_permissao, csrf_invalido",
+            "x-codigos": [
+              "sem_organizacao_ativa",
+              "sem_permissao",
+              "csrf_invalido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado, ou de outra empresa (nao_encontrado). Códigos desta rota: nao_encontrado",
+            "x-codigos": [
+              "nao_encontrado"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Estado alterado por outra requisição ou chave de idempotência reutilizada. Códigos desta rota: estado_alterado, pessoa_documento_existente, idempotencia_conflito, requisicao_em_andamento",
+            "x-codigos": [
+              "estado_alterado",
+              "pessoa_documento_existente",
+              "idempotencia_conflito",
+              "requisicao_em_andamento"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas (limite_excedido). Códigos desta rota: limite_excedido",
+            "x-codigos": [
+              "limite_excedido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro interno (erro_interno); o detalhe fica no log com o requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pessoas/{id}/desativar": {
+      "post": {
+        "operationId": "pessoas.desativar",
+        "tags": [
+          "Cadastros: pessoas"
+        ],
+        "summary": "Desativa uma pessoa ativa (nada é apagado). Auditado em pessoa.desativar",
+        "security": [
+          {
+            "cookieSessao": [],
+            "csrf": []
+          }
+        ],
+        "x-permissao": "cadastros.gerenciar",
+        "x-modulo": "nucleo",
+        "x-idempotente": true,
+        "x-regras": [
+          "RN-18"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Chave única por ação (8 a 100 caracteres). Repetir com o mesmo corpo devolve a mesma resposta; com corpo diferente, 409 idempotencia_conflito.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 100
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "versao": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "versao"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "tipoPessoa": {
+                          "type": "string",
+                          "enum": [
+                            "pf",
+                            "pj"
+                          ],
+                          "description": "pf (CPF) ou pj (CNPJ)"
+                        },
+                        "documento": {
+                          "description": "CPF ou CNPJ normalizado (sem máscara, letras maiúsculas no CNPJ alfanumérico)",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "nome": {
+                          "type": "string"
+                        },
+                        "nomeFantasia": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "ehCliente": {
+                          "type": "boolean"
+                        },
+                        "ehFornecedor": {
+                          "type": "boolean"
+                        },
+                        "email": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "telefone": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "cep": {
+                          "description": "Só os 8 dígitos",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "logradouro": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "numero": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "complemento": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "bairro": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "cidade": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "uf": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "observacoes": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "ativo": {
+                          "type": "boolean"
+                        },
+                        "temDadosBancarios": {
+                          "type": "boolean",
+                          "description": "Há conta ou chave Pix gravada; os dados só em GET /pessoas/{id}, com cadastros.gerenciar"
+                        },
+                        "versao": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "Enviada de volta em PATCH, desativar e ativar (trava otimista)"
+                        },
+                        "criadoEm": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "acoesPermitidas": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "alterar",
+                              "desativar",
+                              "ativar"
+                            ]
+                          },
+                          "description": "Vazia sem cadastros.gerenciar"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "tipoPessoa",
+                        "documento",
+                        "nome",
+                        "nomeFantasia",
+                        "ehCliente",
+                        "ehFornecedor",
+                        "email",
+                        "telefone",
+                        "cep",
+                        "logradouro",
+                        "numero",
+                        "complemento",
+                        "bairro",
+                        "cidade",
+                        "uf",
+                        "observacoes",
+                        "ativo",
+                        "temDadosBancarios",
+                        "versao",
+                        "criadoEm",
+                        "acoesPermitidas"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos (validacao, json_invalido). Códigos desta rota: validacao, idempotency_key_obrigatoria",
+            "x-codigos": [
+              "validacao",
+              "idempotency_key_obrigatoria"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou sessão expirada (nao_autenticado). Códigos desta rota: nao_autenticado, sessao_invalida",
+            "x-codigos": [
+              "nao_autenticado",
+              "sessao_invalida"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão (sem_permissao, csrf_invalido, sem_organizacao_ativa, modulo_inativo e códigos específicos). Códigos desta rota: sem_organizacao_ativa, sem_permissao, csrf_invalido",
+            "x-codigos": [
+              "sem_organizacao_ativa",
+              "sem_permissao",
+              "csrf_invalido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado, ou de outra empresa (nao_encontrado). Códigos desta rota: nao_encontrado",
+            "x-codigos": [
+              "nao_encontrado"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Estado alterado por outra requisição ou chave de idempotência reutilizada. Códigos desta rota: estado_alterado, transicao_invalida, idempotencia_conflito, requisicao_em_andamento",
+            "x-codigos": [
+              "estado_alterado",
+              "transicao_invalida",
+              "idempotencia_conflito",
+              "requisicao_em_andamento"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas (limite_excedido). Códigos desta rota: limite_excedido",
+            "x-codigos": [
+              "limite_excedido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro interno (erro_interno); o detalhe fica no log com o requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pessoas/{id}/ativar": {
+      "post": {
+        "operationId": "pessoas.ativar",
+        "tags": [
+          "Cadastros: pessoas"
+        ],
+        "summary": "Reativa uma pessoa inativa. Auditado em pessoa.ativar",
+        "security": [
+          {
+            "cookieSessao": [],
+            "csrf": []
+          }
+        ],
+        "x-permissao": "cadastros.gerenciar",
+        "x-modulo": "nucleo",
+        "x-idempotente": true,
+        "x-regras": [
+          "RN-18"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Chave única por ação (8 a 100 caracteres). Repetir com o mesmo corpo devolve a mesma resposta; com corpo diferente, 409 idempotencia_conflito.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 100
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "versao": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "versao"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "tipoPessoa": {
+                          "type": "string",
+                          "enum": [
+                            "pf",
+                            "pj"
+                          ],
+                          "description": "pf (CPF) ou pj (CNPJ)"
+                        },
+                        "documento": {
+                          "description": "CPF ou CNPJ normalizado (sem máscara, letras maiúsculas no CNPJ alfanumérico)",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "nome": {
+                          "type": "string"
+                        },
+                        "nomeFantasia": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "ehCliente": {
+                          "type": "boolean"
+                        },
+                        "ehFornecedor": {
+                          "type": "boolean"
+                        },
+                        "email": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "telefone": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "cep": {
+                          "description": "Só os 8 dígitos",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "logradouro": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "numero": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "complemento": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "bairro": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "cidade": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "uf": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "observacoes": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "ativo": {
+                          "type": "boolean"
+                        },
+                        "temDadosBancarios": {
+                          "type": "boolean",
+                          "description": "Há conta ou chave Pix gravada; os dados só em GET /pessoas/{id}, com cadastros.gerenciar"
+                        },
+                        "versao": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "Enviada de volta em PATCH, desativar e ativar (trava otimista)"
+                        },
+                        "criadoEm": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "acoesPermitidas": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "alterar",
+                              "desativar",
+                              "ativar"
+                            ]
+                          },
+                          "description": "Vazia sem cadastros.gerenciar"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "tipoPessoa",
+                        "documento",
+                        "nome",
+                        "nomeFantasia",
+                        "ehCliente",
+                        "ehFornecedor",
+                        "email",
+                        "telefone",
+                        "cep",
+                        "logradouro",
+                        "numero",
+                        "complemento",
+                        "bairro",
+                        "cidade",
+                        "uf",
+                        "observacoes",
+                        "ativo",
+                        "temDadosBancarios",
+                        "versao",
+                        "criadoEm",
+                        "acoesPermitidas"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos (validacao, json_invalido). Códigos desta rota: validacao, idempotency_key_obrigatoria",
+            "x-codigos": [
+              "validacao",
+              "idempotency_key_obrigatoria"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou sessão expirada (nao_autenticado). Códigos desta rota: nao_autenticado, sessao_invalida",
+            "x-codigos": [
+              "nao_autenticado",
+              "sessao_invalida"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão (sem_permissao, csrf_invalido, sem_organizacao_ativa, modulo_inativo e códigos específicos). Códigos desta rota: sem_organizacao_ativa, sem_permissao, csrf_invalido",
+            "x-codigos": [
+              "sem_organizacao_ativa",
+              "sem_permissao",
+              "csrf_invalido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado, ou de outra empresa (nao_encontrado). Códigos desta rota: nao_encontrado",
+            "x-codigos": [
+              "nao_encontrado"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Estado alterado por outra requisição ou chave de idempotência reutilizada. Códigos desta rota: estado_alterado, transicao_invalida, idempotencia_conflito, requisicao_em_andamento",
+            "x-codigos": [
+              "estado_alterado",
+              "transicao_invalida",
+              "idempotencia_conflito",
+              "requisicao_em_andamento"
             ],
             "content": {
               "application/json": {
