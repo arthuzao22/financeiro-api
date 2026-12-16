@@ -9,6 +9,7 @@ import { OutboxRepository } from '../infra/outbox/outbox.repository.js';
 import type { DestinoDeEventos } from '../infra/outbox/evento-do-outbox.js';
 import type { Base } from './base.js';
 import { montarEmails } from './emails.js';
+import { montarDestinoDeNotificacoes } from './notificacoes.js';
 
 const INTERVALO_OUTBOX_MS = 1000;
 
@@ -56,10 +57,11 @@ export function montarWorker(container: Base): PecasDoWorker {
   const { env, logger, rastreador } = container;
   const agendador = new AgendadorDeJobs(env.urlDeMigracao(), logger, rastreador);
   const { destinos, tarefas } = montarEmails(container, agendador);
+  const todos = new Map([...destinos, montarDestinoDeNotificacoes(container)]);
   return {
     agendador,
     jobs: [],
     tarefas,
-    varreduras: [montarVarreduraDoOutbox(container, destinos)],
+    varreduras: [montarVarreduraDoOutbox(container, todos)],
   };
 }

@@ -357,12 +357,13 @@ describe('banco: RLS e somente leitura no ArquivosRepository', () => {
     };
 
     const lido = await banco.comContexto(contexto, async (tx) => repositorio.obter(tx, alvo));
-    const criar = banco.comContexto(contexto, async (tx) => repositorio.criar(tx, novo));
-    const confirmarEmLeitura = banco.comContexto(contexto, async (tx) => repositorio.confirmar(tx, alvo));
-
     expect(lido?.id).toBe(id);
-    await expect(criar).rejects.toThrow(/row-level security/i);
-    await expect(confirmarEmLeitura).rejects.toThrow(/row-level security/i);
+    await expect(banco.comContexto(contexto, async (tx) => repositorio.criar(tx, novo))).rejects.toThrow(
+      /row-level security/i,
+    );
+    await expect(banco.comContexto(contexto, async (tx) => repositorio.confirmar(tx, alvo))).rejects.toThrow(
+      /row-level security/i,
+    );
     expect((await linhaDo(id))?.confirmadoEm).toBeNull();
     expect(await linhaDo(novo.id)).toBeNull();
   });

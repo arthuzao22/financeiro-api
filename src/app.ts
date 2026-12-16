@@ -13,6 +13,7 @@ import {
 import { type ControllersAuth, rotasAuth } from './modules/auth/auth.routes.js';
 import { rotasCadastro } from './modules/cadastro/cadastro.routes.js';
 import { rotasEquipe } from './modules/equipe/equipe.routes.js';
+import { rotasNotificacoes } from './modules/notificacoes/notificacoes.routes.js';
 import { rotasOrganizacao } from './modules/organizacoes/organizacoes.routes.js';
 import { type MiddlewaresPlataforma, rotasPlataforma } from './modules/plataforma/plataforma.routes.js';
 import { rotasSaude } from './modules/saude/saude.routes.js';
@@ -52,6 +53,7 @@ export class App {
       .use('/organizacao', rotasOrganizacao(controllers.organizacao, middlewares))
       .use('/equipe', rotasEquipe(controllers.equipe, middlewares))
       .use('/arquivos', rotasArquivos(controllers.arquivos, middlewares))
+      .use('/notificacoes', rotasNotificacoes(controllers.notificacoes, middlewares))
       .use('/plataforma', rotasPlataforma(controllers.plataforma, this.middlewaresDaPlataforma()))
       .use(
         '/plataforma',

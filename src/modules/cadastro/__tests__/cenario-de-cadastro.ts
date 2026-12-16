@@ -1,5 +1,6 @@
 import type { Express } from 'express';
 import request, { type Response } from 'supertest';
+import { montarServicoDeNotificacoes } from '../../../composicao/notificacoes.js';
 import { PoliticaDeTokenSenha } from '../../../domain/autenticacao/politica-de-token-senha.js';
 import { novoUuidV7 } from '../../../infra/ids/uuid-v7.js';
 import { banco } from '../../auth/__tests__/cenario-de-auth.js';
@@ -10,8 +11,6 @@ import { UsuariosRepository } from '../../auth/repositories/usuarios.repository.
 import { VinculosRepository } from '../../auth/repositories/vinculos.repository.js';
 import { EmissorDeTokenSenha } from '../../auth/services/emissor-de-token-senha.js';
 import { cartas } from '../../equipe/__tests__/cenario-de-equipe.js';
-import { NotificacoesRepository } from '../../notificacoes/repositories/notificacoes.repository.js';
-import { NotificacoesService } from '../../notificacoes/services/notificacoes.service.js';
 import { NotificarPlataformaCadastro } from '../jobs/notificar-plataforma-cadastro.tarefa.js';
 import { CadastroRepository } from '../repositories/cadastro.repository.js';
 
@@ -158,7 +157,7 @@ export function montarWorkerDoCadastro(): {
   const notificar = new NotificarPlataformaCadastro({
     banco,
     cadastros: new CadastroRepository(),
-    notificacoes: new NotificacoesService(new NotificacoesRepository()),
+    notificacoes: montarServicoDeNotificacoes({ banco }),
     retentativa: { tentativas: 1, intervaloSegundos: 1 },
   });
   return { verificacao, contaExistente, notificar };

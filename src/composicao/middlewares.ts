@@ -11,7 +11,7 @@ import { exigirCsrf } from '../middlewares/csrf.js';
 import { exigir } from '../middlewares/exigir.js';
 import { exigirAdminPlataforma } from '../middlewares/exigir-admin-plataforma.js';
 import { exigirModulo } from '../middlewares/exigir-modulo.js';
-import { exigirSegundoFator } from '../middlewares/exigir-segundo-fator.js';
+import { exigirSegundoFator, exigirSegundoFatorSeAdmin } from '../middlewares/exigir-segundo-fator.js';
 import { idempotencia } from '../middlewares/idempotencia.js';
 import {
   type ArmazemDeLimites,
@@ -65,6 +65,11 @@ export interface MiddlewaresContainer {
    * ainda não confirmada. Relido no banco a cada requisição.
    */
   readonly exigirSegundoFator: RequestHandler;
+  /**
+   * Rotas do próprio usuário que o admin da plataforma também usa (S2.8, notificações): admin da
+   * plataforma ativo passa pelo mesmo 2FA do `/plataforma`; os demais usuários passam direto.
+   */
+  readonly exigirSegundoFatorSeAdmin: RequestHandler;
   /** Mutações de empresa: a chave vale para o usuário na empresa ativa; depois de `exigir`. */
   readonly idempotencia: RequestHandler;
   /** Rotas de identidade e /plataforma (sem empresa ativa): a chave vale para o usuário. */
@@ -130,6 +135,10 @@ export function montarMiddlewares(
     exigir,
     exigirAdminPlataforma: exigirAdminPlataforma(montarLeitorDeAdmin(base)),
     exigirSegundoFator: exigirSegundoFator(auth.segundoFator.service),
+    exigirSegundoFatorSeAdmin: exigirSegundoFatorSeAdmin({
+      admin: montarLeitorDeAdmin(base),
+      segundoFator: auth.segundoFator.service,
+    }),
     idempotencia: idempotencia(chaves),
     idempotenciaDeIdentidade: idempotencia(chaves, { exigeEmpresa: false }),
     ...montarLimitadores(armazem),

@@ -61,6 +61,18 @@ function arquivoDaEmpresa(confirmado: boolean): FornecedorDeRecurso['criar'] {
   };
 }
 
+/** Notificação (`/notificacoes/{id}`) de um membro da empresa dada, gravada pelo sistema, não lida. */
+const notificacaoDaEmpresa: FornecedorDeRecurso['criar'] = async (organizacaoId) => {
+  const membro = await criarMembro(organizacaoId, { papel: 'operador', status: 'ativo' });
+  const id = novoUuidV7();
+  const dados = { id, organizacaoId, usuarioId: membro.usuarioId, tipo: 'teste', titulo: 'Aviso' };
+  await banco.comSistema(async (tx) => tx.notificacao.createMany({ data: [dados] }));
+  return {
+    parametros: { id },
+    retrato: async () => banco.comSistema(async (tx) => tx.notificacao.findUnique({ where: { id } })),
+  };
+};
+
 export const FORNECEDORES: readonly FornecedorDeRecurso[] = [
   {
     padrao: /^PATCH \/equipe\/\{id\}$/,
@@ -79,6 +91,7 @@ export const FORNECEDORES: readonly FornecedorDeRecurso[] = [
   },
   { padrao: /^POST \/arquivos\/\{id\}\/confirmar$/, criar: arquivoDaEmpresa(false) },
   { padrao: /^GET \/arquivos\/\{id\}\/url$/, criar: arquivoDaEmpresa(true) },
+  { padrao: /^POST \/notificacoes\/\{id\}\/lida$/, criar: notificacaoDaEmpresa },
 ];
 
 /** O fornecedor da rota; sem ele, erro dizendo o que cadastrar. */

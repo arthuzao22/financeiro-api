@@ -4,6 +4,7 @@ import { montarAuth } from './composicao/auth.js';
 import { montarCadastro } from './composicao/cadastro.js';
 import { montarBase, montarRedis, type Base } from './composicao/base.js';
 import { montarEquipe } from './composicao/equipe.js';
+import { montarNotificacoes } from './composicao/notificacoes.js';
 import { type MiddlewaresContainer, montarMiddlewares } from './composicao/middlewares.js';
 import { montarOrganizacoes } from './composicao/organizacoes.js';
 import { montarPlataforma } from './composicao/plataforma.js';
@@ -17,6 +18,7 @@ import type { SegundoFatorController } from './modules/auth/controllers/segundo-
 import type { WebAuthController } from './modules/auth/controllers/web-auth.controller.js';
 import type { CadastroController } from './modules/cadastro/controllers/cadastro.controller.js';
 import type { EquipeController } from './modules/equipe/controllers/equipe.controller.js';
+import type { NotificacoesController } from './modules/notificacoes/controllers/notificacoes.controller.js';
 import type { OrganizacaoController } from './modules/organizacoes/controllers/organizacao.controller.js';
 import type { ControllersPlataforma } from './modules/plataforma/plataforma.routes.js';
 import type { SaudeController } from './modules/saude/controllers/saude.controller.js';
@@ -44,6 +46,8 @@ export interface Container extends Base {
     readonly assinaturas: ControllersAssinaturas;
     /** Envio direto ao storage, confirmação e URL de leitura (S2.7). */
     readonly arquivos: ArquivosController;
+    /** Notificações do próprio usuário: listar, contar e marcar como lida (S2.8). */
+    readonly notificacoes: NotificacoesController;
   };
   readonly middlewares: MiddlewaresContainer;
 }
@@ -66,6 +70,7 @@ export function montarContainer(env: Env): Container {
       cadastro: montarCadastro(base),
       assinaturas: montarAssinaturas(base),
       arquivos: montarArquivos(base, montarArmazenamento(env)),
+      notificacoes: montarNotificacoes(base),
     },
     middlewares: montarMiddlewares(base, auth, redis),
   };

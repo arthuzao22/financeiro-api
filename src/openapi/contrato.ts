@@ -4,6 +4,7 @@ import { ROTAS_ASSINATURAS } from '../modules/assinaturas/openapi/assinaturas.op
 import { ROTAS_AUTH } from '../modules/auth/openapi/auth.openapi.js';
 import { ROTAS_CADASTRO } from '../modules/cadastro/openapi/cadastro.openapi.js';
 import { ROTAS_EQUIPE } from '../modules/equipe/openapi/equipe.openapi.js';
+import { ROTAS_NOTIFICACOES } from '../modules/notificacoes/openapi/notificacoes.openapi.js';
 import { ROTAS_ORGANIZACAO } from '../modules/organizacoes/openapi/organizacoes.openapi.js';
 import { ROTAS_PLATAFORMA_GRUPOS } from '../modules/plataforma/openapi/plataforma-grupos.openapi.js';
 import { ROTAS_PLATAFORMA_ORGANIZACOES } from '../modules/plataforma/openapi/plataforma-organizacoes.openapi.js';
@@ -24,6 +25,7 @@ export const ROTAS_DOCUMENTADAS: readonly RotaDocumentada[] = [
   ...ROTAS_PLATAFORMA_GRUPOS,
   ...ROTAS_ASSINATURAS,
   ...ROTAS_ARQUIVOS,
+  ...ROTAS_NOTIFICACOES,
 ];
 
 const INDENTACAO_JSON = 2;
