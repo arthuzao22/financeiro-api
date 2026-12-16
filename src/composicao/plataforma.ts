@@ -22,6 +22,7 @@ import { ListarGruposValidator } from '../modules/plataforma/validators/listar-g
 import { ListarOrganizacoesValidator } from '../modules/plataforma/validators/listar-organizacoes.validator.js';
 import { ListarPlanosValidator } from '../modules/plataforma/validators/listar-planos.validator.js';
 import type { ControllersPlataforma } from '../modules/plataforma/plataforma.routes.js';
+import { montarAssinaturasDaPlataforma } from './assinaturas.js';
 import type { Base } from './base.js';
 import { montarConvidador } from './equipe.js';
 
@@ -58,6 +59,7 @@ function montarGruposDaPlataforma(base: Pick<Base, 'banco'>): PlataformaGruposCo
     grupos: new GruposRepository(),
     mapper: new GrupoMapper(),
     auditor: new Auditor(),
+    assinaturas: montarAssinaturasDaPlataforma(base),
   });
   const validadores = {
     id: new IdNaUrlValidator(),

@@ -1,3 +1,4 @@
+import { type ControllersAssinaturas, montarAssinaturas } from './composicao/assinaturas.js';
 import { montarAuth } from './composicao/auth.js';
 import { montarCadastro } from './composicao/cadastro.js';
 import { montarBase, montarRedis, type Base } from './composicao/base.js';
@@ -37,6 +38,8 @@ export interface Container extends Base {
     readonly plataforma: ControllersPlataforma;
     /** Autocadastro público e confirmação do e-mail (S2.5). */
     readonly cadastro: CadastroController;
+    /** Assinaturas: as da plataforma e a que cobre a empresa ativa (S2.6). */
+    readonly assinaturas: ControllersAssinaturas;
   };
   readonly middlewares: MiddlewaresContainer;
 }
@@ -57,6 +60,7 @@ export function montarContainer(env: Env): Container {
       equipe: montarEquipe(base, auth.sessoes),
       plataforma: montarPlataforma(base, auth.sessoes),
       cadastro: montarCadastro(base),
+      assinaturas: montarAssinaturas(base),
     },
     middlewares: montarMiddlewares(base, auth, redis),
   };

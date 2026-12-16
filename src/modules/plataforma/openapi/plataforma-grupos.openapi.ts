@@ -120,10 +120,13 @@ export const ROTAS_PLATAFORMA_GRUPOS: readonly RotaDocumentada[] = [
       resumo:
         'Inclui no grupo uma empresa ativa e sem grupo. Grupo ou empresa inexistente: 404; grupo ' +
         'inativo: 409 grupo_inativo; empresa fora de ativa: 409 organizacao_nao_ativa; já num grupo ' +
-        '(inclusive este): 409 empresa_em_outro_grupo. Auditado em plataforma.grupo.empresa_incluida',
+        '(inclusive este): 409 empresa_em_outro_grupo. Grupo com assinatura vigente ou agendada (P-16): ' +
+        'a assinatura própria da empresa fecha em max(fim do mês de hoje no fuso dela, início da do ' +
+        'grupo − 1), auditado em plataforma.assinatura.encerrada; própria que só começa depois disso: ' +
+        '409 assinatura_propria_agendada. Auditado em plataforma.grupo.empresa_incluida',
       corpo: new IncluirEmpresaValidator().paraOpenApi(),
     },
-    ['grupo_inativo', 'organizacao_nao_ativa', 'empresa_em_outro_grupo'],
+    ['grupo_inativo', 'organizacao_nao_ativa', 'empresa_em_outro_grupo', 'assinatura_propria_agendada'],
   ),
   escrita(
     {

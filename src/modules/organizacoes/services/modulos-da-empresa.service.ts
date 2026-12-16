@@ -5,6 +5,7 @@ import { DataDeNegocio } from '../../../domain/valores/data-de-negocio.js';
 import type { Banco } from '../../../infra/db/banco.js';
 import type { LeitorDeModulos } from '../../../shared/http/leitor-de-modulos.js';
 import type {
+  AssinaturaComModulos,
   AssinaturasDaEmpresaRepository,
   CoberturaDaEmpresa,
 } from '../repositories/assinaturas-da-empresa.repository.js';
@@ -15,6 +16,12 @@ export interface DependenciasModulosDaEmpresa {
   readonly resolvedor: ResolvedorDeAssinatura;
   /** Relógio do servidor (trocável nos testes). */
   readonly agora: () => Date;
+}
+
+/** A assinatura que cobre a empresa hoje, com os módulos ativos que ela dá. */
+export interface CoberturaVigente {
+  readonly assinatura: AssinaturaComModulos;
+  readonly modulos: ModulosAtivos;
 }
 
 /**
@@ -36,10 +43,26 @@ export class ModulosDaEmpresaService implements LeitorDeModulos {
     return this.resolver(cobertura);
   }
 
+  /** A assinatura que cobre a empresa hoje (RN-23), ou null (S2.6: `GET /organizacao/assinatura`). */
+  async vigenteDa(ator: AtorDoTenant): Promise<CoberturaVigente | null> {
+    const { banco, assinaturas } = this.deps;
+    const cobertura = await banco.comTenant(ator, async (tx) =>
+      assinaturas.lerCobertura(tx, ator.organizacaoId),
+    );
+    const vigente = this.vigente(cobertura);
+    return vigente === null
+      ? null
+      : { assinatura: vigente, modulos: ModulosAtivos.daAssinatura(vigente.modulos) };
+  }
+
   private resolver(cobertura: CoberturaDaEmpresa | null): ModulosAtivos {
-    if (cobertura === null) return ModulosAtivos.semAssinatura();
-    const hoje = DataDeNegocio.hoje(this.deps.agora(), cobertura.fuso);
-    const vigente = this.deps.resolvedor.resolver(cobertura.candidatas, hoje);
+    const vigente = this.vigente(cobertura);
     return vigente === null ? ModulosAtivos.semAssinatura() : ModulosAtivos.daAssinatura(vigente.modulos);
+  }
+
+  private vigente(cobertura: CoberturaDaEmpresa | null): AssinaturaComModulos | null {
+    if (cobertura === null) return null;
+    const hoje = DataDeNegocio.hoje(this.deps.agora(), cobertura.fuso);
+    return this.deps.resolvedor.resolver(cobertura.candidatas, hoje);
   }
 }

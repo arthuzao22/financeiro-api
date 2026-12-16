@@ -5,6 +5,10 @@ import type { Container } from './container.js';
 import { rotaInexistente, tratarErros } from './middlewares/erros.js';
 import { requestId } from './middlewares/request-id.js';
 import { semCache } from './middlewares/sem-cache.js';
+import {
+  rotasAssinaturaDaOrganizacao,
+  rotasAssinaturasDaPlataforma,
+} from './modules/assinaturas/assinaturas.routes.js';
 import { type ControllersAuth, rotasAuth } from './modules/auth/auth.routes.js';
 import { rotasCadastro } from './modules/cadastro/cadastro.routes.js';
 import { rotasEquipe } from './modules/equipe/equipe.routes.js';
@@ -40,9 +44,17 @@ export class App {
       .use('/saude', rotasSaude(controllers.saude))
       .use('/auth', rotasAuth(this.controllersAuth(), middlewares))
       .use('/cadastro', rotasCadastro(controllers.cadastro, middlewares))
+      .use(
+        '/organizacao/assinatura',
+        rotasAssinaturaDaOrganizacao(controllers.assinaturas.organizacao, middlewares),
+      )
       .use('/organizacao', rotasOrganizacao(controllers.organizacao, middlewares))
       .use('/equipe', rotasEquipe(controllers.equipe, middlewares))
-      .use('/plataforma', rotasPlataforma(controllers.plataforma, this.middlewaresDaPlataforma()));
+      .use('/plataforma', rotasPlataforma(controllers.plataforma, this.middlewaresDaPlataforma()))
+      .use(
+        '/plataforma',
+        rotasAssinaturasDaPlataforma(controllers.assinaturas.plataforma, this.middlewaresDaPlataforma()),
+      );
   }
 
   private controllersAuth(): ControllersAuth {

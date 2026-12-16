@@ -17,11 +17,24 @@ import type { EntradaListarGrupos } from '../validators/listar-grupos.validator.
 import type { EntradaNomearGestor } from '../validators/nomear-gestor.validator.js';
 import type { PedidoDaPlataforma } from './planos.service.js';
 
+/**
+ * P-16 (S2.6, D39 3): encerra a assinatura própria da empresa que entra num grupo com assinatura
+ * vigente ou agendada, na mesma transação (implementado pelo service do módulo `assinaturas`).
+ */
+export interface EncerradorDeAssinaturasPorGrupo {
+  encerrarPorEntradaNoGrupo(
+    tx: Tx,
+    pedido: PedidoDaPlataforma<unknown>,
+    alvo: { readonly grupoId: string; readonly organizacaoIds: readonly string[] },
+  ): Promise<void>;
+}
+
 export interface DependenciasGruposDaPlataforma {
   readonly banco: Banco;
   readonly grupos: GruposRepository;
   readonly mapper: GrupoMapper;
   readonly auditor: Auditor;
+  readonly assinaturas: EncerradorDeAssinaturasPorGrupo;
 }
 
 /** Ação sobre um grupo (`:id`). */
@@ -65,8 +78,8 @@ function contaAtiva(conta: ContaDoGestor | null): ContaDoGestor {
 /**
  * Grupos econômicos da plataforma (`docs/03` S2.4b, D17, D36 k). Uma transação `comAdmin` por
  * ação; auditoria `plataforma.grupo.*` sem empresa (`organizacao_id` nulo) e com os ids em
- * `depois`, na mesma transação. Ordem fixa de trava: grupo, depois empresa. A assinatura não muda
- * (P-16 fica para a S2.6).
+ * `depois`, na mesma transação. Ordem fixa de trava: grupo, depois empresa. Ao incluir, a P-16
+ * (S2.6) encerra a assinatura própria da empresa; retirar não reabre nada.
  */
 export class GruposDaPlataformaService {
   constructor(private readonly deps: DependenciasGruposDaPlataforma) {}
@@ -109,7 +122,11 @@ export class GruposDaPlataformaService {
     });
   }
 
-  /** Só empresa `ativa` e sem grupo; grupo inativo: 409 `grupo_inativo`. */
+  /**
+   * Só empresa `ativa` e sem grupo; grupo inativo: 409 `grupo_inativo`. Grupo com assinatura
+   * vigente ou agendada: a própria da empresa fecha no fim do mês pago (P-16); própria agendada
+   * depois disso → 409 `assinatura_propria_agendada`.
+   */
   async incluirEmpresa(pedido: PedidoSobreGrupo<EntradaIncluirEmpresa>): Promise<GrupoDetalhadoDto> {
     const { admin, id, entrada } = pedido;
     return this.deps.banco.comAdmin(admin, async (tx) => {
@@ -117,6 +134,10 @@ export class GruposDaPlataformaService {
       await this.travarGrupoAtivo(tx, id);
       const empresa = empresaLivre(await grupos.travarEmpresa(tx, entrada.organizacaoId));
       await grupos.definirGrupoDaEmpresa(tx, { organizacaoId: empresa.id, grupoId: id });
+      await this.deps.assinaturas.encerrarPorEntradaNoGrupo(tx, pedido, {
+        grupoId: id,
+        organizacaoIds: [empresa.id],
+      });
       await this.auditar(tx, pedido, {
         acao: ACAO_EMPRESA_INCLUIDA,
         grupoId: id,
