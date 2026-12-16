@@ -16,11 +16,23 @@ import type { ResumoDoSeed } from './resumo-do-seed.js';
 /** O hash sai antes da transação; dentro dela só há poucas consultas, mas com folga. */
 const TEMPO_MAXIMO_MS = 30_000;
 
+/**
+ * A cópia do modelo do plano de contas para a empresa (S3.3), ligada pela composição ao service do
+ * módulo plano-de-contas (a infra não importa módulos). Idempotente; devolve se copiou agora.
+ */
+export interface CopiadorDoPlanoDoSeed {
+  copiarPara(
+    tx: Tx,
+    pedido: { readonly organizacaoId: string; readonly usuarioId: null; readonly origem: null },
+  ): Promise<{ readonly copiado: boolean }>;
+}
+
 export interface DependenciasDoSeed {
   readonly banco: Banco;
   readonly hasher: HasherDeSenha;
   readonly politica: PoliticaDeSenha;
   readonly repositorio: RepositorioDoSeed;
+  readonly planoDeContas: CopiadorDoPlanoDoSeed;
 }
 
 interface Momento {
@@ -42,7 +54,8 @@ function exigir<C, V>(mapa: ReadonlyMap<C, V>, chave: C): V {
 
 /**
  * Seed do banco local (docs/04 P07, S1.8): admin da plataforma, um grupo ativo com titular e
- * mais uma empresa, uma empresa avulsa e um usuário por papel. Idempotente por chave natural
+ * mais uma empresa, uma empresa avulsa e um usuário por papel; cada empresa com a cópia do modelo
+ * do plano de contas e da DRE (S3.3). Idempotente por chave natural
  * (e-mail, documento, nome do grupo): o que já existe não é alterado, nem a senha.
  * Grava em `comSistema`, o único contexto que deixa nascer admin da plataforma, vínculo ativo
  * sem convite, empresa `ativa` e grupo (docs/02 §5.4). A guarda de ambiente fica antes, na
@@ -72,7 +85,8 @@ export class ExecutorDeSeed {
     const empresas = await this.garantirEmpresas(tx, adminId, momento.agora);
     const vinculos = await this.garantirVinculos(tx, usuarios.ids, empresas);
     const planos = await this.garantirPlanos(tx);
-    return { usuarios: usuarios.resumo, ...empresas.resumo, ...vinculos, planos };
+    const planosDeContasCopiados = await this.garantirPlanosDeContas(tx, empresas);
+    return { usuarios: usuarios.resumo, ...empresas.resumo, ...vinculos, planos, planosDeContasCopiados };
   }
 
   private async garantirUsuarios(
@@ -169,6 +183,17 @@ export class ExecutorDeSeed {
       codigo: p.codigo,
       situacao: existentes.has(p.codigo) ? 'existente' : 'criado',
     }));
+  }
+
+  /** Em série, na ordem do plano: todas na mesma transação, cada uma com a sua trava da árvore. */
+  private async garantirPlanosDeContas(tx: Tx, empresas: Empresas): Promise<number> {
+    let copiados = 0;
+    for (const organizacaoId of empresas.ids.values()) {
+      const pedido = { organizacaoId, usuarioId: null, origem: null };
+      const { copiado } = await this.deps.planoDeContas.copiarPara(tx, pedido);
+      if (copiado) copiados += 1;
+    }
+    return copiados;
   }
 
   /** Vínculo existente (qualquer papel ou status) fica como está: o seed não reativa ninguém. */

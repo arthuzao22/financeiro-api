@@ -6,6 +6,7 @@ import {
 } from '../../../domain/organizacoes/maquina-da-organizacao.js';
 import type { Auditor, DadoAuditado } from '../../../infra/auditoria/auditor.js';
 import type { Banco, Tx } from '../../../infra/db/banco.js';
+import type { OrigemRequisicao } from '../../../shared/http/origem.js';
 import { novoUuidV7 } from '../../../infra/ids/uuid-v7.js';
 import { ErroConflito, ErroNaoEncontrado, ErroRegra } from '../../../shared/errors/index.js';
 import { Cursor, type Pagina } from '../../../shared/http/cursor.js';
@@ -35,12 +36,28 @@ export interface RevogadorDeSessoesDaEmpresa {
   revogarDaEmpresa(tx: Tx, organizacaoId: string): Promise<number>;
 }
 
+/**
+ * O que a plataforma usa do módulo plano-de-contas (pelo service dele, S3.3): copiar o modelo para
+ * a empresa que passa a existir, na mesma transação. Modelo vazio: 422 `modelo_plano_de_contas_vazio`.
+ */
+export interface CopiadorDoPlanoDeContas {
+  copiarPara(
+    tx: Tx,
+    pedido: {
+      readonly organizacaoId: string;
+      readonly usuarioId: string | null;
+      readonly origem: OrigemRequisicao | null;
+    },
+  ): Promise<unknown>;
+}
+
 export interface DependenciasOrganizacoesDaPlataforma {
   readonly banco: Banco;
   readonly organizacoes: OrganizacoesDaPlataformaRepository;
   /** Convite do primeiro admin (módulo equipe, S2.4b). */
   readonly convidador: ConvidadorDeMembro;
   readonly sessoes: RevogadorDeSessoesDaEmpresa;
+  readonly planoDeContas: CopiadorDoPlanoDeContas;
   readonly mapper: OrganizacaoDaPlataformaMapper;
   readonly auditor: Auditor;
 }
@@ -60,13 +77,39 @@ interface EfeitosDaTransicao {
   readonly revogaSessoes: boolean;
   /** Autocadastro sem o e-mail do admin verificado: 422 `cadastro_nao_confirmado` (S2.5, D38). */
   readonly exigeCadastroConfirmado: boolean;
+  /** A empresa passa a existir: recebe a cópia do plano de contas e da DRE (S3.3). */
+  readonly copiaPlanoDeContas: boolean;
 }
 
 const EFEITOS: Readonly<Record<AcaoDaOrganizacao, EfeitosDaTransicao>> = {
-  aprovar: { evento: 'aprovada', aprova: true, revogaSessoes: false, exigeCadastroConfirmado: true },
-  rejeitar: { evento: 'rejeitada', aprova: false, revogaSessoes: false, exigeCadastroConfirmado: false },
-  suspender: { evento: 'suspensa', aprova: false, revogaSessoes: true, exigeCadastroConfirmado: false },
-  reativar: { evento: 'reativada', aprova: false, revogaSessoes: false, exigeCadastroConfirmado: false },
+  aprovar: {
+    evento: 'aprovada',
+    aprova: true,
+    revogaSessoes: false,
+    exigeCadastroConfirmado: true,
+    copiaPlanoDeContas: true,
+  },
+  rejeitar: {
+    evento: 'rejeitada',
+    aprova: false,
+    revogaSessoes: false,
+    exigeCadastroConfirmado: false,
+    copiaPlanoDeContas: false,
+  },
+  suspender: {
+    evento: 'suspensa',
+    aprova: false,
+    revogaSessoes: true,
+    exigeCadastroConfirmado: false,
+    copiaPlanoDeContas: false,
+  },
+  reativar: {
+    evento: 'reativada',
+    aprova: false,
+    revogaSessoes: false,
+    exigeCadastroConfirmado: false,
+    copiaPlanoDeContas: false,
+  },
 };
 
 interface Registro {
@@ -221,8 +264,9 @@ export class OrganizacoesDaPlataformaService {
 
   /**
    * A empresa nasce `ativa`, `origem_cadastro = 'plataforma'` e aprovada pelo admin; o primeiro
-   * admin vira vínculo `convidado` (`admin_empresa`) com o e-mail do convite pelo outbox.
-   * Documento repetido: 409 `organizacao_documento_existente`.
+   * admin vira vínculo `convidado` (`admin_empresa`) com o e-mail do convite pelo outbox; o plano
+   * de contas e a DRE do modelo são copiados na mesma transação (S3.3). Documento repetido: 409
+   * `organizacao_documento_existente`; modelo vazio: 422 `modelo_plano_de_contas_vazio`.
    */
   async criar(pedido: PedidoDaPlataforma<EntradaCriarOrganizacao>): Promise<OrganizacaoDaPlataformaDto> {
     const { admin, entrada } = pedido;
@@ -232,6 +276,7 @@ export class OrganizacoesDaPlataformaService {
         throw new ErroConflito('organizacao_documento_existente');
       }
       const convite = await this.deps.convidador.convidar(tx, conviteDoPrimeiroAdmin(id, entrada));
+      await this.copiarPlanoDeContas(tx, pedido, id);
       const criada = existente(await this.deps.organizacoes.obter(tx, id));
       await this.auditar(tx, pedido, {
         acao: ACAO_CRIADA,
@@ -243,8 +288,9 @@ export class OrganizacoesDaPlataformaService {
   }
 
   /**
-   * `pendente` → `ativa`, gravando quem aprovou e quando. Autocadastro ainda não confirmado (e-mail
-   * do admin de origem sem verificação): 422 `cadastro_nao_confirmado`.
+   * `pendente` → `ativa`, gravando quem aprovou e quando, e copia o plano de contas e a DRE do
+   * modelo (S3.3). Autocadastro ainda não confirmado (e-mail do admin de origem sem verificação):
+   * 422 `cadastro_nao_confirmado`; modelo vazio: 422 `modelo_plano_de_contas_vazio`.
    */
   async aprovar(
     pedido: PedidoSobreOrganizacao<EntradaVersaoDaOrganizacao>,
@@ -325,7 +371,18 @@ export class OrganizacoesDaPlataformaService {
     const aprovadoPor = efeitos.aprova ? admin.usuarioId : null;
     const mudanca = { id, versao: atual.versao, de: atual.status, para, aprovadoPor };
     if (!(await this.deps.organizacoes.mudarStatus(tx, mudanca))) throw estadoAlterado();
+    if (efeitos.copiaPlanoDeContas) await this.copiarPlanoDeContas(tx, transicao.pedido, id);
     return this.revogarSessoes(tx, id, efeitos);
+  }
+
+  /** A cópia do modelo é idempotente: empresa que já tem plano fica como está. */
+  private async copiarPlanoDeContas(
+    tx: Tx,
+    pedido: PedidoDaPlataforma<unknown>,
+    organizacaoId: string,
+  ): Promise<void> {
+    const { admin, origem } = pedido;
+    await this.deps.planoDeContas.copiarPara(tx, { organizacaoId, usuarioId: admin.usuarioId, origem });
   }
 
   private async revogarSessoes(

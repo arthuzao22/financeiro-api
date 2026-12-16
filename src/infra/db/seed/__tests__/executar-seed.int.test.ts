@@ -1,8 +1,10 @@
 // S1.8 · seed local (docs/04 P07): roda o ExecutorDeSeed duas vezes no banco de teste e confere
 // idempotência, grupo com titular membro, os 5 papéis, e-mail verificado e login com a senha.
+// S3.3: cada empresa do seed nasce com a cópia do modelo do plano de contas.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PAPEIS } from '../../../../domain/permissoes/catalogo.js';
 import { PoliticaDeSenha } from '../../../../domain/autenticacao/politica-de-senha.js';
+import { montarCopiaDoModelo } from '../../../../composicao/plano-de-contas.js';
 import { HasherDeSenha } from '../../../seguranca/hasher-de-senha.js';
 import {
   banco,
@@ -25,6 +27,7 @@ const executor = new ExecutorDeSeed({
   hasher: new HasherDeSenha(),
   politica: new PoliticaDeSenha(),
   repositorio: new RepositorioDoSeed(),
+  planoDeContas: montarCopiaDoModelo(),
 });
 
 interface Retrato {
@@ -33,6 +36,7 @@ interface Retrato {
   readonly grupos: { id: string; titular: string | null; status: string }[];
   readonly vinculos: { organizacaoId: string; papel: string; status: string }[];
   readonly gestores: { grupoId: string; papel: string; status: string }[];
+  readonly planosDeContas: { organizacaoId: string; linhas: number; categorias: number }[];
 }
 
 /** Só as linhas do seed (chaves naturais): o banco de teste é dividido com os outros arquivos. */
@@ -62,7 +66,15 @@ async function retratar(): Promise<Retrato> {
       where: { usuarioId: { in: ids } },
       select: { grupoId: true, papel: true, status: true },
     });
+    const planosDeContas = await Promise.all(
+      empresas.map(async (e) => ({
+        organizacaoId: e.id,
+        linhas: await tx.linhaDre.count({ where: { organizacaoId: e.id } }),
+        categorias: await tx.categoria.count({ where: { organizacaoId: e.id } }),
+      })),
+    );
     return {
+      planosDeContas,
       usuarios: usuarios.map((u) => ({
         email: u.email,
         senhaHash: u.senhaHash,
@@ -125,6 +137,15 @@ describe('ExecutorDeSeed', () => {
     expect(depoisDaSegunda.gestores).toEqual([
       { grupoId: grupo?.id, papel: 'gestor_grupo', status: 'ativo' },
     ]);
+  });
+
+  it('S3.3: cada empresa recebe a cópia do modelo uma vez só (12 linhas e 82 categorias)', () => {
+    expect(primeira.planosDeContasCopiados).toBe(DOCUMENTOS.length);
+    expect(segunda.planosDeContasCopiados).toBe(0);
+    expect(depoisDaSegunda.planosDeContas).toHaveLength(DOCUMENTOS.length);
+    for (const plano of depoisDaSegunda.planosDeContas) {
+      expect(plano).toMatchObject({ linhas: 12, categorias: 82 });
+    }
   });
 
   it('a titular tem os 5 papéis, um usuário cada; todo vínculo está ativo', () => {

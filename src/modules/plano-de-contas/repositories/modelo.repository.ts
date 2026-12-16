@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import {
-  type CategoriaDoModelo,
   type EntradaDoModelo,
   SINAIS_DE_LINHA_DRE,
   TIPOS_DE_LINHA_DRE,
@@ -10,6 +9,7 @@ import type { ModeloDoPlanoDeContas } from '../../../domain/plano-de-contas/mode
 import { NATUREZAS } from '../../../domain/plano-de-contas/natureza.js';
 import type { Tx } from '../../../infra/db/banco.js';
 import { novoUuidV7 } from '../../../infra/ids/uuid-v7.js';
+import { categoriaParaGravar } from './categoria-para-gravar.js';
 
 /**
  * Chave da trava do modelo: `pg_advisory_xact_lock(hashtext(TRAVA_DO_MODELO), 0)`. A troca (S3.2)
@@ -41,42 +41,6 @@ const ModeloGravado = z.object({
 });
 const Linhas = z.array(z.object({ modelo: ModeloGravado }));
 
-function idDe(ids: ReadonlyMap<string, string>, codigo: string | null): string | null {
-  return codigo === null ? null : (ids.get(codigo) ?? null);
-}
-
-/** O id gerado para a categoria; sem ele, o mapa e a ordem de gravação divergiram (erro interno). */
-function idObrigatorio(ids: ReadonlyMap<string, string>, codigo: string): string {
-  const id = ids.get(codigo);
-  if (id === undefined) throw new Error(`Categoria ${codigo} sem id gerado para gravar o modelo`);
-  return id;
-}
-
-function categoriaParaGravar(
-  categoria: CategoriaDoModelo,
-  ids: { readonly categorias: ReadonlyMap<string, string>; readonly linhas: ReadonlyMap<string, string> },
-): {
-  id: string;
-  codigo: string;
-  nome: string;
-  paiId: string | null;
-  natureza: string;
-  linhaDreId: string | null;
-  analitica: boolean;
-  funcao: string | null;
-} {
-  return {
-    id: idObrigatorio(ids.categorias, categoria.codigo),
-    codigo: categoria.codigo,
-    nome: categoria.nome,
-    paiId: idDe(ids.categorias, categoria.paiCodigo),
-    natureza: categoria.natureza,
-    linhaDreId: idDe(ids.linhas, categoria.linhaDreCodigo),
-    analitica: categoria.analitica,
-    funcao: categoria.funcao,
-  };
-}
-
 /**
  * `modelo_linhas_dre` e `modelo_categorias`, sempre em `comAdmin` (o RLS só deixa a plataforma e o
  * sistema lerem e gravarem). Sem UPDATE: trocar o modelo é apagar e inserir (GRANT sem UPDATE).
@@ -85,6 +49,14 @@ export class ModeloRepository {
   /** Trava exclusiva do modelo até o fim da transação. */
   async travar(tx: Tx): Promise<void> {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${TRAVA_DO_MODELO}), 0)`;
+  }
+
+  /**
+   * Trava compartilhada, com a mesma chave, até o fim da transação: várias cópias para empresas
+   * correm juntas, mas nenhuma vê a troca do modelo pela metade (a troca espera, ou a cópia espera).
+   */
+  async travarParaCopiar(tx: Tx): Promise<void> {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(hashtext(${TRAVA_DO_MODELO}), 0)`;
   }
 
   /**

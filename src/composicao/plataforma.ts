@@ -30,6 +30,7 @@ import type { ControllersPlataforma } from '../modules/plataforma/plataforma.rou
 import { montarAssinaturasDaPlataforma } from './assinaturas.js';
 import type { Base } from './base.js';
 import { montarConvidador } from './equipe.js';
+import { montarCopiaDoModelo } from './plano-de-contas.js';
 
 function montarPlanos(base: Pick<Base, 'banco'>): PlataformaPlanosController {
   const service = new PlanosService({
@@ -51,6 +52,7 @@ function montarOrganizacoesDaPlataforma(
     organizacoes: new OrganizacoesDaPlataformaRepository(),
     convidador: montarConvidador(),
     sessoes,
+    planoDeContas: montarCopiaDoModelo(),
     mapper: new OrganizacaoDaPlataformaMapper(),
     auditor: new Auditor(),
   });
@@ -87,7 +89,8 @@ function montarSuporte(base: Pick<Base, 'banco'>): PlataformaSuporteController {
 
 /**
  * /plataforma: planos (S2.3), empresas e grupos (S2.4b), suporte (S2.9). A suspensão da empresa derruba as sessões
- * pelo service do auth; o convite do primeiro admin, pelo convidador da equipe.
+ * pelo service do auth; o convite do primeiro admin, pelo convidador da equipe; a cópia do plano de
+ * contas da empresa que passa a existir, pelo service do plano-de-contas (S3.3).
  */
 export function montarPlataforma(base: Pick<Base, 'banco'>, sessoes: SessoesService): ControllersPlataforma {
   return {

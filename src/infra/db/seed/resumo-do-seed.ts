@@ -13,6 +13,8 @@ export interface ResumoDoSeed {
   readonly vinculosDeGrupoCriados: number;
   /** Planos da plataforma (S2.3, provisórios da P-01). */
   readonly planos: readonly { readonly codigo: string; readonly situacao: Situacao }[];
+  /** Empresas que receberam agora a cópia do modelo do plano de contas (S3.3). */
+  readonly planosDeContasCopiados: number;
 }
 
 /** Texto do resumo para o terminal. Nunca leva senha, hash nem documento. */
@@ -28,6 +30,7 @@ export function formatarResumo(resumo: ResumoDoSeed): string {
     `Vínculos com grupo criados agora: ${String(resumo.vinculosDeGrupoCriados)}`,
     'Planos (provisórios, P-01):',
     ...resumo.planos.map((p) => `  - ${p.codigo} (${p.situacao})`),
+    `Planos de contas copiados do modelo agora: ${String(resumo.planosDeContasCopiados)}`,
   ];
   return `${linhas.join('\n')}\n`;
 }
