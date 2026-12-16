@@ -9,6 +9,7 @@ import { montarNotificacoes } from './composicao/notificacoes.js';
 import { type MiddlewaresContainer, montarMiddlewares } from './composicao/middlewares.js';
 import { montarOrganizacoes } from './composicao/organizacoes.js';
 import { montarPlataforma } from './composicao/plataforma.js';
+import { montarModeloDaPlataforma } from './composicao/plano-de-contas.js';
 import { montarSaude } from './composicao/saude.js';
 import { montarSenha } from './composicao/senha.js';
 import type { Env } from './config/env.js';
@@ -23,6 +24,7 @@ import type { EquipeController } from './modules/equipe/controllers/equipe.contr
 import type { NotificacoesController } from './modules/notificacoes/controllers/notificacoes.controller.js';
 import type { OrganizacaoController } from './modules/organizacoes/controllers/organizacao.controller.js';
 import type { ControllersPlataforma } from './modules/plataforma/plataforma.routes.js';
+import type { ModeloDaPlataformaController } from './modules/plano-de-contas/controllers/modelo-da-plataforma.controller.js';
 import type { SaudeController } from './modules/saude/controllers/saude.controller.js';
 
 /** Tudo que a API usa, montado uma única vez. O worker monta só a `Base` (`src/worker.ts`). */
@@ -52,6 +54,8 @@ export interface Container extends Base {
     readonly notificacoes: NotificacoesController;
     /** Trilha de auditoria da plataforma (S2.9). */
     readonly auditoria: PlataformaAuditoriaController;
+    /** Modelo Zanart do plano de contas e da DRE (S3.2). */
+    readonly modeloPlanoDeContas: ModeloDaPlataformaController;
   };
   readonly middlewares: MiddlewaresContainer;
 }
@@ -76,6 +80,7 @@ export function montarContainer(env: Env): Container {
       arquivos: montarArquivos(base, montarArmazenamento(env)),
       notificacoes: montarNotificacoes(base),
       auditoria: montarAuditoria(base),
+      modeloPlanoDeContas: montarModeloDaPlataforma(base),
     },
     middlewares: montarMiddlewares(base, auth, redis),
   };

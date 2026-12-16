@@ -39,6 +39,9 @@
       "name": "Plataforma: suporte"
     },
     {
+      "name": "Plataforma: modelo do plano de contas"
+    },
+    {
       "name": "Arquivos"
     },
     {
@@ -15034,6 +15037,687 @@
             "description": "Regra de negócio recusou (regra_violada e códigos específicos). Códigos desta rota: justificativa_obrigatoria",
             "x-codigos": [
               "justificativa_obrigatoria"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas (limite_excedido). Códigos desta rota: limite_excedido",
+            "x-codigos": [
+              "limite_excedido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro interno (erro_interno); o detalhe fica no log com o requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/plataforma/modelo-plano-de-contas": {
+      "get": {
+        "operationId": "plataforma.modeloPlanoDeContas.obter",
+        "tags": [
+          "Plataforma: modelo do plano de contas"
+        ],
+        "summary": "O modelo que toda empresa nova recebe: linhas da DRE (por ordem) e categorias (por código), ligadas pelo código, com a versao (SHA-256 do conteúdo) para o PUT",
+        "security": [
+          {
+            "cookieSessao": []
+          }
+        ],
+        "x-somente-admin-plataforma": true,
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "object",
+                      "properties": {
+                        "versao": {
+                          "type": "string",
+                          "description": "SHA-256 (hex) do conteúdo; enviada de volta no PUT (trava otimista)"
+                        },
+                        "linhas": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "codigo": {
+                                "type": "string"
+                              },
+                              "nome": {
+                                "type": "string"
+                              },
+                              "ordem": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "tipo": {
+                                "type": "string",
+                                "enum": [
+                                  "soma",
+                                  "subtotal"
+                                ]
+                              },
+                              "sinal": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "positivo",
+                                      "negativo",
+                                      "misto"
+                                    ]
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "null na linha subtotal"
+                              }
+                            },
+                            "required": [
+                              "codigo",
+                              "nome",
+                              "ordem",
+                              "tipo",
+                              "sinal"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "Linhas da DRE por ordem"
+                        },
+                        "categorias": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "codigo": {
+                                "type": "string"
+                              },
+                              "nome": {
+                                "type": "string"
+                              },
+                              "paiCodigo": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "natureza": {
+                                "type": "string",
+                                "enum": [
+                                  "receita",
+                                  "deducao",
+                                  "custo",
+                                  "despesa",
+                                  "financeira",
+                                  "imposto_lucro",
+                                  "patrimonial"
+                                ]
+                              },
+                              "analitica": {
+                                "type": "boolean"
+                              },
+                              "linhaDreCodigo": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "funcao": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "juros_recebidos",
+                                      "multa_recebida",
+                                      "desconto_obtido",
+                                      "juros_pagos",
+                                      "multa_paga",
+                                      "desconto_concedido",
+                                      "taxa_provedor",
+                                      "emprestimo_intragrupo_concedido",
+                                      "emprestimo_intragrupo_tomado",
+                                      "juros_intragrupo_recebidos",
+                                      "juros_intragrupo_pagos"
+                                    ]
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "codigo",
+                              "nome",
+                              "paiCodigo",
+                              "natureza",
+                              "analitica",
+                              "linhaDreCodigo",
+                              "funcao"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "Categorias por código"
+                        }
+                      },
+                      "required": [
+                        "versao",
+                        "linhas",
+                        "categorias"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou sessão expirada (nao_autenticado). Códigos desta rota: nao_autenticado, sessao_invalida",
+            "x-codigos": [
+              "nao_autenticado",
+              "sessao_invalida"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão (sem_permissao, csrf_invalido, sem_organizacao_ativa, modulo_inativo e códigos específicos). Códigos desta rota: somente_admin_plataforma, segundo_fator_nao_cadastrado, segundo_fator_exigido",
+            "x-codigos": [
+              "somente_admin_plataforma",
+              "segundo_fator_nao_cadastrado",
+              "segundo_fator_exigido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas (limite_excedido). Códigos desta rota: limite_excedido",
+            "x-codigos": [
+              "limite_excedido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro interno (erro_interno); o detalhe fica no log com o requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "plataforma.modeloPlanoDeContas.trocar",
+        "tags": [
+          "Plataforma: modelo do plano de contas"
+        ],
+        "summary": "Troca o modelo inteiro (apaga e regrava) com a versao lida no GET (senão 409 estado_alterado, detalhes.versao). Mesmo conteúdo: devolve o atual sem gravar. Regras entre itens: 422 modelo_invalido com detalhes.problemas [{ regra, codigo }] (até 100), regra em codigo_repetido, ordem_repetida, pai_inexistente, pai_analitico, natureza_diferente_do_pai, ciclo, profundidade_excedida, linha_inexistente, linha_nao_soma, linha_dre_obrigatoria, linha_dre_proibida, linha_soma_ausente, funcao_repetida, funcao_em_sintetica, funcao_natureza_incompativel, funcao_ausente; codigo é o do item, o nome da função em funcao_ausente e null em linha_soma_ausente. Não mexe nas empresas existentes. Auditado em plataforma.modelo_plano_de_contas.trocado (antes e depois com o conteúdo inteiro)",
+        "security": [
+          {
+            "cookieSessao": [],
+            "csrf": []
+          }
+        ],
+        "x-idempotente": true,
+        "x-somente-admin-plataforma": true,
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Chave única por ação (8 a 100 caracteres). Repetir com o mesmo corpo devolve a mesma resposta; com corpo diferente, 409 idempotencia_conflito.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 100
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "versao": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$",
+                    "description": "Versão lida no GET (trava otimista)"
+                  },
+                  "linhas": {
+                    "minItems": 1,
+                    "maxItems": 30,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "codigo": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$"
+                        },
+                        "nome": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 100,
+                          "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                        },
+                        "ordem": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 999,
+                          "description": "Posição na DRE, única entre as linhas"
+                        },
+                        "tipo": {
+                          "type": "string",
+                          "enum": [
+                            "soma",
+                            "subtotal"
+                          ],
+                          "description": "soma recebe categorias; subtotal é calculada"
+                        },
+                        "sinal": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "positivo",
+                                "negativo",
+                                "misto"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Obrigatório na linha soma; null na subtotal"
+                        }
+                      },
+                      "required": [
+                        "codigo",
+                        "nome",
+                        "ordem",
+                        "tipo",
+                        "sinal"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "categorias": {
+                    "minItems": 1,
+                    "maxItems": 200,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "codigo": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$"
+                        },
+                        "nome": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 100,
+                          "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                        },
+                        "paiCodigo": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Código da categoria pai (sintética, mesma natureza); null na raiz"
+                        },
+                        "natureza": {
+                          "type": "string",
+                          "enum": [
+                            "receita",
+                            "deducao",
+                            "custo",
+                            "despesa",
+                            "financeira",
+                            "imposto_lucro",
+                            "patrimonial"
+                          ]
+                        },
+                        "analitica": {
+                          "type": "boolean",
+                          "description": "Analítica recebe lançamentos; sintética só agrupa"
+                        },
+                        "linhaDreCodigo": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Linha soma da DRE: obrigatória na analítica não patrimonial; null na sintética e na patrimonial"
+                        },
+                        "funcao": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "juros_recebidos",
+                                "multa_recebida",
+                                "desconto_obtido",
+                                "juros_pagos",
+                                "multa_paga",
+                                "desconto_concedido",
+                                "taxa_provedor",
+                                "emprestimo_intragrupo_concedido",
+                                "emprestimo_intragrupo_tomado",
+                                "juros_intragrupo_recebidos",
+                                "juros_intragrupo_pagos"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Papel fixo nos lançamentos automáticos; só em analítica, uma categoria por função"
+                        }
+                      },
+                      "required": [
+                        "codigo",
+                        "nome",
+                        "paiCodigo",
+                        "natureza",
+                        "analitica",
+                        "linhaDreCodigo",
+                        "funcao"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "versao",
+                  "linhas",
+                  "categorias"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "object",
+                      "properties": {
+                        "versao": {
+                          "type": "string",
+                          "description": "SHA-256 (hex) do conteúdo; enviada de volta no PUT (trava otimista)"
+                        },
+                        "linhas": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "codigo": {
+                                "type": "string"
+                              },
+                              "nome": {
+                                "type": "string"
+                              },
+                              "ordem": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "tipo": {
+                                "type": "string",
+                                "enum": [
+                                  "soma",
+                                  "subtotal"
+                                ]
+                              },
+                              "sinal": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "positivo",
+                                      "negativo",
+                                      "misto"
+                                    ]
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "null na linha subtotal"
+                              }
+                            },
+                            "required": [
+                              "codigo",
+                              "nome",
+                              "ordem",
+                              "tipo",
+                              "sinal"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "Linhas da DRE por ordem"
+                        },
+                        "categorias": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "codigo": {
+                                "type": "string"
+                              },
+                              "nome": {
+                                "type": "string"
+                              },
+                              "paiCodigo": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "natureza": {
+                                "type": "string",
+                                "enum": [
+                                  "receita",
+                                  "deducao",
+                                  "custo",
+                                  "despesa",
+                                  "financeira",
+                                  "imposto_lucro",
+                                  "patrimonial"
+                                ]
+                              },
+                              "analitica": {
+                                "type": "boolean"
+                              },
+                              "linhaDreCodigo": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "funcao": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "juros_recebidos",
+                                      "multa_recebida",
+                                      "desconto_obtido",
+                                      "juros_pagos",
+                                      "multa_paga",
+                                      "desconto_concedido",
+                                      "taxa_provedor",
+                                      "emprestimo_intragrupo_concedido",
+                                      "emprestimo_intragrupo_tomado",
+                                      "juros_intragrupo_recebidos",
+                                      "juros_intragrupo_pagos"
+                                    ]
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "codigo",
+                              "nome",
+                              "paiCodigo",
+                              "natureza",
+                              "analitica",
+                              "linhaDreCodigo",
+                              "funcao"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "Categorias por código"
+                        }
+                      },
+                      "required": [
+                        "versao",
+                        "linhas",
+                        "categorias"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos (validacao, json_invalido). Códigos desta rota: validacao, idempotency_key_obrigatoria",
+            "x-codigos": [
+              "validacao",
+              "idempotency_key_obrigatoria"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou sessão expirada (nao_autenticado). Códigos desta rota: nao_autenticado, sessao_invalida",
+            "x-codigos": [
+              "nao_autenticado",
+              "sessao_invalida"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão (sem_permissao, csrf_invalido, sem_organizacao_ativa, modulo_inativo e códigos específicos). Códigos desta rota: somente_admin_plataforma, segundo_fator_nao_cadastrado, segundo_fator_exigido, csrf_invalido",
+            "x-codigos": [
+              "somente_admin_plataforma",
+              "segundo_fator_nao_cadastrado",
+              "segundo_fator_exigido",
+              "csrf_invalido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Estado alterado por outra requisição ou chave de idempotência reutilizada. Códigos desta rota: estado_alterado, requisicao_em_andamento, idempotencia_conflito",
+            "x-codigos": [
+              "estado_alterado",
+              "requisicao_em_andamento",
+              "idempotencia_conflito"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra de negócio recusou (regra_violada e códigos específicos). Códigos desta rota: modelo_invalido",
+            "x-codigos": [
+              "modelo_invalido"
             ],
             "content": {
               "application/json": {

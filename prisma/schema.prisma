@@ -484,6 +484,9 @@ model ModeloCategoria {
   natureza   String
   linhaDreId String?           @map("linha_dre_id") @db.Uuid
   analitica  Boolean
+  /// Papel fixo usado pelos lançamentos automáticos (juros, multa, desconto, taxa, intragrupo; D44).
+  /// Lista fechada no CHECK; só em analítica; uma categoria por função no modelo.
+  funcao     String?           @unique(map: "modelo_categorias_funcao_uk")
   createdAt  DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
   pai        ModeloCategoria?  @relation("modelo_categorias_arvore", fields: [paiId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "modelo_categorias_pai_fk")
   filhas     ModeloCategoria[] @relation("modelo_categorias_arvore")
@@ -529,6 +532,9 @@ model Categoria {
   natureza      String
   linhaDreId    String?     @map("linha_dre_id") @db.Uuid
   analitica     Boolean
+  /// Papel fixo (D44), copiado do modelo; uma categoria por função na empresa. Reatribuir é ação
+  /// auditada (S3.5).
+  funcao        String?
   ativo         Boolean     @default(true)
   versao        Int         @default(1)
   createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -542,6 +548,8 @@ model Categoria {
   @@unique([organizacaoId, id], map: "categorias_organizacao_id_uk")
   /// Vale também para as inativas.
   @@unique([organizacaoId, codigo], map: "categorias_codigo_uk")
+  /// Uma categoria por função na empresa (NULLs distintos: sem função não conflita).
+  @@unique([organizacaoId, funcao], map: "categorias_funcao_uk")
   @@index([organizacaoId, paiId], map: "categorias_pai_ix")
   @@index([organizacaoId, linhaDreId], map: "categorias_linha_dre_ix", where: raw("(linha_dre_id IS NOT NULL)"))
   @@map("categorias")

@@ -17,6 +17,7 @@ import { rotasEquipe } from './modules/equipe/equipe.routes.js';
 import { rotasNotificacoes } from './modules/notificacoes/notificacoes.routes.js';
 import { rotasOrganizacao } from './modules/organizacoes/organizacoes.routes.js';
 import { type MiddlewaresPlataforma, rotasPlataforma } from './modules/plataforma/plataforma.routes.js';
+import { rotasModeloDaPlataforma } from './modules/plano-de-contas/plano-de-contas.routes.js';
 import { rotasSaude } from './modules/saude/saude.routes.js';
 
 const LIMITE_CORPO = '100kb';
@@ -59,6 +60,10 @@ export class App {
       .use(
         '/plataforma/auditoria',
         rotasAuditoriaDaPlataforma(controllers.auditoria, this.middlewaresDaPlataforma()),
+      )
+      .use(
+        '/plataforma/modelo-plano-de-contas',
+        rotasModeloDaPlataforma(controllers.modeloPlanoDeContas, this.middlewaresDaPlataforma()),
       )
       .use(
         '/plataforma',

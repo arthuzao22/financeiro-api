@@ -274,7 +274,16 @@ describe('cadastros: RLS e GRANTs das tabelas da empresa (zflow_app)', () => {
   });
 });
 
+/** Códigos que o cenário dá às linhas e categorias de teste (`randomUUID`): o modelo real não os usa. */
+const CODIGO_DE_TESTE = '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$';
+
 describe('cadastros: modelo Zanart (modelo_linhas_dre e modelo_categorias)', () => {
+  // O modelo é global (S3.2 lê e troca o modelo inteiro): tira o que estes testes gravaram nele.
+  afterAll(async () => {
+    await dono.query(`delete from modelo_categorias where codigo ~ $1`, [CODIGO_DE_TESTE]);
+    await dono.query(`delete from modelo_linhas_dre where codigo ~ $1`, [CODIGO_DE_TESTE]);
+  });
+
   it('a empresa não lê o modelo (0 linhas), não grava nem apaga', async () => {
     const comoEmpresa = { organizacaoId: await criarEmpresa() };
     const linha = await inserirLinhaDoModelo();
