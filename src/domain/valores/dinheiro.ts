@@ -81,6 +81,23 @@ export class Dinheiro {
   }
 
   /**
+   * Aplica o percentual na fração `dias / diasDoPeriodo` (juros simples pró-rata, D50 c) com UMA
+   * rodada de arredondamento meio-para-par: centavos × unidades × dias ÷ (1.000.000 × diasDoPeriodo).
+   * 1% ao mês por 1 dia sobre 33333 = 11; sobre 4500 = 2 (1,5 vai ao par).
+   *
+   * `dias` inteiro ≥ 0 e `diasDoPeriodo` inteiro > 0 chegam já calculados pelo domínio: violação é
+   * erro de programação (`Error`, 500).
+   */
+  aplicarProRata(percentual: Percentual, dias: number, diasDoPeriodo: number): Dinheiro {
+    if (!Number.isSafeInteger(dias) || dias < 0) throw new Error('aplicarProRata: dias inválidos.');
+    if (!Number.isSafeInteger(diasDoPeriodo) || diasDoPeriodo < 1) {
+      throw new Error('aplicarProRata: período inválido.');
+    }
+    const numerador = this.centavos * percentual.unidades * BigInt(dias);
+    return new Dinheiro(dividirMeioParaPar(numerador, UNIDADES_POR_CEM_POR_CENTO * BigInt(diasDoPeriodo)));
+  }
+
+  /**
    * Divide em `partes` (RN-06): cada parte recebe a divisão truncada e a última leva todo o resto.
    * 200 / 3 = [66, 66, 68]. A soma das partes é sempre o total.
    *

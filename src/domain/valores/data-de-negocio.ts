@@ -1,11 +1,13 @@
 import { ErroValidacao } from '../../shared/errors/index.js';
-import { diasNoMes, MESES_NO_ANO } from './calendario.js';
+import { camposDoDiaJuliano, diaJuliano, diasNoMes, MESES_NO_ANO } from './calendario.js';
 
 const CODIGO_ERRO = 'data_invalida';
 const FORMATO = /^(\d{4})-(\d{2})-(\d{2})$/;
 const TAMANHO_ANO = 4;
 const TAMANHO_MES_DIA = 2;
 const ANO_MAXIMO = 9999;
+/** Dias de 0001-01-01 a 9999-12-31: um salto maior sempre sai da faixa. */
+const MAXIMO_DE_DIAS_NA_FAIXA = 3_652_058;
 
 /** Fuso usado quando a organização não define outro. */
 export const FUSO_PADRAO = 'America/Sao_Paulo';
@@ -15,6 +17,10 @@ const GRAFIA_IANA = /^[A-Z][A-Za-z_]*(?:\/[A-Z][A-Za-z0-9_+-]*)*$/;
 
 /** Um formatador por fuso (criar `Intl.DateTimeFormat` é caro); só fusos válidos entram. */
 const FORMATADORES = new Map<string, Intl.DateTimeFormat>();
+
+/** Dias da semana a partir do domingo. */
+export const DIAS_DA_SEMANA = ['domingo', 'segunda', 'terca', 'quarta', 'quinta', 'sexta', 'sabado'] as const;
+export type DiaDaSemana = (typeof DIAS_DA_SEMANA)[number];
 
 /**
  * Data de negócio sem hora ("AAAA-MM-DD"): vencimento, competência, data efetiva. Imutável.
@@ -99,28 +105,37 @@ export class DataDeNegocio {
   }
 
   /**
-   * A data `dias` dias depois (negativo: antes), atravessando meses e anos pelo calendário em
-   * inteiros (sem `Date`). Fora de 0001-01-01..9999-12-31 → `data_invalida`.
+   * A data `dias` dias depois (negativo: antes), pelo dia juliano em inteiros (sem `Date`, sem laço
+   * dia a dia). Fora de 0001-01-01..9999-12-31 → `data_invalida`.
    */
   somarDias(dias: number): DataDeNegocio {
-    if (!Number.isInteger(dias)) throw new ErroValidacao(CODIGO_ERRO);
-    const passo = (data: DataDeNegocio): DataDeNegocio =>
-      dias > 0 ? data.diaSeguinte() : data.diaAnterior();
-    return Array.from({ length: Math.abs(dias) }).reduce<DataDeNegocio>(passo, this);
+    if (!Number.isSafeInteger(dias) || Math.abs(dias) > MAXIMO_DE_DIAS_NA_FAIXA) {
+      throw new ErroValidacao(CODIGO_ERRO);
+    }
+    const campos = camposDoDiaJuliano(diaJuliano(this) + dias);
+    return DataDeNegocio.deCampos(campos.ano, campos.mes, campos.dia);
   }
 
-  private diaSeguinte(): DataDeNegocio {
-    const ultimo = diasNoMes(this.ano, this.mes);
-    if (this.dia < ultimo) return DataDeNegocio.deCampos(this.ano, this.mes, this.dia + 1);
-    if (this.mes < MESES_NO_ANO) return DataDeNegocio.deCampos(this.ano, this.mes + 1, 1);
-    return DataDeNegocio.deCampos(this.ano + 1, 1, 1);
+  /**
+   * A data `meses` meses depois (negativo: antes), no mesmo dia, limitado ao último dia do mês de
+   * chegada (31/01 + 1 → 28/02). Fora da faixa → `data_invalida`.
+   */
+  somarMeses(meses: number): DataDeNegocio {
+    if (!Number.isSafeInteger(meses)) throw new ErroValidacao(CODIGO_ERRO);
+    const indice = this.ano * MESES_NO_ANO + (this.mes - 1) + meses;
+    const ano = Math.floor(indice / MESES_NO_ANO);
+    const mes = indice - ano * MESES_NO_ANO + 1;
+    return DataDeNegocio.deCampos(ano, mes, Math.min(this.dia, diasNoMes(ano, mes)));
   }
 
-  private diaAnterior(): DataDeNegocio {
-    if (this.dia > 1) return DataDeNegocio.deCampos(this.ano, this.mes, this.dia - 1);
-    const anterior = this.mes - 1;
-    if (anterior >= 1) return DataDeNegocio.deCampos(this.ano, anterior, diasNoMes(this.ano, anterior));
-    return DataDeNegocio.deCampos(this.ano - 1, MESES_NO_ANO, diasNoMes(this.ano - 1, MESES_NO_ANO));
+  /** Dias corridos desta data até `outra` (negativo se `outra` for antes). */
+  diasAte(outra: DataDeNegocio): number {
+    return diaJuliano(outra) - diaJuliano(this);
+  }
+
+  /** Dia da semana pelo dia juliano (o dia juliano 0 caiu numa segunda-feira). */
+  diaDaSemana(): DiaDaSemana {
+    return DIAS_DA_SEMANA[(diaJuliano(this) + 1) % DIAS_DA_SEMANA.length] ?? 'domingo';
   }
 
   igual(outra: DataDeNegocio): boolean {
