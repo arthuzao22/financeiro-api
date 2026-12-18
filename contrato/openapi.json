@@ -15158,6 +15158,421 @@
       }
     },
     "/titulos": {
+      "get": {
+        "operationId": "titulos.listar",
+        "tags": [
+          "Títulos"
+        ],
+        "summary": "Títulos a pagar e a receber da empresa ativa, do mais novo ao mais antigo (pelo id), por cursor. Filtros combinados com E: tipo; situacao (padrão nao_cancelados; um status ou todos); vencidos (true: alguma parcela aberta ou parcial vencida antes de hoje no fuso da empresa; false: nenhuma, inclui liquidados); vencimentoDe/vencimentoAte (alguma parcela não cancelada vence no intervalo, inclusivo; no título cancelado, qualquer parcela); competenciaDe/competenciaAte (\"AAAA-MM\", inclusivos); pessoaId; categoriaId e centroDeCustoId (alguma linha do rateio, id exato, sem as filhas); busca (literal, sem curingas, na descrição, no número do documento e no nome ou nome fantasia da pessoa). Os valores são sempre do título inteiro: o período escolhe títulos, não recorta valores (para \"quanto vence em X\", use GET /parcelas). valorBaixado é o principal baixado, não o valor pago; são obrigações, não caixa (RN-01, RN-03). Títulos aguardando aprovação e rejeitados entram (ainda são obrigação). Cada título traz valor, baixado, saldo, parcelas (não canceladas) e liquidadas, próximo vencimento (o menor entre as abertas e parciais, pode ser passado), vencido e acoesPermitidas.",
+        "security": [
+          {
+            "cookieSessao": []
+          }
+        ],
+        "x-permissao": "titulos.ver",
+        "x-modulo": "contas_a_pagar",
+        "x-regras": [
+          "RN-01",
+          "RN-06"
+        ],
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "limite",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            }
+          },
+          {
+            "name": "tipo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pagar",
+                "receber"
+              ]
+            }
+          },
+          {
+            "name": "situacao",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": "nao_cancelados",
+              "description": "Um status, nao_cancelados (padrão: todos menos cancelado) ou todos",
+              "type": "string",
+              "enum": [
+                "aguardando_aprovacao",
+                "aberto",
+                "rejeitado",
+                "liquidado",
+                "cancelado",
+                "nao_cancelados",
+                "todos"
+              ]
+            }
+          },
+          {
+            "name": "vencidos",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "true: alguma parcela aberta ou parcial vencida antes de hoje (fuso da empresa); false: nenhuma (inclui liquidados)",
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          },
+          {
+            "name": "vencimentoDe",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "Alguma parcela (não cancelada; no título cancelado, qualquer uma) vence a partir desta data",
+              "type": "string",
+              "format": "date",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+            }
+          },
+          {
+            "name": "vencimentoAte",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "Alguma parcela vence até esta data (inclusive)",
+              "type": "string",
+              "format": "date",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+            }
+          },
+          {
+            "name": "competenciaDe",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "\"AAAA-MM\", inclusive",
+              "type": "string",
+              "pattern": "^(\\d{4})-(0[1-9]|1[0-2])$"
+            }
+          },
+          {
+            "name": "competenciaAte",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "\"AAAA-MM\", inclusive",
+              "type": "string",
+              "pattern": "^(\\d{4})-(0[1-9]|1[0-2])$"
+            }
+          },
+          {
+            "name": "pessoaId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "categoriaId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "Alguma linha do rateio nesta categoria (sem as filhas)",
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "centroDeCustoId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "Alguma linha do rateio neste centro de custo",
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "busca",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "Parte da descrição, do número do documento ou do nome (ou nome fantasia) da pessoa",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados",
+                    "meta"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "tipo": {
+                            "type": "string",
+                            "enum": [
+                              "pagar",
+                              "receber"
+                            ]
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "aguardando_aprovacao",
+                              "aberto",
+                              "rejeitado",
+                              "liquidado",
+                              "cancelado"
+                            ]
+                          },
+                          "pessoa": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "nome": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "nome"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "descricao": {
+                            "type": "string"
+                          },
+                          "documentoNumero": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "competencia": {
+                            "type": "string",
+                            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+                            "description": "\"AAAA-MM\""
+                          },
+                          "valorTotal": {
+                            "type": "string",
+                            "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                            "description": "Do título inteiro (o filtro de período não recorta)"
+                          },
+                          "valorBaixado": {
+                            "type": "string",
+                            "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                            "description": "Principal baixado das parcelas (não é o valor pago)"
+                          },
+                          "saldo": {
+                            "type": "string",
+                            "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                            "description": "Valor menos o baixado das parcelas não canceladas"
+                          },
+                          "quantidadeDeParcelas": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991,
+                            "description": "Parcelas não canceladas; no título cancelado, todas as dele"
+                          },
+                          "parcelasLiquidadas": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "proximoVencimento": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "Menor vencimento entre as parcelas aberta e parcial (pode ser passado); null sem elas"
+                          },
+                          "vencido": {
+                            "type": "boolean",
+                            "description": "Alguma parcela aberta ou parcial venceu antes de hoje (fuso da empresa)"
+                          },
+                          "criadoEm": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          },
+                          "versao": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "acoesPermitidas": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "editar",
+                                "reenviar",
+                                "cancelar"
+                              ]
+                            },
+                            "description": "editar (titulos.editar, sem baixa), reenviar (rejeitado) e cancelar (titulos.cancelar, sem baixa)"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "tipo",
+                          "status",
+                          "pessoa",
+                          "descricao",
+                          "documentoNumero",
+                          "competencia",
+                          "valorTotal",
+                          "valorBaixado",
+                          "saldo",
+                          "quantidadeDeParcelas",
+                          "parcelasLiquidadas",
+                          "proximoVencimento",
+                          "vencido",
+                          "criadoEm",
+                          "versao",
+                          "acoesPermitidas"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "meta": {
+                      "type": "object",
+                      "required": [
+                        "proximoCursor"
+                      ],
+                      "properties": {
+                        "proximoCursor": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "Repasse em ?cursor= para a próxima página"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos (validacao, json_invalido). Códigos desta rota: validacao, cursor_invalido",
+            "x-codigos": [
+              "validacao",
+              "cursor_invalido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou sessão expirada (nao_autenticado). Códigos desta rota: nao_autenticado, sessao_invalida",
+            "x-codigos": [
+              "nao_autenticado",
+              "sessao_invalida"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão (sem_permissao, csrf_invalido, sem_organizacao_ativa, modulo_inativo e códigos específicos). Códigos desta rota: sem_organizacao_ativa, sem_permissao",
+            "x-codigos": [
+              "sem_organizacao_ativa",
+              "sem_permissao"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas (limite_excedido). Códigos desta rota: limite_excedido",
+            "x-codigos": [
+              "limite_excedido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro interno (erro_interno); o detalhe fica no log com o requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        }
+      },
       "post": {
         "operationId": "titulos.criar",
         "tags": [
@@ -16023,6 +16438,1190 @@
             "x-codigos": [
               "limite_indisponivel"
             ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/titulos/totais": {
+      "get": {
+        "operationId": "titulos.totais",
+        "tags": [
+          "Títulos"
+        ],
+        "summary": "Totais dos títulos que passam nos mesmos filtros de GET /titulos (sem cursor nem limite), a pagar e a receber separados: quantidade, valorTotal, valorBaixado, saldo (das parcelas não canceladas) e saldoVencido (só das parcelas abertas e parciais vencidas antes de hoje, fuso da empresa). Centavos exatos, sem limite de dígitos; o tipo sem título vem zerado. Cancelados só entram com situacao cancelado ou todos (somam no valorTotal, saldo zero): sem cancelados, valorTotal = valorBaixado + saldo. Filtros combinados com E: tipo; situacao (padrão nao_cancelados; um status ou todos); vencidos (true: alguma parcela aberta ou parcial vencida antes de hoje no fuso da empresa; false: nenhuma, inclui liquidados); vencimentoDe/vencimentoAte (alguma parcela não cancelada vence no intervalo, inclusivo; no título cancelado, qualquer parcela); competenciaDe/competenciaAte (\"AAAA-MM\", inclusivos); pessoaId; categoriaId e centroDeCustoId (alguma linha do rateio, id exato, sem as filhas); busca (literal, sem curingas, na descrição, no número do documento e no nome ou nome fantasia da pessoa). Os valores são sempre do título inteiro: o período escolhe títulos, não recorta valores (para \"quanto vence em X\", use GET /parcelas). valorBaixado é o principal baixado, não o valor pago; são obrigações, não caixa (RN-01, RN-03). Títulos aguardando aprovação e rejeitados entram (ainda são obrigação).",
+        "security": [
+          {
+            "cookieSessao": []
+          }
+        ],
+        "x-permissao": "titulos.ver",
+        "x-modulo": "contas_a_pagar",
+        "x-regras": [
+          "RN-01",
+          "RN-06"
+        ],
+        "parameters": [
+          {
+            "name": "tipo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pagar",
+                "receber"
+              ]
+            }
+          },
+          {
+            "name": "situacao",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": "nao_cancelados",
+              "description": "Um status, nao_cancelados (padrão: todos menos cancelado) ou todos",
+              "type": "string",
+              "enum": [
+                "aguardando_aprovacao",
+                "aberto",
+                "rejeitado",
+                "liquidado",
+                "cancelado",
+                "nao_cancelados",
+                "todos"
+              ]
+            }
+          },
+          {
+            "name": "vencidos",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "true: alguma parcela aberta ou parcial vencida antes de hoje (fuso da empresa); false: nenhuma (inclui liquidados)",
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          },
+          {
+            "name": "vencimentoDe",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "Alguma parcela (não cancelada; no título cancelado, qualquer uma) vence a partir desta data",
+              "type": "string",
+              "format": "date",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+            }
+          },
+          {
+            "name": "vencimentoAte",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "Alguma parcela vence até esta data (inclusive)",
+              "type": "string",
+              "format": "date",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+            }
+          },
+          {
+            "name": "competenciaDe",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "\"AAAA-MM\", inclusive",
+              "type": "string",
+              "pattern": "^(\\d{4})-(0[1-9]|1[0-2])$"
+            }
+          },
+          {
+            "name": "competenciaAte",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "\"AAAA-MM\", inclusive",
+              "type": "string",
+              "pattern": "^(\\d{4})-(0[1-9]|1[0-2])$"
+            }
+          },
+          {
+            "name": "pessoaId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "categoriaId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "Alguma linha do rateio nesta categoria (sem as filhas)",
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "centroDeCustoId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "Alguma linha do rateio neste centro de custo",
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "busca",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "Parte da descrição, do número do documento ou do nome (ou nome fantasia) da pessoa",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "object",
+                      "properties": {
+                        "pagar": {
+                          "type": "object",
+                          "properties": {
+                            "quantidade": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991,
+                              "description": "Títulos que passam nos filtros"
+                            },
+                            "valorTotal": {
+                              "type": "string",
+                              "pattern": "^\\d+\\.\\d{2}$",
+                              "description": "Soma do valor dos títulos inteiros (cancelados inclusive, se filtrados)"
+                            },
+                            "valorBaixado": {
+                              "type": "string",
+                              "pattern": "^\\d+\\.\\d{2}$",
+                              "description": "Principal baixado (não é o valor pago)"
+                            },
+                            "saldo": {
+                              "type": "string",
+                              "pattern": "^\\d+\\.\\d{2}$",
+                              "description": "Valor menos o baixado das parcelas não canceladas"
+                            },
+                            "saldoVencido": {
+                              "type": "string",
+                              "pattern": "^\\d+\\.\\d{2}$",
+                              "description": "Saldo só das parcelas aberta e parcial vencidas antes de hoje"
+                            }
+                          },
+                          "required": [
+                            "quantidade",
+                            "valorTotal",
+                            "valorBaixado",
+                            "saldo",
+                            "saldoVencido"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "receber": {
+                          "type": "object",
+                          "properties": {
+                            "quantidade": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991,
+                              "description": "Títulos que passam nos filtros"
+                            },
+                            "valorTotal": {
+                              "type": "string",
+                              "pattern": "^\\d+\\.\\d{2}$",
+                              "description": "Soma do valor dos títulos inteiros (cancelados inclusive, se filtrados)"
+                            },
+                            "valorBaixado": {
+                              "type": "string",
+                              "pattern": "^\\d+\\.\\d{2}$",
+                              "description": "Principal baixado (não é o valor pago)"
+                            },
+                            "saldo": {
+                              "type": "string",
+                              "pattern": "^\\d+\\.\\d{2}$",
+                              "description": "Valor menos o baixado das parcelas não canceladas"
+                            },
+                            "saldoVencido": {
+                              "type": "string",
+                              "pattern": "^\\d+\\.\\d{2}$",
+                              "description": "Saldo só das parcelas aberta e parcial vencidas antes de hoje"
+                            }
+                          },
+                          "required": [
+                            "quantidade",
+                            "valorTotal",
+                            "valorBaixado",
+                            "saldo",
+                            "saldoVencido"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "pagar",
+                        "receber"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos (validacao, json_invalido). Códigos desta rota: validacao",
+            "x-codigos": [
+              "validacao"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou sessão expirada (nao_autenticado). Códigos desta rota: nao_autenticado, sessao_invalida",
+            "x-codigos": [
+              "nao_autenticado",
+              "sessao_invalida"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão (sem_permissao, csrf_invalido, sem_organizacao_ativa, modulo_inativo e códigos específicos). Códigos desta rota: sem_organizacao_ativa, sem_permissao",
+            "x-codigos": [
+              "sem_organizacao_ativa",
+              "sem_permissao"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas (limite_excedido). Códigos desta rota: limite_excedido",
+            "x-codigos": [
+              "limite_excedido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro interno (erro_interno); o detalhe fica no log com o requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/titulos/{id}": {
+      "get": {
+        "operationId": "titulos.obter",
+        "tags": [
+          "Títulos"
+        ],
+        "summary": "Um título da empresa ativa com parcelas (canceladas inclusive, por número), rateio e acoesPermitidas: o mesmo formato da criação. Título de outra empresa → 404 nao_encontrado.",
+        "security": [
+          {
+            "cookieSessao": []
+          }
+        ],
+        "x-permissao": "titulos.ver",
+        "x-modulo": "contas_a_pagar",
+        "x-regras": [
+          "RN-06"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "tipo": {
+                          "type": "string",
+                          "enum": [
+                            "pagar",
+                            "receber"
+                          ]
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "aguardando_aprovacao",
+                            "aberto",
+                            "rejeitado",
+                            "liquidado",
+                            "cancelado"
+                          ]
+                        },
+                        "pessoa": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "nome": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "nome"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "descricao": {
+                          "type": "string"
+                        },
+                        "documentoNumero": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "linhaDigitavel": {
+                          "description": "Só dígitos (47 bancário, 48 arrecadação)",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "competencia": {
+                          "type": "string",
+                          "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+                          "description": "\"AAAA-MM\""
+                        },
+                        "valorTotal": {
+                          "type": "string",
+                          "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                          "description": "String decimal sem sinal com 2 casas (ex.: \"1500.00\")"
+                        },
+                        "valorBaixado": {
+                          "type": "string",
+                          "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                          "description": "String decimal sem sinal com 2 casas (ex.: \"1500.00\")"
+                        },
+                        "saldo": {
+                          "type": "string",
+                          "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                          "description": "String decimal sem sinal com 2 casas (ex.: \"1500.00\")"
+                        },
+                        "parcelas": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "numero": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991,
+                                "description": "1 a N pela ordem do vencimento"
+                              },
+                              "valor": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                "description": "String decimal sem sinal com 2 casas (ex.: \"1500.00\")"
+                              },
+                              "valorBaixado": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                "description": "Principal baixado"
+                              },
+                              "saldo": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                "description": "valor − valorBaixado; \"0.00\" na cancelada"
+                              },
+                              "vencimento": {
+                                "type": "string",
+                                "format": "date",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                              },
+                              "vencida": {
+                                "type": "boolean",
+                                "description": "Aberta ou parcial com vencimento antes de hoje (fuso da empresa)"
+                              },
+                              "dataProgramada": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "date",
+                                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "contaPrevistaId": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "aberta",
+                                  "parcial",
+                                  "liquidada",
+                                  "cancelada"
+                                ]
+                              },
+                              "encargos": {
+                                "type": "object",
+                                "properties": {
+                                  "multa": {
+                                    "type": "string",
+                                    "pattern": "^(0|[1-9]\\d{0,2})\\.\\d{4}$",
+                                    "description": "Percentual com 4 casas (ex.: \"66.6667\")"
+                                  },
+                                  "jurosAoMes": {
+                                    "type": "string",
+                                    "pattern": "^(0|[1-9]\\d{0,2})\\.\\d{4}$",
+                                    "description": "Percentual com 4 casas (ex.: \"66.6667\")"
+                                  },
+                                  "desconto": {
+                                    "type": "string",
+                                    "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                    "description": "Desconto em valor fixo da parcela (\"0.00\" = sem desconto)"
+                                  },
+                                  "descontoAte": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "format": "date",
+                                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "multa",
+                                  "jurosAoMes",
+                                  "desconto",
+                                  "descontoAte"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "versao": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "numero",
+                              "valor",
+                              "valorBaixado",
+                              "saldo",
+                              "vencimento",
+                              "vencida",
+                              "dataProgramada",
+                              "contaPrevistaId",
+                              "status",
+                              "encargos",
+                              "versao"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "Canceladas inclusive, por número"
+                        },
+                        "rateio": {
+                          "type": "object",
+                          "properties": {
+                            "modo": {
+                              "type": "string",
+                              "enum": [
+                                "percentual",
+                                "valor"
+                              ]
+                            },
+                            "linhas": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "categoriaId": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  },
+                                  "centroDeCustoId": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "format": "uuid",
+                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "valor": {
+                                    "type": "string",
+                                    "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                    "description": "String decimal sem sinal com 2 casas (ex.: \"1500.00\")"
+                                  },
+                                  "percentual": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "pattern": "^(0|[1-9]\\d{0,2})\\.\\d{4}$",
+                                        "description": "Percentual com 4 casas (ex.: \"66.6667\")"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ],
+                                    "description": "Nulo no rateio por valor"
+                                  }
+                                },
+                                "required": [
+                                  "categoriaId",
+                                  "centroDeCustoId",
+                                  "valor",
+                                  "percentual"
+                                ],
+                                "additionalProperties": false
+                              }
+                            }
+                          },
+                          "required": [
+                            "modo",
+                            "linhas"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "aprovadoEm": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "date-time",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "canceladoMotivo": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "criadoPor": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "criadoEm": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "versao": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "acoesPermitidas": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "editar",
+                              "reenviar",
+                              "cancelar"
+                            ]
+                          },
+                          "description": "editar (titulos.editar, sem baixa), reenviar (rejeitado) e cancelar (titulos.cancelar, sem baixa)"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "tipo",
+                        "status",
+                        "pessoa",
+                        "descricao",
+                        "documentoNumero",
+                        "linhaDigitavel",
+                        "competencia",
+                        "valorTotal",
+                        "valorBaixado",
+                        "saldo",
+                        "parcelas",
+                        "rateio",
+                        "aprovadoEm",
+                        "canceladoMotivo",
+                        "criadoPor",
+                        "criadoEm",
+                        "versao",
+                        "acoesPermitidas"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos (validacao, json_invalido). Códigos desta rota: validacao",
+            "x-codigos": [
+              "validacao"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou sessão expirada (nao_autenticado). Códigos desta rota: nao_autenticado, sessao_invalida",
+            "x-codigos": [
+              "nao_autenticado",
+              "sessao_invalida"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão (sem_permissao, csrf_invalido, sem_organizacao_ativa, modulo_inativo e códigos específicos). Códigos desta rota: sem_organizacao_ativa, sem_permissao",
+            "x-codigos": [
+              "sem_organizacao_ativa",
+              "sem_permissao"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado, ou de outra empresa (nao_encontrado). Códigos desta rota: nao_encontrado",
+            "x-codigos": [
+              "nao_encontrado"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas (limite_excedido). Códigos desta rota: limite_excedido",
+            "x-codigos": [
+              "limite_excedido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro interno (erro_interno); o detalhe fica no log com o requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/parcelas": {
+      "get": {
+        "operationId": "parcelas.listar",
+        "tags": [
+          "Títulos"
+        ],
+        "summary": "Agenda por parcela da empresa ativa (a pagar e a receber), por vencimento e id, por cursor. situacao: em_aberto (padrão: aberta e parcial), um status ou todas. Filtros: tipo, pessoaId, vencimentoDe/vencimentoAte (inclusivos) ou janela, no \"hoje\" do fuso da empresa e sobre a data prevista (dataProgramada ou o vencimento): vencidas (vencimento antes de hoje), hoje (vence a partir de hoje e prevista até hoje) e semana (idem até o domingo; semana de segunda a domingo; contém hoje). Vencida nunca cai em hoje nem em semana. janela com vencimentoDe/vencimentoAte ou com situacao liquidada, cancelada ou todas → 400 validacao. Parcelas de títulos aguardando aprovação e rejeitados entram. Cada parcela traz valor, baixado (principal), saldo, vencida, dataPrevista e o essencial do título.",
+        "security": [
+          {
+            "cookieSessao": []
+          }
+        ],
+        "x-permissao": "titulos.ver",
+        "x-modulo": "contas_a_pagar",
+        "x-regras": [
+          "RN-01",
+          "RN-06"
+        ],
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "limite",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            }
+          },
+          {
+            "name": "tipo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pagar",
+                "receber"
+              ]
+            }
+          },
+          {
+            "name": "situacao",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": "em_aberto",
+              "description": "em_aberto (padrão: aberta e parcial), um status ou todas",
+              "type": "string",
+              "enum": [
+                "em_aberto",
+                "aberta",
+                "parcial",
+                "liquidada",
+                "cancelada",
+                "todas"
+              ]
+            }
+          },
+          {
+            "name": "janela",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "vencidas: vencimento antes de hoje; hoje: vence a partir de hoje e a data prevista (programada ou o vencimento) é até hoje; semana: idem até o domingo da semana corrente (segunda a domingo). Não combina com vencimentoDe/vencimentoAte nem com situação liquidada, cancelada ou todas (400)",
+              "type": "string",
+              "enum": [
+                "vencidas",
+                "hoje",
+                "semana"
+              ]
+            }
+          },
+          {
+            "name": "vencimentoDe",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "Vencimento a partir desta data (inclusive)",
+              "type": "string",
+              "format": "date",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+            }
+          },
+          {
+            "name": "vencimentoAte",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "Vencimento até esta data (inclusive)",
+              "type": "string",
+              "format": "date",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+            }
+          },
+          {
+            "name": "pessoaId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados",
+                    "meta"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "numero": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "valor": {
+                            "type": "string",
+                            "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                            "description": "String decimal sem sinal com 2 casas (ex.: \"1500.00\")"
+                          },
+                          "valorBaixado": {
+                            "type": "string",
+                            "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                            "description": "Principal baixado"
+                          },
+                          "saldo": {
+                            "type": "string",
+                            "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                            "description": "valor − valorBaixado; \"0.00\" na cancelada"
+                          },
+                          "vencimento": {
+                            "type": "string",
+                            "format": "date",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                          },
+                          "vencida": {
+                            "type": "boolean",
+                            "description": "Aberta ou parcial com vencimento antes de hoje (fuso da empresa)"
+                          },
+                          "dataProgramada": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "dataPrevista": {
+                            "type": "string",
+                            "format": "date",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                            "description": "dataProgramada ou, sem ela, o vencimento"
+                          },
+                          "contaPrevistaId": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "aberta",
+                              "parcial",
+                              "liquidada",
+                              "cancelada"
+                            ]
+                          },
+                          "versao": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "titulo": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "tipo": {
+                                "type": "string",
+                                "enum": [
+                                  "pagar",
+                                  "receber"
+                                ]
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "aguardando_aprovacao",
+                                  "aberto",
+                                  "rejeitado",
+                                  "liquidado",
+                                  "cancelado"
+                                ]
+                              },
+                              "descricao": {
+                                "type": "string"
+                              },
+                              "documentoNumero": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "pessoa": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  },
+                                  "nome": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "nome"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "quantidadeDeParcelas": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991,
+                                "description": "Parcelas não canceladas do título; no título cancelado, todas as dele"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "tipo",
+                              "status",
+                              "descricao",
+                              "documentoNumero",
+                              "pessoa",
+                              "quantidadeDeParcelas"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "numero",
+                          "valor",
+                          "valorBaixado",
+                          "saldo",
+                          "vencimento",
+                          "vencida",
+                          "dataProgramada",
+                          "dataPrevista",
+                          "contaPrevistaId",
+                          "status",
+                          "versao",
+                          "titulo"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "meta": {
+                      "type": "object",
+                      "required": [
+                        "proximoCursor"
+                      ],
+                      "properties": {
+                        "proximoCursor": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "Repasse em ?cursor= para a próxima página"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos (validacao, json_invalido). Códigos desta rota: validacao, cursor_invalido",
+            "x-codigos": [
+              "validacao",
+              "cursor_invalido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou sessão expirada (nao_autenticado). Códigos desta rota: nao_autenticado, sessao_invalida",
+            "x-codigos": [
+              "nao_autenticado",
+              "sessao_invalida"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão (sem_permissao, csrf_invalido, sem_organizacao_ativa, modulo_inativo e códigos específicos). Códigos desta rota: sem_organizacao_ativa, sem_permissao",
+            "x-codigos": [
+              "sem_organizacao_ativa",
+              "sem_permissao"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas (limite_excedido). Códigos desta rota: limite_excedido",
+            "x-codigos": [
+              "limite_excedido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro interno (erro_interno); o detalhe fica no log com o requestId",
             "content": {
               "application/json": {
                 "schema": {

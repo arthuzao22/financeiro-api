@@ -6,6 +6,7 @@ import {
 import type { Tx } from '../../../infra/db/banco.js';
 import { Prisma } from '../../../infra/db/generated/client.js';
 import type { PosicaoNaLista } from '../../../shared/http/cursor.js';
+import { literalDoLike } from '../../../shared/sql/literal-do-like.js';
 import type { CamposEditaveisDaOrganizacao } from '../../organizacoes/validators/atualizar-organizacao.validator.js';
 
 /** Origem do cadastro (CHECK `organizacoes_origem_cadastro_ck`). */
@@ -119,8 +120,6 @@ const SELECT_ORGANIZACAO = Prisma.sql`
 
 /** Separadores do documento (como na normalização do `Documento`). */
 const SEPARADORES_DO_DOCUMENTO = /[.\-/\s]/g;
-/** Curingas do LIKE escapados: a busca é literal. */
-const CURINGAS_DO_LIKE = /[\\%_]/g;
 
 function deLinha(linha: z.infer<typeof LinhaDaOrganizacao>): DadosDaOrganizacaoNaPlataforma {
   return {
@@ -148,10 +147,6 @@ function deLinha(linha: z.infer<typeof LinhaDaOrganizacao>): DadosDaOrganizacaoN
     criadoEm: linha.criado_em,
     atualizadoEm: linha.atualizado_em,
   };
-}
-
-function literalDoLike(texto: string): string {
-  return `%${texto.replace(CURINGAS_DO_LIKE, (curinga) => `\\${curinga}`)}%`;
 }
 
 /** Razão social ou nome fantasia (sem caixa) ou documento (sem máscara, em maiúsculas). */

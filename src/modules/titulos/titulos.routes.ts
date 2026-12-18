@@ -10,17 +10,23 @@ export interface MiddlewaresTitulos extends MiddlewaresDeCadastro {
 }
 
 /**
- * /titulos (S4.3): sem `exigirModulo` (`contas_a_pagar` e `contas_a_receber` são sempre ativos; o
- * tipo vem no corpo). `autenticar → csrf → contextoOrg → exigir → limite → idempotencia`.
+ * /titulos: sem `exigirModulo` (`contas_a_pagar` e `contas_a_receber` são sempre ativos). Leitura
+ * `autenticar → csrf → contextoOrg → exigir('titulos.ver')` (S4.4; `/totais` antes de `/:id`);
+ * criação `... → exigir('titulos.criar') → limite → idempotencia` (S4.3).
  */
 export function rotasTitulos(c: TitulosController, m: MiddlewaresTitulos): Router {
   const base = [m.autenticar, m.csrf, m.contextoOrg];
-  return Router().post(
-    '/',
-    ...base,
-    m.exigir('titulos.criar'),
-    ...m.limitarEscritaDeTitulos,
-    m.idempotencia,
-    comCorpo(new CriarTituloValidator(), c.criar),
-  );
+  const leitura = [...base, m.exigir('titulos.ver')];
+  return Router()
+    .get('/', ...leitura, c.listar)
+    .get('/totais', ...leitura, c.totais)
+    .get('/:id', ...leitura, c.obter)
+    .post(
+      '/',
+      ...base,
+      m.exigir('titulos.criar'),
+      ...m.limitarEscritaDeTitulos,
+      m.idempotencia,
+      comCorpo(new CriarTituloValidator(), c.criar),
+    );
 }

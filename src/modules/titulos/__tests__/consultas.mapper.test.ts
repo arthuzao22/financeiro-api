@@ -1,0 +1,154 @@
+import { describe, expect, it } from 'vitest';
+import { Ator } from '../../../domain/permissoes/ator.js';
+import type { Papel } from '../../../domain/permissoes/catalogo.js';
+import { ModulosAtivos } from '../../../domain/permissoes/modulos-ativos.js';
+import { Competencia } from '../../../domain/valores/competencia.js';
+import { DataDeNegocio } from '../../../domain/valores/data-de-negocio.js';
+import { Dinheiro } from '../../../domain/valores/dinheiro.js';
+import { ParcelaMapper } from '../mappers/parcela.mapper.js';
+import { ResumoDoTituloMapper } from '../mappers/resumo-do-titulo.mapper.js';
+import {
+  ParcelaDaAgendaSchema,
+  ResumoDoTituloSchema,
+  TotaisDosTitulosSchema,
+} from '../openapi/titulos.respostas.js';
+import type { DadosDaParcelaNaAgenda } from '../repositories/agenda-de-parcelas.repository.js';
+import type { DadosDoResumo } from '../repositories/listagem-de-titulos.repository.js';
+
+const ORG = '019b0000-0000-7000-8000-0000000000aa';
+const HOJE = DataDeNegocio.deTexto('2027-03-10');
+const centavos = (valor: bigint): Dinheiro => Dinheiro.deCentavos(valor);
+
+function atorCom(papel: Papel): Ator {
+  return Ator.doVinculo(
+    { usuarioId: '019b0000-0000-7000-8000-00000000000a', organizacaoId: ORG, papel },
+    ModulosAtivos.semAssinatura(),
+  );
+}
+
+function resumo(valorBaixado: bigint): DadosDoResumo {
+  return {
+    id: '019b0000-0000-7000-8000-000000000001',
+    tipo: 'pagar',
+    status: 'aberto',
+    pessoa: { id: '019b0000-0000-7000-8000-000000000002', nome: 'Fornecedor X' },
+    descricao: 'Aluguel',
+    documentoNumero: null,
+    competencia: Competencia.deTexto('2027-03'),
+    valorTotal: centavos(10000n),
+    valorBaixado: centavos(valorBaixado),
+    saldo: centavos(10000n - valorBaixado),
+    quantidadeDeParcelas: 3,
+    parcelasLiquidadas: 0,
+    proximoVencimento: DataDeNegocio.deTexto('2027-03-09'),
+    vencido: true,
+    criadoEm: new Date('2027-03-01T12:00:00.000Z'),
+    versao: 1,
+  };
+}
+
+describe('ResumoDoTituloMapper', () => {
+  const mapper = new ResumoDoTituloMapper();
+
+  it('dinheiro em string decimal e o DTO cabe no contrato (estrito)', () => {
+    const dto = mapper.paraDto(resumo(1000n), atorCom('admin_empresa'));
+    expect(dto).toMatchObject({ valorTotal: '100.00', valorBaixado: '10.00', saldo: '90.00' });
+    expect(dto.proximoVencimento).toBe('2027-03-09');
+    expect(() => ResumoDoTituloSchema.strict().parse(dto)).not.toThrow();
+  });
+
+  it('acoesPermitidas: sem baixa o admin cancela; com baixa não (RN-05)', () => {
+    expect(mapper.paraDto(resumo(0n), atorCom('admin_empresa')).acoesPermitidas).toContain('cancelar');
+    expect(mapper.paraDto(resumo(1000n), atorCom('admin_empresa')).acoesPermitidas).not.toContain('cancelar');
+  });
+
+  it('o DTO é o mesmo para todo papel, só acoesPermitidas varia (D53 k)', () => {
+    const doAdmin = mapper.paraDto(resumo(0n), atorCom('admin_empresa'));
+    const daLeitura = mapper.paraDto(resumo(0n), atorCom('leitura'));
+    expect({ ...daLeitura, acoesPermitidas: [] }).toEqual({ ...doAdmin, acoesPermitidas: [] });
+    expect(daLeitura.acoesPermitidas).toEqual([]);
+  });
+
+  it('totais: tipo ausente sai zerado; somas acima de 13 dígitos sem perder centavo', () => {
+    const grande = centavos(1999999999999998n);
+    const dto = mapper.totaisParaDto({
+      pagar: {
+        quantidade: 2,
+        valorTotal: grande,
+        valorBaixado: centavos(1n),
+        saldo: grande,
+        saldoVencido: centavos(0n),
+      },
+    });
+    expect(dto.pagar).toEqual({
+      quantidade: 2,
+      valorTotal: '19999999999999.98',
+      valorBaixado: '0.01',
+      saldo: '19999999999999.98',
+      saldoVencido: '0.00',
+    });
+    expect(dto.receber).toEqual({
+      quantidade: 0,
+      valorTotal: '0.00',
+      valorBaixado: '0.00',
+      saldo: '0.00',
+      saldoVencido: '0.00',
+    });
+    expect(() => TotaisDosTitulosSchema.strict().parse(dto)).not.toThrow();
+  });
+});
+
+function parcela(status: DadosDaParcelaNaAgenda['status'], vencimento: string): DadosDaParcelaNaAgenda {
+  return {
+    id: '019b0000-0000-7000-8000-000000000101',
+    numero: 1,
+    valor: centavos(3334n),
+    valorBaixado: centavos(status === 'parcial' ? 1000n : 0n),
+    vencimento: DataDeNegocio.deTexto(vencimento),
+    dataProgramada: null,
+    contaPrevistaId: null,
+    status,
+    versao: 1,
+    titulo: {
+      id: '019b0000-0000-7000-8000-000000000001',
+      tipo: 'receber',
+      status: 'aberto',
+      descricao: 'Mensalidade',
+      documentoNumero: 'NF 1',
+      pessoa: { id: '019b0000-0000-7000-8000-000000000002', nome: 'Cliente Y' },
+      quantidadeDeParcelas: 3,
+    },
+  };
+}
+
+describe('ParcelaMapper', () => {
+  const mapper = new ParcelaMapper();
+
+  it('parcial de hoje: saldo 23.34, não vencida, data prevista = vencimento', () => {
+    const dto = mapper.paraDto(parcela('parcial', '2027-03-10'), HOJE);
+    expect(dto).toMatchObject({
+      saldo: '23.34',
+      vencida: false,
+      dataPrevista: '2027-03-10',
+      dataProgramada: null,
+    });
+    expect(() => ParcelaDaAgendaSchema.strict().parse(dto)).not.toThrow();
+  });
+
+  it('aberta de ontem é vencida; cancelada não deve nada nem vence', () => {
+    expect(mapper.paraDto(parcela('aberta', '2027-03-09'), HOJE).vencida).toBe(true);
+    const cancelada = mapper.paraDto(parcela('cancelada', '2027-03-09'), HOJE);
+    expect(cancelada).toMatchObject({ vencida: false, saldo: '0.00' });
+  });
+
+  it('data programada vira a data prevista', () => {
+    const programada = {
+      ...parcela('aberta', '2027-03-20'),
+      dataProgramada: DataDeNegocio.deTexto('2027-03-15'),
+    };
+    expect(mapper.paraDto(programada, HOJE)).toMatchObject({
+      dataProgramada: '2027-03-15',
+      dataPrevista: '2027-03-15',
+    });
+  });
+});

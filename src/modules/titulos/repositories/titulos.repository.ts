@@ -1,7 +1,11 @@
 import { z } from 'zod';
 import { STATUS_DA_PARCELA, type StatusDaParcela } from '../../../domain/titulos/parcela.maquina.js';
-import { STATUS_DO_TITULO, type StatusDoTitulo } from '../../../domain/titulos/titulo.maquina.js';
-import { TIPOS_DO_TITULO, type TipoDoTitulo } from '../../../domain/titulos/titulo-novo.js';
+import {
+  STATUS_DO_TITULO,
+  TIPOS_DO_TITULO,
+  type StatusDoTitulo,
+  type TipoDoTitulo,
+} from '../../../domain/titulos/titulo.maquina.js';
 import { Competencia } from '../../../domain/valores/competencia.js';
 import { DataDeNegocio } from '../../../domain/valores/data-de-negocio.js';
 import { Dinheiro } from '../../../domain/valores/dinheiro.js';

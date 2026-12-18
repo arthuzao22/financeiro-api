@@ -26,7 +26,7 @@ import { montarPlataforma } from '../../../composicao/plataforma.js';
 import { montarSaude } from '../../../composicao/saude.js';
 import { montarSegundoFator } from '../../../composicao/segundo-fator.js';
 import { montarSenha } from '../../../composicao/senha.js';
-import { montarTitulos } from '../../../composicao/titulos.js';
+import { montarParcelas, montarTitulos } from '../../../composicao/titulos.js';
 import { montarContainer, type Container } from '../../../container.js';
 import { PoliticaDeBloqueio } from '../../../domain/autenticacao/politica-de-bloqueio.js';
 import { PoliticaDeSessao } from '../../../domain/autenticacao/politica-de-sessao.js';
@@ -154,6 +154,7 @@ export function novaAppCom(subst: Substitutos): Express {
       contas: montarContasFinanceiras(base),
       centrosDeCusto: montarCentrosDeCusto(base),
       titulos: montarTitulos(base),
+      parcelas: montarParcelas(base),
     },
     middlewares: montarMiddlewares(base, auth, null),
   };

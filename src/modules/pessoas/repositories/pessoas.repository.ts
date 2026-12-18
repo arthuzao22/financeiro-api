@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { Tx } from '../../../infra/db/banco.js';
 import { Prisma } from '../../../infra/db/generated/client.js';
 import type { PosicaoNaLista } from '../../../shared/http/cursor.js';
+import { literalDoLike } from '../../../shared/sql/literal-do-like.js';
 import { TIPOS_DE_PESSOA, type TipoPessoa } from '../validators/campos-da-pessoa.js';
 import type { PapelDaPessoa } from '../validators/listar-pessoas.validator.js';
 
@@ -132,8 +133,6 @@ const SELECT_PESSOA = Prisma.sql`
 
 /** Separadores do documento (como na normalização do `Documento`). */
 const SEPARADORES_DO_DOCUMENTO = /[.\-/\s]/g;
-/** Curingas do LIKE escapados: a busca é literal. */
-const CURINGAS_DO_LIKE = /[\\%_]/g;
 
 const FILTRO_DO_PAPEL: Readonly<Record<PapelDaPessoa, Prisma.Sql>> = {
   cliente: Prisma.sql`AND p.eh_cliente`,
@@ -170,10 +169,6 @@ function deLinha(linha: z.infer<typeof LinhaDaPessoa>): DadosDaPessoa {
     versao: linha.versao,
     criadoEm: linha.criado_em,
   };
-}
-
-function literalDoLike(texto: string): string {
-  return `%${texto.replace(CURINGAS_DO_LIKE, (curinga) => `\\${curinga}`)}%`;
 }
 
 /** Nome ou nome fantasia (sem caixa) ou documento (sem máscara, em maiúsculas). */

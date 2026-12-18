@@ -1,10 +1,6 @@
 import { z } from 'zod';
-import type {
-  PedidoDeTituloNovo,
-  PedidoDoParcelamento,
-  TipoDoTitulo,
-} from '../../../domain/titulos/titulo-novo.js';
-import { TIPOS_DO_TITULO } from '../../../domain/titulos/titulo-novo.js';
+import type { PedidoDeTituloNovo, PedidoDoParcelamento } from '../../../domain/titulos/titulo-novo.js';
+import { TIPOS_DO_TITULO, type TipoDoTitulo } from '../../../domain/titulos/titulo.maquina.js';
 import type { Competencia } from '../../../domain/valores/competencia.js';
 import {
   CompetenciaSchema,

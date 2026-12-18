@@ -4,7 +4,7 @@ import type { StatusDaParcela } from '../../../domain/titulos/parcela.maquina.js
 import { modoDoRateio, type ModoDoRateio } from '../../../domain/titulos/rateio.js';
 import { estaVencida } from '../../../domain/titulos/situacao-da-parcela.js';
 import type { StatusDoTitulo } from '../../../domain/titulos/titulo.maquina.js';
-import type { TipoDoTitulo } from '../../../domain/titulos/titulo-novo.js';
+import type { TipoDoTitulo } from '../../../domain/titulos/titulo.maquina.js';
 import type { DataDeNegocio } from '../../../domain/valores/data-de-negocio.js';
 import { Dinheiro } from '../../../domain/valores/dinheiro.js';
 import type { ParcelaExistente } from '../repositories/parcelas.repository.js';

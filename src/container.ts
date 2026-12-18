@@ -19,7 +19,7 @@ import {
 } from './composicao/plano-de-contas.js';
 import { montarSaude } from './composicao/saude.js';
 import { montarSenha } from './composicao/senha.js';
-import { montarTitulos } from './composicao/titulos.js';
+import { montarParcelas, montarTitulos } from './composicao/titulos.js';
 import type { Env } from './config/env.js';
 import type { ConexaoRedis } from './infra/redis/conexao-redis.js';
 import type { PlataformaAuditoriaController } from './modules/auditoria/controllers/plataforma-auditoria.controller.js';
@@ -39,6 +39,7 @@ import type { CategoriasController } from './modules/plano-de-contas/controllers
 import type { EstruturaDreController } from './modules/plano-de-contas/controllers/estrutura-dre.controller.js';
 import type { ModeloDaPlataformaController } from './modules/plano-de-contas/controllers/modelo-da-plataforma.controller.js';
 import type { SaudeController } from './modules/saude/controllers/saude.controller.js';
+import type { ParcelasController } from './modules/titulos/controllers/parcelas.controller.js';
 import type { TitulosController } from './modules/titulos/controllers/titulos.controller.js';
 
 /** Tudo que a API usa, montado uma única vez. O worker monta só a `Base` (`src/worker.ts`). */
@@ -80,15 +81,17 @@ export interface Container extends Base {
     readonly contas: ContasController;
     /** Centros de custo da empresa ativa (S3.7). */
     readonly centrosDeCusto: CentrosDeCustoController;
-    /** Títulos a pagar e a receber da empresa ativa (S4.3). */
+    /** Títulos a pagar e a receber da empresa ativa (S4.3, S4.4). */
     readonly titulos: TitulosController;
+    /** Agenda por parcela da empresa ativa (S4.4). */
+    readonly parcelas: ParcelasController;
   };
   readonly middlewares: MiddlewaresContainer;
 }
 
 type ControllersDaEmpresa = Pick<
   Container['controllers'],
-  'pessoas' | 'categorias' | 'estruturaDre' | 'contas' | 'centrosDeCusto' | 'titulos'
+  'pessoas' | 'categorias' | 'estruturaDre' | 'contas' | 'centrosDeCusto' | 'titulos' | 'parcelas'
 >;
 
 /** Cadastros (S3) e títulos (S4) da empresa ativa. */
@@ -100,6 +103,7 @@ function montarControllersDaEmpresa(base: Base): ControllersDaEmpresa {
     contas: montarContasFinanceiras(base),
     centrosDeCusto: montarCentrosDeCusto(base),
     titulos: montarTitulos(base),
+    parcelas: montarParcelas(base),
   };
 }
 

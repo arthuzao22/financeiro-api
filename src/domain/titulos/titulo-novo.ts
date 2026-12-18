@@ -7,10 +7,6 @@ import { Parcelamento, type ParcelaInformada, type ParcelaPrevista } from './par
 import { Rateio, type LinhaPorPercentual, type LinhaPorValor } from './rateio.js';
 import { RegraDeEncargos } from './regra-de-encargos.js';
 
-/** Tipos do título (`titulos_tipo_ck`). */
-export const TIPOS_DO_TITULO = ['pagar', 'receber'] as const;
-export type TipoDoTitulo = (typeof TIPOS_DO_TITULO)[number];
-
 /** Os dois modos de informar as parcelas (D52 b). */
 export const MODOS_DO_PARCELAMENTO = ['partes_iguais', 'manual'] as const;
 

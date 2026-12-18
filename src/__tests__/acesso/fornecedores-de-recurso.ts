@@ -190,6 +190,34 @@ function centroDeCustoDaEmpresa(ativo: boolean): FornecedorDeRecurso['criar'] {
   };
 }
 
+/** Título (`/titulos/{id}`) a pagar, aberto, com uma parcela, da empresa dada, gravado pelo sistema. */
+const tituloDaEmpresa: FornecedorDeRecurso['criar'] = async (organizacaoId) => {
+  const membro = await criarMembro(organizacaoId, { papel: 'operador', status: 'ativo' });
+  const [pessoaId, id, parcelaId] = [novoUuidV7(), novoUuidV7(), novoUuidV7()];
+  await banco.comSistema(async (tx) => {
+    await tx.$executeRaw`
+      INSERT INTO pessoas (id, organizacao_id, tipo_pessoa, nome, eh_fornecedor)
+      VALUES (${pessoaId}::uuid, ${organizacaoId}::uuid, 'pj', 'Fornecedor de B', true)`;
+    await tx.$executeRaw`
+      INSERT INTO titulos (id, organizacao_id, tipo, pessoa_id, descricao, competencia, valor_total,
+                           status, criado_por)
+      VALUES (${id}::uuid, ${organizacaoId}::uuid, 'pagar', ${pessoaId}::uuid, 'Título de B',
+              '2027-03-01', 100, 'aberto', ${membro.usuarioId}::uuid)`;
+    await tx.$executeRaw`
+      INSERT INTO parcelas (id, organizacao_id, titulo_id, numero, valor, vencimento, status)
+      VALUES (${parcelaId}::uuid, ${organizacaoId}::uuid, ${id}::uuid, 1, 100, '2027-03-10', 'aberta')`;
+  });
+  return {
+    parametros: { id },
+    retrato: async () =>
+      banco.comSistema(async (tx) => ({
+        titulo: await tx.$queryRaw<unknown[]>`SELECT * FROM titulos WHERE id = ${id}::uuid`,
+        parcelas: await tx.$queryRaw<unknown[]>`SELECT * FROM parcelas WHERE titulo_id = ${id}::uuid`,
+        auditoria: await tx.auditoriaLog.findMany({ where: { entidadeTipo: 'titulo', entidadeId: id } }),
+      })),
+  };
+};
+
 export const FORNECEDORES: readonly FornecedorDeRecurso[] = [
   {
     padrao: /^PATCH \/equipe\/\{id\}$/,
@@ -257,6 +285,7 @@ export const FORNECEDORES: readonly FornecedorDeRecurso[] = [
   },
   { padrao: /^POST \/contas\/\{id\}\/desativar$/, corpo: { versao: 1 }, criar: contaDaEmpresa(true) },
   { padrao: /^POST \/contas\/\{id\}\/ativar$/, corpo: { versao: 1 }, criar: contaDaEmpresa(false) },
+  { padrao: /^GET \/titulos\/\{id\}$/, criar: tituloDaEmpresa },
   {
     padrao: /^PATCH \/centros-custo\/\{id\}$/,
     corpo: { versao: 1, nome: 'Outro nome' },

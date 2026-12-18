@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { ParcelaPrevista } from '../../../domain/titulos/parcelamento.js';
 import type { RegraDeEncargos } from '../../../domain/titulos/regra-de-encargos.js';
 import { STATUS_DO_TITULO, type StatusDoTitulo } from '../../../domain/titulos/titulo.maquina.js';
-import type { TipoDoTitulo } from '../../../domain/titulos/titulo-novo.js';
+import type { TipoDoTitulo } from '../../../domain/titulos/titulo.maquina.js';
 import { DataDeNegocio } from '../../../domain/valores/data-de-negocio.js';
 import { Dinheiro } from '../../../domain/valores/dinheiro.js';
 import type { Tx } from '../../../infra/db/banco.js';

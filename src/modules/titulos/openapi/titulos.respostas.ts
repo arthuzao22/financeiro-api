@@ -2,8 +2,13 @@ import { z } from 'zod';
 import { ACOES_DO_TITULO_NO_PAINEL } from '../../../domain/titulos/acoes-do-titulo.js';
 import { STATUS_DA_PARCELA } from '../../../domain/titulos/parcela.maquina.js';
 import { MODOS_DO_RATEIO } from '../../../domain/titulos/rateio.js';
-import { STATUS_DO_TITULO } from '../../../domain/titulos/titulo.maquina.js';
-import { TIPOS_DO_TITULO } from '../../../domain/titulos/titulo-novo.js';
+import { STATUS_DO_TITULO, TIPOS_DO_TITULO } from '../../../domain/titulos/titulo.maquina.js';
+import type { ParcelaDaAgendaDto } from '../mappers/parcela.mapper.js';
+import type {
+  ResumoDoTituloDto,
+  TotaisDoTipoDto,
+  TotaisDosTitulosDto,
+} from '../mappers/resumo-do-titulo.mapper.js';
 import type {
   DetalhesDaDuplicidade,
   EncargosDaParcelaDto,
@@ -97,3 +102,88 @@ export const DetalhesDaDuplicidadeSchema = z.object({
   ),
   haMais: z.boolean(),
 }) satisfies z.ZodType<DetalhesDaDuplicidade>;
+
+const PessoaDoTituloSchema = z.object({ id: z.uuid(), nome: z.string() });
+
+const AcoesDoTituloSchema = z
+  .array(z.enum(ACOES_DO_TITULO_NO_PAINEL))
+  .describe(
+    'editar (titulos.editar, sem baixa), reenviar (rejeitado) e cancelar (titulos.cancelar, sem baixa)',
+  );
+
+/** Um título na lista (GET /titulos). */
+export const ResumoDoTituloSchema = z.object({
+  id: z.uuid(),
+  tipo: z.enum(TIPOS_DO_TITULO),
+  status: z.enum(STATUS_DO_TITULO),
+  pessoa: PessoaDoTituloSchema,
+  descricao: z.string(),
+  documentoNumero: z.string().nullable(),
+  competencia: z.string().meta({ pattern: '^\\d{4}-(0[1-9]|1[0-2])$' }).describe('"AAAA-MM"'),
+  valorTotal: DinheiroRespostaSchema.describe('Do título inteiro (o filtro de período não recorta)'),
+  valorBaixado: DinheiroRespostaSchema.describe('Principal baixado das parcelas (não é o valor pago)'),
+  saldo: DinheiroRespostaSchema.describe('Valor menos o baixado das parcelas não canceladas'),
+  quantidadeDeParcelas: z
+    .number()
+    .int()
+    .describe('Parcelas não canceladas; no título cancelado, todas as dele'),
+  parcelasLiquidadas: z.number().int(),
+  proximoVencimento: z.iso
+    .date()
+    .nullable()
+    .describe('Menor vencimento entre as parcelas aberta e parcial (pode ser passado); null sem elas'),
+  vencido: z.boolean().describe('Alguma parcela aberta ou parcial venceu antes de hoje (fuso da empresa)'),
+  criadoEm: z.iso.datetime(),
+  versao: z.number().int(),
+  acoesPermitidas: AcoesDoTituloSchema,
+}) satisfies z.ZodType<ResumoDoTituloDto>;
+
+/** Somas podem passar dos 13 dígitos de um valor: o padrão não limita o tamanho. */
+const SomaRespostaSchema = z
+  .string()
+  .meta({ pattern: '^\\d+\\.\\d{2}$' })
+  .describe('Soma em string decimal sem sinal com 2 casas, sem limite de dígitos (ex.: "19999999999999.98")');
+
+const TotaisDoTipoSchema = z.object({
+  quantidade: z.number().int().describe('Títulos que passam nos filtros'),
+  valorTotal: SomaRespostaSchema.describe(
+    'Soma do valor dos títulos inteiros (cancelados inclusive, se filtrados)',
+  ),
+  valorBaixado: SomaRespostaSchema.describe('Principal baixado (não é o valor pago)'),
+  saldo: SomaRespostaSchema.describe('Valor menos o baixado das parcelas não canceladas'),
+  saldoVencido: SomaRespostaSchema.describe('Saldo só das parcelas aberta e parcial vencidas antes de hoje'),
+}) satisfies z.ZodType<TotaisDoTipoDto>;
+
+/** GET /titulos/totais. */
+export const TotaisDosTitulosSchema = z.object({
+  pagar: TotaisDoTipoSchema,
+  receber: TotaisDoTipoSchema,
+}) satisfies z.ZodType<TotaisDosTitulosDto>;
+
+/** Uma parcela na agenda (GET /parcelas). */
+export const ParcelaDaAgendaSchema = z.object({
+  id: z.uuid(),
+  numero: z.number().int(),
+  valor: DinheiroRespostaSchema,
+  valorBaixado: DinheiroRespostaSchema.describe('Principal baixado'),
+  saldo: DinheiroRespostaSchema.describe('valor − valorBaixado; "0.00" na cancelada'),
+  vencimento: z.iso.date(),
+  vencida: z.boolean().describe('Aberta ou parcial com vencimento antes de hoje (fuso da empresa)'),
+  dataProgramada: z.iso.date().nullable(),
+  dataPrevista: z.iso.date().describe('dataProgramada ou, sem ela, o vencimento'),
+  contaPrevistaId: z.uuid().nullable(),
+  status: z.enum(STATUS_DA_PARCELA),
+  versao: z.number().int(),
+  titulo: z.object({
+    id: z.uuid(),
+    tipo: z.enum(TIPOS_DO_TITULO),
+    status: z.enum(STATUS_DO_TITULO),
+    descricao: z.string(),
+    documentoNumero: z.string().nullable(),
+    pessoa: PessoaDoTituloSchema,
+    quantidadeDeParcelas: z
+      .number()
+      .int()
+      .describe('Parcelas não canceladas do título; no título cancelado, todas as dele'),
+  }),
+}) satisfies z.ZodType<ParcelaDaAgendaDto>;

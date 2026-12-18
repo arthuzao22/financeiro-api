@@ -26,6 +26,7 @@ import {
   rotasModeloDaPlataforma,
 } from './modules/plano-de-contas/plano-de-contas.routes.js';
 import { rotasSaude } from './modules/saude/saude.routes.js';
+import { rotasParcelas } from './modules/titulos/parcelas.routes.js';
 import { rotasTitulos } from './modules/titulos/titulos.routes.js';
 
 const LIMITE_CORPO = '100kb';
@@ -63,7 +64,7 @@ export class App {
       .use('/organizacao', rotasOrganizacao(controllers.organizacao, middlewares))
       .use('/equipe', rotasEquipe(controllers.equipe, middlewares))
       .use(this.rotasDeCadastros())
-      .use('/titulos', rotasTitulos(controllers.titulos, middlewares))
+      .use(this.rotasDeTitulos())
       .use('/arquivos', rotasArquivos(controllers.arquivos, middlewares))
       .use('/notificacoes', rotasNotificacoes(controllers.notificacoes, middlewares))
       .use('/plataforma', rotasPlataforma(controllers.plataforma, this.middlewaresDaPlataforma()))
@@ -90,6 +91,14 @@ export class App {
       .use('/dre/estrutura', rotasEstruturaDre(controllers.estruturaDre, middlewares))
       .use('/contas', rotasContas(controllers.contas, middlewares))
       .use('/centros-custo', rotasCentrosDeCusto(controllers.centrosDeCusto, middlewares));
+  }
+
+  /** Títulos a pagar e a receber e a agenda por parcela da empresa ativa (S4). */
+  private rotasDeTitulos(): Router {
+    const { controllers, middlewares } = this.container;
+    return Router()
+      .use('/titulos', rotasTitulos(controllers.titulos, middlewares))
+      .use('/parcelas', rotasParcelas(controllers.parcelas, middlewares));
   }
 
   private controllersAuth(): ControllersAuth {

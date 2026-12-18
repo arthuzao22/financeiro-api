@@ -18,6 +18,7 @@ import { ROTAS_CATEGORIAS } from '../modules/plano-de-contas/openapi/categorias.
 import { ROTAS_ESTRUTURA_DRE } from '../modules/plano-de-contas/openapi/estrutura-dre.openapi.js';
 import { ROTAS_MODELO_DA_PLATAFORMA } from '../modules/plano-de-contas/openapi/modelo-da-plataforma.openapi.js';
 import { ROTAS_SAUDE } from '../modules/saude/openapi/saude.openapi.js';
+import { ROTAS_PARCELAS } from '../modules/titulos/openapi/parcelas.openapi.js';
 import { ROTAS_TITULOS } from '../modules/titulos/openapi/titulos.openapi.js';
 import type { RotaDocumentada } from '../shared/http/documentacao.js';
 import { GeradorOpenApi } from './gerador-openapi.js';
@@ -35,6 +36,7 @@ export const ROTAS_DOCUMENTADAS: readonly RotaDocumentada[] = [
   ...ROTAS_CONTAS,
   ...ROTAS_CENTROS_DE_CUSTO,
   ...ROTAS_TITULOS,
+  ...ROTAS_PARCELAS,
   ...ROTAS_PLATAFORMA_PLANOS,
   ...ROTAS_PLATAFORMA_ORGANIZACOES,
   ...ROTAS_PLATAFORMA_GRUPOS,

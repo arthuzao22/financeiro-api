@@ -1,0 +1,159 @@
+import { z } from 'zod';
+import type { LimitesDaJanela } from '../../../domain/titulos/janela-da-agenda.js';
+import { STATUS_DA_PARCELA, type StatusDaParcela } from '../../../domain/titulos/parcela.maquina.js';
+import {
+  STATUS_DO_TITULO,
+  TIPOS_DO_TITULO,
+  type StatusDoTitulo,
+  type TipoDoTitulo,
+} from '../../../domain/titulos/titulo.maquina.js';
+import { DataDeNegocio } from '../../../domain/valores/data-de-negocio.js';
+import { Dinheiro } from '../../../domain/valores/dinheiro.js';
+import type { Tx } from '../../../infra/db/banco.js';
+import { Prisma } from '../../../infra/db/generated/client.js';
+
+/** Posição na agenda: vencimento e id da última parcela da página anterior. */
+export interface PosicaoNaAgenda {
+  readonly vencimento: string;
+  readonly id: string;
+}
+
+export interface ConsultaDaAgenda {
+  readonly organizacaoId: string;
+  readonly status: readonly StatusDaParcela[];
+  readonly tipo?: TipoDoTitulo | undefined;
+  readonly pessoaId?: string | undefined;
+  readonly vencimentoDe?: string | undefined;
+  readonly vencimentoAte?: string | undefined;
+  /** Nulo sem `janela`. */
+  readonly janela: LimitesDaJanela | null;
+  readonly apos: PosicaoNaAgenda | null;
+  /** Lê um a mais para saber se há próxima página. */
+  readonly quantos: number;
+}
+
+/** O título dono da parcela, como a agenda mostra. */
+export interface TituloDaParcela {
+  readonly id: string;
+  readonly tipo: TipoDoTitulo;
+  readonly status: StatusDoTitulo;
+  readonly descricao: string;
+  readonly documentoNumero: string | null;
+  readonly pessoa: { readonly id: string; readonly nome: string };
+  readonly quantidadeDeParcelas: number;
+}
+
+export interface DadosDaParcelaNaAgenda {
+  readonly id: string;
+  readonly numero: number;
+  readonly valor: Dinheiro;
+  readonly valorBaixado: Dinheiro;
+  readonly vencimento: DataDeNegocio;
+  readonly dataProgramada: DataDeNegocio | null;
+  readonly contaPrevistaId: string | null;
+  readonly status: StatusDaParcela;
+  readonly versao: number;
+  readonly titulo: TituloDaParcela;
+}
+
+const LinhaDaAgenda = z.object({
+  id: z.uuid(),
+  numero: z.number().int(),
+  valor: z.string(),
+  valor_baixado: z.string(),
+  vencimento: z.string(),
+  data_programada: z.string().nullable(),
+  conta_prevista_id: z.uuid().nullable(),
+  status: z.enum(STATUS_DA_PARCELA),
+  versao: z.number().int(),
+  titulo_id: z.uuid(),
+  titulo_tipo: z.enum(TIPOS_DO_TITULO),
+  titulo_status: z.enum(STATUS_DO_TITULO),
+  descricao: z.string(),
+  documento_numero: z.string().nullable(),
+  pessoa_id: z.uuid(),
+  pessoa_nome: z.string(),
+  quantidade_de_parcelas: z.number().int(),
+});
+
+function parcelaDe(linha: z.infer<typeof LinhaDaAgenda>): DadosDaParcelaNaAgenda {
+  return {
+    id: linha.id,
+    numero: linha.numero,
+    valor: Dinheiro.deTexto(linha.valor),
+    valorBaixado: Dinheiro.deTexto(linha.valor_baixado),
+    vencimento: DataDeNegocio.deTexto(linha.vencimento),
+    dataProgramada: linha.data_programada === null ? null : DataDeNegocio.deTexto(linha.data_programada),
+    contaPrevistaId: linha.conta_prevista_id,
+    status: linha.status,
+    versao: linha.versao,
+    titulo: {
+      id: linha.titulo_id,
+      tipo: linha.titulo_tipo,
+      status: linha.titulo_status,
+      descricao: linha.descricao,
+      documentoNumero: linha.documento_numero,
+      pessoa: { id: linha.pessoa_id, nome: linha.pessoa_nome },
+      quantidadeDeParcelas: linha.quantidade_de_parcelas,
+    },
+  };
+}
+
+const NADA = Prisma.empty;
+
+function opcional(valor: string | undefined, fragmento: (valor: string) => Prisma.Sql): Prisma.Sql {
+  return valor === undefined ? NADA : fragmento(valor);
+}
+
+function porTituloEPeriodo(consulta: ConsultaDaAgenda): Prisma.Sql {
+  return Prisma.sql`
+    ${opcional(consulta.tipo, (tipo) => Prisma.sql`AND t.tipo = ${tipo}`)}
+    ${opcional(consulta.pessoaId, (id) => Prisma.sql`AND t.pessoa_id = ${id}::uuid`)}
+    ${opcional(consulta.vencimentoDe, (de) => Prisma.sql`AND pa.vencimento >= ${de}::date`)}
+    ${opcional(consulta.vencimentoAte, (ate) => Prisma.sql`AND pa.vencimento <= ${ate}::date`)}`;
+}
+
+/** D53 (i): a data prevista é `COALESCE(data_programada, vencimento)`. */
+function porJanela(limites: LimitesDaJanela | null): Prisma.Sql {
+  if (limites === null) return NADA;
+  const minimo = limites.vencimentoMinimo?.paraTexto();
+  const antesDe = limites.vencimentoAntesDe?.paraTexto();
+  const prevista = limites.previstaAte?.paraTexto();
+  return Prisma.sql`
+    ${opcional(minimo, (data) => Prisma.sql`AND pa.vencimento >= ${data}::date`)}
+    ${opcional(antesDe, (data) => Prisma.sql`AND pa.vencimento < ${data}::date`)}
+    ${opcional(prevista, (data) => Prisma.sql`AND COALESCE(pa.data_programada, pa.vencimento) <= ${data}::date`)}`;
+}
+
+function aposA(apos: PosicaoNaAgenda | null): Prisma.Sql {
+  if (apos === null) return NADA;
+  return Prisma.sql`AND (pa.vencimento, pa.id) > (${apos.vencimento}::date, ${apos.id}::uuid)`;
+}
+
+/**
+ * Agenda por parcela (D53 i), em `comTenant` e pela empresa no `WHERE`. Ordem (vencimento, id)
+ * com cursor de linha, pelo índice `parcelas_agenda_ix`. A quantidade de parcelas do título segue a
+ * do resumo (no título cancelado, as canceladas contam).
+ */
+export class AgendaDeParcelasRepository {
+  async listar(tx: Tx, consulta: ConsultaDaAgenda): Promise<DadosDaParcelaNaAgenda[]> {
+    const linhas = await tx.$queryRaw<unknown[]>`
+      SELECT pa.id, pa.numero, pa.valor::text AS valor, pa.valor_baixado::text AS valor_baixado,
+             pa.vencimento::text AS vencimento, pa.data_programada::text AS data_programada,
+             pa.conta_prevista_id, pa.status, pa.versao,
+             t.id AS titulo_id, t.tipo AS titulo_tipo, t.status AS titulo_status, t.descricao,
+             t.documento_numero, p.id AS pessoa_id, p.nome AS pessoa_nome,
+             (SELECT count(*)::int FROM parcelas q
+               WHERE q.organizacao_id = t.organizacao_id AND q.titulo_id = t.id
+                 AND (q.status <> 'cancelada' OR t.status = 'cancelado')) AS quantidade_de_parcelas
+        FROM parcelas pa
+        JOIN titulos t ON t.organizacao_id = pa.organizacao_id AND t.id = pa.titulo_id
+        JOIN pessoas p ON p.organizacao_id = t.organizacao_id AND p.id = t.pessoa_id
+       WHERE pa.organizacao_id = ${consulta.organizacaoId}::uuid
+         AND pa.status = ANY(${[...consulta.status]}::text[])
+         ${porTituloEPeriodo(consulta)} ${porJanela(consulta.janela)} ${aposA(consulta.apos)}
+       ORDER BY pa.vencimento, pa.id
+       LIMIT ${consulta.quantos}`;
+    return z.array(LinhaDaAgenda).parse(linhas).map(parcelaDe);
+  }
+}

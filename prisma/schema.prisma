@@ -738,6 +738,8 @@ model Parcela {
   @@index([organizacaoId, tituloId, numero], map: "parcelas_titulo_ix")
   /// Vencidos, a vencer, fluxo previsto e inadimplência: só as que ainda devem.
   @@index([organizacaoId, vencimento], map: "parcelas_vencimento_ix", where: raw("(status = ANY (ARRAY['aberta'::text, 'parcial'::text]))"))
+  /// Agenda de parcelas em qualquer status (D53): ordem (vencimento, id) e cursor da paginação.
+  @@index([organizacaoId, vencimento, id], map: "parcelas_agenda_ix")
   /// RN-07b: mesmo valor e vencimento entre as não canceladas (a pessoa vem do título).
   @@index([organizacaoId, valor, vencimento], map: "parcelas_duplicidade_ix", where: raw("(status <> 'cancelada'::text)"))
   @@map("parcelas")

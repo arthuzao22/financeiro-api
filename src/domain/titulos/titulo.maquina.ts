@@ -1,6 +1,10 @@
 import { MaquinaDeEstados } from '../estados/maquina-de-estados.js';
 import { semBaixasGuard, type ContextoDoTitulo } from './sem-baixas.guard.js';
 
+/** Tipos do título (`titulos_tipo_ck`). */
+export const TIPOS_DO_TITULO = ['pagar', 'receber'] as const;
+export type TipoDoTitulo = (typeof TIPOS_DO_TITULO)[number];
+
 /** Estados do título (`docs/02` §8). */
 export const STATUS_DO_TITULO = [
   'aguardando_aprovacao',
