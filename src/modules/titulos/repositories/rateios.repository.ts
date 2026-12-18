@@ -1,6 +1,7 @@
 import type { Rateio } from '../../../domain/titulos/rateio.js';
 import type { Tx } from '../../../infra/db/banco.js';
 import { idsEmOrdem } from './ids-em-ordem.js';
+import type { ChaveDoTitulo } from './titulos.repository.js';
 
 export interface LoteDoRateio {
   readonly organizacaoId: string;
@@ -10,6 +11,16 @@ export interface LoteDoRateio {
 
 /** Linhas do rateio do título (`comTenant`); o par categoria + centro não se repete no título. */
 export class RateiosRepository {
+  /**
+   * A edição troca o rateio inteiro (D51 1, D54 e): apaga e insere de novo. O banco só deixa apagar
+   * enquanto o título aceita edição (`titulo_aceita_edicao`).
+   */
+  async apagarDoTitulo(tx: Tx, titulo: ChaveDoTitulo): Promise<void> {
+    await tx.$executeRaw`
+      DELETE FROM titulo_rateios
+       WHERE organizacao_id = ${titulo.organizacaoId}::uuid AND titulo_id = ${titulo.id}::uuid`;
+  }
+
   /** Um INSERT para todas (unnest); ids crescentes guardam a ordem do corpo. */
   async inserirLote(tx: Tx, lote: LoteDoRateio): Promise<void> {
     const { linhas } = lote.rateio;

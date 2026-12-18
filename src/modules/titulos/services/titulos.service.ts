@@ -7,10 +7,8 @@ import { DataDeNegocio } from '../../../domain/valores/data-de-negocio.js';
 import type { Auditor } from '../../../infra/auditoria/auditor.js';
 import type { Banco, Tx } from '../../../infra/db/banco.js';
 import { novoUuidV7 } from '../../../infra/ids/uuid-v7.js';
-import { ErroPermissao, ErroRegra } from '../../../shared/errors/index.js';
 import type { OrigemRequisicao } from '../../../shared/http/origem.js';
 import type { ConjuntoDeRegras } from '../../../shared/validators/conjunto-de-regras.js';
-import { exigirJustificativa } from '../../../shared/validators/justificativa.js';
 import type { FusoDaEmpresaRepository } from '../../organizacoes/repositories/fuso-da-empresa.repository.js';
 import type { PossiveisDuplicidades, TituloDto, TituloMapper } from '../mappers/titulo.mapper.js';
 import type { ParcelasRepository } from '../repositories/parcelas.repository.js';
@@ -18,6 +16,7 @@ import type { RateiosRepository } from '../repositories/rateios.repository.js';
 import type { DadosDoTitulo, TitulosRepository } from '../repositories/titulos.repository.js';
 import type { ContextoDasReferencias } from '../regras/contexto-das-referencias.js';
 import type { EntradaCriarTitulo } from '../validators/criar-titulo.validator.js';
+import { existentesConfirmadas, justificativaDaConfirmacao } from './confirmacao-de-duplicidade.js';
 import { traduzindoConflitosDoTitulo } from './conflitos-do-titulo.js';
 import type { DuplicidadeDeTituloService } from './duplicidade-de-titulo.service.js';
 import { retratoDaConfirmacao, retratoDaCriacao, type Retrato } from './retratos-do-titulo.js';
@@ -53,19 +52,9 @@ interface Criacao {
 /** Sem regra de aprovação até a S5: todo título nasce aberto (D52 k). */
 const STATUS_INICIAL: StatusDoTitulo = 'aberto';
 const ENTIDADE = 'titulo';
-const PERMISSAO_DE_CONFIRMAR = 'titulos.confirmar_duplicidade';
 
 const semRepetir = (ids: readonly (string | null)[]): string[] =>
   [...new Set(ids)].filter((id): id is string => id !== null);
-
-/** D52 (h): confirmar exige a permissão (403) e a justificativa (422); sem confirmar, nula. */
-function justificativaDaConfirmacao(ator: Ator, entrada: EntradaCriarTitulo): string | null {
-  if (!entrada.confirmarDuplicidade) return null;
-  if (!ator.pode(PERMISSAO_DE_CONFIRMAR)) {
-    throw new ErroPermissao('sem_permissao', { permissao: PERMISSAO_DE_CONFIRMAR });
-  }
-  return exigirJustificativa(entrada.justificativa);
-}
 
 /** D52 (d): a linha é lida no "hoje" da empresa e confere com a parcela única (o validator garante uma). */
 function lerLinha(criacao: Criacao, hoje: DataDeNegocio): LinhaDigitavel | null {
@@ -83,6 +72,7 @@ function contextoDasRegras(tx: Tx, criacao: Criacao): ContextoDasReferencias {
     tx,
     organizacaoId: ator.organizacaoId,
     pessoaId: entrada.pessoaId,
+    conferirPessoaAtiva: true,
     categoriaIds: semRepetir(linhas.map((linha) => linha.categoriaId)),
     centroIds: semRepetir(linhas.map((linha) => linha.centroDeCustoId)),
     contaPrevistaId: entrada.contaPrevistaId,
@@ -138,12 +128,9 @@ export class TitulosService {
       tipo: entrada.tipo,
       pessoaId: entrada.pessoaId,
       pares: criacao.novo.parcelamento.parcelas,
+      excetoTituloId: null,
     });
-    if (criacao.justificativa !== null) return possiveis;
-    if (possiveis.existentes.length === 0) return null;
-    throw new ErroRegra('possivel_duplicidade', {
-      ...this.deps.mapper.existentesParaDetalhes(possiveis, ator),
-    });
+    return existentesConfirmadas(possiveis, criacao.justificativa, { ator, mapper: this.deps.mapper });
   }
 
   private async gravar(tx: Tx, criacao: Criacao, linha: LinhaDigitavel | null): Promise<string> {

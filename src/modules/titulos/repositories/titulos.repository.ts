@@ -78,6 +78,33 @@ export interface ChaveDoTitulo {
   readonly id: string;
 }
 
+/** O título travado para a edição (D51 5, D54). */
+export interface TituloTravado {
+  readonly id: string;
+  readonly status: StatusDoTitulo;
+  readonly versao: number;
+}
+
+/** Campos do título que a edição grava (D54 a; a linha já canônica). */
+export interface CamposEditadosDoTitulo {
+  readonly pessoaId: string;
+  readonly descricao: string;
+  readonly documentoNumero: string | null;
+  readonly linhaDigitavel: string | null;
+  readonly competencia: Competencia;
+}
+
+export interface AlteracaoDoTitulo {
+  readonly chave: ChaveDoTitulo;
+  /** Versão lida na trava: o UPDATE só vale se a linha ainda estiver nela. */
+  readonly versaoLida: number;
+  readonly campos: CamposEditadosDoTitulo;
+  /** Σ das parcelas não canceladas (D54 d). */
+  readonly valorTotal: Dinheiro;
+}
+
+const LinhaTravada = z.object({ id: z.uuid(), status: z.enum(STATUS_DO_TITULO), versao: z.number().int() });
+
 const LinhaDoTitulo = z.object({
   id: z.uuid(),
   tipo: z.enum(TIPOS_DO_TITULO),
@@ -187,6 +214,33 @@ export class TitulosRepository {
               ${novo.descricao}, ${novo.documentoNumero}, ${novo.linhaDigitavel},
               ${novo.competencia.primeiroDia().paraTexto()}::date, ${novo.valorTotal.paraDecimal()}::numeric,
               ${novo.status}, ${novo.criadoPor}::uuid)`;
+  }
+
+  /**
+   * `FOR NO KEY UPDATE` (D51 5): edições, cancelamento e baixas do mesmo título entram em fila.
+   * `null` se não é desta empresa.
+   */
+  async travar(tx: Tx, chave: ChaveDoTitulo): Promise<TituloTravado | null> {
+    const linhas = await tx.$queryRaw<unknown[]>`
+      SELECT id, status, versao FROM titulos
+       WHERE organizacao_id = ${chave.organizacaoId}::uuid AND id = ${chave.id}::uuid
+         FOR NO KEY UPDATE`;
+    return z.array(LinhaTravada).parse(linhas)[0] ?? null;
+  }
+
+  /** Grava os campos e o total, subindo a `versao`; `false` se a versão mudou desde a leitura. */
+  async atualizar(tx: Tx, alteracao: AlteracaoDoTitulo): Promise<boolean> {
+    const { chave, campos: c } = alteracao;
+    const alteradas = await tx.$executeRaw`
+      UPDATE titulos
+         SET pessoa_id = ${c.pessoaId}::uuid, descricao = ${c.descricao},
+             documento_numero = ${c.documentoNumero}, linha_digitavel = ${c.linhaDigitavel},
+             competencia = ${c.competencia.primeiroDia().paraTexto()}::date,
+             valor_total = ${alteracao.valorTotal.paraDecimal()}::numeric,
+             versao = versao + 1, updated_at = now()
+       WHERE organizacao_id = ${chave.organizacaoId}::uuid AND id = ${chave.id}::uuid
+         AND versao = ${alteracao.versaoLida}`;
+    return alteradas === 1;
   }
 
   /** RN-07a: a linha (canônica) já está num título não cancelado da empresa. */

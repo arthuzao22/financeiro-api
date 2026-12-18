@@ -4,12 +4,8 @@
 import { describe, expect, it } from 'vitest';
 import type { CamposDoIntervalo } from '../intervalo-do-parcelamento.js';
 import type { LinhaPorPercentual, LinhaPorValor } from '../rateio.js';
-import {
-  montarTituloNovo,
-  type EncargosPedidos,
-  type PedidoDeTituloNovo,
-  type TituloNovo,
-} from '../titulo-novo.js';
+import type { EncargosPedidos } from '../montadores-do-titulo.js';
+import { montarTituloNovo, type PedidoDeTituloNovo, type TituloNovo } from '../titulo-novo.js';
 import { capturarRegra, centavos, data, pct } from './apoio.js';
 
 const CAT_A = '019b0000-0000-7000-8000-00000000000a';

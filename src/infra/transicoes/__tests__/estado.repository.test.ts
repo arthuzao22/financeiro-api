@@ -133,3 +133,75 @@ describe('TABELAS_COM_ESTADO', () => {
     expect(conflitos).toEqual([]);
   });
 });
+
+describe('EstadoRepository em lote (SQL montado, sem banco)', () => {
+  const OUTRO_ID = '0193a1b2-0000-7000-8000-0000000000e2';
+  const alvos = [
+    { id: EXEMPLO_ID, de: 'aberto', para: 'fechado', versao: 3 },
+    { id: OUTRO_ID, de: 'aberto', para: 'fechado', versao: 7 },
+  ];
+
+  it('lerStatusEmLote: um SELECT por id, devolvido por id', async () => {
+    const linha = { organizacao_id: ORGANIZACAO_ID, status: 'aberto' };
+    const { tx, capturados } = txQueCaptura({
+      linhas: [
+        { ...linha, id: OUTRO_ID, versao: 7 },
+        { ...linha, id: EXEMPLO_ID, versao: 3 },
+      ],
+    });
+
+    const lidas = await repositorio.lerStatusEmLote(tx, 'exemplos', [EXEMPLO_ID, OUTRO_ID]);
+
+    expect(lidas.get(EXEMPLO_ID)).toEqual({ status: 'aberto', organizacaoId: ORGANIZACAO_ID, versao: 3 });
+    expect(lidas.get(OUTRO_ID)?.versao).toBe(7);
+    expect(capturados).toEqual([
+      {
+        texto: 'select id, status, organizacao_id, versao from "exemplos" where id = any($1::uuid[])',
+        valores: [[EXEMPLO_ID, OUTRO_ID]],
+      },
+    ]);
+  });
+
+  it('lerStatusEmLote: faltou uma linha → 404', async () => {
+    const { tx } = txQueCaptura({
+      linhas: [{ id: EXEMPLO_ID, organizacao_id: ORGANIZACAO_ID, status: 'aberto', versao: 3 }],
+    });
+    const erro = await capturarAppErrorAssincrono(() =>
+      repositorio.lerStatusEmLote(tx, 'exemplos', [EXEMPLO_ID, OUTRO_ID]),
+    );
+    expect([erro.status, erro.detalhes]).toEqual([404, { recurso: 'exemplos' }]);
+  });
+
+  it('mudarStatusEmLote: um UPDATE com status e versão de cada alvo e os campos extras da lista', async () => {
+    const { tx, capturados } = txQueCaptura({ afetadas: 2 });
+    await repositorio.mudarStatusEmLote(tx, 'exemplos', { alvos, campos: { valor_baixado: '1.00' } });
+    expect(capturados).toEqual([
+      {
+        texto:
+          'update "exemplos" set status = u.para,versao = versao + 1,updated_at = now(),"valor_baixado" = $1 ' +
+          'from unnest($2::uuid[], $3::text[], $4::text[], $5::int[]) as u(alvo_id, de, para, versao_lida) ' +
+          'where id = u.alvo_id and status = u.de and versao = u.versao_lida',
+        valores: ['1.00', [EXEMPLO_ID, OUTRO_ID], ['aberto', 'aberto'], ['fechado', 'fechado'], [3, 7]],
+      },
+    ]);
+  });
+
+  it('mudarStatusEmLote: menos linhas que alvos (corrida) → 409 estado_alterado', async () => {
+    const { tx } = txQueCaptura({ afetadas: 1 });
+    const erro = await capturarAppErrorAssincrono(() =>
+      repositorio.mudarStatusEmLote(tx, 'exemplos', { alvos, campos: {} }),
+    );
+    expect([erro.status, erro.codigo]).toEqual([409, 'estado_alterado']);
+  });
+
+  it.each([
+    ['reservada', 'versao', 'Coluna reservada'],
+    ['fora da lista', 'outra', 'fora da lista fechada'],
+  ])('coluna %s em campos extras do lote → Error antes de qualquer SQL', async (_caso, coluna, mensagem) => {
+    const { tx, capturados } = txQueCaptura();
+    await expect(
+      repositorio.mudarStatusEmLote(tx, 'exemplos', { alvos, campos: { [coluna]: 'x' } }),
+    ).rejects.toThrow(mensagem);
+    expect(capturados).toEqual([]);
+  });
+});

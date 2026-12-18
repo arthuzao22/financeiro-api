@@ -498,6 +498,131 @@ describe('parcelas: proteções (D51)', () => {
   });
 });
 
+// S4.5 · migration 06d titulos_campos_protegidos (D54 n; RN-05, RN-13): valor, prazo, número e
+// encargos da parcela e valor_total do título só mudam enquanto o título aceita edição.
+const CAMPOS_PROTEGIDOS_DA_PARCELA = [
+  `update parcelas set valor = 90.00 where id = $1`,
+  `update parcelas set vencimento = date '2027-01-10' where id = $1`,
+  `update parcelas set numero = 3 where id = $1`,
+  `update parcelas set multa_pct = 2 where id = $1`,
+  `update parcelas set juros_mes_pct = 1 where id = $1`,
+  `update parcelas set desconto_valor = 1.00, desconto_ate = date '2026-12-05' where id = $1`,
+] as const;
+
+interface TituloComBaixa extends ComTitulo {
+  readonly semBaixa: string;
+  readonly comBaixa: string;
+}
+
+/** Título de R$ 200,00 em duas parcelas; a 2ª com R$ 10,00 de principal baixado. */
+async function tituloComBaixa(): Promise<TituloComBaixa> {
+  const empresa = await criarEmpresaDeTitulos();
+  const base = { ...empresa, tituloId: await inserirTituloDa(empresa, { valorTotal: '200.00' }) };
+  const semBaixa = await parcelaDe(base, { numero: 1 });
+  const comBaixa = await parcelaDe(base, { numero: 2, vencimento: '2027-02-10' });
+  await baixarParcela(comBaixa, '10.00');
+  return { ...base, semBaixa, comBaixa };
+}
+
+describe('parcelas e títulos: campos protegidos depois da baixa (S4.5, D54 n)', () => {
+  it('RN-13: com baixa no título, valor, vencimento, número e encargos de qualquer parcela são recusados (42501)', async () => {
+    const base = await tituloComBaixa();
+    for (const sql of CAMPOS_PROTEGIDOS_DA_PARCELA) {
+      await expect(dono.query(sql, [base.semBaixa])).rejects.toMatchObject(SEM_PERMISSAO);
+      await expect(dono.query(sql, [base.comBaixa])).rejects.toMatchObject(SEM_PERMISSAO);
+    }
+    await expect(
+      comoApp(daEmpresa(base), async (c) =>
+        c.query(`update parcelas set valor = 90.00 where id = $1`, [base.semBaixa]),
+      ),
+    ).rejects.toMatchObject(SEM_PERMISSAO);
+    await expect(
+      comoApp({ sistema: true }, async (c) =>
+        c.query(`update parcelas set vencimento = date '2027-03-10' where id = $1`, [base.semBaixa]),
+      ),
+    ).rejects.toMatchObject(SEM_PERMISSAO);
+  });
+
+  it('RN-05: em título liquidado, os campos protegidos da parcela são recusados (42501)', async () => {
+    const base = await empresaComTitulo();
+    const parcela = await parcelaDe(base);
+    await baixarParcela(parcela, '100.00');
+    await levarTituloA(base.tituloId, 'liquidado');
+    for (const sql of CAMPOS_PROTEGIDOS_DA_PARCELA) {
+      await expect(dono.query(sql, [parcela])).rejects.toMatchObject(SEM_PERMISSAO);
+    }
+  });
+
+  it('a baixa no mesmo UPDATE que muda o valor é recusada (42501)', async () => {
+    const base = await empresaComTitulo();
+    const parcela = await parcelaDe(base);
+    await expect(
+      dono.query(
+        `update parcelas set valor_baixado = 10.00, status = 'parcial', valor = 90.00 where id = $1`,
+        [parcela],
+      ),
+    ).rejects.toMatchObject(SEM_PERMISSAO);
+  });
+
+  it('com baixa, data programada, conta prevista, principal baixado e status seguem livres', async () => {
+    const base = await tituloComBaixa();
+    await dono.query(
+      `update parcelas set data_programada = date '2026-12-08', conta_prevista_id = $2 where id = $1`,
+      [base.semBaixa, base.contaId],
+    );
+    await comoApp(daEmpresa(base), async (c) => {
+      await c.query(`update parcelas set data_programada = null, conta_prevista_id = null where id = $1`, [
+        base.semBaixa,
+      ]);
+      await baixarParcela(base.semBaixa, '40.00', c);
+      await baixarParcela(base.comBaixa, '100.00', c);
+    });
+    const { rows } = await dono.query<{ id: string; status: string; baixado: string }>(
+      `select id, status, valor_baixado::text as baixado from parcelas where titulo_id = $1 order by numero`,
+      [base.tituloId],
+    );
+    expect(rows).toEqual([
+      { id: base.semBaixa, status: 'parcial', baixado: '40.00' },
+      { id: base.comBaixa, status: 'liquidada', baixado: '100.00' },
+    ]);
+  });
+
+  it('RN-13: valor_total de título com baixa ou liquidado é recusado (42501); descrição e status passam', async () => {
+    const base = await tituloComBaixa();
+    const mudarTotal = `update titulos set valor_total = 190.00 where id = $1`;
+    await expect(dono.query(mudarTotal, [base.tituloId])).rejects.toMatchObject(SEM_PERMISSAO);
+    await expect(
+      comoApp(daEmpresa(base), async (c) => c.query(mudarTotal, [base.tituloId])),
+    ).rejects.toMatchObject(SEM_PERMISSAO);
+    await dono.query(`update titulos set descricao = 'Aluguel de dezembro' where id = $1`, [base.tituloId]);
+    await levarTituloA(base.tituloId, 'liquidado');
+    await expect(dono.query(mudarTotal, [base.tituloId])).rejects.toMatchObject(SEM_PERMISSAO);
+
+    const semBaixa = await empresaComTitulo();
+    await expect(
+      dono.query(`update titulos set status = 'liquidado', valor_total = 90.00 where id = $1`, [
+        semBaixa.tituloId,
+      ]),
+    ).rejects.toMatchObject(SEM_PERMISSAO);
+  });
+
+  it('em título editável (aberto, aguardando_aprovacao, rejeitado sem baixa) tudo passa', async () => {
+    for (const status of ['aberto', 'aguardando_aprovacao', 'rejeitado']) {
+      const base = await empresaComTitulo();
+      if (status !== 'aberto') await levarTituloA(base.tituloId, 'aguardando_aprovacao');
+      if (status === 'rejeitado') await levarTituloA(base.tituloId, 'rejeitado');
+      const parcela = await parcelaDe(base, { numero: 2 });
+      for (const sql of CAMPOS_PROTEGIDOS_DA_PARCELA) {
+        await expect(dono.query(sql, [parcela])).resolves.toMatchObject({ rowCount: 1 });
+      }
+      await comoApp(daEmpresa(base), async (c) => {
+        const t = await c.query(`update titulos set valor_total = 90.00 where id = $1`, [base.tituloId]);
+        expect(t.rowCount).toBe(1);
+      });
+    }
+  });
+});
+
 describe('titulo_rateios: CHECKs', () => {
   it('D50 b: valor > 0; percentual nulo (por valor) ou 0 < p <= 100', async () => {
     const base = await empresaComTitulo();

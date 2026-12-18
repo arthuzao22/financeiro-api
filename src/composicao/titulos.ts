@@ -18,14 +18,16 @@ import type { ContextoDasReferencias } from '../modules/titulos/regras/contexto-
 import { PessoaAtivaRegra } from '../modules/titulos/regras/pessoa-ativa.regra.js';
 import { ConsultaDeTitulosService } from '../modules/titulos/services/consulta-de-titulos.service.js';
 import { DuplicidadeDeTituloService } from '../modules/titulos/services/duplicidade-de-titulo.service.js';
+import { EdicaoDeTituloService } from '../modules/titulos/services/edicao-de-titulo.service.js';
 import { ParcelasService } from '../modules/titulos/services/parcelas.service.js';
-import { TitulosService } from '../modules/titulos/services/titulos.service.js';
+import { TitulosService, type DependenciasTitulos } from '../modules/titulos/services/titulos.service.js';
 import { IdDoTituloValidator } from '../modules/titulos/validators/id-do-titulo.validator.js';
 import { ListarParcelasValidator } from '../modules/titulos/validators/listar-parcelas.validator.js';
 import { ListarTitulosValidator } from '../modules/titulos/validators/listar-titulos.validator.js';
 import { TotaisDosTitulosValidator } from '../modules/titulos/validators/totais-dos-titulos.validator.js';
 import { ConjuntoDeRegras } from '../shared/validators/conjunto-de-regras.js';
 import type { Base } from './base.js';
+import { montarExecutorDeTransicao } from './transicoes.js';
 
 /** Referências do título na ordem das travas (D52 j): pessoa, categorias, centros, conta. */
 function montarRegras(): ConjuntoDeRegras<ContextoDasReferencias> {
@@ -53,11 +55,10 @@ function montarConsulta(base: Pick<Base, 'banco'>, titulos: TitulosRepository): 
   });
 }
 
-/** /titulos (S4.3 criação; S4.4 consulta). */
-export function montarTitulos(base: Pick<Base, 'banco'>): TitulosController {
-  const titulos = new TitulosRepository();
+/** O que a criação e a edição compartilham (repositórios, regras, duplicidade). */
+function escritaDeTitulos(base: Pick<Base, 'banco'>, titulos: TitulosRepository): DependenciasTitulos {
   const parcelas = new ParcelasRepository();
-  const service = new TitulosService({
+  return {
     banco: base.banco,
     titulos,
     parcelas,
@@ -68,8 +69,19 @@ export function montarTitulos(base: Pick<Base, 'banco'>): TitulosController {
     mapper: new TituloMapper(),
     auditor: new Auditor(),
     agora,
-  });
-  return new TitulosController(service, montarConsulta(base, titulos), {
+  };
+}
+
+/** /titulos (S4.3 criação; S4.4 consulta; S4.5 edição). */
+export function montarTitulos(base: Pick<Base, 'banco'>): TitulosController {
+  const titulos = new TitulosRepository();
+  const escrita = escritaDeTitulos(base, titulos);
+  const servicos = {
+    criacao: new TitulosService(escrita),
+    consulta: montarConsulta(base, titulos),
+    edicao: new EdicaoDeTituloService({ ...escrita, executor: montarExecutorDeTransicao() }),
+  };
+  return new TitulosController(servicos, {
     id: new IdDoTituloValidator(),
     listar: new ListarTitulosValidator(),
     totais: new TotaisDosTitulosValidator(),

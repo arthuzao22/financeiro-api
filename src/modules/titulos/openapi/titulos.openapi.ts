@@ -1,6 +1,7 @@
 import type { RotaDocumentada } from '../../../shared/http/documentacao.js';
 import { StatusHttp } from '../../../shared/http/status-http.js';
 import { CriarTituloValidator } from '../validators/criar-titulo.validator.js';
+import { EditarTituloValidator } from '../validators/editar-titulo.validator.js';
 import { ListarTitulosValidator } from '../validators/listar-titulos.validator.js';
 import { TotaisDosTitulosValidator } from '../validators/totais-dos-titulos.validator.js';
 import { ResumoDoTituloSchema, TituloSchema, TotaisDosTitulosSchema } from './titulos.respostas.js';
@@ -15,6 +16,7 @@ const {
   INDISPONIVEL,
   CRIADO,
   NAO_ENCONTRADO,
+  OK,
 } = StatusHttp;
 
 const TAG = 'Títulos';
@@ -186,5 +188,78 @@ const OBTER: RotaDocumentada = {
   },
 };
 
-/** Títulos a pagar e a receber da empresa ativa (S4.3 D52; S4.4 D53). */
-export const ROTAS_TITULOS: readonly RotaDocumentada[] = [LISTAR, TOTAIS, OBTER, CRIAR];
+const RESUMO_DA_EDICAO = [
+  'Exige titulos.editar e também titulos.ver (devolve o título completo): sem uma delas, 403 sem_permissao.',
+  'Edita o título com a versao lida: ausente mantém; null tira documentoNumero, linhaDigitavel, contaPrevistaId',
+  'e encargos. tipo, status, valorTotal e aprovação nunca mudam aqui. Só edita título aguardando aprovação,',
+  'aberto ou rejeitado (422 titulo_nao_editavel) e sem nenhuma baixa (422 titulo_com_baixas).',
+  'Parcelas: manual é a lista completa das não canceladas; o painel reenvia o id de cada parcela que fica',
+  '(com id altera; sem id entra nova; a ativa que não vier é cancelada, nunca apagada; id que não é parcela',
+  'não cancelada deste título → 422 parcela_inexistente). partes_iguais redivide o total e reaproveita as',
+  'parcelas pela ordem do número. As ativas são renumeradas 1..n pelo vencimento (empate: ordem do corpo);',
+  'as canceladas mantêm o número. valorTotal = soma das parcelas não canceladas. Um título guarda até 1000',
+  'parcelas, canceladas inclusive: a edição que cria parcela e passa disso → 422 titulo_com_parcelas_demais',
+  '(detalhes.limite e detalhes.total).',
+  'Rateio enviado substitui o inteiro; ausente com total novo: percentual é reaplicado (resto na última),',
+  'por valor precisa fechar (422 rateio_nao_fecha). Encargos ausentes ficam os atuais (as novas recebem os',
+  'mesmos) e são reconferidos em todas as parcelas. contaPrevistaId enviado vai para todas as parcelas;',
+  'ausente, as mantidas conservam a sua e a nova herda a conta comum a todas as ativas (divergentes: sem conta).',
+  'Só referência nova é conferida (pessoa trocada, categoria, centro, conta): a já vinculada e desativada não',
+  'trava a edição. Linha digitável relida e conferida com a parcela única quando ela ou a parcela muda; título',
+  'com linha tem uma parcela só (no corpo 400; contra o gravado 422 parcelamento_invalido); linha em outro',
+  'título → 409 linha_digitavel_duplicada. RN-07b nas parcelas novas ou com valor/vencimento alterado (todas,',
+  'se a pessoa mudou), fora o próprio título, com a mesma confirmação da criação.',
+  'Sem mudança real: devolve o atual sem gravar. Auditado em titulo.editar (só o que mudou, antes e depois),',
+  'parcela.cancelar (uma por parcela que sai) e, com a confirmação, titulo.confirmar_duplicidade.',
+  'Limite de escritas de títulos compartilhado com a criação (30 por minuto).',
+].join(' ');
+
+const EDITAR: RotaDocumentada = {
+  metodo: 'patch',
+  caminho: '/titulos/:id',
+  operacao: 'titulos.editar',
+  tag: TAG,
+  resumo: RESUMO_DA_EDICAO,
+  acesso: 'sessao',
+  modulo: 'contas_a_pagar',
+  permissao: 'titulos.editar',
+  regras: ['RN-05', 'RN-06', 'RN-07a', 'RN-07b', 'RN-17', 'RN-18'],
+  idempotente: true,
+  corpo: new EditarTituloValidator().paraOpenApi(),
+  resposta: TituloSchema,
+  sucesso: OK,
+  erros: [
+    REQUISICAO_INVALIDA,
+    NAO_AUTENTICADO,
+    PROIBIDO,
+    NAO_ENCONTRADO,
+    CONFLITO,
+    REGRA_VIOLADA,
+    LIMITE_EXCEDIDO,
+    INDISPONIVEL,
+  ],
+  codigos: {
+    [REQUISICAO_INVALIDA]: ['validacao', 'idempotency_key_obrigatoria'],
+    [NAO_AUTENTICADO]: SEM_SESSAO,
+    [PROIBIDO]: ['csrf_invalido', 'sem_organizacao_ativa', 'sem_permissao'],
+    [NAO_ENCONTRADO]: ['nao_encontrado'],
+    [CONFLITO]: [
+      'estado_alterado',
+      'linha_digitavel_duplicada',
+      'idempotencia_conflito',
+      'requisicao_em_andamento',
+    ],
+    [REGRA_VIOLADA]: [
+      'titulo_nao_editavel',
+      'titulo_com_baixas',
+      'parcela_inexistente',
+      'titulo_com_parcelas_demais',
+      ...REGRAS_DA_CRIACAO,
+    ],
+    [LIMITE_EXCEDIDO]: LIMITE,
+    [INDISPONIVEL]: ['limite_indisponivel'],
+  },
+};
+
+/** Títulos a pagar e a receber da empresa ativa (S4.3 D52; S4.4 D53; S4.5 D54). */
+export const ROTAS_TITULOS: readonly RotaDocumentada[] = [LISTAR, TOTAIS, OBTER, CRIAR, EDITAR];

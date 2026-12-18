@@ -14,8 +14,13 @@ export interface SituacaoDoTitulo {
   readonly temBaixas: boolean;
 }
 
+/** O status aceita edição (D54 b); a outra metade do critério é não ter baixa. */
+export function statusAceitaEdicao(status: StatusDoTitulo): boolean {
+  return EDITAVEIS.includes(status);
+}
+
 function podeEditar(situacao: SituacaoDoTitulo, ator: AtorDaTransicao): boolean {
-  return ator.pode('titulos.editar') && EDITAVEIS.includes(situacao.status) && !situacao.temBaixas;
+  return ator.pode('titulos.editar') && statusAceitaEdicao(situacao.status) && !situacao.temBaixas;
 }
 
 /**

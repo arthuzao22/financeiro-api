@@ -21,7 +21,11 @@ const TAMANHO_MAXIMO_CURSOR = 512;
 /** Maior forma aceita com máscara: "12.ABC.345/01DE-35". */
 const TAMANHO_MAXIMO_DOCUMENTO = 18;
 
-export const UuidSchema = z.uuid();
+/**
+ * Sempre em minúsculas, como o Postgres devolve: o UUID em maiúsculas é o mesmo id (RFC 9562), e os
+ * ids da entrada são comparados em memória com os gravados.
+ */
+export const UuidSchema = z.uuid().toLowerCase();
 
 /** Data de calendário sem hora (`YYYY-MM-DD`), conferindo mês, dia e ano bissexto. Fica como texto. */
 export const DataSchema = z.iso.date();

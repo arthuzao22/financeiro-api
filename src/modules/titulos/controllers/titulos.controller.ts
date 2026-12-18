@@ -5,8 +5,10 @@ import { Resposta } from '../../../shared/http/resposta.js';
 import { StatusHttp } from '../../../shared/http/status-http.js';
 import type { AcaoComCorpo } from '../../../shared/validators/com-corpo.js';
 import type { ConsultaDeTitulosService } from '../services/consulta-de-titulos.service.js';
+import type { EdicaoDeTituloService } from '../services/edicao-de-titulo.service.js';
 import type { TitulosService } from '../services/titulos.service.js';
 import type { EntradaCriarTitulo } from '../validators/criar-titulo.validator.js';
+import type { EntradaEditarTitulo } from '../validators/editar-titulo.validator.js';
 import type { IdDoTituloValidator } from '../validators/id-do-titulo.validator.js';
 import type { ListarTitulosValidator } from '../validators/listar-titulos.validator.js';
 import type { TotaisDosTitulosValidator } from '../validators/totais-dos-titulos.validator.js';
@@ -18,31 +20,49 @@ export interface ValidadoresDeTitulos {
   readonly totais: TotaisDosTitulosValidator;
 }
 
+/** Os serviços de /titulos: criação (S4.3), consulta (S4.4) e edição (S4.5). */
+export interface ServicosDeTitulos {
+  readonly criacao: TitulosService;
+  readonly consulta: ConsultaDeTitulosService;
+  readonly edicao: EdicaoDeTituloService;
+}
+
 /** /titulos: títulos a pagar e a receber da empresa ativa. Responde sempre com `res.json` (idempotência). */
 export class TitulosController {
   constructor(
-    private readonly titulos: TitulosService,
-    private readonly consulta: ConsultaDeTitulosService,
+    private readonly servicos: ServicosDeTitulos,
     private readonly validadores: ValidadoresDeTitulos,
   ) {}
 
   listar = async (req: Request, res: Response): Promise<void> => {
-    const pagina = await this.consulta.listar(atorDa(req), this.validadores.listar.validar(req.query));
+    const pagina = await this.servicos.consulta.listar(
+      atorDa(req),
+      this.validadores.listar.validar(req.query),
+    );
     res.status(StatusHttp.OK).json(Resposta.lista(pagina.itens, pagina.proximoCursor));
   };
 
   totais = async (req: Request, res: Response): Promise<void> => {
-    const totais = await this.consulta.totais(atorDa(req), this.validadores.totais.validar(req.query));
+    const totais = await this.servicos.consulta.totais(
+      atorDa(req),
+      this.validadores.totais.validar(req.query),
+    );
     res.status(StatusHttp.OK).json(Resposta.ok(totais));
   };
 
   obter = async (req: Request, res: Response): Promise<void> => {
     const { id } = this.validadores.id.validar(req.params);
-    res.status(StatusHttp.OK).json(Resposta.ok(await this.consulta.obter(atorDa(req), id)));
+    res.status(StatusHttp.OK).json(Resposta.ok(await this.servicos.consulta.obter(atorDa(req), id)));
   };
 
   criar: AcaoComCorpo<EntradaCriarTitulo> = async (entrada, req, res) => {
-    const titulo = await this.titulos.criar({ ator: atorDa(req), entrada, origem: origemDa(req) });
+    const titulo = await this.servicos.criacao.criar({ ator: atorDa(req), entrada, origem: origemDa(req) });
     res.status(StatusHttp.CRIADO).json(Resposta.criado(titulo));
+  };
+
+  editar: AcaoComCorpo<EntradaEditarTitulo> = async (entrada, req, res) => {
+    const { id } = this.validadores.id.validar(req.params);
+    const pedido = { ator: atorDa(req), id, entrada, origem: origemDa(req) };
+    res.status(StatusHttp.OK).json(Resposta.ok(await this.servicos.edicao.editar(pedido)));
   };
 }

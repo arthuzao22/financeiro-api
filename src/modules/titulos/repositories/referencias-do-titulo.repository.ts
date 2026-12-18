@@ -24,9 +24,10 @@ const LinhasDaCategoria = z.array(
 
 /**
  * Pessoa, categorias, centros de custo e conta prevista do título, lidos e travados na transação
- * da criação (D52 j), sempre filtrados pela empresa (o RLS esconde as de outra). Ordem das travas:
- * pessoa (FOR NO KEY UPDATE: fila das criações da mesma pessoa), categorias, centros e conta
- * (FOR SHARE, por id): ninguém desativa a referência no meio da criação.
+ * da criação (D52 j) ou da edição (D54 h: a pessoa final e o que entra de novo; depois do título e das
+ * parcelas), sempre filtrados pela empresa (o RLS esconde as de outra). Ordem das travas: pessoa
+ * (FOR NO KEY UPDATE: fila das criações e edições da mesma pessoa), categorias, centros e conta
+ * (FOR SHARE, por id): ninguém desativa a referência no meio da gravação.
  */
 export class ReferenciasDoTituloRepository {
   async travarPessoa(tx: Tx, organizacaoId: string, id: string): Promise<SituacaoDaReferencia | null> {

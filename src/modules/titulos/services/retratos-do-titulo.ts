@@ -64,3 +64,55 @@ export function retratoDaConfirmacao(justificativa: string, possiveis: Possiveis
     haMais: possiveis.haMais,
   };
 }
+
+/** Cada grupo da auditoria da edição: entra quando o retrato muda (precedente: contas). */
+const GRUPOS_DA_EDICAO: Readonly<Record<string, (dados: DadosDoTitulo) => DadoAuditado>> = {
+  pessoaId: (dados) => dados.pessoa.id,
+  descricao: (dados) => dados.descricao,
+  documentoNumero: (dados) => dados.documentoNumero,
+  linhaDigitavel: (dados) => dados.linhaDigitavel,
+  competencia: (dados) => dados.competencia.paraTexto(),
+  valorTotal: (dados) => dados.valorTotal.paraDecimal(),
+  // A lista completa das não canceladas sempre que alguma mudou, entrou ou saiu.
+  parcelas: (dados) =>
+    dados.parcelas.filter((parcela) => parcela.status !== 'cancelada').map(retratoDaParcela),
+  // O rateio completo, com a natureza de cada categoria, sempre que mudou.
+  rateio: retratoDoRateio,
+};
+
+/** A edição gravada (D54): o título antes e depois, mais o que só o `depois` leva. */
+export interface EdicaoGravada {
+  readonly antes: DadosDoTitulo;
+  readonly depois: DadosDoTitulo;
+  readonly parcelasCanceladas: readonly string[];
+  readonly confirmouDuplicidade: boolean;
+}
+
+type Grupo = readonly [string, (dados: DadosDoTitulo) => DadoAuditado];
+
+function retratoDosGrupos(grupos: readonly Grupo[], dados: DadosDoTitulo): Retrato {
+  return Object.fromEntries(grupos.map(([grupo, retrato]) => [grupo, retrato(dados)]));
+}
+
+/**
+ * `titulo.editar` (D54): só os grupos que mudaram, antes e depois, e a `versao` sempre; o `depois`
+ * leva também `parcelasCanceladas` (ids) e `confirmouDuplicidade`.
+ */
+export function retratoDaEdicao(edicao: EdicaoGravada): {
+  readonly antes: Retrato;
+  readonly depois: Retrato;
+} {
+  const { antes, depois } = edicao;
+  const grupos = Object.entries(GRUPOS_DA_EDICAO).filter(
+    ([, retrato]) => JSON.stringify(retrato(antes)) !== JSON.stringify(retrato(depois)),
+  );
+  return {
+    antes: { ...retratoDosGrupos(grupos, antes), versao: antes.versao },
+    depois: {
+      ...retratoDosGrupos(grupos, depois),
+      versao: depois.versao,
+      parcelasCanceladas: [...edicao.parcelasCanceladas],
+      confirmouDuplicidade: edicao.confirmouDuplicidade,
+    },
+  };
+}

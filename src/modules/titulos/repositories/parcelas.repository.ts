@@ -7,8 +7,9 @@ import { DataDeNegocio } from '../../../domain/valores/data-de-negocio.js';
 import { Dinheiro } from '../../../domain/valores/dinheiro.js';
 import type { Tx } from '../../../infra/db/banco.js';
 import { idsEmOrdem } from './ids-em-ordem.js';
+import type { ChaveDoTitulo } from './titulos.repository.js';
 
-/** As parcelas de um título novo: nascem abertas, com a conta prevista e os encargos do título. */
+/** Parcelas que entram, na criação ou na edição: nascem abertas, com a mesma conta e os mesmos encargos. */
 export interface LoteDeParcelas {
   readonly organizacaoId: string;
   readonly tituloId: string;
@@ -23,6 +24,8 @@ export interface ConsultaDeDuplicidade {
   readonly tipo: TipoDoTitulo;
   readonly pessoaId: string;
   readonly pares: readonly { readonly valor: Dinheiro; readonly vencimento: DataDeNegocio }[];
+  /** Na edição, o próprio título não conta (D54 j); `null` na criação. */
+  readonly excetoTituloId: string | null;
   /** Quantas linhas ler (quem chama pede uma a mais para saber se há mais). */
   readonly limite: number;
 }
@@ -39,6 +42,33 @@ export interface ParcelaExistente {
   readonly descricao: string;
   readonly documentoNumero: string | null;
 }
+
+/** Parcela não cancelada travada para a edição (D51 5). */
+export interface ParcelaTravada {
+  readonly id: string;
+  readonly versao: number;
+  /** Tem principal baixado (`valor_baixado > 0`). */
+  readonly comBaixa: boolean;
+}
+
+/** Uma parcela mantida pela edição, com o número final e a versão lida na trava. */
+export interface ParcelaAlterada {
+  readonly id: string;
+  readonly numero: number;
+  readonly valor: Dinheiro;
+  readonly vencimento: DataDeNegocio;
+  readonly contaPrevistaId: string | null;
+  readonly versao: number;
+}
+
+export interface LoteDeAlteracoes {
+  readonly titulo: ChaveDoTitulo;
+  readonly parcelas: readonly ParcelaAlterada[];
+  /** Os encargos do título, iguais em todas (D54 f). */
+  readonly encargos: RegraDeEncargos;
+}
+
+const LinhasTravadas = z.array(z.object({ id: z.uuid(), versao: z.number().int(), com_baixa: z.boolean() }));
 
 const LinhaExistente = z.object({
   id: z.uuid(),
@@ -68,6 +98,55 @@ function existenteDe(linha: z.infer<typeof LinhaExistente>): ParcelaExistente {
 
 /** Parcelas de títulos da empresa ativa (`comTenant`). Sem DELETE. */
 export class ParcelasRepository {
+  /** As não canceladas do título, `FOR UPDATE` por id (depois do título: D51 5). */
+  async travarDoTitulo(tx: Tx, titulo: ChaveDoTitulo): Promise<ParcelaTravada[]> {
+    const linhas = await tx.$queryRaw<unknown[]>`
+      SELECT id, versao, valor_baixado > 0 AS com_baixa FROM parcelas
+       WHERE organizacao_id = ${titulo.organizacaoId}::uuid AND titulo_id = ${titulo.id}::uuid
+         AND status <> 'cancelada'
+       ORDER BY id
+         FOR UPDATE`;
+    return LinhasTravadas.parse(linhas).map((linha) => ({
+      id: linha.id,
+      versao: linha.versao,
+      comBaixa: linha.com_baixa,
+    }));
+  }
+
+  /**
+   * Um UPDATE para todas (unnest): número, valor, vencimento, conta e encargos, subindo a versão,
+   * só em parcela aberta na versão lida. Devolve quantas mudaram (diferente do pedido = corrida).
+   */
+  async atualizarLote(tx: Tx, lote: LoteDeAlteracoes): Promise<number> {
+    const { parcelas, encargos, titulo } = lote;
+    const ids = parcelas.map((parcela) => parcela.id);
+    const numeros = parcelas.map((parcela) => parcela.numero);
+    const valores = parcelas.map((parcela) => parcela.valor.paraDecimal());
+    const vencimentos = parcelas.map((parcela) => parcela.vencimento.paraTexto());
+    const contas = parcelas.map((parcela) => parcela.contaPrevistaId);
+    const versoes = parcelas.map((parcela) => parcela.versao);
+    return tx.$executeRaw`
+      UPDATE parcelas p
+         SET numero = u.numero, valor = u.valor, vencimento = u.vencimento, conta_prevista_id = u.conta,
+             multa_pct = ${encargos.multa.paraDecimal()}::numeric,
+             juros_mes_pct = ${encargos.jurosAoMes.paraDecimal()}::numeric,
+             desconto_valor = ${encargos.desconto.paraDecimal()}::numeric,
+             desconto_ate = ${encargos.descontoAte?.paraTexto() ?? null}::date,
+             versao = p.versao + 1, updated_at = now()
+        FROM unnest(${ids}::uuid[], ${numeros}::int[], ${valores}::numeric[], ${vencimentos}::date[],
+                    ${contas}::uuid[], ${versoes}::int[]) AS u(id, numero, valor, vencimento, conta, versao)
+       WHERE p.organizacao_id = ${titulo.organizacaoId}::uuid AND p.titulo_id = ${titulo.id}::uuid
+         AND p.id = u.id AND p.status = 'aberta' AND p.versao = u.versao`;
+  }
+
+  /**
+   * Confere agora (não no COMMIT) o número único entre as não canceladas
+   * (`parcelas_numero_ativo_ex`, adiável): a violação sai como 23P01 aqui.
+   */
+  async conferirNumeroUnico(tx: Tx): Promise<void> {
+    await tx.$executeRaw`SET CONSTRAINTS parcelas_numero_ativo_ex IMMEDIATE`;
+  }
+
   /** Um INSERT para todas (unnest), numeradas como vieram; ids em ordem crescente. */
   async inserirLote(tx: Tx, lote: LoteDeParcelas): Promise<void> {
     const { parcelas, encargos } = lote;
@@ -87,9 +166,10 @@ export class ParcelasRepository {
   }
 
   /**
-   * RN-07b (D52 g): parcelas não canceladas de títulos não cancelados do mesmo tipo e da mesma
-   * pessoa com algum dos pares (valor, vencimento). Liquidada e rejeitado contam. Usa
-   * `parcelas_duplicidade_ix`; ordem: vencimento, criação do título, número.
+   * RN-07b (D52 g, D54 j), na criação e na edição: parcelas não canceladas de títulos não
+   * cancelados do mesmo tipo e da mesma pessoa com algum dos pares (valor, vencimento), fora o
+   * título em edição. Liquidada e rejeitado contam. Usa `parcelas_duplicidade_ix`; ordem:
+   * vencimento, criação do título, número.
    */
   async possiveisDuplicidades(tx: Tx, consulta: ConsultaDeDuplicidade): Promise<ParcelaExistente[]> {
     const valores = consulta.pares.map((par) => par.valor.paraDecimal());
@@ -103,6 +183,7 @@ export class ParcelasRepository {
          AND (p.valor, p.vencimento) IN (SELECT * FROM unnest(${valores}::numeric[], ${vencimentos}::date[]))
          AND t.pessoa_id = ${consulta.pessoaId}::uuid AND t.tipo = ${consulta.tipo}
          AND t.status <> 'cancelado'
+         AND (${consulta.excetoTituloId}::uuid IS NULL OR t.id <> ${consulta.excetoTituloId}::uuid)
        ORDER BY p.vencimento, t.created_at, p.numero, p.id
        LIMIT ${consulta.limite}`;
     return z.array(LinhaExistente).parse(linhas).map(existenteDe);

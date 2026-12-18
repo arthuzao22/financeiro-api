@@ -13,6 +13,7 @@ export class CategoriasAnaliticasAtivasRegra implements Regra<ContextoDasReferen
 
   async verificar(contexto: ContextoDasReferencias): Promise<void> {
     const { tx, organizacaoId, categoriaIds } = contexto;
+    if (categoriaIds.length === 0) return;
     const lidas = await this.referencias.categorias(tx, { organizacaoId, ids: categoriaIds });
     const inexistentes = ausentes(categoriaIds, lidas);
     if (inexistentes.length > 0) throw new ErroRegra('categoria_inexistente', { categoriaIds: inexistentes });

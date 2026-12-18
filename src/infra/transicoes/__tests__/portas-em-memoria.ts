@@ -2,6 +2,7 @@ import { ErroConflito } from '../../../shared/errors/index.js';
 import type {
   EventoDeDominio,
   MudancaDeStatus,
+  MudancaEmLote,
   PublicadorDeEventos,
   RegistradorDeAuditoria,
   RegistroDeAuditoria,
@@ -23,6 +24,8 @@ interface Opcoes {
   readonly versao: number;
   /** Simula outra requisição que mudou a linha entre a leitura e o UPDATE. */
   readonly corridaNoUpdate?: boolean;
+  /** Linhas do lote que não estão em `status`/`versao` (`null` = não existe). */
+  readonly linhas?: Readonly<Record<string, Pick<StatusAtual, 'status' | 'versao'> | null>>;
 }
 
 /** Portas do ExecutorDeTransicao em memória, registrando a ordem das chamadas. */
@@ -32,12 +35,14 @@ export function portasEmMemoria(opcoes: Opcoes): {
   readonly outbox: PublicadorDeEventos<TxFake>;
   readonly chamadas: string[];
   readonly mudancas: MudancaDeStatus[];
+  readonly lotes: MudancaEmLote[];
   readonly auditorias: RegistroDeAuditoria[];
   readonly eventos: EventoDeDominio[];
   readonly transacoes: unknown[];
 } {
   const chamadas: string[] = [];
   const mudancas: MudancaDeStatus[] = [];
+  const lotes: MudancaEmLote[] = [];
   const auditorias: RegistroDeAuditoria[] = [];
   const eventos: EventoDeDominio[] = [];
   const transacoes: unknown[] = [];
@@ -59,12 +64,34 @@ export function portasEmMemoria(opcoes: Opcoes): {
       mudancas.push(mudanca);
       return Promise.resolve();
     },
+    lerStatusEmLote: (transacao, _tabela, ids) => {
+      chamadas.push('lerStatusEmLote');
+      transacoes.push(transacao);
+      const lidas = ids.flatMap((id): [string, StatusAtual][] => {
+        const propria = opcoes.linhas?.[id];
+        return propria === null ? [] : [[id, { ...linha, ...propria }]];
+      });
+      return Promise.resolve(new Map(lidas));
+    },
+    mudarStatusEmLote: (transacao, _tabela, lote) => {
+      chamadas.push('mudarStatusEmLote');
+      transacoes.push(transacao);
+      if (opcoes.corridaNoUpdate === true) return Promise.reject(new ErroConflito('estado_alterado'));
+      lotes.push(lote);
+      return Promise.resolve();
+    },
   };
   const auditor: RegistradorDeAuditoria<TxFake> = {
     registrar: (transacao, registro) => {
       chamadas.push('auditar');
       transacoes.push(transacao);
       auditorias.push(registro);
+      return Promise.resolve();
+    },
+    registrarLote: (transacao, registros) => {
+      chamadas.push('auditarLote');
+      transacoes.push(transacao);
+      auditorias.push(...registros);
       return Promise.resolve();
     },
   };
@@ -75,6 +102,12 @@ export function portasEmMemoria(opcoes: Opcoes): {
       eventos.push(evento);
       return Promise.resolve();
     },
+    publicarLote: (transacao, publicados) => {
+      chamadas.push('publicarLote');
+      transacoes.push(transacao);
+      eventos.push(...publicados);
+      return Promise.resolve();
+    },
   };
-  return { repositorio, auditor, outbox, chamadas, mudancas, auditorias, eventos, transacoes };
+  return { repositorio, auditor, outbox, chamadas, mudancas, lotes, auditorias, eventos, transacoes };
 }

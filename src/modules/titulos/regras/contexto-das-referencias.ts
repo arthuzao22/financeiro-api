@@ -1,11 +1,16 @@
 import type { Tx } from '../../../infra/db/banco.js';
 
-/** Referências do título que as regras conferem e travam (criação; a edição da S4.5 reusa). */
+/**
+ * Referências do título que as regras conferem e travam. Na criação, todas; na edição (D54 h), só
+ * as que entram de novo (a pessoa final é sempre travada).
+ */
 export interface ContextoDasReferencias {
   readonly tx: Tx;
   readonly organizacaoId: string;
   readonly pessoaId: string;
-  /** Sem repetição. */
+  /** Recusar pessoa inativa: na criação sempre; na edição só se a pessoa foi trocada. */
+  readonly conferirPessoaAtiva: boolean;
+  /** Sem repetição (vazio na edição sem categoria nova). */
   readonly categoriaIds: readonly string[];
   /** Sem repetição; vazio quando nenhuma linha do rateio tem centro. */
   readonly centroIds: readonly string[];

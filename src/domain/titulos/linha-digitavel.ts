@@ -31,9 +31,17 @@ export class LinhaDigitavel {
     private readonly dados: DadosDaLinha,
   ) {}
 
+  /**
+   * A forma canônica do texto (sem espaços, pontos e hífens), sem conferir nada: serve para saber
+   * se a linha pedida é a mesma já gravada (D54 i) antes de ler de novo.
+   */
+  static digitosDe(texto: string): string {
+    return texto.replace(SEPARADORES, '');
+  }
+
   /** `hoje` (no fuso da empresa) escolhe o ciclo do fator de vencimento. */
   static ler(texto: string, hoje: DataDeNegocio): LinhaDigitavel {
-    const digitos = texto.replace(SEPARADORES, '');
+    const digitos = LinhaDigitavel.digitosDe(texto);
     if (!SO_DIGITOS.test(digitos)) return recusarLinha('caracteres');
     const leitor = LEITORES.get(digitos.length);
     if (leitor === undefined) return recusarLinha('tamanho');

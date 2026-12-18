@@ -1,20 +1,32 @@
-import { ErroConflito } from '../../shared/errors/index.js';
+import type { Origem } from '../../domain/estados/tipos.js';
+import { ErroConflito, ErroNaoEncontrado } from '../../shared/errors/index.js';
 import { exigirJustificativa } from '../../shared/validators/justificativa.js';
 import type { Tx } from '../db/banco.js';
-import type { PedidoTransicao, ResultadoTransicao } from './pedido-transicao.js';
+import type {
+  AlvoDoLote,
+  ComandoDeTransicao,
+  PedidoTransicao,
+  PedidoTransicaoEmLote,
+  ResultadoDoAlvo,
+  ResultadoTransicao,
+} from './pedido-transicao.js';
 import type {
   DadoAuditado,
+  EventoDeDominio,
   PublicadorDeEventos,
   RegistradorDeAuditoria,
+  RegistroDeAuditoria,
   RepositorioDeEstado,
   StatusAtual,
 } from './portas.js';
 import type { CamposExtras, TabelaComEstado, ValorDeCampo } from './tabelas-com-estado.js';
 
-interface Mudanca {
+/** A mudança de uma linha, já aceita pela máquina (`versao` é a lida). */
+interface Mudanca<E extends string> {
+  readonly id: string;
   readonly organizacaoId: string;
-  readonly de: string;
-  readonly para: string;
+  readonly de: E;
+  readonly para: E;
   readonly versao: number;
   readonly justificativa: string | undefined;
   readonly campos: CamposExtras;
@@ -45,17 +57,57 @@ export class ExecutorDeTransicao<X = Tx, T extends string = TabelaComEstado> {
     pedido: PedidoTransicao<E, A, C, T>,
   ): Promise<ResultadoTransicao<E>> {
     const atual = await this.estados.lerStatus(tx, pedido.alvo);
-    this.exigirVersao(pedido.versao, atual);
-    const de = pedido.maquina.estado(atual.status);
-    const para = pedido.maquina.destino({ ...pedido, estado: de });
-    const justificativa = this.justificativaDe(pedido);
-    const campos = pedido.campos ?? {};
-    await this.estados.mudarStatus(tx, pedido.alvo, { de, para, versao: atual.versao, campos });
+    const alvo = { id: pedido.alvo.id, ...(pedido.versao === undefined ? {} : { versao: pedido.versao }) };
+    const mudanca = this.planejar(pedido, alvo, atual);
+    const { de, para, versao, campos } = mudanca;
+    await this.estados.mudarStatus(tx, pedido.alvo, { de, para, versao, campos });
+    await this.auditor.registrar(tx, this.registroDe(pedido, mudanca));
+    await this.outbox.publicar(tx, this.eventoDe(pedido, mudanca));
+    return { de, para, versao: versao + 1 };
+  }
+
+  /**
+   * A mesma ação em vários alvos da mesma tabela, com as garantias de `executar` para cada um
+   * (versão, máquina, justificativa, trava otimista, uma auditoria e um evento por alvo) e um número
+   * fixo de comandos SQL (ler, gravar, auditar, publicar). Tudo ou nada: um alvo recusado recusa o
+   * lote antes de gravar; uma corrida no UPDATE lança 409 e a transação de quem chama desfaz. Alvo
+   * repetido também cai no 409. Lista vazia não faz nada. O UPDATE não garante a ordem das travas:
+   * quem pode concorrer com outro lote trava as linhas (ou o dono delas) antes.
+   */
+  async executarEmLote<E extends string, A extends string, C>(
+    tx: X,
+    pedido: PedidoTransicaoEmLote<E, A, C, T>,
+  ): Promise<ResultadoDoAlvo<E>[]> {
+    const { tabela, alvos, campos = {} } = pedido;
+    if (alvos.length === 0) return [];
+    const ids = alvos.map((alvo) => alvo.id);
+    const atuais = await this.estados.lerStatusEmLote(tx, tabela, ids);
+    const mudancas = alvos.map((alvo) => {
+      const atual = atuais.get(alvo.id);
+      if (atual === undefined) throw new ErroNaoEncontrado(tabela);
+      return this.planejar(pedido, alvo, atual);
+    });
+    const gravar = mudancas.map(({ id, de, para, versao }) => ({ id, de, para, versao }));
+    await this.estados.mudarStatusEmLote(tx, tabela, { alvos: gravar, campos });
+    const registros = mudancas.map((mudanca) => this.registroDe(pedido, mudanca));
+    await this.auditor.registrarLote(tx, registros);
+    const eventos = mudancas.map((mudanca) => this.eventoDe(pedido, mudanca));
+    await this.outbox.publicarLote(tx, eventos);
+    return mudancas.map(({ id, de, para, versao }) => ({ id, de, para, versao: versao + 1 }));
+  }
+
+  /** Versão → máquina (estado, origem, permissão, guards) → justificativa. Não grava. */
+  private planejar<E extends string, A extends string, C>(
+    comando: ComandoDeTransicao<E, A, C>,
+    alvo: AlvoDoLote,
+    atual: StatusAtual,
+  ): Mudanca<E> {
+    this.exigirVersao(alvo.versao, atual);
+    const de = comando.maquina.estado(atual.status);
+    const para = comando.maquina.destino({ ...comando, estado: de });
+    const justificativa = this.justificativaDe(comando);
     const { organizacaoId, versao } = atual;
-    const mudanca = { organizacaoId, de, para, versao, justificativa, campos };
-    await this.auditar(tx, pedido, mudanca);
-    await this.publicarEvento(tx, pedido, mudanca);
-    return { de, para, versao: atual.versao + 1 };
+    return { id: alvo.id, organizacaoId, de, para, versao, justificativa, campos: comando.campos ?? {} };
   }
 
   private exigirVersao(esperada: number | undefined, atual: StatusAtual): void {
@@ -64,36 +116,32 @@ export class ExecutorDeTransicao<X = Tx, T extends string = TabelaComEstado> {
   }
 
   private justificativaDe<E extends string, A extends string, C>(
-    pedido: PedidoTransicao<E, A, C, T>,
+    comando: ComandoDeTransicao<E, A, C>,
   ): string | undefined {
-    if (pedido.maquina.exigeJustificativa(pedido.acao)) return exigirJustificativa(pedido.justificativa);
-    const texto = pedido.justificativa?.trim() ?? '';
+    if (comando.maquina.exigeJustificativa(comando.acao)) return exigirJustificativa(comando.justificativa);
+    const texto = comando.justificativa?.trim() ?? '';
     return texto === '' ? undefined : texto;
   }
 
-  private async auditar<E extends string, A extends string, C>(
-    tx: X,
-    pedido: PedidoTransicao<E, A, C, T>,
-    mudanca: Mudanca,
-  ): Promise<void> {
-    await this.auditor.registrar(tx, {
+  private registroDe<E extends string, A extends string, C>(
+    comando: ComandoDeTransicao<E, A, C>,
+    mudanca: Mudanca<E>,
+  ): RegistroDeAuditoria {
+    return {
       organizacaoId: mudanca.organizacaoId,
-      usuarioId: pedido.ator.usuarioId,
-      acao: `${pedido.maquina.nome}.${pedido.acao}`,
-      entidadeTipo: pedido.maquina.nome,
-      entidadeId: pedido.alvo.id,
+      usuarioId: comando.ator.usuarioId,
+      acao: `${comando.maquina.nome}.${comando.acao}`,
+      entidadeTipo: comando.maquina.nome,
+      entidadeId: mudanca.id,
       antes: { status: mudanca.de, versao: mudanca.versao },
-      depois: this.depois(pedido, mudanca),
-      origem: pedido.requisicao ?? null,
-    });
+      depois: this.depois(comando.origem, mudanca),
+      origem: comando.requisicao ?? null,
+    };
   }
 
   /** `{ status, versao, origem, justificativa?, ...campos }`, com `Date` em ISO. */
-  private depois<E extends string, A extends string, C>(
-    pedido: PedidoTransicao<E, A, C, T>,
-    mudanca: Mudanca,
-  ): Readonly<Record<string, DadoAuditado>> {
-    const base = { status: mudanca.para, versao: mudanca.versao + 1, origem: pedido.origem };
+  private depois(origem: Origem, mudanca: Mudanca<string>): Readonly<Record<string, DadoAuditado>> {
+    const base = { status: mudanca.para, versao: mudanca.versao + 1, origem };
     const justificativa = mudanca.justificativa === undefined ? {} : { justificativa: mudanca.justificativa };
     const campos = Object.entries(mudanca.campos).map(
       ([coluna, valor]) => [coluna, auditavel(valor)] as const,
@@ -101,17 +149,16 @@ export class ExecutorDeTransicao<X = Tx, T extends string = TabelaComEstado> {
     return { ...base, ...justificativa, ...Object.fromEntries(campos) };
   }
 
-  private async publicarEvento<E extends string, A extends string, C>(
-    tx: X,
-    pedido: PedidoTransicao<E, A, C, T>,
-    mudanca: Mudanca,
-  ): Promise<void> {
-    await this.outbox.publicar(tx, {
+  private eventoDe<E extends string, A extends string, C>(
+    comando: ComandoDeTransicao<E, A, C>,
+    mudanca: Mudanca<E>,
+  ): EventoDeDominio {
+    return {
       organizacaoId: mudanca.organizacaoId,
-      tipo: `${pedido.maquina.nome}.status_alterado`,
-      agregadoTipo: pedido.maquina.nome,
-      agregadoId: pedido.alvo.id,
-      payload: { acao: pedido.acao, de: mudanca.de, para: mudanca.para },
-    });
+      tipo: `${comando.maquina.nome}.status_alterado`,
+      agregadoTipo: comando.maquina.nome,
+      agregadoId: mudanca.id,
+      payload: { acao: comando.acao, de: mudanca.de, para: mudanca.para },
+    };
   }
 }

@@ -12,6 +12,8 @@ export const MAXIMO_DE_PARCELAS = 360;
 const TETO_DO_TOTAL = 999_999_999_999_999n;
 
 export interface ParcelaPrevista {
+  /** Na edição (D54 c): a parcela gravada que esta prevista altera; ausente = parcela nova. */
+  readonly id?: string | undefined;
   readonly numero: number;
   readonly valor: Dinheiro;
   readonly vencimento: DataDeNegocio;
@@ -25,6 +27,8 @@ export interface PedidoDeParcelasIguais {
 }
 
 export interface ParcelaInformada {
+  /** Na edição (D54 c): a parcela gravada que esta altera; segue para a prevista. */
+  readonly id?: string | undefined;
   readonly valor: Dinheiro;
   readonly vencimento: DataDeNegocio;
 }

@@ -31,6 +31,18 @@ describe('UuidSchema', () => {
     expect(aceita(UuidSchema, 'nao-e-uuid')).toBe(false);
     expect(aceita(UuidSchema, '')).toBe(false);
   });
+
+  it('devolve sempre em minúsculas: maiúsculas são o mesmo id (RFC 9562)', () => {
+    const id = '0195f0c2-7b3a-7abc-8def-000000000001';
+    expect(UuidSchema.parse(id.toUpperCase())).toBe(id);
+    expect(UuidSchema.parse(id)).toBe(id);
+  });
+
+  it('o contrato não muda: mesmo JSON Schema de z.uuid()', () => {
+    for (const io of ['input', 'output'] as const) {
+      expect(z.toJSONSchema(UuidSchema, { io })).toEqual(z.toJSONSchema(z.uuid(), { io }));
+    }
+  });
 });
 
 describe('DataSchema', () => {

@@ -287,6 +287,11 @@ export const FORNECEDORES: readonly FornecedorDeRecurso[] = [
   { padrao: /^POST \/contas\/\{id\}\/ativar$/, corpo: { versao: 1 }, criar: contaDaEmpresa(false) },
   { padrao: /^GET \/titulos\/\{id\}$/, criar: tituloDaEmpresa },
   {
+    padrao: /^PATCH \/titulos\/\{id\}$/,
+    corpo: { versao: 1, descricao: 'Outra descrição' },
+    criar: tituloDaEmpresa,
+  },
+  {
     padrao: /^PATCH \/centros-custo\/\{id\}$/,
     corpo: { versao: 1, nome: 'Outro nome' },
     criar: centroDeCustoDaEmpresa(true),

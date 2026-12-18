@@ -15,4 +15,10 @@ export class OutboxPublisher implements PublicadorDeEventos<Tx> {
   async publicar(tx: Tx, evento: EventoDeDominio): Promise<void> {
     await tx.eventoOutbox.createMany({ data: [{ ...evento }] });
   }
+
+  /** Um INSERT para todos, na ordem recebida (o worker entrega por id). */
+  async publicarLote(tx: Tx, eventos: readonly EventoDeDominio[]): Promise<void> {
+    if (eventos.length === 0) return;
+    await tx.eventoOutbox.createMany({ data: eventos.map((evento) => ({ ...evento })) });
+  }
 }

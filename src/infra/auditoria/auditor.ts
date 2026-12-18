@@ -1,5 +1,6 @@
 import type { OrigemRequisicao } from '../../shared/http/origem.js';
 import type { Tx } from '../db/banco.js';
+import type { Prisma } from '../db/generated/client.js';
 import type { RegistradorDeAuditoria, RegistroDeAuditoria } from '../transicoes/portas.js';
 import { mascararRegistro } from './mascara-de-auditoria.js';
 
@@ -13,6 +14,16 @@ function colunasDaOrigem(origem: OrigemRequisicao | null): OrigemRequisicao {
   return { ...origem, userAgent: origem.userAgent?.slice(0, LIMITE_USER_AGENT) ?? null };
 }
 
+function linhaDe(registro: RegistroDeAuditoria): Prisma.AuditoriaLogCreateManyInput {
+  const { origem, antes, depois, ...dados } = registro;
+  return {
+    ...dados,
+    ...(antes === undefined ? {} : { antes: mascararRegistro(antes) }),
+    ...(depois === undefined ? {} : { depois: mascararRegistro(depois) }),
+    ...colunasDaOrigem(origem),
+  };
+}
+
 /**
  * Grava em `auditoria_logs` (só inserção: o banco recusa UPDATE, DELETE e TRUNCATE), sempre na
  * mesma transação da ação auditada: se a ação desfizer, o registro também desfaz. Campos
@@ -24,16 +35,12 @@ function colunasDaOrigem(origem: OrigemRequisicao | null): OrigemRequisicao {
  */
 export class Auditor implements RegistradorDeAuditoria<Tx> {
   async registrar(tx: Tx, registro: RegistroDeAuditoria): Promise<void> {
-    const { origem, antes, depois, ...dados } = registro;
-    await tx.auditoriaLog.createMany({
-      data: [
-        {
-          ...dados,
-          ...(antes === undefined ? {} : { antes: mascararRegistro(antes) }),
-          ...(depois === undefined ? {} : { depois: mascararRegistro(depois) }),
-          ...colunasDaOrigem(origem),
-        },
-      ],
-    });
+    await tx.auditoriaLog.createMany({ data: [linhaDe(registro)] });
+  }
+
+  /** Um INSERT para todos, na ordem recebida (mesma linha e mesma máscara de `registrar`). */
+  async registrarLote(tx: Tx, registros: readonly RegistroDeAuditoria[]): Promise<void> {
+    if (registros.length === 0) return;
+    await tx.auditoriaLog.createMany({ data: registros.map(linhaDe) });
   }
 }

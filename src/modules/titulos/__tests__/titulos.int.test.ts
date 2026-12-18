@@ -93,6 +93,31 @@ describe('POST /titulos', () => {
     });
   });
 
+  it('UUID em maiúsculas é o mesmo id (RFC 9562): pessoa, categoria, centro e conta → 201', async () => {
+    const app = novaApp();
+    const ref = await referencias(app);
+    const linha = {
+      categoriaId: ref.categorias[0].toUpperCase(),
+      centroDeCustoId: ref.centroId.toUpperCase(),
+      valor: '1500.00',
+    };
+
+    const resposta = await criar(app, ref.sessao, {
+      ...corpoSimples(ref),
+      pessoaId: ref.pessoaId.toUpperCase(),
+      contaPrevistaId: ref.contaId.toUpperCase(),
+      rateio: { modo: 'valor', linhas: [linha] },
+    });
+
+    expect(resposta.status, JSON.stringify(resposta.body)).toBe(201);
+    const titulo = tituloDe(resposta);
+    expect(titulo.rateio.linhas[0]).toMatchObject({
+      categoriaId: ref.categorias[0],
+      centroDeCustoId: ref.centroId,
+    });
+    expect([titulo.pessoa.id, titulo.parcelas[0]?.contaPrevistaId]).toEqual([ref.pessoaId, ref.contaId]);
+  });
+
   it('RN-07b: mesma pessoa, valor e vencimento → 422 possivel_duplicidade sem gravar; confirmado → 201 e auditado', async () => {
     const app = novaApp();
     const ref = await referencias(app);

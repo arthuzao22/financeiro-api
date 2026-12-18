@@ -36,7 +36,7 @@ import {
 import { OutboxPublisher } from '../../outbox/outbox-publisher.js';
 import { EstadoRepository } from '../estado.repository.js';
 import { ExecutorDeTransicao } from '../executor-de-transicao.js';
-import type { MudancaDeStatus } from '../portas.js';
+import type { MudancaDeStatus, MudancaDoAlvo } from '../portas.js';
 import type { CamposExtras } from '../tabelas-com-estado.js';
 import { TABELAS_COM_ESTADO } from '../tabelas-com-estado.js';
 
@@ -603,5 +603,120 @@ describe('cenário do helper (baixarParcela) coerente com o executor', () => {
 
     expect(resultado).toEqual({ de: 'liquidada', para: 'parcial', versao: 3 });
     expect(await parcela(parcelaId)).toEqual({ status: 'parcial', valor_baixado: '25.50', versao: 3 });
+  });
+});
+
+describe('executarEmLote contra parcelas reais (S4.5)', () => {
+  const requisicao = { ip: '203.0.113.9', userAgent: 'vitest', requestId: 'req-lote' };
+
+  async function tresParcelas(): Promise<{ empresa: EmpresaDeTitulos; ids: string[] }> {
+    const empresa = await criarEmpresaDeTitulos();
+    const { organizacaoId } = empresa;
+    const tituloId = await inserirTituloDa(empresa);
+    const ids: string[] = [];
+    for (const numero of [1, 2, 3]) ids.push(await inserirParcela({ organizacaoId, tituloId, numero }));
+    return { empresa, ids };
+  }
+
+  async function cancelarEmLote(
+    empresa: EmpresaDeTitulos,
+    alvos: readonly { readonly id: string; readonly versao?: number }[],
+  ): Promise<unknown> {
+    return banco.comTenant(atorDa(empresa), async (tx) =>
+      executor.executarEmLote(tx, {
+        maquina: maquinaDaParcela,
+        tabela: 'parcelas',
+        alvos,
+        acao: 'cancelar',
+        contexto: null,
+        ator: { usuarioId: empresa.usuarioId, pode: () => true },
+        origem: 'sistema',
+        requisicao,
+      }),
+    );
+  }
+
+  async function semEfeito(ids: readonly string[]): Promise<void> {
+    for (const id of ids) {
+      expect(await parcela(id)).toMatchObject({ status: 'aberta', versao: 1 });
+      expect([await auditoriasDe(id), await eventosDe(id)]).toEqual([[], []]);
+    }
+  }
+
+  it('RN-18: cancela as três; cada uma com a sua auditoria (com a requisição) e o seu evento', async () => {
+    const { empresa, ids } = await tresParcelas();
+
+    const resultado = await cancelarEmLote(
+      empresa,
+      ids.map((id) => ({ id, versao: 1 })),
+    );
+
+    expect(resultado).toEqual(ids.map((id) => ({ id, de: 'aberta', para: 'cancelada', versao: 2 })));
+    const { rows } = await dono.query<Record<string, unknown>>(
+      `select entidade_id, organizacao_id, usuario_id, entidade_tipo, acao, antes, depois,
+              host(ip) as ip, user_agent, request_id
+         from auditoria_logs where entidade_id = any($1::uuid[]) order by id`,
+      [ids],
+    );
+    expect(rows).toEqual(
+      ids.map((id) => ({
+        entidade_id: id,
+        organizacao_id: empresa.organizacaoId,
+        usuario_id: empresa.usuarioId,
+        entidade_tipo: 'parcela',
+        acao: 'parcela.cancelar',
+        antes: { status: 'aberta', versao: 1 },
+        depois: { status: 'cancelada', versao: 2, origem: 'sistema' },
+        ip: '203.0.113.9',
+        user_agent: 'vitest',
+        request_id: 'req-lote',
+      })),
+    );
+    for (const id of ids) {
+      expect(await parcela(id)).toEqual({ status: 'cancelada', valor_baixado: '0.00', versao: 2 });
+      expect(await eventosDe(id)).toEqual([
+        { tipo: 'parcela.status_alterado', payload: { acao: 'cancelar', de: 'aberta', para: 'cancelada' } },
+      ]);
+    }
+  });
+
+  it('uma versão velha → 409 e nenhuma das três muda', async () => {
+    const { empresa, ids } = await tresParcelas();
+    const alvos = ids.map((id, i) => ({ id, versao: i === 2 ? 9 : 1 }));
+    const erro = await capturarAppErrorAssincrono(() => cancelarEmLote(empresa, alvos));
+    expect([erro.status, erro.codigo, erro.detalhes]).toEqual([409, 'estado_alterado', { versao: 1 }]);
+    await semEfeito(ids);
+  });
+
+  it('trava otimista: UPDATE com uma versão superada ou alvo repetido → 409 e a transação desfaz', async () => {
+    const { empresa, ids } = await tresParcelas();
+    const [primeiro = '', segundo = ''] = ids;
+    const aberta = (id: string, versao: number): MudancaDoAlvo => ({
+      id,
+      de: 'aberta',
+      para: 'cancelada',
+      versao,
+    });
+    const mudar = async (alvos: readonly MudancaDoAlvo[]): Promise<void> =>
+      banco.comTenant(atorDa(empresa), async (tx) =>
+        estados.mudarStatusEmLote(tx, 'parcelas', { alvos, campos: {} }),
+      );
+    for (const alvos of [
+      [aberta(primeiro, 1), aberta(segundo, 2)],
+      [aberta(primeiro, 1), aberta(primeiro, 1)],
+    ]) {
+      const erro = await capturarAppErrorAssincrono(() => mudar(alvos));
+      expect([erro.status, erro.codigo]).toEqual([409, 'estado_alterado']);
+    }
+    await semEfeito(ids);
+  });
+
+  it('RLS: parcela de outra empresa no lote → 404 e nada muda nas duas', async () => {
+    const { empresa, ids } = await tresParcelas();
+    const outra = await tresParcelas();
+    const misturados = [...ids, ...outra.ids.slice(0, 1)].map((id) => ({ id }));
+    const erro = await capturarAppErrorAssincrono(() => cancelarEmLote(empresa, misturados));
+    expect(erro.status).toBe(404);
+    await semEfeito([...ids, ...outra.ids]);
   });
 });
