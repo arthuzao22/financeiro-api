@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { ParcelaPrevista } from '../../../domain/titulos/parcelamento.js';
 import type { RegraDeEncargos } from '../../../domain/titulos/regra-de-encargos.js';
+import { STATUS_DA_PARCELA, type StatusDaParcela } from '../../../domain/titulos/parcela.maquina.js';
 import { STATUS_DO_TITULO, type StatusDoTitulo } from '../../../domain/titulos/titulo.maquina.js';
 import type { TipoDoTitulo } from '../../../domain/titulos/titulo.maquina.js';
 import { DataDeNegocio } from '../../../domain/valores/data-de-negocio.js';
@@ -68,6 +69,49 @@ export interface LoteDeAlteracoes {
   readonly encargos: RegraDeEncargos;
 }
 
+/** A parcela travada para o agendamento (D55 g). */
+export interface ParcelaAgendavel {
+  readonly id: string;
+  readonly tituloId: string;
+  readonly status: StatusDaParcela;
+  readonly dataProgramada: DataDeNegocio | null;
+  readonly contaPrevistaId: string | null;
+  readonly versao: number;
+}
+
+/** O agendamento a gravar, só se a parcela ainda estiver na versão lida. */
+export interface AgendamentoGravado {
+  readonly chave: ChaveDaParcela;
+  readonly versaoLida: number;
+  readonly dataProgramada: DataDeNegocio | null;
+  readonly contaPrevistaId: string | null;
+}
+
+export interface ChaveDaParcela {
+  readonly organizacaoId: string;
+  readonly id: string;
+}
+
+const LinhaAgendavel = z.object({
+  id: z.uuid(),
+  titulo_id: z.uuid(),
+  status: z.enum(STATUS_DA_PARCELA),
+  data_programada: z.string().nullable(),
+  conta_prevista_id: z.uuid().nullable(),
+  versao: z.number().int(),
+});
+
+function agendavelDe(linha: z.infer<typeof LinhaAgendavel>): ParcelaAgendavel {
+  return {
+    id: linha.id,
+    tituloId: linha.titulo_id,
+    status: linha.status,
+    dataProgramada: linha.data_programada === null ? null : DataDeNegocio.deTexto(linha.data_programada),
+    contaPrevistaId: linha.conta_prevista_id,
+    versao: linha.versao,
+  };
+}
+
 const LinhasTravadas = z.array(z.object({ id: z.uuid(), versao: z.number().int(), com_baixa: z.boolean() }));
 
 const LinhaExistente = z.object({
@@ -111,6 +155,29 @@ export class ParcelasRepository {
       versao: linha.versao,
       comBaixa: linha.com_baixa,
     }));
+  }
+
+  /** Uma parcela, `FOR UPDATE` (depois do título: D55 g); `null` se não é desta empresa. */
+  async travarUma(tx: Tx, chave: ChaveDaParcela): Promise<ParcelaAgendavel | null> {
+    const linhas = await tx.$queryRaw<unknown[]>`
+      SELECT id, titulo_id, status, data_programada::text AS data_programada, conta_prevista_id, versao
+        FROM parcelas
+       WHERE organizacao_id = ${chave.organizacaoId}::uuid AND id = ${chave.id}::uuid
+         FOR UPDATE`;
+    return z.array(LinhaAgendavel).parse(linhas).map(agendavelDe)[0] ?? null;
+  }
+
+  /** Data programada e conta prevista, subindo a versão; `false` se a versão mudou (D55 g). */
+  async agendar(tx: Tx, agendamento: AgendamentoGravado): Promise<boolean> {
+    const { chave } = agendamento;
+    const alteradas = await tx.$executeRaw`
+      UPDATE parcelas
+         SET data_programada = ${agendamento.dataProgramada?.paraTexto() ?? null}::date,
+             conta_prevista_id = ${agendamento.contaPrevistaId}::uuid,
+             versao = versao + 1, updated_at = now()
+       WHERE organizacao_id = ${chave.organizacaoId}::uuid AND id = ${chave.id}::uuid
+         AND versao = ${agendamento.versaoLida}`;
+    return alteradas === 1;
   }
 
   /**

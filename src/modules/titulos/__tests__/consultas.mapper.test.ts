@@ -123,9 +123,10 @@ function parcela(status: DadosDaParcelaNaAgenda['status'], vencimento: string): 
 
 describe('ParcelaMapper', () => {
   const mapper = new ParcelaMapper();
+  const OPERADOR = atorCom('operador');
 
   it('parcial de hoje: saldo 23.34, não vencida, data prevista = vencimento', () => {
-    const dto = mapper.paraDto(parcela('parcial', '2027-03-10'), HOJE);
+    const dto = mapper.paraDto(parcela('parcial', '2027-03-10'), HOJE, OPERADOR);
     expect(dto).toMatchObject({
       saldo: '23.34',
       vencida: false,
@@ -136,8 +137,8 @@ describe('ParcelaMapper', () => {
   });
 
   it('aberta de ontem é vencida; cancelada não deve nada nem vence', () => {
-    expect(mapper.paraDto(parcela('aberta', '2027-03-09'), HOJE).vencida).toBe(true);
-    const cancelada = mapper.paraDto(parcela('cancelada', '2027-03-09'), HOJE);
+    expect(mapper.paraDto(parcela('aberta', '2027-03-09'), HOJE, OPERADOR).vencida).toBe(true);
+    const cancelada = mapper.paraDto(parcela('cancelada', '2027-03-09'), HOJE, OPERADOR);
     expect(cancelada).toMatchObject({ vencida: false, saldo: '0.00' });
   });
 
@@ -146,9 +147,19 @@ describe('ParcelaMapper', () => {
       ...parcela('aberta', '2027-03-20'),
       dataProgramada: DataDeNegocio.deTexto('2027-03-15'),
     };
-    expect(mapper.paraDto(programada, HOJE)).toMatchObject({
+    expect(mapper.paraDto(programada, HOJE, OPERADOR)).toMatchObject({
       dataProgramada: '2027-03-15',
       dataPrevista: '2027-03-15',
     });
+  });
+
+  it('D55 (j): acoesPermitidas — operador e parcela aberta → agendar; leitura → []; liquidada → []', () => {
+    expect(mapper.paraDto(parcela('aberta', '2027-03-20'), HOJE, OPERADOR).acoesPermitidas).toEqual([
+      'agendar',
+    ]);
+    expect(mapper.paraDto(parcela('aberta', '2027-03-20'), HOJE, atorCom('leitura')).acoesPermitidas).toEqual(
+      [],
+    );
+    expect(mapper.paraDto(parcela('liquidada', '2027-03-20'), HOJE, OPERADOR).acoesPermitidas).toEqual([]);
   });
 });

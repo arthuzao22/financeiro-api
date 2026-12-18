@@ -218,6 +218,29 @@ const tituloDaEmpresa: FornecedorDeRecurso['criar'] = async (organizacaoId) => {
   };
 };
 
+/**
+ * Parcela (`/parcelas/{id}`) do título de `tituloDaEmpresa`: o id na URL é o da parcela. O retrato
+ * soma ao do título a auditoria da parcela (`parcela.agendar` grava com `entidadeTipo: 'parcela'`).
+ */
+const parcelaDaEmpresa: FornecedorDeRecurso['criar'] = async (organizacaoId) => {
+  const titulo = await tituloDaEmpresa(organizacaoId);
+  const tituloId = titulo.parametros.id ?? '';
+  const [linha] = await banco.comSistema(
+    async (tx) =>
+      tx.$queryRaw<{ id: string }[]>`SELECT id::text FROM parcelas WHERE titulo_id = ${tituloId}::uuid`,
+  );
+  const id = linha?.id ?? '';
+  return {
+    parametros: { id },
+    retrato: async () => ({
+      doTitulo: await titulo.retrato(),
+      auditoriaDaParcela: await banco.comSistema(async (tx) =>
+        tx.auditoriaLog.findMany({ where: { entidadeTipo: 'parcela', entidadeId: id } }),
+      ),
+    }),
+  };
+};
+
 export const FORNECEDORES: readonly FornecedorDeRecurso[] = [
   {
     padrao: /^PATCH \/equipe\/\{id\}$/,
@@ -290,6 +313,11 @@ export const FORNECEDORES: readonly FornecedorDeRecurso[] = [
     padrao: /^PATCH \/titulos\/\{id\}$/,
     corpo: { versao: 1, descricao: 'Outra descrição' },
     criar: tituloDaEmpresa,
+  },
+  {
+    padrao: /^PATCH \/parcelas\/\{id\}\/agendamento$/,
+    corpo: { versao: 1, dataProgramada: '2099-01-05' },
+    criar: parcelaDaEmpresa,
   },
   {
     padrao: /^PATCH \/centros-custo\/\{id\}$/,

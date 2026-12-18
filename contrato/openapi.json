@@ -17248,7 +17248,7 @@
         "tags": [
           "Títulos"
         ],
-        "summary": "Exige titulos.editar e também titulos.ver (devolve o título completo): sem uma delas, 403 sem_permissao. Edita o título com a versao lida: ausente mantém; null tira documentoNumero, linhaDigitavel, contaPrevistaId e encargos. tipo, status, valorTotal e aprovação nunca mudam aqui. Só edita título aguardando aprovação, aberto ou rejeitado (422 titulo_nao_editavel) e sem nenhuma baixa (422 titulo_com_baixas). Parcelas: manual é a lista completa das não canceladas; o painel reenvia o id de cada parcela que fica (com id altera; sem id entra nova; a ativa que não vier é cancelada, nunca apagada; id que não é parcela não cancelada deste título → 422 parcela_inexistente). partes_iguais redivide o total e reaproveita as parcelas pela ordem do número. As ativas são renumeradas 1..n pelo vencimento (empate: ordem do corpo); as canceladas mantêm o número. valorTotal = soma das parcelas não canceladas. Um título guarda até 1000 parcelas, canceladas inclusive: a edição que cria parcela e passa disso → 422 titulo_com_parcelas_demais (detalhes.limite e detalhes.total). Rateio enviado substitui o inteiro; ausente com total novo: percentual é reaplicado (resto na última), por valor precisa fechar (422 rateio_nao_fecha). Encargos ausentes ficam os atuais (as novas recebem os mesmos) e são reconferidos em todas as parcelas. contaPrevistaId enviado vai para todas as parcelas; ausente, as mantidas conservam a sua e a nova herda a conta comum a todas as ativas (divergentes: sem conta). Só referência nova é conferida (pessoa trocada, categoria, centro, conta): a já vinculada e desativada não trava a edição. Linha digitável relida e conferida com a parcela única quando ela ou a parcela muda; título com linha tem uma parcela só (no corpo 400; contra o gravado 422 parcelamento_invalido); linha em outro título → 409 linha_digitavel_duplicada. RN-07b nas parcelas novas ou com valor/vencimento alterado (todas, se a pessoa mudou), fora o próprio título, com a mesma confirmação da criação. Sem mudança real: devolve o atual sem gravar. Auditado em titulo.editar (só o que mudou, antes e depois), parcela.cancelar (uma por parcela que sai) e, com a confirmação, titulo.confirmar_duplicidade. Limite de escritas de títulos compartilhado com a criação (30 por minuto).",
+        "summary": "Exige titulos.editar e também titulos.ver (devolve o título completo): sem uma delas, 403 sem_permissao. Edita o título com a versao lida: ausente mantém; null tira documentoNumero, linhaDigitavel, contaPrevistaId e encargos. tipo, status, valorTotal e aprovação nunca mudam aqui. Só edita título aguardando aprovação, aberto ou rejeitado (422 titulo_nao_editavel) e sem nenhuma baixa (422 titulo_com_baixas). Parcelas: manual é a lista completa das não canceladas; o painel reenvia o id de cada parcela que fica (com id altera; sem id entra nova; a ativa que não vier é cancelada, nunca apagada; id que não é parcela não cancelada deste título → 422 parcela_inexistente). partes_iguais redivide o total e reaproveita as parcelas pela ordem do número. As ativas são renumeradas 1..n pelo vencimento (empate: ordem do corpo); as canceladas mantêm o número. valorTotal = soma das parcelas não canceladas. Um título guarda até 1000 parcelas, canceladas inclusive: a edição que cria parcela e passa disso → 422 titulo_com_parcelas_demais (detalhes.limite e detalhes.total). Rateio enviado substitui o inteiro; ausente com total novo: percentual é reaplicado (resto na última), por valor precisa fechar (422 rateio_nao_fecha). Encargos ausentes ficam os atuais (as novas recebem os mesmos) e são reconferidos em todas as parcelas. contaPrevistaId enviado vai para todas as parcelas; ausente, as mantidas conservam a sua e a nova herda a conta comum a todas as ativas (divergentes: sem conta). Só referência nova é conferida (pessoa trocada, categoria, centro, conta): a já vinculada e desativada não trava a edição. Linha digitável relida e conferida com a parcela única quando ela ou a parcela muda; título com linha tem uma parcela só (no corpo 400; contra o gravado 422 parcelamento_invalido); linha em outro título → 409 linha_digitavel_duplicada. RN-07b nas parcelas novas ou com valor/vencimento alterado (todas, se a pessoa mudou), fora o próprio título, com a mesma confirmação da criação. Sem mudança real: devolve o atual sem gravar. Auditado em titulo.editar (só o que mudou, antes e depois), parcela.cancelar (uma por parcela que sai) e, com a confirmação, titulo.confirmar_duplicidade. Limite de escritas de títulos compartilhado com a criação (30 por minuto). Agendar uma parcela (PATCH /parcelas/{id}/agendamento) também sobe a versão do título: releia antes de editar.",
         "security": [
           {
             "cookieSessao": [],
@@ -18154,7 +18154,7 @@
         "tags": [
           "Títulos"
         ],
-        "summary": "Agenda por parcela da empresa ativa (a pagar e a receber), por vencimento e id, por cursor. situacao: em_aberto (padrão: aberta e parcial), um status ou todas. Filtros: tipo, pessoaId, vencimentoDe/vencimentoAte (inclusivos) ou janela, no \"hoje\" do fuso da empresa e sobre a data prevista (dataProgramada ou o vencimento): vencidas (vencimento antes de hoje), hoje (vence a partir de hoje e prevista até hoje) e semana (idem até o domingo; semana de segunda a domingo; contém hoje). Vencida nunca cai em hoje nem em semana. janela com vencimentoDe/vencimentoAte ou com situacao liquidada, cancelada ou todas → 400 validacao. Parcelas de títulos aguardando aprovação e rejeitados entram. Cada parcela traz valor, baixado (principal), saldo, vencida, dataPrevista e o essencial do título.",
+        "summary": "Agenda por parcela da empresa ativa (a pagar e a receber), por vencimento e id, por cursor. situacao: em_aberto (padrão: aberta e parcial), um status ou todas. Filtros: tipo, pessoaId, vencimentoDe/vencimentoAte (inclusivos) ou janela, no \"hoje\" do fuso da empresa e sobre a data prevista (dataProgramada ou o vencimento): vencidas (vencimento antes de hoje), hoje (vencimento ou dataProgramada a partir de hoje e prevista até hoje) e semana (idem até o domingo; semana de segunda a domingo; contém hoje). A vencida agendada para hoje ou para a semana aparece em vencidas e também em hoje/semana. janela com vencimentoDe/vencimentoAte ou com situacao liquidada, cancelada ou todas → 400 validacao. Parcelas de títulos aguardando aprovação e rejeitados entram. Cada parcela traz valor, baixado (principal), saldo, vencida, dataPrevista, o essencial do título e acoesPermitidas.",
         "security": [
           {
             "cookieSessao": []
@@ -18429,6 +18429,16 @@
                               "quantidadeDeParcelas"
                             ],
                             "additionalProperties": false
+                          },
+                          "acoesPermitidas": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "agendar"
+                              ]
+                            },
+                            "description": "agendar (titulos.editar; parcela aberta ou parcial de título aguardando aprovação, aberto ou rejeitado)"
                           }
                         },
                         "required": [
@@ -18444,7 +18454,8 @@
                           "contaPrevistaId",
                           "status",
                           "versao",
-                          "titulo"
+                          "titulo",
+                          "acoesPermitidas"
                         ],
                         "additionalProperties": false
                       }
@@ -18526,6 +18537,420 @@
           },
           "500": {
             "description": "Erro interno (erro_interno); o detalhe fica no log com o requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/parcelas/{id}/agendamento": {
+      "patch": {
+        "operationId": "parcelas.agendar",
+        "tags": [
+          "Títulos"
+        ],
+        "summary": "Exige titulos.editar e também titulos.ver (devolve a parcela com dados do título): sem uma delas, 403 sem_permissao. Agenda, reagenda ou desagenda a parcela: dataProgramada (quando pagar ou receber) e contaPrevistaId (onde). Ausente mantém; null limpa; ao menos um dos dois (400). versao é a da parcela (409 estado_alterado com detalhes.versao). Só parcela aberta ou parcial de título aguardando aprovação, aberto ou rejeitado (422 parcela_nao_agendavel com detalhes.statusDaParcela e statusDoTitulo); baixa parcial não impede. dataProgramada nova antes de hoje no fuso da empresa → 422 data_programada_invalida (detalhes.hoje); hoje e depois do vencimento são aceitos (encargos não são calculados aqui). Conta nova precisa ser da empresa e ativa (422 conta_inexistente/conta_inativa, detalhes.contaPrevistaId). Sem mudança: 200 sem gravar. Sobe a versão da parcela e a do título. Não mexe em saldo, livro, totais nem DRE. Auditoria parcela.agendar. Devolve a parcela como na agenda.",
+        "security": [
+          {
+            "cookieSessao": [],
+            "csrf": []
+          }
+        ],
+        "x-permissao": "titulos.editar",
+        "x-modulo": "contas_a_pagar",
+        "x-idempotente": true,
+        "x-regras": [
+          "RN-01",
+          "RN-03",
+          "RN-18"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Chave única por ação (8 a 100 caracteres). Repetir com o mesmo corpo devolve a mesma resposta; com corpo diferente, 409 idempotencia_conflito.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 100
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "versao": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991,
+                    "description": "A versão lida da parcela (409 estado_alterado se mudou)"
+                  },
+                  "dataProgramada": {
+                    "description": "Quando pagar ou receber, \"AAAA-MM-DD\", a partir de hoje no fuso da empresa; null desagenda",
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "date",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "contaPrevistaId": {
+                    "description": "Conta ativa da empresa onde se espera pagar ou receber; null tira",
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "versao"
+                ],
+                "additionalProperties": false,
+                "minProperties": 2
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "numero": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "valor": {
+                          "type": "string",
+                          "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                          "description": "String decimal sem sinal com 2 casas (ex.: \"1500.00\")"
+                        },
+                        "valorBaixado": {
+                          "type": "string",
+                          "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                          "description": "Principal baixado"
+                        },
+                        "saldo": {
+                          "type": "string",
+                          "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                          "description": "valor − valorBaixado; \"0.00\" na cancelada"
+                        },
+                        "vencimento": {
+                          "type": "string",
+                          "format": "date",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                        },
+                        "vencida": {
+                          "type": "boolean",
+                          "description": "Aberta ou parcial com vencimento antes de hoje (fuso da empresa)"
+                        },
+                        "dataProgramada": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "date",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "dataPrevista": {
+                          "type": "string",
+                          "format": "date",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                          "description": "dataProgramada ou, sem ela, o vencimento"
+                        },
+                        "contaPrevistaId": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "aberta",
+                            "parcial",
+                            "liquidada",
+                            "cancelada"
+                          ]
+                        },
+                        "versao": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "titulo": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "tipo": {
+                              "type": "string",
+                              "enum": [
+                                "pagar",
+                                "receber"
+                              ]
+                            },
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "aguardando_aprovacao",
+                                "aberto",
+                                "rejeitado",
+                                "liquidado",
+                                "cancelado"
+                              ]
+                            },
+                            "descricao": {
+                              "type": "string"
+                            },
+                            "documentoNumero": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "pessoa": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                "nome": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "nome"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "quantidadeDeParcelas": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991,
+                              "description": "Parcelas não canceladas do título; no título cancelado, todas as dele"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "tipo",
+                            "status",
+                            "descricao",
+                            "documentoNumero",
+                            "pessoa",
+                            "quantidadeDeParcelas"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "acoesPermitidas": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "agendar"
+                            ]
+                          },
+                          "description": "agendar (titulos.editar; parcela aberta ou parcial de título aguardando aprovação, aberto ou rejeitado)"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "numero",
+                        "valor",
+                        "valorBaixado",
+                        "saldo",
+                        "vencimento",
+                        "vencida",
+                        "dataProgramada",
+                        "dataPrevista",
+                        "contaPrevistaId",
+                        "status",
+                        "versao",
+                        "titulo",
+                        "acoesPermitidas"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos (validacao, json_invalido). Códigos desta rota: validacao, idempotency_key_obrigatoria",
+            "x-codigos": [
+              "validacao",
+              "idempotency_key_obrigatoria"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou sessão expirada (nao_autenticado). Códigos desta rota: nao_autenticado, sessao_invalida",
+            "x-codigos": [
+              "nao_autenticado",
+              "sessao_invalida"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão (sem_permissao, csrf_invalido, sem_organizacao_ativa, modulo_inativo e códigos específicos). Códigos desta rota: sem_organizacao_ativa, sem_permissao, csrf_invalido",
+            "x-codigos": [
+              "sem_organizacao_ativa",
+              "sem_permissao",
+              "csrf_invalido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado, ou de outra empresa (nao_encontrado). Códigos desta rota: nao_encontrado",
+            "x-codigos": [
+              "nao_encontrado"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Estado alterado por outra requisição ou chave de idempotência reutilizada. Códigos desta rota: estado_alterado, idempotencia_conflito, requisicao_em_andamento",
+            "x-codigos": [
+              "estado_alterado",
+              "idempotencia_conflito",
+              "requisicao_em_andamento"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra de negócio recusou (regra_violada e códigos específicos). Códigos desta rota: parcela_nao_agendavel, data_programada_invalida, conta_inexistente, conta_inativa",
+            "x-codigos": [
+              "parcela_nao_agendavel",
+              "data_programada_invalida",
+              "conta_inexistente",
+              "conta_inativa"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas (limite_excedido). Códigos desta rota: limite_excedido",
+            "x-codigos": [
+              "limite_excedido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro interno (erro_interno); o detalhe fica no log com o requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Serviço indisponível no momento. Códigos desta rota: limite_indisponivel",
+            "x-codigos": [
+              "limite_indisponivel"
+            ],
             "content": {
               "application/json": {
                 "schema": {

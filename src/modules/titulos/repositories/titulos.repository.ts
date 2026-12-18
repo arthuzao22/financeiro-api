@@ -228,6 +228,32 @@ export class TitulosRepository {
     return z.array(LinhaTravada).parse(linhas)[0] ?? null;
   }
 
+  /**
+   * O título dono da parcela, `FOR NO KEY UPDATE OF t` (D55 g): o agendamento entra na mesma fila
+   * das edições, do cancelamento e das baixas do título. `null` se a parcela não é desta empresa.
+   */
+  async travarDaParcela(tx: Tx, parcela: ChaveDoTitulo): Promise<TituloTravado | null> {
+    const linhas = await tx.$queryRaw<unknown[]>`
+      SELECT t.id, t.status, t.versao
+        FROM titulos t
+        JOIN parcelas pa ON pa.organizacao_id = t.organizacao_id AND pa.titulo_id = t.id
+       WHERE t.organizacao_id = ${parcela.organizacaoId}::uuid AND pa.id = ${parcela.id}::uuid
+         FOR NO KEY UPDATE OF t`;
+    return z.array(LinhaTravada).parse(linhas)[0] ?? null;
+  }
+
+  /**
+   * Só sobe a `versao` (D55 g: o agendamento muda a parcela e invalida a versão do título lida por
+   * uma edição). `false` se a versão mudou desde a leitura.
+   */
+  async subirVersao(tx: Tx, chave: ChaveDoTitulo, versaoLida: number): Promise<boolean> {
+    const alteradas = await tx.$executeRaw`
+      UPDATE titulos SET versao = versao + 1, updated_at = now()
+       WHERE organizacao_id = ${chave.organizacaoId}::uuid AND id = ${chave.id}::uuid
+         AND versao = ${versaoLida}`;
+    return alteradas === 1;
+  }
+
   /** Grava os campos e o total, subindo a `versao`; `false` se a versão mudou desde a leitura. */
   async atualizar(tx: Tx, alteracao: AlteracaoDoTitulo): Promise<boolean> {
     const { chave, campos: c } = alteracao;

@@ -1,25 +1,25 @@
 import { describe, expect, it } from 'vitest';
 import type { DataDeNegocio } from '../../valores/data-de-negocio.js';
-import { fimDaSemana, LIMITES_DAS_JANELAS, type LimitesDaJanela } from '../janela-da-agenda.js';
+import {
+  caiNaJanela,
+  fimDaSemana,
+  LIMITES_DAS_JANELAS,
+  type DatasDaParcela,
+  type LimitesDaJanela,
+} from '../janela-da-agenda.js';
 import { data } from './apoio.js';
 
 const texto = (valor: DataDeNegocio | undefined): string | undefined => valor?.paraTexto();
 
 function emTexto(limites: LimitesDaJanela): Record<string, string | undefined> {
   return {
-    vencimentoMinimo: texto(limites.vencimentoMinimo),
     vencimentoAntesDe: texto(limites.vencimentoAntesDe),
+    pendenteDesde: texto(limites.pendenteDesde),
     previstaAte: texto(limites.previstaAte),
   };
 }
 
-/** Parcela aberta ou parcial (sem data programada) cai na janela? */
-function cai(limites: LimitesDaJanela, vencimento: DataDeNegocio): boolean {
-  const { vencimentoMinimo, vencimentoAntesDe, previstaAte } = limites;
-  if (vencimentoMinimo !== undefined && vencimento.menorQue(vencimentoMinimo)) return false;
-  if (vencimentoAntesDe !== undefined && !vencimento.menorQue(vencimentoAntesDe)) return false;
-  return previstaAte === undefined || !vencimento.maiorQue(previstaAte);
-}
+const semProgramada = (vencimento: DataDeNegocio): DatasDaParcela => ({ vencimento, dataProgramada: null });
 
 describe('fimDaSemana (semana de segunda a domingo)', () => {
   it.each([
@@ -64,29 +64,29 @@ describe('fimDaSemana (semana de segunda a domingo)', () => {
   });
 });
 
-describe('LIMITES_DAS_JANELAS (D53 i)', () => {
+describe('LIMITES_DAS_JANELAS (D53 i, D55 h)', () => {
   const quarta = data('2027-03-17');
 
   it('vencidas: vencimento antes de hoje, sem outro limite', () => {
     expect(emTexto(LIMITES_DAS_JANELAS.vencidas(quarta))).toEqual({
-      vencimentoMinimo: undefined,
       vencimentoAntesDe: '2027-03-17',
+      pendenteDesde: undefined,
       previstaAte: undefined,
     });
   });
 
-  it('hoje: vencimento a partir de hoje e prevista até hoje', () => {
+  it('hoje: vencimento ou programada a partir de hoje e prevista até hoje', () => {
     expect(emTexto(LIMITES_DAS_JANELAS.hoje(quarta))).toEqual({
-      vencimentoMinimo: '2027-03-17',
       vencimentoAntesDe: undefined,
+      pendenteDesde: '2027-03-17',
       previstaAte: '2027-03-17',
     });
   });
 
-  it('semana: vencimento a partir de hoje e prevista até o domingo', () => {
+  it('semana: vencimento ou programada a partir de hoje e prevista até o domingo', () => {
     expect(emTexto(LIMITES_DAS_JANELAS.semana(quarta))).toEqual({
-      vencimentoMinimo: '2027-03-17',
       vencimentoAntesDe: undefined,
+      pendenteDesde: '2027-03-17',
       previstaAte: '2027-03-21',
     });
   });
@@ -97,7 +97,7 @@ describe('LIMITES_DAS_JANELAS (D53 i)', () => {
   });
 
   it.each(['2027-03-15', '2027-03-17', '2027-03-21'])(
-    'em %s: hoje ⊂ semana e vencidas disjunta das duas',
+    'em %s, sem data programada: hoje ⊂ semana e vencidas disjunta das duas',
     (dia) => {
       const hoje = data(dia);
       const janelas = {
@@ -106,11 +106,55 @@ describe('LIMITES_DAS_JANELAS (D53 i)', () => {
         semana: LIMITES_DAS_JANELAS.semana(hoje),
       };
       for (let deslocamento = -10; deslocamento <= 10; deslocamento += 1) {
-        const vencimento = hoje.somarDias(deslocamento);
-        if (cai(janelas.hoje, vencimento)) expect(cai(janelas.semana, vencimento)).toBe(true);
-        if (cai(janelas.vencidas, vencimento)) expect(cai(janelas.semana, vencimento)).toBe(false);
-        expect(cai(janelas.vencidas, vencimento)).toBe(deslocamento < 0);
+        const parcela = semProgramada(hoje.somarDias(deslocamento));
+        if (caiNaJanela(janelas.hoje, parcela)) expect(caiNaJanela(janelas.semana, parcela)).toBe(true);
+        if (caiNaJanela(janelas.vencidas, parcela)) expect(caiNaJanela(janelas.semana, parcela)).toBe(false);
+        expect(caiNaJanela(janelas.vencidas, parcela)).toBe(deslocamento < 0);
       }
+    },
+  );
+
+  it('com data programada: hoje ⊂ semana em qualquer combinação (−10..+10 dias)', () => {
+    const hoje = data('2027-03-10');
+    const janelaHoje = LIMITES_DAS_JANELAS.hoje(hoje);
+    const janelaSemana = LIMITES_DAS_JANELAS.semana(hoje);
+    const parcelas = Array.from({ length: 21 * 21 }, (_, indice) => ({
+      vencimento: hoje.somarDias(Math.floor(indice / 21) - 10),
+      dataProgramada: hoje.somarDias((indice % 21) - 10),
+    }));
+    const emHoje = parcelas.filter((parcela) => caiNaJanela(janelaHoje, parcela));
+    expect(emHoje.length).toBeGreaterThan(0);
+    expect(emHoje.every((parcela) => caiNaJanela(janelaSemana, parcela))).toBe(true);
+  });
+});
+
+describe('D55 (h): janelas com data programada, cenários do finance-analyst (hoje qua 10/03/2027)', () => {
+  const hoje = data('2027-03-10');
+  const janelas = {
+    vencidas: LIMITES_DAS_JANELAS.vencidas(hoje),
+    hoje: LIMITES_DAS_JANELAS.hoje(hoje),
+    semana: LIMITES_DAS_JANELAS.semana(hoje),
+  };
+
+  it.each([
+    { id: 'J1', venc: '2027-03-12', prog: null, esperado: [false, false, true] },
+    { id: 'J2', venc: '2027-03-20', prog: '2027-03-10', esperado: [false, true, true] },
+    { id: 'J3', venc: '2027-03-05', prog: null, esperado: [true, false, false] },
+    { id: 'J4', venc: '2027-03-05', prog: '2027-03-10', esperado: [true, true, true] },
+    { id: 'J5', venc: '2027-03-05', prog: '2027-03-12', esperado: [true, false, true] },
+    { id: 'J6', venc: '2027-03-05', prog: '2027-03-08', esperado: [true, false, false] },
+    { id: 'J7', venc: '2027-03-20', prog: '2027-03-08', esperado: [false, true, true] },
+    { id: 'J8', venc: '2027-03-05', prog: '2027-03-16', esperado: [true, false, false] },
+    { id: 'J9', venc: '2027-03-12', prog: '2027-03-20', esperado: [false, false, false] },
+  ])(
+    '$id: vence $venc, programada $prog → [vencidas, hoje, semana] = $esperado',
+    ({ venc, prog, esperado }) => {
+      const parcela = { vencimento: data(venc), dataProgramada: prog === null ? null : data(prog) };
+      expect([
+        caiNaJanela(janelas.vencidas, parcela),
+        caiNaJanela(janelas.hoje, parcela),
+        caiNaJanela(janelas.semana, parcela),
+      ]).toEqual(esperado);
     },
   );
 });

@@ -740,6 +740,9 @@ model Parcela {
   @@index([organizacaoId, vencimento], map: "parcelas_vencimento_ix", where: raw("(status = ANY (ARRAY['aberta'::text, 'parcial'::text]))"))
   /// Agenda de parcelas em qualquer status (D53): ordem (vencimento, id) e cursor da paginação.
   @@index([organizacaoId, vencimento, id], map: "parcelas_agenda_ix")
+  /// Janelas hoje/semana da agenda (D55 h): o ramo "agendada a partir de" lê só as agendadas
+  /// que ainda devem, sem varrer as vencidas sem agendamento.
+  @@index([organizacaoId, dataProgramada], map: "parcelas_data_programada_ix", where: raw("((status = ANY (ARRAY['aberta'::text, 'parcial'::text])) AND (data_programada IS NOT NULL))"))
   /// RN-07b: mesmo valor e vencimento entre as não canceladas (a pessoa vem do título).
   @@index([organizacaoId, valor, vencimento], map: "parcelas_duplicidade_ix", where: raw("(status <> 'cancelada'::text)"))
   @@map("parcelas")

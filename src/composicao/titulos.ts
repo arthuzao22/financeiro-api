@@ -16,11 +16,13 @@ import { CentrosDeCustoAtivosRegra } from '../modules/titulos/regras/centros-de-
 import { ContaPrevistaAtivaRegra } from '../modules/titulos/regras/conta-prevista-ativa.regra.js';
 import type { ContextoDasReferencias } from '../modules/titulos/regras/contexto-das-referencias.js';
 import { PessoaAtivaRegra } from '../modules/titulos/regras/pessoa-ativa.regra.js';
+import { AgendamentoDeParcelaService } from '../modules/titulos/services/agendamento-de-parcela.service.js';
 import { ConsultaDeTitulosService } from '../modules/titulos/services/consulta-de-titulos.service.js';
 import { DuplicidadeDeTituloService } from '../modules/titulos/services/duplicidade-de-titulo.service.js';
 import { EdicaoDeTituloService } from '../modules/titulos/services/edicao-de-titulo.service.js';
 import { ParcelasService } from '../modules/titulos/services/parcelas.service.js';
 import { TitulosService, type DependenciasTitulos } from '../modules/titulos/services/titulos.service.js';
+import { IdDaParcelaValidator } from '../modules/titulos/validators/id-da-parcela.validator.js';
 import { IdDoTituloValidator } from '../modules/titulos/validators/id-do-titulo.validator.js';
 import { ListarParcelasValidator } from '../modules/titulos/validators/listar-parcelas.validator.js';
 import { ListarTitulosValidator } from '../modules/titulos/validators/listar-titulos.validator.js';
@@ -88,14 +90,35 @@ export function montarTitulos(base: Pick<Base, 'banco'>): TitulosController {
   });
 }
 
-/** /parcelas: a agenda por parcela (S4.4). */
-export function montarParcelas(base: Pick<Base, 'banco'>): ParcelasController {
-  const service = new ParcelasService({
+/** D55: agendar a parcela (travas título → parcela → conta). */
+function montarAgendamento(
+  base: Pick<Base, 'banco'>,
+  comum: { agenda: AgendaDeParcelasRepository; mapper: ParcelaMapper },
+): AgendamentoDeParcelaService {
+  return new AgendamentoDeParcelaService({
+    ...comum,
     banco: base.banco,
-    agenda: new AgendaDeParcelasRepository(),
+    titulos: new TitulosRepository(),
+    parcelas: new ParcelasRepository(),
+    conta: new ContaPrevistaAtivaRegra(new ReferenciasDoTituloRepository()),
     fuso: new FusoDaEmpresaRepository(),
-    mapper: new ParcelaMapper(),
+    auditor: new Auditor(),
     agora,
   });
-  return new ParcelasController(service, new ListarParcelasValidator());
+}
+
+/** /parcelas: a agenda por parcela (S4.4) e o agendamento (S4.6). */
+export function montarParcelas(base: Pick<Base, 'banco'>): ParcelasController {
+  const comum = { agenda: new AgendaDeParcelasRepository(), mapper: new ParcelaMapper() };
+  const consulta = new ParcelasService({
+    ...comum,
+    banco: base.banco,
+    fuso: new FusoDaEmpresaRepository(),
+    agora,
+  });
+  const servicos = { consulta, agendamento: montarAgendamento(base, comum) };
+  return new ParcelasController(servicos, {
+    id: new IdDaParcelaValidator(),
+    listar: new ListarParcelasValidator(),
+  });
 }

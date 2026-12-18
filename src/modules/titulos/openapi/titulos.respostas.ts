@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ACOES_DA_PARCELA_NO_PAINEL } from '../../../domain/titulos/acoes-da-parcela.js';
 import { ACOES_DO_TITULO_NO_PAINEL } from '../../../domain/titulos/acoes-do-titulo.js';
 import { STATUS_DA_PARCELA } from '../../../domain/titulos/parcela.maquina.js';
 import { MODOS_DO_RATEIO } from '../../../domain/titulos/rateio.js';
@@ -186,4 +187,9 @@ export const ParcelaDaAgendaSchema = z.object({
       .int()
       .describe('Parcelas não canceladas do título; no título cancelado, todas as dele'),
   }),
+  acoesPermitidas: z
+    .array(z.enum(ACOES_DA_PARCELA_NO_PAINEL))
+    .describe(
+      'agendar (titulos.editar; parcela aberta ou parcial de título aguardando aprovação, aberto ou rejeitado)',
+    ),
 }) satisfies z.ZodType<ParcelaDaAgendaDto>;

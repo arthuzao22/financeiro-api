@@ -113,16 +113,41 @@ function porTituloEPeriodo(consulta: ConsultaDaAgenda): Prisma.Sql {
     ${opcional(consulta.vencimentoAte, (ate) => Prisma.sql`AND pa.vencimento <= ${ate}::date`)}`;
 }
 
-/** D53 (i): a data prevista é `COALESCE(data_programada, vencimento)`. */
+/**
+ * `hoje`/`semana`: `(venc >= d OR prog >= d) AND COALESCE(prog, venc) <= ate` reescrito como
+ * `(venc >= d AND COALESCE(prog, venc) <= ate) OR (prog >= d AND prog <= ate)`. Equivalente: com
+ * `prog` nulo o 2.º ramo some; com `prog` presente o COALESCE é `prog`. Cada ramo é um intervalo
+ * fechado, o que permite usar o índice do vencimento e o `parcelas_data_programada_ix`.
+ */
+function pendenteAtePrevista(desde: string | undefined, ate: string | undefined): Prisma.Sql {
+  if (desde !== undefined && ate !== undefined) {
+    return Prisma.sql`AND (
+      (pa.vencimento >= ${desde}::date AND COALESCE(pa.data_programada, pa.vencimento) <= ${ate}::date)
+      OR (pa.data_programada >= ${desde}::date AND pa.data_programada <= ${ate}::date))`;
+  }
+  return Prisma.sql`
+    ${opcional(desde, (data) => Prisma.sql`AND (pa.vencimento >= ${data}::date OR pa.data_programada >= ${data}::date)`)}
+    ${opcional(ate, (data) => Prisma.sql`AND COALESCE(pa.data_programada, pa.vencimento) <= ${data}::date`)}`;
+}
+
+/**
+ * As janelas só olham parcelas que ainda devem (o validator barra outra situação). Literal fixo, não
+ * parâmetro: no plano genérico do Postgres só um literal prova o predicado dos índices parciais
+ * (`status IN ('aberta','parcial')`); o `= ANY($1)` da situação continua estreitando (ex.: só `aberta`).
+ */
+const SO_PARCELAS_QUE_DEVEM = Prisma.sql`AND pa.status IN ('aberta', 'parcial')`;
+
+/**
+ * D55 (h), espelho de `caiNaJanela` (`domain/titulos/janela-da-agenda.ts`): vencimento antes de;
+ * vencimento **ou** data programada a partir de; data prevista (`COALESCE`) até.
+ */
 function porJanela(limites: LimitesDaJanela | null): Prisma.Sql {
   if (limites === null) return NADA;
-  const minimo = limites.vencimentoMinimo?.paraTexto();
   const antesDe = limites.vencimentoAntesDe?.paraTexto();
-  const prevista = limites.previstaAte?.paraTexto();
   return Prisma.sql`
-    ${opcional(minimo, (data) => Prisma.sql`AND pa.vencimento >= ${data}::date`)}
+    ${SO_PARCELAS_QUE_DEVEM}
     ${opcional(antesDe, (data) => Prisma.sql`AND pa.vencimento < ${data}::date`)}
-    ${opcional(prevista, (data) => Prisma.sql`AND COALESCE(pa.data_programada, pa.vencimento) <= ${data}::date`)}`;
+    ${pendenteAtePrevista(limites.pendenteDesde?.paraTexto(), limites.previstaAte?.paraTexto())}`;
 }
 
 function aposA(apos: PosicaoNaAgenda | null): Prisma.Sql {
@@ -130,30 +155,42 @@ function aposA(apos: PosicaoNaAgenda | null): Prisma.Sql {
   return Prisma.sql`AND (pa.vencimento, pa.id) > (${apos.vencimento}::date, ${apos.id}::uuid)`;
 }
 
+/** As colunas da agenda e os JOINs, só da empresa dada; quem chama acrescenta o resto do WHERE. */
+function selecionarDa(organizacaoId: string): Prisma.Sql {
+  return Prisma.sql`
+    SELECT pa.id, pa.numero, pa.valor::text AS valor, pa.valor_baixado::text AS valor_baixado,
+           pa.vencimento::text AS vencimento, pa.data_programada::text AS data_programada,
+           pa.conta_prevista_id, pa.status, pa.versao,
+           t.id AS titulo_id, t.tipo AS titulo_tipo, t.status AS titulo_status, t.descricao,
+           t.documento_numero, p.id AS pessoa_id, p.nome AS pessoa_nome,
+           (SELECT count(*)::int FROM parcelas q
+             WHERE q.organizacao_id = t.organizacao_id AND q.titulo_id = t.id
+               AND (q.status <> 'cancelada' OR t.status = 'cancelado')) AS quantidade_de_parcelas
+      FROM parcelas pa
+      JOIN titulos t ON t.organizacao_id = pa.organizacao_id AND t.id = pa.titulo_id
+      JOIN pessoas p ON p.organizacao_id = t.organizacao_id AND p.id = t.pessoa_id
+     WHERE pa.organizacao_id = ${organizacaoId}::uuid`;
+}
+
 /**
- * Agenda por parcela (D53 i), em `comTenant` e pela empresa no `WHERE`. Ordem (vencimento, id)
+ * Agenda por parcela (D53 i, D55 h), em `comTenant` e pela empresa no `WHERE`. Ordem (vencimento, id)
  * com cursor de linha, pelo índice `parcelas_agenda_ix`. A quantidade de parcelas do título segue a
  * do resumo (no título cancelado, as canceladas contam).
  */
 export class AgendaDeParcelasRepository {
   async listar(tx: Tx, consulta: ConsultaDaAgenda): Promise<DadosDaParcelaNaAgenda[]> {
     const linhas = await tx.$queryRaw<unknown[]>`
-      SELECT pa.id, pa.numero, pa.valor::text AS valor, pa.valor_baixado::text AS valor_baixado,
-             pa.vencimento::text AS vencimento, pa.data_programada::text AS data_programada,
-             pa.conta_prevista_id, pa.status, pa.versao,
-             t.id AS titulo_id, t.tipo AS titulo_tipo, t.status AS titulo_status, t.descricao,
-             t.documento_numero, p.id AS pessoa_id, p.nome AS pessoa_nome,
-             (SELECT count(*)::int FROM parcelas q
-               WHERE q.organizacao_id = t.organizacao_id AND q.titulo_id = t.id
-                 AND (q.status <> 'cancelada' OR t.status = 'cancelado')) AS quantidade_de_parcelas
-        FROM parcelas pa
-        JOIN titulos t ON t.organizacao_id = pa.organizacao_id AND t.id = pa.titulo_id
-        JOIN pessoas p ON p.organizacao_id = t.organizacao_id AND p.id = t.pessoa_id
-       WHERE pa.organizacao_id = ${consulta.organizacaoId}::uuid
+      ${selecionarDa(consulta.organizacaoId)}
          AND pa.status = ANY(${[...consulta.status]}::text[])
          ${porTituloEPeriodo(consulta)} ${porJanela(consulta.janela)} ${aposA(consulta.apos)}
        ORDER BY pa.vencimento, pa.id
        LIMIT ${consulta.quantos}`;
     return z.array(LinhaDaAgenda).parse(linhas).map(parcelaDe);
+  }
+
+  /** Uma parcela como a agenda mostra (resposta do agendamento, D55 j); `null` se não é da empresa. */
+  async obter(tx: Tx, organizacaoId: string, id: string): Promise<DadosDaParcelaNaAgenda | null> {
+    const linhas = await tx.$queryRaw<unknown[]>`${selecionarDa(organizacaoId)} AND pa.id = ${id}::uuid`;
+    return z.array(LinhaDaAgenda).parse(linhas).map(parcelaDe)[0] ?? null;
   }
 }

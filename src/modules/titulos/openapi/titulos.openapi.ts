@@ -212,6 +212,7 @@ const RESUMO_DA_EDICAO = [
   'Sem mudança real: devolve o atual sem gravar. Auditado em titulo.editar (só o que mudou, antes e depois),',
   'parcela.cancelar (uma por parcela que sai) e, com a confirmação, titulo.confirmar_duplicidade.',
   'Limite de escritas de títulos compartilhado com a criação (30 por minuto).',
+  'Agendar uma parcela (PATCH /parcelas/{id}/agendamento) também sobe a versão do título: releia antes de editar.',
 ].join(' ');
 
 const EDITAR: RotaDocumentada = {

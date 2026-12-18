@@ -1,11 +1,13 @@
+import { acoesDaParcela, type AcaoDaParcelaNoPainel } from '../../../domain/titulos/acoes-da-parcela.js';
 import type { StatusDaParcela } from '../../../domain/titulos/parcela.maquina.js';
 import { estaVencida } from '../../../domain/titulos/situacao-da-parcela.js';
 import type { StatusDoTitulo, TipoDoTitulo } from '../../../domain/titulos/titulo.maquina.js';
+import type { AtorDaTransicao } from '../../../domain/estados/tipos.js';
 import type { DataDeNegocio } from '../../../domain/valores/data-de-negocio.js';
 import { Dinheiro } from '../../../domain/valores/dinheiro.js';
 import type { DadosDaParcelaNaAgenda } from '../repositories/agenda-de-parcelas.repository.js';
 
-/** Uma parcela na agenda (`GET /parcelas`), com o essencial do título. Sem ações até a S4.6. */
+/** Uma parcela na agenda (`GET /parcelas`), com o essencial do título e as ações (D55 j). */
 export interface ParcelaDaAgendaDto {
   readonly id: string;
   readonly numero: number;
@@ -28,6 +30,7 @@ export interface ParcelaDaAgendaDto {
     readonly pessoa: { readonly id: string; readonly nome: string };
     readonly quantidadeDeParcelas: number;
   };
+  readonly acoesPermitidas: AcaoDaParcelaNoPainel[];
 }
 
 /** O que falta baixar; parcela cancelada não deve nada. */
@@ -35,9 +38,10 @@ function saldoDa(parcela: DadosDaParcelaNaAgenda): Dinheiro {
   return parcela.status === 'cancelada' ? Dinheiro.zero() : parcela.valor.subtrair(parcela.valorBaixado);
 }
 
-/** Campo a campo. `hoje` (fuso da empresa) decide a vencida. */
+/** Campo a campo. `hoje` (fuso da empresa) decide a vencida; o ator, as ações. */
 export class ParcelaMapper {
-  paraDto(parcela: DadosDaParcelaNaAgenda, hoje: DataDeNegocio): ParcelaDaAgendaDto {
+  paraDto(parcela: DadosDaParcelaNaAgenda, hoje: DataDeNegocio, ator: AtorDaTransicao): ParcelaDaAgendaDto {
+    const situacao = { statusDaParcela: parcela.status, statusDoTitulo: parcela.titulo.status };
     return {
       id: parcela.id,
       numero: parcela.numero,
@@ -52,6 +56,7 @@ export class ParcelaMapper {
       status: parcela.status,
       versao: parcela.versao,
       titulo: parcela.titulo,
+      acoesPermitidas: acoesDaParcela(situacao, ator),
     };
   }
 }

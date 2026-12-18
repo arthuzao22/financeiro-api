@@ -47,7 +47,7 @@ function consultaDe(ator: Ator, entrada: EntradaListarParcelas, hoje: DataDeNego
 
 /**
  * Agenda de parcelas da empresa ativa (`GET /parcelas`, S4.4, D53 i): por vencimento, com janelas
- * vencidas, hoje e semana no "hoje" do fuso da empresa. Uma transação `comTenant`; sem auditoria.
+ * vencidas, hoje e semana (D55 h) no "hoje" do fuso da empresa. Uma transação `comTenant`; sem auditoria.
  */
 export class ParcelasService {
   constructor(private readonly deps: DependenciasParcelas) {}
@@ -62,7 +62,7 @@ export class ParcelasService {
     const ultimo = pagina.at(-1);
     const temMais = linhas.length > entrada.limite && ultimo !== undefined;
     return {
-      itens: pagina.map((parcela) => this.deps.mapper.paraDto(parcela, hoje)),
+      itens: pagina.map((parcela) => this.deps.mapper.paraDto(parcela, hoje, ator)),
       proximoCursor: temMais
         ? cursor.codificar({ vencimento: ultimo.vencimento.paraTexto(), id: ultimo.id })
         : null,
