@@ -254,8 +254,11 @@ describe('ExecutorDeTransicao (portas em memória)', () => {
 });
 
 describe('TABELAS_COM_ESTADO', () => {
-  it('nasce vazia: nenhuma tabela aceita transição antes da P11', () => {
-    expect(TABELAS_COM_ESTADO).toEqual({});
-    expectTypeOf<TabelaComEstado>().toBeNever();
+  it('a P11 (S4.2) registra titulos e parcelas, cada uma com a sua lista fechada de colunas', () => {
+    expect(TABELAS_COM_ESTADO).toEqual({
+      titulos: { colunas: ['aprovado_em', 'cancelado_motivo'] },
+      parcelas: { colunas: ['valor_baixado'] },
+    });
+    expectTypeOf<TabelaComEstado>().toEqualTypeOf<'titulos' | 'parcelas'>();
   });
 });

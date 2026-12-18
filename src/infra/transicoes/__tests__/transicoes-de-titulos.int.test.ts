@@ -1,0 +1,607 @@
+// S4.2 · EstadoRepository e ExecutorDeTransicao contra as tabelas reais titulos e parcelas (docs/04
+// P11, nota da lista fechada; D50 e, D51; RN-05, RN-08, RN-13): colunas extras da lista gravadas no
+// mesmo UPDATE (string decimal → numeric exato, Date → timestamptz, null), trava otimista (status +
+// versão), isolamento entre empresas pelo RLS, CHECKs (titulos_aprovado_em_ck, parcelas_situacao_ck),
+// gatilhos de proteção (cancelado é final, 42501) e coluna fora da lista recusada antes do SQL.
+import { randomUUID } from 'node:crypto';
+import { afterAll, describe, expect, it } from 'vitest';
+import { z } from 'zod';
+import { capturarAppErrorAssincrono } from '../../../domain/estados/__tests__/capturar-app-error.js';
+import type { MaquinaDeEstados } from '../../../domain/estados/maquina-de-estados.js';
+import type { Origem } from '../../../domain/estados/tipos.js';
+import {
+  maquinaDaParcela,
+  type AcaoDaParcela,
+  type StatusDaParcela,
+} from '../../../domain/titulos/parcela.maquina.js';
+import {
+  maquinaDoTitulo,
+  type AcaoDoTitulo,
+  type StatusDoTitulo,
+} from '../../../domain/titulos/titulo.maquina.js';
+import type { ContextoDoTitulo } from '../../../domain/titulos/sem-baixas.guard.js';
+import { ErroConflito, ErroNaoEncontrado } from '../../../shared/errors/index.js';
+import { Auditor } from '../../auditoria/auditor.js';
+import { Banco, type Tx } from '../../db/banco.js';
+import { dono, encerrarPools } from '../../db/__tests__/cenario-de-cadastros.js';
+import {
+  baixarParcela,
+  cancelarTitulo,
+  criarEmpresaDeTitulos,
+  type EmpresaDeTitulos,
+  inserirParcela,
+  inserirTituloDa,
+  levarTituloA,
+} from '../../db/__tests__/cenario-de-titulos.js';
+import { OutboxPublisher } from '../../outbox/outbox-publisher.js';
+import { EstadoRepository } from '../estado.repository.js';
+import { ExecutorDeTransicao } from '../executor-de-transicao.js';
+import type { MudancaDeStatus } from '../portas.js';
+import type { CamposExtras } from '../tabelas-com-estado.js';
+import { TABELAS_COM_ESTADO } from '../tabelas-com-estado.js';
+
+const banco = new Banco(process.env.TEST_DATABASE_URL ?? '');
+const estados = new EstadoRepository(TABELAS_COM_ESTADO);
+const executor = new ExecutorDeTransicao(estados, new Auditor(), new OutboxPublisher());
+
+afterAll(async () => {
+  await banco.encerrar();
+  await encerrarPools();
+});
+
+const APROVADO_EM = new Date('2026-12-16T12:00:00.000Z');
+
+/** Como o Prisma 7 com o adapter-pg entrega o erro do Postgres (P2010 no SQL cru). */
+const ErroDoAdapter = z.object({
+  meta: z.object({ driverAdapterError: z.object({ cause: z.object({ originalCode: z.string() }) }) }),
+});
+
+function sqlstate(erro: unknown): string | null {
+  const lido = ErroDoAdapter.safeParse(erro);
+  return lido.success ? lido.data.meta.driverAdapterError.cause.originalCode : null;
+}
+
+async function rejeicaoDe(operacao: Promise<unknown>): Promise<unknown> {
+  return operacao.then(
+    () => {
+      throw new Error('deveria ter rejeitado');
+    },
+    (erro: unknown) => erro,
+  );
+}
+
+async function comSqlstate(operacao: Promise<unknown>, codigo: string, trecho?: RegExp): Promise<void> {
+  const erro = await rejeicaoDe(operacao);
+  expect(sqlstate(erro)).toBe(codigo);
+  if (trecho === undefined) return;
+  expect(erro instanceof Error ? erro.message : '').toMatch(trecho);
+}
+
+const atorDa = (empresa: EmpresaDeTitulos): { organizacaoId: string; usuarioId: string } => ({
+  organizacaoId: empresa.organizacaoId,
+  usuarioId: empresa.usuarioId,
+});
+
+interface Transicao<E extends string, A extends string, C> {
+  readonly maquina: MaquinaDeEstados<E, A, C>;
+  readonly tabela: 'titulos' | 'parcelas';
+  readonly id: string;
+  readonly acao: A;
+  readonly contexto: C;
+  readonly origem?: Origem;
+  readonly versao?: number;
+  readonly justificativa?: string;
+  readonly campos?: CamposExtras;
+}
+
+async function transicionar<E extends string, A extends string, C>(
+  empresa: EmpresaDeTitulos,
+  t: Transicao<E, A, C>,
+): Promise<{ de: E; para: E; versao: number }> {
+  return banco.comTenant(atorDa(empresa), async (tx: Tx) =>
+    executor.executar(tx, {
+      maquina: t.maquina,
+      alvo: { tabela: t.tabela, id: t.id },
+      acao: t.acao,
+      contexto: t.contexto,
+      ator: { usuarioId: empresa.usuarioId, pode: () => true },
+      origem: t.origem ?? 'sistema',
+      ...(t.versao === undefined ? {} : { versao: t.versao }),
+      ...(t.justificativa === undefined ? {} : { justificativa: t.justificativa }),
+      ...(t.campos === undefined ? {} : { campos: t.campos }),
+    }),
+  );
+}
+
+/** A linha de uma empresa e, se o cliente informou, a versão que ele leu. */
+interface Linha {
+  readonly empresa: EmpresaDeTitulos;
+  readonly id: string;
+  readonly versao?: number;
+}
+
+const naParcela = (
+  { empresa, id, versao }: Linha,
+  acao: AcaoDaParcela,
+  campos?: CamposExtras,
+): Promise<{ de: StatusDaParcela; para: StatusDaParcela; versao: number }> =>
+  transicionar(empresa, {
+    maquina: maquinaDaParcela,
+    tabela: 'parcelas',
+    id,
+    acao,
+    contexto: null,
+    ...(campos === undefined ? {} : { campos }),
+    ...(versao === undefined ? {} : { versao }),
+  });
+
+const noTitulo = (
+  { empresa, id }: Linha,
+  acao: AcaoDoTitulo,
+  extra: Partial<Transicao<StatusDoTitulo, AcaoDoTitulo, ContextoDoTitulo>> = {},
+): Promise<{ de: StatusDoTitulo; para: StatusDoTitulo; versao: number }> =>
+  transicionar(empresa, {
+    maquina: maquinaDoTitulo,
+    tabela: 'titulos',
+    id,
+    acao,
+    contexto: { temBaixas: false },
+    ...extra,
+  });
+
+/** O motivo de uma promessa recusada, sem `any`. */
+const motivoDa = (recusa: PromiseRejectedResult): unknown => {
+  const motivo: unknown = recusa.reason;
+  return motivo;
+};
+
+/** UPDATE direto do repositório (sem a máquina nem a leitura do executor), na empresa dada. */
+async function mudarDireto(
+  empresa: EmpresaDeTitulos,
+  alvo: { readonly tabela: 'titulos' | 'parcelas'; readonly id: string },
+  mudanca: MudancaDeStatus,
+): Promise<void> {
+  await banco.comTenant(atorDa(empresa), async (tx) => estados.mudarStatus(tx, alvo, mudanca));
+}
+
+async function parcela(id: string): Promise<{ status: string; valor_baixado: string; versao: number }> {
+  const { rows } = await dono.query<{ status: string; valor_baixado: string; versao: number }>(
+    `select status, valor_baixado::text as valor_baixado, versao from parcelas where id = $1`,
+    [id],
+  );
+  const [linha] = rows;
+  if (linha === undefined) throw new Error('parcela sumiu');
+  return linha;
+}
+
+interface LinhaDoTitulo {
+  status: string;
+  aprovado_em: Date | null;
+  cancelado_motivo: string | null;
+  valor_total: string;
+  versao: number;
+}
+
+async function titulo(id: string): Promise<LinhaDoTitulo> {
+  const { rows } = await dono.query<LinhaDoTitulo>(
+    `select status, aprovado_em, cancelado_motivo, valor_total::text as valor_total, versao
+       from titulos where id = $1`,
+    [id],
+  );
+  const [linha] = rows;
+  if (linha === undefined) throw new Error('título sumiu');
+  return linha;
+}
+
+async function auditoriasDe(entidadeId: string): Promise<Record<string, unknown>[]> {
+  const { rows } = await dono.query<Record<string, unknown>>(
+    `select acao, antes, depois from auditoria_logs where entidade_id = $1 order by id`,
+    [entidadeId],
+  );
+  return rows;
+}
+
+async function eventosDe(agregadoId: string): Promise<Record<string, unknown>[]> {
+  const { rows } = await dono.query<Record<string, unknown>>(
+    `select tipo, payload from eventos_outbox where agregado_id = $1 order by id`,
+    [agregadoId],
+  );
+  return rows;
+}
+
+interface ComParcela {
+  readonly empresa: EmpresaDeTitulos;
+  readonly tituloId: string;
+  readonly parcelaId: string;
+}
+
+/** Empresa com um título aberto de R$ 100,00 e uma parcela aberta de R$ 100,00. */
+async function cenarioComParcela(): Promise<ComParcela> {
+  const empresa = await criarEmpresaDeTitulos();
+  const tituloId = await inserirTituloDa(empresa);
+  const parcelaId = await inserirParcela({ organizacaoId: empresa.organizacaoId, tituloId });
+  return { empresa, tituloId, parcelaId };
+}
+
+describe('parcelas: valor_baixado anda junto com o status (RN-13, parcelas_situacao_ck)', () => {
+  it('baixar_parcial grava parcial + valor_baixado exato (string decimal → numeric) e soma 1 à versão', async () => {
+    const { empresa, parcelaId } = await cenarioComParcela();
+
+    const resultado = await naParcela({ empresa, id: parcelaId, versao: 1 }, 'baixar_parcial', {
+      valor_baixado: '33.33',
+    });
+
+    expect(resultado).toEqual({ de: 'aberta', para: 'parcial', versao: 2 });
+    expect(await parcela(parcelaId)).toEqual({ status: 'parcial', valor_baixado: '33.33', versao: 2 });
+  });
+
+  it('centavo de borda: 0.01 e 99.99 ficam exatos (sem ponto flutuante)', async () => {
+    const { empresa, parcelaId } = await cenarioComParcela();
+
+    await naParcela({ empresa, id: parcelaId }, 'baixar_parcial', { valor_baixado: '0.01' });
+    expect(await parcela(parcelaId)).toMatchObject({ status: 'parcial', valor_baixado: '0.01' });
+    await naParcela({ empresa, id: parcelaId }, 'baixar_parcial', { valor_baixado: '99.99' });
+    expect(await parcela(parcelaId)).toEqual({ status: 'parcial', valor_baixado: '99.99', versao: 3 });
+  });
+
+  it('parcial → liquidar (valor cheio) → estornar_para_aberta (zero): versões 2, 3, 4; auditoria e outbox de cada passo', async () => {
+    const { empresa, parcelaId } = await cenarioComParcela();
+
+    await naParcela({ empresa, id: parcelaId }, 'baixar_parcial', { valor_baixado: '40.00' });
+    const liquidada = await naParcela({ empresa, id: parcelaId, versao: 2 }, 'liquidar', {
+      valor_baixado: '100.00',
+    });
+    expect(liquidada).toEqual({ de: 'parcial', para: 'liquidada', versao: 3 });
+    expect(await parcela(parcelaId)).toEqual({ status: 'liquidada', valor_baixado: '100.00', versao: 3 });
+
+    const estornada = await naParcela({ empresa, id: parcelaId, versao: 3 }, 'estornar_para_aberta', {
+      valor_baixado: '0.00',
+    });
+    expect(estornada).toEqual({ de: 'liquidada', para: 'aberta', versao: 4 });
+    expect(await parcela(parcelaId)).toEqual({ status: 'aberta', valor_baixado: '0.00', versao: 4 });
+
+    expect(await auditoriasDe(parcelaId)).toEqual([
+      {
+        acao: 'parcela.baixar_parcial',
+        antes: { status: 'aberta', versao: 1 },
+        depois: { status: 'parcial', versao: 2, origem: 'sistema', valor_baixado: '40.00' },
+      },
+      {
+        acao: 'parcela.liquidar',
+        antes: { status: 'parcial', versao: 2 },
+        depois: { status: 'liquidada', versao: 3, origem: 'sistema', valor_baixado: '100.00' },
+      },
+      {
+        acao: 'parcela.estornar_para_aberta',
+        antes: { status: 'liquidada', versao: 3 },
+        depois: { status: 'aberta', versao: 4, origem: 'sistema', valor_baixado: '0.00' },
+      },
+    ]);
+    expect((await eventosDe(parcelaId)).map((e) => e.payload)).toEqual([
+      { acao: 'baixar_parcial', de: 'aberta', para: 'parcial' },
+      { acao: 'liquidar', de: 'parcial', para: 'liquidada' },
+      { acao: 'estornar_para_aberta', de: 'liquidada', para: 'aberta' },
+    ]);
+  });
+
+  it('status sem o valor_baixado coerente → 23514 e nada muda (nem auditoria nem evento)', async () => {
+    const { empresa, parcelaId } = await cenarioComParcela();
+
+    // baixar_parcial com o valor cheio: parcial exige 0 < baixado < valor.
+    await comSqlstate(
+      naParcela({ empresa, id: parcelaId }, 'baixar_parcial', { valor_baixado: '100.00' }),
+      '23514',
+      /parcelas_situacao_ck/,
+    );
+    // liquidar sem gravar valor_baixado: liquidada exige baixado = valor.
+    await comSqlstate(naParcela({ empresa, id: parcelaId }, 'liquidar'), '23514', /parcelas_situacao_ck/);
+
+    expect(await parcela(parcelaId)).toEqual({ status: 'aberta', valor_baixado: '0.00', versao: 1 });
+    expect(await auditoriasDe(parcelaId)).toEqual([]);
+    expect(await eventosDe(parcelaId)).toEqual([]);
+  });
+});
+
+describe('trava otimista (status + versão) contra a linha real', () => {
+  it('versão lida pelo cliente já superada → 409 estado_alterado, sem efeito', async () => {
+    const { empresa, parcelaId } = await cenarioComParcela();
+    await naParcela({ empresa, id: parcelaId, versao: 1 }, 'baixar_parcial', { valor_baixado: '10.00' });
+
+    const erro = await capturarAppErrorAssincrono(() =>
+      naParcela({ empresa, id: parcelaId, versao: 1 }, 'baixar_parcial', { valor_baixado: '20.00' }),
+    );
+
+    expect(erro).toBeInstanceOf(ErroConflito);
+    expect(erro.status).toBe(409);
+    expect(erro.codigo).toBe('estado_alterado');
+    expect(await parcela(parcelaId)).toEqual({ status: 'parcial', valor_baixado: '10.00', versao: 2 });
+  });
+
+  it('dois UPDATEs com a mesma versão lida: um passa, o outro dá 409 estado_alterado (sem perder baixa)', async () => {
+    const { empresa, parcelaId } = await cenarioComParcela();
+    const mudar = (valor: string): Promise<void> =>
+      mudarDireto(
+        empresa,
+        { tabela: 'parcelas', id: parcelaId },
+        { de: 'aberta', para: 'parcial', versao: 1, campos: { valor_baixado: valor } },
+      );
+
+    const resultados = await Promise.allSettled([mudar('30.00'), mudar('70.00')]);
+
+    const passaram = resultados.filter((r) => r.status === 'fulfilled');
+    const recusadas: unknown[] = resultados.flatMap((r) => (r.status === 'rejected' ? [motivoDa(r)] : []));
+    expect(passaram).toHaveLength(1);
+    expect(recusadas).toHaveLength(1);
+    expect(recusadas[0]).toBeInstanceOf(ErroConflito);
+    expect(recusadas[0]).toMatchObject({ codigo: 'estado_alterado', detalhes: { de: 'aberta', versao: 1 } });
+    const final = await parcela(parcelaId);
+    expect(final.versao).toBe(2);
+    expect(final.status).toBe('parcial');
+    expect(['30.00', '70.00']).toContain(final.valor_baixado);
+  });
+
+  it('status lido diferente do atual (mesma versão) → 409 estado_alterado', async () => {
+    const { empresa, tituloId } = await cenarioComParcela();
+
+    const erro = await capturarAppErrorAssincrono(() =>
+      mudarDireto(
+        empresa,
+        { tabela: 'titulos', id: tituloId },
+        { de: 'aguardando_aprovacao', para: 'aberto', versao: 1, campos: {} },
+      ),
+    );
+
+    expect(erro).toBeInstanceOf(ErroConflito);
+    expect(await titulo(tituloId)).toMatchObject({ status: 'aberto', versao: 1 });
+  });
+});
+
+describe('isolamento entre empresas (RLS)', () => {
+  it('empresa A transicionando título ou parcela de B → 404, sem efeito em B', async () => {
+    const deB = await cenarioComParcela();
+    const empresaA = await criarEmpresaDeTitulos();
+
+    const naParcelaDeB = await capturarAppErrorAssincrono(() =>
+      naParcela({ empresa: empresaA, id: deB.parcelaId }, 'baixar_parcial', { valor_baixado: '50.00' }),
+    );
+    const noTituloDeB = await capturarAppErrorAssincrono(() =>
+      noTitulo({ empresa: empresaA, id: deB.tituloId }, 'cancelar', {
+        origem: 'painel',
+        justificativa: 'Tentativa de outra empresa',
+        campos: { cancelado_motivo: 'Tentativa de outra empresa' },
+      }),
+    );
+
+    expect(naParcelaDeB).toBeInstanceOf(ErroNaoEncontrado);
+    expect(naParcelaDeB.status).toBe(404);
+    expect(naParcelaDeB.detalhes).toEqual({ recurso: 'parcelas' });
+    expect(noTituloDeB).toBeInstanceOf(ErroNaoEncontrado);
+    expect(noTituloDeB.detalhes).toEqual({ recurso: 'titulos' });
+    expect(await parcela(deB.parcelaId)).toEqual({ status: 'aberta', valor_baixado: '0.00', versao: 1 });
+    expect(await titulo(deB.tituloId)).toMatchObject({ status: 'aberto', cancelado_motivo: null, versao: 1 });
+    expect(await auditoriasDe(deB.parcelaId)).toEqual([]);
+    expect(await auditoriasDe(deB.tituloId)).toEqual([]);
+  });
+
+  it('UPDATE direto do repositório na linha de B (sem ler antes): o RLS esconde, 0 linhas → 409, sem efeito', async () => {
+    const deB = await cenarioComParcela();
+    const empresaA = await criarEmpresaDeTitulos();
+
+    const erro = await capturarAppErrorAssincrono(() =>
+      mudarDireto(
+        empresaA,
+        { tabela: 'parcelas', id: deB.parcelaId },
+        { de: 'aberta', para: 'liquidada', versao: 1, campos: { valor_baixado: '100.00' } },
+      ),
+    );
+
+    expect(erro).toBeInstanceOf(ErroConflito);
+    expect(await parcela(deB.parcelaId)).toEqual({ status: 'aberta', valor_baixado: '0.00', versao: 1 });
+  });
+});
+
+describe('títulos: aprovado_em (titulos_aprovado_em_ck, P-07, RN-08)', () => {
+  it('aprovar grava aberto + aprovado_em (Date → timestamptz) e a auditoria leva o ISO', async () => {
+    const empresa = await criarEmpresaDeTitulos();
+    const tituloId = await inserirTituloDa(empresa, { status: 'aguardando_aprovacao' });
+
+    const resultado = await noTitulo({ empresa, id: tituloId }, 'aprovar', {
+      campos: { aprovado_em: APROVADO_EM },
+    });
+
+    expect(resultado).toEqual({ de: 'aguardando_aprovacao', para: 'aberto', versao: 2 });
+    const linha = await titulo(tituloId);
+    expect(linha).toMatchObject({ status: 'aberto', versao: 2 });
+    expect(linha.aprovado_em?.toISOString()).toBe(APROVADO_EM.toISOString());
+    expect(await auditoriasDe(tituloId)).toEqual([
+      {
+        acao: 'titulo.aprovar',
+        antes: { status: 'aguardando_aprovacao', versao: 1 },
+        depois: { status: 'aberto', versao: 2, origem: 'sistema', aprovado_em: APROVADO_EM.toISOString() },
+      },
+    ]);
+  });
+
+  it('voltar_para_aprovacao sem zerar aprovado_em → 23514 titulos_aprovado_em_ck, sem efeito', async () => {
+    const empresa = await criarEmpresaDeTitulos();
+    const tituloId = await inserirTituloDa(empresa);
+    await levarTituloA(tituloId, 'aberto', APROVADO_EM.toISOString());
+
+    await comSqlstate(
+      noTitulo({ empresa, id: tituloId }, 'voltar_para_aprovacao'),
+      '23514',
+      /titulos_aprovado_em_ck/,
+    );
+
+    const linha = await titulo(tituloId);
+    expect(linha).toMatchObject({ status: 'aberto', versao: 2 });
+    expect(linha.aprovado_em?.toISOString()).toBe(APROVADO_EM.toISOString());
+    expect(await auditoriasDe(tituloId)).toEqual([]);
+  });
+
+  it('voltar_para_aprovacao com aprovado_em: null passa e zera a aprovação', async () => {
+    const empresa = await criarEmpresaDeTitulos();
+    const tituloId = await inserirTituloDa(empresa);
+    await levarTituloA(tituloId, 'aberto', APROVADO_EM.toISOString());
+
+    const resultado = await noTitulo({ empresa, id: tituloId }, 'voltar_para_aprovacao', {
+      campos: { aprovado_em: null },
+      versao: 2,
+    });
+
+    expect(resultado).toEqual({ de: 'aberto', para: 'aguardando_aprovacao', versao: 3 });
+    expect(await titulo(tituloId)).toMatchObject({
+      status: 'aguardando_aprovacao',
+      aprovado_em: null,
+      versao: 3,
+    });
+    expect(await auditoriasDe(tituloId)).toMatchObject([
+      { acao: 'titulo.voltar_para_aprovacao', depois: { status: 'aguardando_aprovacao', aprovado_em: null } },
+    ]);
+  });
+});
+
+describe('títulos: cancelar e cancelado é final (RN-05, gatilhos 42501)', () => {
+  it('cancelar grava cancelado + cancelado_motivo e a justificativa vai para a auditoria', async () => {
+    const { empresa, tituloId } = await cenarioComParcela();
+
+    const resultado = await noTitulo({ empresa, id: tituloId }, 'cancelar', {
+      origem: 'painel',
+      versao: 1,
+      justificativa: 'Lançado em duplicidade',
+      campos: { cancelado_motivo: 'Lançado em duplicidade' },
+    });
+
+    expect(resultado).toEqual({ de: 'aberto', para: 'cancelado', versao: 2 });
+    expect(await titulo(tituloId)).toMatchObject({
+      status: 'cancelado',
+      cancelado_motivo: 'Lançado em duplicidade',
+      valor_total: '100.00',
+      versao: 2,
+    });
+    expect(await auditoriasDe(tituloId)).toEqual([
+      {
+        acao: 'titulo.cancelar',
+        antes: { status: 'aberto', versao: 1 },
+        depois: {
+          status: 'cancelado',
+          versao: 2,
+          origem: 'painel',
+          justificativa: 'Lançado em duplicidade',
+          cancelado_motivo: 'Lançado em duplicidade',
+        },
+      },
+    ]);
+  });
+
+  it('cancelar sem cancelado_motivo → 23514 titulos_cancelado_motivo_ck, sem efeito', async () => {
+    const { empresa, tituloId } = await cenarioComParcela();
+
+    await comSqlstate(
+      noTitulo({ empresa, id: tituloId }, 'cancelar', {
+        origem: 'painel',
+        justificativa: 'Lançado em duplicidade',
+      }),
+      '23514',
+      /titulos_cancelado_motivo_ck/,
+    );
+    expect(await titulo(tituloId)).toMatchObject({ status: 'aberto', cancelado_motivo: null, versao: 1 });
+  });
+
+  it('título cancelado não muda: UPDATE do repositório para qualquer estado → 42501 do gatilho', async () => {
+    const { empresa, tituloId } = await cenarioComParcela();
+    await noTitulo({ empresa, id: tituloId }, 'cancelar', {
+      origem: 'painel',
+      justificativa: 'Lançado em duplicidade',
+      campos: { cancelado_motivo: 'Lançado em duplicidade' },
+    });
+    const mudar = (para: string, campos: CamposExtras): Promise<void> =>
+      mudarDireto(empresa, { tabela: 'titulos', id: tituloId }, { de: 'cancelado', para, versao: 2, campos });
+
+    await comSqlstate(mudar('aberto', { cancelado_motivo: null }), '42501', /cancelado não muda/);
+    await comSqlstate(
+      mudar('cancelado', { cancelado_motivo: 'Outro motivo' }),
+      '42501',
+      /cancelado não muda/,
+    );
+    expect(await titulo(tituloId)).toMatchObject({
+      status: 'cancelado',
+      cancelado_motivo: 'Lançado em duplicidade',
+      versao: 2,
+    });
+  });
+
+  it('pelo executor, a máquina recusa antes do banco (cancelado é final) e nada muda', async () => {
+    const empresa = await criarEmpresaDeTitulos();
+    const tituloId = await inserirTituloDa(empresa);
+    await cancelarTitulo(tituloId);
+
+    await expect(noTitulo({ empresa, id: tituloId }, 'reenviar', { origem: 'painel' })).rejects.toThrow();
+    expect(await titulo(tituloId)).toMatchObject({ status: 'cancelado', versao: 1 });
+    expect(await auditoriasDe(tituloId)).toEqual([]);
+  });
+
+  it('parcela cancelada não muda: UPDATE do repositório → 42501 do gatilho', async () => {
+    const { empresa, parcelaId } = await cenarioComParcela();
+    await naParcela({ empresa, id: parcelaId }, 'cancelar');
+    expect(await parcela(parcelaId)).toEqual({ status: 'cancelada', valor_baixado: '0.00', versao: 2 });
+
+    await comSqlstate(
+      mudarDireto(
+        empresa,
+        { tabela: 'parcelas', id: parcelaId },
+        { de: 'cancelada', para: 'aberta', versao: 2, campos: {} },
+      ),
+      '42501',
+      /parcela cancelada não muda/,
+    );
+    expect(await parcela(parcelaId)).toEqual({ status: 'cancelada', valor_baixado: '0.00', versao: 2 });
+  });
+});
+
+describe('lista fechada de colunas (TABELAS_COM_ESTADO)', () => {
+  it('coluna fora da lista (valor_total, criado_por) → recusada pelo repositório antes do SQL, sem efeito', async () => {
+    const { empresa, tituloId, parcelaId } = await cenarioComParcela();
+
+    await expect(
+      noTitulo({ empresa, id: tituloId }, 'voltar_para_aprovacao', { campos: { valor_total: '1.00' } }),
+    ).rejects.toThrow(/fora da lista fechada: valor_total/);
+    await expect(
+      noTitulo({ empresa, id: tituloId }, 'voltar_para_aprovacao', { campos: { criado_por: randomUUID() } }),
+    ).rejects.toThrow(/fora da lista fechada: criado_por/);
+    // A coluna de uma tabela não vale na outra.
+    await expect(
+      naParcela({ empresa, id: parcelaId }, 'baixar_parcial', { aprovado_em: APROVADO_EM }),
+    ).rejects.toThrow(/fora da lista fechada: aprovado_em/);
+
+    expect(await titulo(tituloId)).toMatchObject({ status: 'aberto', valor_total: '100.00', versao: 1 });
+    expect(await parcela(parcelaId)).toEqual({ status: 'aberta', valor_baixado: '0.00', versao: 1 });
+    expect(await auditoriasDe(tituloId)).toEqual([]);
+  });
+
+  it('coluna reservada (versao, organizacao_id) → recusada, sem efeito', async () => {
+    const { empresa, parcelaId } = await cenarioComParcela();
+
+    await expect(naParcela({ empresa, id: parcelaId }, 'cancelar', { versao: 99 })).rejects.toThrow(
+      /Coluna reservada.*versao/,
+    );
+    await expect(
+      naParcela({ empresa, id: parcelaId }, 'cancelar', { organizacao_id: randomUUID() }),
+    ).rejects.toThrow(/Coluna reservada.*organizacao_id/);
+    expect(await parcela(parcelaId)).toEqual({ status: 'aberta', valor_baixado: '0.00', versao: 1 });
+  });
+});
+
+describe('cenário do helper (baixarParcela) coerente com o executor', () => {
+  it('parcela baixada pelo helper segue a máquina: estornar_para_parcial pelo executor', async () => {
+    const { empresa, parcelaId } = await cenarioComParcela();
+    await baixarParcela(parcelaId, '100.00');
+
+    const resultado = await naParcela({ empresa, id: parcelaId, versao: 2 }, 'estornar_para_parcial', {
+      valor_baixado: '25.50',
+    });
+
+    expect(resultado).toEqual({ de: 'liquidada', para: 'parcial', versao: 3 });
+    expect(await parcela(parcelaId)).toEqual({ status: 'parcial', valor_baixado: '25.50', versao: 3 });
+  });
+});

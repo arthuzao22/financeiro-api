@@ -628,7 +628,10 @@ describe('identidade: funções de autenticação (antes de existir app.usuario_
         'auth_token_senha_por_hash',
         'auth_usuario_por_email',
         'equipe_emails_convidados',
-      ].map((nome) => ({ nome, publico: false, app: true })),
+      ]
+        .map((nome) => ({ nome, publico: false, app: true }))
+        // migration titulos_protecoes (S4.2, D51): só os gatilhos (que rodam como o dono) a chamam.
+        .concat([{ nome: 'titulo_aceita_edicao', publico: false, app: false }]),
     );
   });
 });

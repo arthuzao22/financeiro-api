@@ -182,7 +182,7 @@ Anatomia de cada módulo, igual ao ZGo: só o `*.routes.ts` na raiz; `controller
 - Estados em `text` + `CHECK` espelhando `src/domain/estados`.
 - Toda tabela de tenant tem `organizacao_id`, política RLS e **FK composta** `(organizacao_id, x_id)`.
 - Toda tabela mutável tem `versao int` (trava otimista) e `created_at`/`updated_at`.
-- Papel da aplicação (`zflow_app`) **sem DELETE** nas tabelas financeiras e operacionais; `movimentacoes`, `conciliacoes_eventos`, `aprovacao_decisoes` e `auditoria_logs` **sem UPDATE** também (trigger recusa). As tabelas técnicas `idempotencia` e `eventos_outbox` têm DELETE restrito por RLS, só para a limpeza do worker (§2.3).
+- Papel da aplicação (`zflow_app`) **sem DELETE** nas tabelas financeiras e operacionais; `movimentacoes`, `conciliacoes_eventos`, `aprovacao_decisoes` e `auditoria_logs` **sem UPDATE** também (trigger recusa). As tabelas técnicas `idempotencia` e `eventos_outbox` têm DELETE restrito por RLS, só para a limpeza do worker (§2.3). Exceção nas financeiras: `titulo_rateios` tem DELETE restrito (política `apagar` + gatilho), só enquanto o título aceita edição, para a S4.5 trocar o rateio inteiro (D51 a, §5.9); `titulos` e `parcelas` seguem sem DELETE.
 - Imutabilidade por trigger genérico `recusar_alteracao()` (migration 01), reaproveitado nas migrations 07 e 08; em `auditoria_logs` ele recusa UPDATE, DELETE e também TRUNCATE (trigger de comando).
 - `REVOKE CREATE ON SCHEMA public FROM PUBLIC`: só o dono do schema cria objetos.
 - Migration aplicada nunca é editada; SQL manual (RLS, GRANT, CHECK, trigger, índice parcial) dentro de `BEGIN; ... COMMIT;`.
@@ -223,16 +223,18 @@ Anatomia de cada módulo, igual ao ZGo: só o `*.routes.ts` na raiz; `controller
 **Títulos (obrigações)**
 | Tabela | Campos principais |
 | --- | --- |
-| `titulos` | `organizacao_id`, `tipo` (`pagar`, `receber`), `pessoa_id`, `descricao`, `documento_numero?`, `linha_digitavel?`, `competencia` (date, 1º dia do mês), `valor_total`, `status`, `recorrencia_id?`, `operacao_intragrupo_id?`, `criado_por`, `aprovado_em?`, `cancelado_motivo?`, `versao` |
-| `parcelas` | `organizacao_id`, `titulo_id`, `numero`, `valor`, `vencimento`, `data_programada?`, `conta_prevista_id?`, `valor_baixado` (principal, materializado), `status`, regra de juros/multa/desconto (`multa_pct`, `juros_mes_pct`, `desconto_valor`, `desconto_ate`), `versao` |
-| `titulo_rateios` | `organizacao_id`, `titulo_id`, `categoria_id`, `centro_custo_id?`, `valor`, `percentual` — a soma fecha o total (verificado na transação) |
-| `titulo_anexos` | `titulo_id`, `arquivo_id`, `tipo` (`nf`, `boleto`, `comprovante`, `outro`) |
-| `notas_fiscais` | `titulo_id`, `numero`, `emitida_em`, `codigo_verificacao?`, `link?`, `pdf_arquivo_id?`, `xml_arquivo_id?` (padrão `nf_*` do ZGo) |
+| `titulos` | Migration `titulos` (S4.2, D51; §5.9). `organizacao_id`, `tipo` (`pagar`, `receber`; `titulos_tipo_ck`; **não muda**, fora do GRANT de UPDATE), `pessoa_id` (FK composta `titulos_pessoa_fk`), `descricao` (não vazia, `~ '\S'`), `documento_numero?` (não vazio quando há), `linha_digitavel?` (forma canônica: só dígitos, 47 ou 48, `titulos_linha_digitavel_ck`), `competencia` (`date`, 1º dia do mês, `titulos_competencia_ck`), `valor_total` (`numeric(15,2)`, > 0), `status` (`aguardando_aprovacao`, `aberto`, `rejeitado`, `liquidado`, `cancelado`; `titulos_status_ck`, espelha `STATUS_DO_TITULO`; sem padrão: o service escolhe o inicial), `criado_por` (FK simples `titulos_criado_por_fk` → `usuarios`, porque no intragrupo, S9, o criador pode não ter vínculo com a contraparte; **não muda**), `aprovado_em?` (só em `aberto`, `liquidado` ou `cancelado`, `titulos_aprovado_em_ck`: voltar para aprovação zera), `cancelado_motivo?` (preenchido e não vazio **se e só se** `cancelado`, `titulos_cancelado_motivo_ck`, RN-05), `versao` (≥ 1), `created_at`, `updated_at`. Único `titulos_organizacao_id_uk` `(organizacao_id, id)` (alvo das FKs compostas de parcelas e rateios; depois aprovações, alocações e cobranças). `recorrencia_id?` e `operacao_intragrupo_id?` entram nas migrations das próprias tabelas (S8.2 e S9.1). Proteções por gatilho: §5.9 |
+| `parcelas` | `organizacao_id`, `titulo_id` (FK composta `parcelas_titulo_fk`; não muda), `numero` (1 a 360, `parcelas_numero_ck`; único entre as **não canceladas** do título: exclusion constraint adiável `parcelas_numero_ativo_ex`, §5.9), `valor` (> 0), `vencimento`, `data_programada?`, `conta_prevista_id?` (FK composta `parcelas_conta_prevista_fk` → `contas_financeiras`), `valor_baixado` (principal, materializado; de 0 ao `valor`, `parcelas_valor_baixado_ck`), `status` (`aberta`, `parcial`, `liquidada`, `cancelada`; `parcelas_status_ck`, espelha `STATUS_DA_PARCELA`), regra de encargos (D50 c): `multa_pct` e `juros_mes_pct` (`numeric(7,4)`, 0 a 100, padrão 0), `desconto_valor` (`numeric(15,2)`, **NOT NULL**, padrão 0 = sem desconto; ≥ 0 e menor que o `valor`), `desconto_ate?` (preenchido **se e só se** há desconto, `parcelas_desconto_ate_ck`; ≤ `vencimento`, `parcelas_desconto_ate_vencimento_ck`), `versao` (≥ 1), `created_at`, `updated_at`. **Situação × principal** (`parcelas_situacao_ck`, RN-13, `situacaoApos`): `aberta` com 0; `parcial` com 0 < baixado < valor; `liquidada` com baixado = valor; `cancelada` com 0. Único `parcelas_organizacao_id_uk` `(organizacao_id, id)` (alvo das alocações da S6 e das cobranças da S11) |
+| `titulo_rateios` | `organizacao_id`, `titulo_id` (FK composta `titulo_rateios_titulo_fk`; não muda), `categoria_id` (FK composta `titulo_rateios_categoria_fk`), `centro_custo_id?` (FK composta `titulo_rateios_centro_custo_fk`), `valor` (> 0), `percentual?` (`numeric(7,4)`, 0 < p ≤ 100; nulo no modo por valor), `created_at`, `updated_at`. **Sem `versao`**: a linha faz parte do título, e a trava otimista é a `versao` do título. Par categoria + centro único no título (`titulo_rateios_destino_uk`, `NULLS NOT DISTINCT`: duas linhas da mesma categoria sem centro conflitam). O modo (todas com percentual ou nenhuma) e o fechamento (100% e o `valor_total`, D50 b) envolvem várias linhas e ficam no service, na mesma transação. DELETE restrito enquanto o título aceita edição (§5.9) |
+| `titulo_anexos` | **S4.8** (migration própria; D51 f): `titulo_id`, `arquivo_id`, `tipo` (`nf`, `boleto`, `comprovante`, `outro`) |
+| `notas_fiscais` | **S4.8** (migration própria; D51 f): `titulo_id`, `numero`, `emitida_em`, `codigo_verificacao?`, `link?`, `pdf_arquivo_id?`, `xml_arquivo_id?` (padrão `nf_*` do ZGo) |
 
-Índices-chave:
-- `UNIQUE (organizacao_id, linha_digitavel) WHERE linha_digitavel IS NOT NULL AND status <> 'cancelado'` → **RN-07a no banco**.
-- `(organizacao_id, pessoa_id, valor, vencimento) WHERE status <> 'cancelada'` em `parcelas` → consulta da RN-07b.
-- `(organizacao_id, vencimento) WHERE status IN ('aberta','parcial')` → vencidos, fluxo previsto, inadimplência.
+Índices-chave (migration `titulos`, S4.2):
+- `titulos_linha_digitavel_uk` `UNIQUE (organizacao_id, linha_digitavel) WHERE linha_digitavel IS NOT NULL AND status <> 'cancelado'` → **RN-07a no banco** (o rejeitado continua contando; o cancelado libera a linha). Violação: `23505` com o nome do índice → 409 `linha_digitavel_duplicada` (S4.3). Todo `ON CONFLICT (organizacao_id, linha_digitavel)` precisa repetir o `WHERE`, senão o Postgres recusa com `42P10`.
+- `parcelas_duplicidade_ix` `(organizacao_id, valor, vencimento) WHERE status <> 'cancelada'` → consulta da **RN-07b**. Sem `pessoa_id`: a pessoa vem do título, pelo join `(organizacao_id, titulo_id)` (D51 f).
+- `parcelas_vencimento_ix` `(organizacao_id, vencimento) WHERE status IN ('aberta','parcial')` → vencidos, a pagar/receber no período, fluxo previsto, inadimplência.
+- `parcelas_titulo_ix` `(organizacao_id, titulo_id, numero)` → FK para `titulos` e leitura das parcelas do título (canceladas inclusive).
+- `titulos_pessoa_ix` `(organizacao_id, pessoa_id)`, `titulos_competencia_ix` `(organizacao_id, competencia)`, `titulos_tipo_status_ix` `(organizacao_id, tipo, status)`, `titulo_rateios_categoria_ix` `(organizacao_id, categoria_id)` e `titulo_rateios_centro_custo_ix` `(organizacao_id, centro_custo_id) WHERE centro_custo_id IS NOT NULL` → filtros da S4.4 (e, depois, DRE por competência). O índice de ordenação e cursor da listagem e o de `conta_prevista_id` entram quando as consultas existirem (S4.4 e S8).
 
 **Livro de movimentações (dinheiro efetivo)**
 | Tabela | Campos principais |
@@ -518,6 +520,50 @@ Testes: `src/infra/db/__tests__/cadastros-plano-de-contas.int.test.ts` e `src/in
 
 Os CHECKs de nome (`btrim(nome::text) <> ''`, como os da S3.1) aceitam no banco um nome feito só de tab ou quebra de linha; a API recusa antes (`textoDeCadastro`). A concorrência das escritas é pela trava da linha (`SELECT ... FOR UPDATE` no PATCH, desativar e ativar) e pela `versao`; a criação não trava (os índices únicos dão o 409). O `23505` dos índices `contas_financeiras_nome_uk` e `contas_financeiras_bancaria_uk` vira 409 pelo nome (`conflitos-da-conta.ts`, via `restricaoDaUnicidade`). Testes: `src/infra/db/__tests__/contas-financeiras.int.test.ts` (CHECKs, valores nos limites, únicos com `citext`, RLS entre empresas, admin que lê e não grava, somente leitura, DELETE recusado, GRANTs) e `cadastros-pessoas-e-isolamento.int.test.ts` (formato novo do cifrado; admin não grava pessoas nem centros de custo).
 
+### 5.9 Títulos (migrations `titulos` e `titulos_protecoes`, S4.2)
+
+Migration `20261217014252_titulos` (06) cria `titulos`, `parcelas` e `titulo_rateios` (colunas, CHECKs e índices na §4.2). A complementar `20261217021007_titulos_protecoes` (D51) acrescenta os gatilhos, troca o único do número da parcela pela exclusion constraint e abre o DELETE restrito do rateio. Só objetos novos, tabelas vazias, sem backfill; o rollback está no cabeçalho de cada SQL.
+
+**Políticas** (RLS sem `FORCE`; leitura com `app_admin()` e `app_sistema()`; escrita nunca com `app_somente_leitura()`; o admin da plataforma só lê):
+
+| Tabela | Lê | Cria | Altera | Apaga |
+| --- | --- | --- | --- | --- |
+| `titulos` | a empresa do contexto; admin (suporte); sistema | a empresa do contexto, só com `criado_por = app_usuario()`; o sistema, com qualquer criador (recorrência, intragrupo, provedor; RN-08, D51 d) | a empresa do contexto, sistema | ninguém (sem política nem GRANT de DELETE; RN-05: cancelar) |
+| `parcelas` | idem | a empresa do contexto, sistema | a empresa do contexto, sistema | ninguém (a parcela que sai da edição é cancelada, D51 b) |
+| `titulo_rateios` | idem | a empresa do contexto, sistema | a empresa do contexto, sistema | a empresa do contexto e o sistema (política `apagar`), só enquanto o título aceita edição (gatilho abaixo). Fora da política, o DELETE não acha a linha (0 linhas) |
+
+A leitura consolidada do grupo e a escrita na empresa contraparte (§5.2) entram na migration 11 (S9.1); a política de INSERT intragrupo de `titulos` precisa manter `criado_por = app_usuario() OR app_sistema()`.
+
+**GRANTs para `zflow_app`:** SELECT e INSERT nas três; DELETE só em `titulo_rateios`. UPDATE só nas colunas que mudam: `id`, `organizacao_id` e `created_at` nunca; no título, também `tipo` (pagar não vira receber) e `criado_por`; na parcela e no rateio, também `titulo_id`.
+
+**Função e gatilhos** (`SECURITY DEFINER`, `search_path = pg_catalog, public, pg_temp`; `BEFORE ROW`; valem para todos, inclusive sistema e dono do schema; `EXECUTE` revogado de `PUBLIC` e **não** concedido a `zflow_app`: só os gatilhos chamam). Recusa de regra: SQLSTATE **`42501`**.
+
+| Objeto | Dispara em | Recusa (42501) |
+| --- | --- | --- |
+| `titulo_aceita_edicao(org, titulo)` | (função, `STABLE`) | Devolve verdadeiro se o título está em `aguardando_aprovacao`, `aberto` ou `rejeitado` **e** nenhuma parcela tem `valor_baixado > 0`. Lê sem o RLS; o resultado é só sim ou não |
+| `titulos_proteger` | INSERT, UPDATE | Título que não nasce `aberto` ou `aguardando_aprovacao`, ou nasce com `aprovado_em`; qualquer UPDATE de título `cancelado` (RN-05: o cancelado é final, nem para reabrir) |
+| `parcelas_proteger` | INSERT, UPDATE | Parcela que não nasce `aberta` com `valor_baixado = 0`; parcela nova em título que não aceita edição (cancelado, liquidado ou com baixa; em `rejeitado` é aceita); qualquer UPDATE de parcela `cancelada` |
+| `titulo_rateios_proteger` | INSERT, UPDATE, DELETE | Qualquer escrita no rateio de título que não aceita edição (no UPDATE, o título de antes e o de depois) |
+
+**Número da parcela.** `parcelas_numero_ativo_ex` `EXCLUDE USING btree (organizacao_id WITH =, titulo_id WITH =, numero WITH =) WHERE (status <> 'cancelada') DEFERRABLE INITIALLY DEFERRED`: o número é único só entre as parcelas não canceladas, conferido no COMMIT (a S4.5 cancela a que sai e renumera as ativas 1..n sem número provisório). Violação: SQLSTATE **`23P01`** (`exclusion_violation`) no COMMIT. Exclusion constraint porque o índice único parcial não pode ser adiável; por ser adiável, não serve de alvo de `ON CONFLICT`. A tradução do `23P01` (ou `SET CONSTRAINTS ... IMMEDIATE`, como na S3.5) fica para a S4.5.
+
+**Constraints e SQLSTATE que a aplicação vai traduzir:**
+
+| SQLSTATE | Origem | Uso |
+| --- | --- | --- |
+| `23505` | `titulos_linha_digitavel_uk` | 409 `linha_digitavel_duplicada` (RN-07a, S4.3), pelo nome do índice (`restricaoDaUnicidade`) |
+| `23505` | `titulo_rateios_destino_uk` | Rede de segurança: o domínio recusa antes (422 `rateio_linha_repetida`, D50 b) |
+| `23P01` | `parcelas_numero_ativo_ex` | No COMMIT; a S4.5 renumera antes de gravar |
+| `23514` | CHECKs `titulos_*_ck`, `parcelas_*_ck` (inclusive `parcelas_situacao_ck` e `titulos_aprovado_em_ck`), `titulo_rateios_*_ck` | Rede de segurança: o domínio e o service conferem antes; o adapter-pg não repassa o nome do CHECK (§5.8), então escapa como 500 |
+| `23503` | FKs compostas | Pessoa, título, categoria, centro ou conta prevista de outra empresa; o service confere antes (404 ou 422) |
+| `42501` | gatilhos acima | Estado inicial, cancelado final, edição de rateio ou parcela fora da hora. O service recusa antes com o erro de regra (ex.: 422 `titulo_com_baixas`, S4.7) |
+
+**Ordem das travas** (S4.5 e S6, D51 g): título `SELECT ... FOR NO KEY UPDATE` + conferência da `versao`, depois as parcelas `FOR UPDATE ORDER BY id`. O gatilho só lê; a corrida entre editar e baixar é resolvida pelo service.
+
+**Transições** (§8): `titulos` (colunas extras `aprovado_em` e `cancelado_motivo`) e `parcelas` (`valor_baixado`) estão em `TABELAS_COM_ESTADO`; o `ExecutorDeTransicao` grava o status e a coluna extra num único UPDATE, e os CHECKs `parcelas_situacao_ck`, `titulos_aprovado_em_ck` e `titulos_cancelado_motivo_ck` recusam status sem a coluna coerente.
+
+Testes: `src/infra/db/__tests__/titulos.int.test.ts` (CHECKs com valores exatos, proteções, edição 3 → 2 → 3 parcelas na mesma transação, rateio só enquanto o título aceita edição, RN-07a, FKs compostas, RLS e GRANTs; cenário em `cenario-de-titulos.ts`) e `src/infra/transicoes/__tests__/transicoes-de-titulos.int.test.ts` (executor contra as tabelas reais: `valor_baixado` com o status, trava otimista, RLS, `aprovado_em`, cancelado final, lista fechada de colunas).
+
 ---
 
 ## 6. Autenticação e autorização
@@ -695,7 +741,7 @@ Definidas em `src/domain/estados/*.maquina.ts`, executadas pelo `ExecutorDeTrans
 
 `ExecutorDeTransicao` (`src/infra/transicoes/executor-de-transicao.ts`) é o único caminho para mudar status, tudo na transação recebida: lê a linha (404 se não existe ou é de outra empresa) → confere a `versao` enviada pelo cliente (409 `estado_alterado`) → máquina → justificativa quando a transição `exigeJustificativa` (RN-17/D20, 422 `justificativa_obrigatoria`) → **um único UPDATE** com trava otimista (`WHERE status = :de AND versao = :lida`; grava `status`, `versao = versao + 1`, `updated_at = now()` e as colunas extras da lista fechada da tabela, ex.: `valor_baixado`; nenhuma linha alterada → 409 `estado_alterado`) → auditoria (§9) → outbox `<maquina>.status_alterado` com payload `{ acao, de, para }`. Devolve `{ de, para, versao }` (versão nova).
 
-Toda tabela com estado precisa de `id`, `organizacao_id`, `status`, `versao` e `updated_at`, e entra em `TABELAS_COM_ESTADO` (`src/infra/transicoes/tabelas-com-estado.ts`; nasce vazia, `titulos` e `parcelas` entram na P11). Colunas reservadas (`id`, `organizacao_id`, `status`, `versao`, `updated_at`, `created_at`) nunca vão em colunas extras.
+Toda tabela com estado precisa de `id`, `organizacao_id`, `status`, `versao` e `updated_at`, e entra em `TABELAS_COM_ESTADO` (`src/infra/transicoes/tabelas-com-estado.ts`; nasceu vazia; desde a S4.2: `titulos` com as colunas extras `aprovado_em` e `cancelado_motivo`, e `parcelas` com `valor_baixado`). Colunas reservadas (`id`, `organizacao_id`, `status`, `versao`, `updated_at`, `created_at`) nunca vão em colunas extras.
 
 **Título** (`maquinaDoTitulo`, `src/domain/titulos/titulo.maquina.ts`, S4.1, D50 e). Só `cancelado` é final.
 ```mermaid

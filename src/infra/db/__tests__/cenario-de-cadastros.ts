@@ -22,6 +22,8 @@ export interface Executor {
 
 export interface ContextoApp {
   readonly organizacaoId?: string;
+  /** app.usuario_id (ex.: criado_por do título, S4.2). */
+  readonly usuarioId?: string;
   readonly admin?: boolean;
   readonly sistema?: boolean;
   readonly somenteLeitura?: boolean;
@@ -32,6 +34,7 @@ const ligado = (valor: boolean | undefined): string => (valor === true ? 'on' : 
 function valoresDoContexto(contexto: ContextoApp): string[] {
   return [
     contexto.organizacaoId ?? '',
+    contexto.usuarioId ?? '',
     ligado(contexto.admin),
     ligado(contexto.sistema),
     ligado(contexto.somenteLeitura),
@@ -47,10 +50,10 @@ export async function comoApp<T>(
   try {
     await conexao.query('begin');
     await conexao.query(
-      `select set_config('app.org_id', $1, true), set_config('app.usuario_id', '', true),
-              set_config('app.admin', $2, true), set_config('app.sistema', $3, true),
+      `select set_config('app.org_id', $1, true), set_config('app.usuario_id', $2, true),
+              set_config('app.admin', $3, true), set_config('app.sistema', $4, true),
               set_config('app.grupo_id', '', true), set_config('app.org_contraparte', '', true),
-              set_config('app.somente_leitura', $4, true)`,
+              set_config('app.somente_leitura', $5, true)`,
       valoresDoContexto(contexto),
     );
     const resultado = await operacao(conexao);

@@ -107,6 +107,7 @@ model Usuario {
   notificacoes          Notificacao[]
   arquivosEnviados      Arquivo[]
   segundoFator          UsuarioSegundoFator?
+  titulosCriados        Titulo[]
 
   @@map("usuarios")
 }
@@ -238,6 +239,7 @@ model Organizacao {
   centrosCusto       CentroCusto[]
   pessoas            Pessoa[]
   contasFinanceiras  ContaFinanceira[]
+  titulos            Titulo[]
 
   /// Alvo da FK composta grupos_economicos (titular_organizacao_id, id).
   @@unique([id, grupoId], map: "organizacoes_id_grupo_uk")
@@ -525,25 +527,26 @@ model LinhaDre {
 /// Categoria do plano de contas da empresa. Analítica e não patrimonial exige linha da DRE (CHECK).
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model Categoria {
-  id            String      @id @db.Uuid
-  organizacaoId String      @map("organizacao_id") @db.Uuid
+  id            String         @id @db.Uuid
+  organizacaoId String         @map("organizacao_id") @db.Uuid
   codigo        String
   nome          String
-  paiId         String?     @map("pai_id") @db.Uuid
+  paiId         String?        @map("pai_id") @db.Uuid
   natureza      String
-  linhaDreId    String?     @map("linha_dre_id") @db.Uuid
+  linhaDreId    String?        @map("linha_dre_id") @db.Uuid
   analitica     Boolean
   /// Papel fixo (D44), copiado do modelo; uma categoria por função na empresa. Reatribuir é ação
   /// auditada (S3.5).
   funcao        String?
-  ativo         Boolean     @default(true)
-  versao        Int         @default(1)
-  createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt     DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
-  organizacao   Organizacao @relation(fields: [organizacaoId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "categorias_organizacao_fk")
-  pai           Categoria?  @relation("categorias_arvore", fields: [organizacaoId, paiId], references: [organizacaoId, id], onDelete: NoAction, onUpdate: NoAction, map: "categorias_pai_fk")
-  filhas        Categoria[] @relation("categorias_arvore")
-  linhaDre      LinhaDre?   @relation(fields: [organizacaoId, linhaDreId], references: [organizacaoId, id], onDelete: NoAction, onUpdate: NoAction, map: "categorias_linha_dre_fk")
+  ativo         Boolean        @default(true)
+  versao        Int            @default(1)
+  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  organizacao   Organizacao    @relation(fields: [organizacaoId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "categorias_organizacao_fk")
+  pai           Categoria?     @relation("categorias_arvore", fields: [organizacaoId, paiId], references: [organizacaoId, id], onDelete: NoAction, onUpdate: NoAction, map: "categorias_pai_fk")
+  filhas        Categoria[]    @relation("categorias_arvore")
+  linhaDre      LinhaDre?      @relation(fields: [organizacaoId, linhaDreId], references: [organizacaoId, id], onDelete: NoAction, onUpdate: NoAction, map: "categorias_linha_dre_fk")
+  rateios       TituloRateio[]
 
   /// Alvo das FKs compostas (organizacao_id, categoria_id) das próximas migrations.
   @@unique([organizacaoId, id], map: "categorias_organizacao_id_uk")
@@ -559,18 +562,19 @@ model Categoria {
 /// Centro de custo da empresa (hierarquia simples, sem limite de níveis no banco).
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model CentroCusto {
-  id            String        @id @db.Uuid
-  organizacaoId String        @map("organizacao_id") @db.Uuid
+  id            String         @id @db.Uuid
+  organizacaoId String         @map("organizacao_id") @db.Uuid
   codigo        String
   nome          String
-  paiId         String?       @map("pai_id") @db.Uuid
-  ativo         Boolean       @default(true)
-  versao        Int           @default(1)
-  createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt     DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
-  organizacao   Organizacao   @relation(fields: [organizacaoId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "centros_custo_organizacao_fk")
-  pai           CentroCusto?  @relation("centros_custo_arvore", fields: [organizacaoId, paiId], references: [organizacaoId, id], onDelete: NoAction, onUpdate: NoAction, map: "centros_custo_pai_fk")
-  filhos        CentroCusto[] @relation("centros_custo_arvore")
+  paiId         String?        @map("pai_id") @db.Uuid
+  ativo         Boolean        @default(true)
+  versao        Int            @default(1)
+  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  organizacao   Organizacao    @relation(fields: [organizacaoId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "centros_custo_organizacao_fk")
+  pai           CentroCusto?   @relation("centros_custo_arvore", fields: [organizacaoId, paiId], references: [organizacaoId, id], onDelete: NoAction, onUpdate: NoAction, map: "centros_custo_pai_fk")
+  filhos        CentroCusto[]  @relation("centros_custo_arvore")
+  rateios       TituloRateio[]
 
   /// Alvo das FKs compostas (organizacao_id, centro_custo_id) das próximas migrations.
   @@unique([organizacaoId, id], map: "centros_custo_organizacao_id_uk")
@@ -609,6 +613,7 @@ model Pessoa {
   createdAt              DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt              DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
   organizacao            Organizacao @relation(fields: [organizacaoId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "pessoas_organizacao_fk")
+  titulos                Titulo[]
 
   /// Alvo das FKs compostas (organizacao_id, pessoa_id) das próximas migrations.
   @@unique([organizacaoId, id], map: "pessoas_organizacao_id_uk")
@@ -623,23 +628,24 @@ model Pessoa {
 /// S6, muda pelas movimentações). Dados bancários não cifrados (da própria empresa; o RLS isola).
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model ContaFinanceira {
-  id               String      @id @db.Uuid
-  organizacaoId    String      @map("organizacao_id") @db.Uuid
+  id                String      @id @db.Uuid
+  organizacaoId     String      @map("organizacao_id") @db.Uuid
   /// `banco`, `caixa`, `gateway` ou `aplicacao`.
-  tipo             String
-  nome             String      @db.Citext
+  tipo              String
+  nome              String      @db.Citext
   /// Código COMPE de 3 dígitos; com agencia e conta: os três juntos ou nenhum.
-  bancoCodigo      String?     @map("banco_codigo")
-  agencia          String?
-  conta            String?
-  saldoInicial     Decimal     @map("saldo_inicial") @db.Decimal(15, 2)
-  dataSaldoInicial DateTime    @map("data_saldo_inicial") @db.Date
-  saldoAtual       Decimal     @map("saldo_atual") @db.Decimal(15, 2)
-  ativo            Boolean     @default(true)
-  versao           Int         @default(1)
-  createdAt        DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt        DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
-  organizacao      Organizacao @relation(fields: [organizacaoId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "contas_financeiras_organizacao_fk")
+  bancoCodigo       String?     @map("banco_codigo")
+  agencia           String?
+  conta             String?
+  saldoInicial      Decimal     @map("saldo_inicial") @db.Decimal(15, 2)
+  dataSaldoInicial  DateTime    @map("data_saldo_inicial") @db.Date
+  saldoAtual        Decimal     @map("saldo_atual") @db.Decimal(15, 2)
+  ativo             Boolean     @default(true)
+  versao            Int         @default(1)
+  createdAt         DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  organizacao       Organizacao @relation(fields: [organizacaoId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "contas_financeiras_organizacao_fk")
+  parcelasPrevistas Parcela[]
 
   /// Alvo das FKs compostas (organizacao_id, conta_id) das próximas migrations.
   @@unique([organizacaoId, id], map: "contas_financeiras_organizacao_id_uk")
@@ -648,4 +654,116 @@ model ContaFinanceira {
   /// Por tipo (a aplicação pode repetir a agência e a conta da conta corrente); sem trio não conflita.
   @@unique([organizacaoId, tipo, bancoCodigo, agencia, conta], map: "contas_financeiras_bancaria_uk")
   @@map("contas_financeiras")
+}
+
+// ---------------------------------------------------------------------------
+// Migration 06 titulos (S4.2, docs/04 P11; D50): títulos a pagar e a receber, parcelas e rateio.
+// CHECKs (estados das máquinas, valores, encargos, situação da parcela pelo principal baixado),
+// índice único parcial da linha digitável (RN-07a), RLS e GRANTs ficam no migration.sql.
+// ---------------------------------------------------------------------------
+
+/// Título a pagar ou a receber (obrigação, RN-01). Estado pela `maquinaDoTitulo`. Nada é apagado:
+/// cancelar exige motivo (RN-05). A soma das parcelas e a do rateio fecham `valor_total`
+/// (conferidas na transação do service).
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model Titulo {
+  id               String         @id @db.Uuid
+  organizacaoId    String         @map("organizacao_id") @db.Uuid
+  /// `pagar` ou `receber`; não muda depois de criado (fora do GRANT de UPDATE).
+  tipo             String
+  pessoaId         String         @map("pessoa_id") @db.Uuid
+  descricao        String
+  documentoNumero  String?        @map("documento_numero")
+  /// Forma canônica (só dígitos, 47 ou 48). Única entre os não cancelados da empresa (RN-07a).
+  linhaDigitavel   String?        @map("linha_digitavel")
+  /// 1º dia do mês.
+  competencia      DateTime       @db.Date
+  valorTotal       Decimal        @map("valor_total") @db.Decimal(15, 2)
+  status           String
+  criadoPor        String         @map("criado_por") @db.Uuid
+  /// Só em aberto, liquidado ou cancelado (a volta para aprovação zera).
+  aprovadoEm       DateTime?      @map("aprovado_em") @db.Timestamptz(6)
+  /// Preenchido se e só se `cancelado`.
+  canceladoMotivo  String?        @map("cancelado_motivo")
+  versao           Int            @default(1)
+  createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  organizacao      Organizacao    @relation(fields: [organizacaoId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "titulos_organizacao_fk")
+  pessoa           Pessoa         @relation(fields: [organizacaoId, pessoaId], references: [organizacaoId, id], onDelete: NoAction, onUpdate: NoAction, map: "titulos_pessoa_fk")
+  criadoPorUsuario Usuario        @relation(fields: [criadoPor], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "titulos_criado_por_fk")
+  parcelas         Parcela[]
+  rateios          TituloRateio[]
+
+  /// Alvo das FKs compostas (organizacao_id, titulo_id) de parcelas, rateios e das próximas migrations.
+  @@unique([organizacaoId, id], map: "titulos_organizacao_id_uk")
+  /// RN-07a: a mesma linha digitável não se repete entre os títulos não cancelados da empresa.
+  @@unique([organizacaoId, linhaDigitavel], map: "titulos_linha_digitavel_uk", where: raw("((linha_digitavel IS NOT NULL) AND (status <> 'cancelado'::text))"))
+  @@index([organizacaoId, pessoaId], map: "titulos_pessoa_ix")
+  @@index([organizacaoId, competencia], map: "titulos_competencia_ix")
+  @@index([organizacaoId, tipo, status], map: "titulos_tipo_status_ix")
+  @@map("titulos")
+}
+
+/// Parcela do título. Estado pela `maquinaDaParcela`; o status segue o principal baixado (RN-13,
+/// `situacaoApos`). Encargos da parcela: multa e juros em % (0 a 100), desconto em valor fixo
+/// (0 = sem desconto) até `desconto_ate`.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model Parcela {
+  id              String           @id @db.Uuid
+  organizacaoId   String           @map("organizacao_id") @db.Uuid
+  tituloId        String           @map("titulo_id") @db.Uuid
+  /// 1 a 360, único entre as parcelas não canceladas do título (conferido no COMMIT, D51).
+  numero          Int
+  valor           Decimal          @db.Decimal(15, 2)
+  vencimento      DateTime         @db.Date
+  dataProgramada  DateTime?        @map("data_programada") @db.Date
+  contaPrevistaId String?          @map("conta_prevista_id") @db.Uuid
+  /// Principal baixado (materializado), de 0 ao valor.
+  valorBaixado    Decimal          @default(0) @map("valor_baixado") @db.Decimal(15, 2)
+  status          String
+  multaPct        Decimal          @default(0) @map("multa_pct") @db.Decimal(7, 4)
+  jurosMesPct     Decimal          @default(0) @map("juros_mes_pct") @db.Decimal(7, 4)
+  descontoValor   Decimal          @default(0) @map("desconto_valor") @db.Decimal(15, 2)
+  descontoAte     DateTime?        @map("desconto_ate") @db.Date
+  versao          Int              @default(1)
+  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  titulo          Titulo           @relation(fields: [organizacaoId, tituloId], references: [organizacaoId, id], onDelete: NoAction, onUpdate: NoAction, map: "parcelas_titulo_fk")
+  contaPrevista   ContaFinanceira? @relation(fields: [organizacaoId, contaPrevistaId], references: [organizacaoId, id], onDelete: NoAction, onUpdate: NoAction, map: "parcelas_conta_prevista_fk")
+
+  /// Alvo das FKs compostas (organizacao_id, parcela_id) das próximas migrations (baixas, cobranças).
+  @@unique([organizacaoId, id], map: "parcelas_organizacao_id_uk")
+  /// Parcelas do título (FK e leitura). O número único entre as ativas é a exclusion constraint
+  /// parcelas_numero_ativo_ex (WHERE status <> 'cancelada', adiável), só no migration.sql (D51).
+  @@index([organizacaoId, tituloId, numero], map: "parcelas_titulo_ix")
+  /// Vencidos, a vencer, fluxo previsto e inadimplência: só as que ainda devem.
+  @@index([organizacaoId, vencimento], map: "parcelas_vencimento_ix", where: raw("(status = ANY (ARRAY['aberta'::text, 'parcial'::text]))"))
+  /// RN-07b: mesmo valor e vencimento entre as não canceladas (a pessoa vem do título).
+  @@index([organizacaoId, valor, vencimento], map: "parcelas_duplicidade_ix", where: raw("(status <> 'cancelada'::text)"))
+  @@map("parcelas")
+}
+
+/// Linha do rateio do título por categoria e centro de custo. Um modo por título: percentual
+/// (0 < p ≤ 100) em todas as linhas ou em nenhuma (por valor). A soma fecha o total (service).
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model TituloRateio {
+  id            String       @id @db.Uuid
+  organizacaoId String       @map("organizacao_id") @db.Uuid
+  tituloId      String       @map("titulo_id") @db.Uuid
+  categoriaId   String       @map("categoria_id") @db.Uuid
+  centroCustoId String?      @map("centro_custo_id") @db.Uuid
+  valor         Decimal      @db.Decimal(15, 2)
+  percentual    Decimal?     @db.Decimal(7, 4)
+  createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  titulo        Titulo       @relation(fields: [organizacaoId, tituloId], references: [organizacaoId, id], onDelete: NoAction, onUpdate: NoAction, map: "titulo_rateios_titulo_fk")
+  categoria     Categoria    @relation(fields: [organizacaoId, categoriaId], references: [organizacaoId, id], onDelete: NoAction, onUpdate: NoAction, map: "titulo_rateios_categoria_fk")
+  centroCusto   CentroCusto? @relation(fields: [organizacaoId, centroCustoId], references: [organizacaoId, id], onDelete: NoAction, onUpdate: NoAction, map: "titulo_rateios_centro_custo_fk")
+
+  /// O par categoria + centro de custo não se repete no título (NULLS NOT DISTINCT no migration.sql:
+  /// sem centro também conflita). Também cobre as linhas do título.
+  @@unique([organizacaoId, tituloId, categoriaId, centroCustoId], map: "titulo_rateios_destino_uk")
+  @@index([organizacaoId, categoriaId], map: "titulo_rateios_categoria_ix")
+  @@index([organizacaoId, centroCustoId], map: "titulo_rateios_centro_custo_ix", where: raw("(centro_custo_id IS NOT NULL)"))
+  @@map("titulo_rateios")
 }

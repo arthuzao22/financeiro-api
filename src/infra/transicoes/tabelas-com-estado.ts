@@ -18,9 +18,14 @@ export interface ConfiguracaoDeTabela {
  * parte do docs/04 (ex.: `titulos` e `parcelas` na P11). Toda tabela daqui tem `id`,
  * `organizacao_id`, `status`, `versao` e `updated_at`.
  */
-export const TABELAS_COM_ESTADO = {} as const satisfies Readonly<Record<string, ConfiguracaoDeTabela>>;
+export const TABELAS_COM_ESTADO = {
+  /** Máquina `titulo` (S4.2): `aprovado_em` (aprovar; null ao voltar para aprovação) e `cancelado_motivo`. */
+  titulos: { colunas: ['aprovado_em', 'cancelado_motivo'] },
+  /** Máquina `parcela` (S4.2): `valor_baixado` anda junto com o status (`parcelas_situacao_ck`). */
+  parcelas: { colunas: ['valor_baixado'] },
+} as const satisfies Readonly<Record<string, ConfiguracaoDeTabela>>;
 
-/** Enquanto a lista estiver vazia é `never`: nenhuma tabela aceita transição ainda. */
+/** As tabelas que aceitam transição pelo executor. */
 export type TabelaComEstado = Extract<keyof typeof TABELAS_COM_ESTADO, string>;
 
 /** O mapa que o `EstadoRepository` recebe: em produção, `TABELAS_COM_ESTADO`; nos testes, outro. */
