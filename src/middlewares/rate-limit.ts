@@ -22,6 +22,8 @@ const CADASTROS_POR_IP = 5;
 const CADASTROS_POR_EMAIL = 3;
 /** Pedido de envio de arquivo (S2.7): 30 por minuto por usuário. */
 const ENVIOS_DE_ARQUIVO_POR_MINUTO = 30;
+/** Escritas de títulos (S4.3): 30 por minuto por usuário na empresa ativa. */
+const ESCRITAS_DE_TITULOS_POR_MINUTO = 30;
 /** Tamanho máximo de um e-mail (RFC 5321): o resto não muda o balde. */
 const TAMANHO_MAXIMO_EMAIL = 254;
 
@@ -198,6 +200,24 @@ export function limitarEnvioDeArquivo(armazem: ArmazemDeLimites | null = null): 
     nome: 'envio-de-arquivo-usuario',
     limit: ENVIOS_DE_ARQUIVO_POR_MINUTO,
     keyGenerator: (req: Request): string => `usuario:${req.sessao?.usuarioId ?? ''}`,
+  } as const;
+  return [limite(regra, armazem)];
+}
+
+/**
+ * Escritas de títulos (S4.3): cada criação grava título, até 360 parcelas, até 100 linhas de
+ * rateio e auditoria. Um balde por usuário na empresa ativa (vem depois do `contextoOrg` e do
+ * `exigir`, antes da `idempotencia`), 30 por minuto. Estourado, 429 `limite_excedido`; Valkey fora,
+ * 503 `limite_indisponivel` (fechado, como o envio de arquivo).
+ */
+export function limitarEscritaDeTitulos(armazem: ArmazemDeLimites | null = null): RequestHandler[] {
+  const regra = {
+    windowMs: MS_POR_MINUTO,
+    semStore: 'bloquear',
+    nome: 'escrita-de-titulos-usuario',
+    limit: ESCRITAS_DE_TITULOS_POR_MINUTO,
+    keyGenerator: (req: Request): string =>
+      `usuario:${req.sessao?.usuarioId ?? ''}:empresa:${req.sessao?.organizacaoAtivaId ?? ''}`,
   } as const;
   return [limite(regra, armazem)];
 }

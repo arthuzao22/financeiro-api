@@ -11,6 +11,7 @@ import { Auditor } from '../../../infra/auditoria/auditor.js';
 import { banco, encerrarTudo, entrar, erroDe, novaApp } from '../../auth/__tests__/cenario-de-auth.js';
 import { cenario, criarMembro } from '../../equipe/__tests__/cenario-de-equipe.js';
 import { ContaMapper } from '../mappers/conta.mapper.js';
+import { FusoDaEmpresaRepository } from '../../organizacoes/repositories/fuso-da-empresa.repository.js';
 import { ContasRepository } from '../repositories/contas.repository.js';
 import { ContasService } from '../services/contas.service.js';
 import type { VerificadorDeUsoDaConta } from '../services/verificador-de-uso-da-conta.js';
@@ -207,6 +208,7 @@ describe('PATCH /contas/:id', () => {
     const service = new ContasService({
       banco,
       contas: new ContasRepository(),
+      fuso: new FusoDaEmpresaRepository(),
       verificadorDeUso: emUso,
       politica: new PoliticaDaConta(),
       mapper: new ContaMapper(),

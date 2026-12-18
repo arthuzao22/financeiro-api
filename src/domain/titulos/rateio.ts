@@ -10,6 +10,14 @@ const ZERO = 0n;
 export const MODOS_DO_RATEIO = ['percentual', 'valor'] as const;
 export type ModoDoRateio = (typeof MODOS_DO_RATEIO)[number];
 
+/**
+ * O modo de um rateio já gravado (um por título): linhas com percentual → `percentual`; sem →
+ * `valor`.
+ */
+export function modoDoRateio(linhas: readonly { readonly percentual: unknown }[]): ModoDoRateio {
+  return linhas.some((linha) => linha.percentual !== null) ? 'percentual' : 'valor';
+}
+
 /** Para onde vai a linha: categoria e, opcionalmente, centro de custo. */
 export interface DestinoDoRateio {
   readonly categoriaId: string;

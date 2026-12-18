@@ -39,6 +39,9 @@
       "name": "Cadastros: centros de custo"
     },
     {
+      "name": "Títulos"
+    },
+    {
       "name": "Plataforma: planos e assinaturas"
     },
     {
@@ -15143,6 +15146,883 @@
           },
           "500": {
             "description": "Erro interno (erro_interno); o detalhe fica no log com o requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/titulos": {
+      "post": {
+        "operationId": "titulos.criar",
+        "tags": [
+          "Títulos"
+        ],
+        "summary": "Cria um título a pagar ou a receber (contas_a_pagar e contas_a_receber, os dois sempre ativos), aberto. Parcelas em partes_iguais (a API divide o total; a última leva o resto) ou manual (numeradas pela ordem do vencimento); rateio por percentual (soma 100) ou por valor (soma o total), em categorias analíticas e ativas e centros de custo ativos da empresa. Encargos (multa, juros ao mês, desconto em valor fixo por parcela) iguais em todas as parcelas; contaPrevistaId copiada para cada parcela. Linha digitável: uma parcela só (400), DVs conferidos (422 linha_digitavel_invalida), valor e vencimento lidos iguais aos da parcela (422 linha_digitavel_divergente, detalhes.campos); repetida num título não cancelado da empresa → 409 linha_digitavel_duplicada (RN-07a). RN-07b: parcela não cancelada de título não cancelado do mesmo tipo, mesma pessoa, mesmo valor e vencimento → 422 possivel_duplicidade com detalhes.existentes (até 20: tituloId, parcelaId, numero, valor, vencimento, statusDoTitulo, criadoEm; descricao e documentoNumero com titulos.ver) e detalhes.haMais. Para seguir, reenvie com outra Idempotency-Key, confirmarDuplicidade: true (exige titulos.confirmar_duplicidade, senão 403 sem_permissao) e justificativa de 10 a 500 caracteres. Auditado em titulo.criar e, com a confirmação, titulo.confirmar_duplicidade. Limite próprio: 30 escritas de títulos por minuto por usuário na empresa ativa (429 limite_excedido).",
+        "security": [
+          {
+            "cookieSessao": [],
+            "csrf": []
+          }
+        ],
+        "x-permissao": "titulos.criar",
+        "x-modulo": "contas_a_pagar",
+        "x-idempotente": true,
+        "x-regras": [
+          "RN-06",
+          "RN-07a",
+          "RN-07b",
+          "RN-17",
+          "RN-18"
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Chave única por ação (8 a 100 caracteres). Repetir com o mesmo corpo devolve a mesma resposta; com corpo diferente, 409 idempotencia_conflito.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 100
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "tipo": {
+                    "type": "string",
+                    "enum": [
+                      "pagar",
+                      "receber"
+                    ]
+                  },
+                  "pessoaId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                    "description": "Pessoa ativa da empresa (cliente ou fornecedor)"
+                  },
+                  "descricao": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                  },
+                  "documentoNumero": {
+                    "default": null,
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 60,
+                        "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "competencia": {
+                    "description": "Mês de competência (DRE), \"AAAA-MM\"",
+                    "type": "string",
+                    "pattern": "^(\\d{4})-(0[1-9]|1[0-2])$"
+                  },
+                  "linhaDigitavel": {
+                    "default": null,
+                    "description": "Boleto (47 dígitos) ou arrecadação (48), com ou sem separadores; exige uma parcela só",
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 64
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "contaPrevistaId": {
+                    "default": null,
+                    "description": "Conta financeira ativa prevista para a baixa, copiada para cada parcela",
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "parcelamento": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "modo": {
+                            "type": "string",
+                            "const": "partes_iguais"
+                          },
+                          "valorTotal": {
+                            "description": "Total do título; a última parcela leva o resto da divisão",
+                            "type": "string",
+                            "pattern": "^(0|[1-9]\\d{0,12})(\\.\\d{1,2})?$"
+                          },
+                          "quantidade": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 360
+                          },
+                          "primeiroVencimento": {
+                            "type": "string",
+                            "format": "date",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                          },
+                          "intervalo": {
+                            "type": "object",
+                            "properties": {
+                              "unidade": {
+                                "type": "string",
+                                "enum": [
+                                  "dias",
+                                  "meses"
+                                ]
+                              },
+                              "quantidade": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 9007199254740991,
+                                "description": "dias: 1 a 365; meses: 1 a 12 (422 parcelamento_invalido)"
+                              }
+                            },
+                            "required": [
+                              "unidade",
+                              "quantidade"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "required": [
+                          "modo",
+                          "valorTotal",
+                          "quantidade",
+                          "primeiroVencimento",
+                          "intervalo"
+                        ],
+                        "additionalProperties": false,
+                        "description": "A API divide o total em partes iguais (D21)"
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "modo": {
+                            "type": "string",
+                            "const": "manual"
+                          },
+                          "parcelas": {
+                            "minItems": 1,
+                            "maxItems": 360,
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "valor": {
+                                  "type": "string",
+                                  "pattern": "^(0|[1-9]\\d{0,12})(\\.\\d{1,2})?$"
+                                },
+                                "vencimento": {
+                                  "type": "string",
+                                  "format": "date",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                                }
+                              },
+                              "required": [
+                                "valor",
+                                "vencimento"
+                              ],
+                              "additionalProperties": false
+                            }
+                          }
+                        },
+                        "required": [
+                          "modo",
+                          "parcelas"
+                        ],
+                        "additionalProperties": false,
+                        "description": "Parcelas informadas uma a uma; numeradas pela ordem do vencimento (empate: ordem do corpo)"
+                      }
+                    ]
+                  },
+                  "rateio": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "modo": {
+                            "type": "string",
+                            "const": "percentual"
+                          },
+                          "linhas": {
+                            "minItems": 1,
+                            "maxItems": 100,
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "categoriaId": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                  "description": "Categoria analítica e ativa da empresa"
+                                },
+                                "centroDeCustoId": {
+                                  "default": null,
+                                  "description": "Centro de custo ativo da empresa",
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "percentual": {
+                                  "type": "string",
+                                  "pattern": "^(0|[1-9]\\d{0,2})(\\.\\d{1,4})?$"
+                                }
+                              },
+                              "required": [
+                                "categoriaId",
+                                "percentual"
+                              ],
+                              "additionalProperties": false
+                            }
+                          }
+                        },
+                        "required": [
+                          "modo",
+                          "linhas"
+                        ],
+                        "additionalProperties": false,
+                        "description": "Percentuais que somam 100; a última linha leva o resto em centavos"
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "modo": {
+                            "type": "string",
+                            "const": "valor"
+                          },
+                          "linhas": {
+                            "minItems": 1,
+                            "maxItems": 100,
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "categoriaId": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                  "description": "Categoria analítica e ativa da empresa"
+                                },
+                                "centroDeCustoId": {
+                                  "default": null,
+                                  "description": "Centro de custo ativo da empresa",
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "valor": {
+                                  "type": "string",
+                                  "pattern": "^(0|[1-9]\\d{0,12})(\\.\\d{1,2})?$"
+                                }
+                              },
+                              "required": [
+                                "categoriaId",
+                                "valor"
+                              ],
+                              "additionalProperties": false
+                            }
+                          }
+                        },
+                        "required": [
+                          "modo",
+                          "linhas"
+                        ],
+                        "additionalProperties": false,
+                        "description": "Valores que somam o total do título"
+                      }
+                    ]
+                  },
+                  "encargos": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "multa": {
+                            "description": "Multa % (0 a 100), uma vez, sobre o principal pago em atraso",
+                            "type": "string",
+                            "pattern": "^(0|[1-9]\\d{0,2})(\\.\\d{1,4})?$"
+                          },
+                          "jurosAoMes": {
+                            "description": "Juros simples % ao mês (0 a 100), pró-rata por dia",
+                            "type": "string",
+                            "pattern": "^(0|[1-9]\\d{0,2})(\\.\\d{1,4})?$"
+                          },
+                          "desconto": {
+                            "description": "Desconto em valor fixo por parcela (o mesmo em todas); precisa ser menor que cada parcela",
+                            "type": "string",
+                            "pattern": "^(0|[1-9]\\d{0,12})(\\.\\d{1,2})?$"
+                          },
+                          "descontoAte": {
+                            "description": "Último dia do desconto (inclusivo); obrigatório com desconto e até o vencimento de cada parcela",
+                            "type": "string",
+                            "format": "date",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                          }
+                        },
+                        "required": [
+                          "multa",
+                          "jurosAoMes"
+                        ],
+                        "additionalProperties": false,
+                        "description": "Iguais para todas as parcelas"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "confirmarDuplicidade": {
+                    "default": false,
+                    "description": "Segue apesar da possível duplicidade (RN-07b); exige titulos.confirmar_duplicidade",
+                    "type": "boolean"
+                  },
+                  "justificativa": {
+                    "description": "Obrigatória (10 a 500) com confirmarDuplicidade",
+                    "type": "string",
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "tipo",
+                  "pessoaId",
+                  "descricao",
+                  "competencia",
+                  "parcelamento",
+                  "rateio"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "tipo": {
+                          "type": "string",
+                          "enum": [
+                            "pagar",
+                            "receber"
+                          ]
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "aguardando_aprovacao",
+                            "aberto",
+                            "rejeitado",
+                            "liquidado",
+                            "cancelado"
+                          ]
+                        },
+                        "pessoa": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "nome": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "nome"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "descricao": {
+                          "type": "string"
+                        },
+                        "documentoNumero": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "linhaDigitavel": {
+                          "description": "Só dígitos (47 bancário, 48 arrecadação)",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "competencia": {
+                          "type": "string",
+                          "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+                          "description": "\"AAAA-MM\""
+                        },
+                        "valorTotal": {
+                          "type": "string",
+                          "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                          "description": "String decimal sem sinal com 2 casas (ex.: \"1500.00\")"
+                        },
+                        "valorBaixado": {
+                          "type": "string",
+                          "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                          "description": "String decimal sem sinal com 2 casas (ex.: \"1500.00\")"
+                        },
+                        "saldo": {
+                          "type": "string",
+                          "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                          "description": "String decimal sem sinal com 2 casas (ex.: \"1500.00\")"
+                        },
+                        "parcelas": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "numero": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991,
+                                "description": "1 a N pela ordem do vencimento"
+                              },
+                              "valor": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                "description": "String decimal sem sinal com 2 casas (ex.: \"1500.00\")"
+                              },
+                              "valorBaixado": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                "description": "Principal baixado"
+                              },
+                              "saldo": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                "description": "valor − valorBaixado; \"0.00\" na cancelada"
+                              },
+                              "vencimento": {
+                                "type": "string",
+                                "format": "date",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                              },
+                              "vencida": {
+                                "type": "boolean",
+                                "description": "Aberta ou parcial com vencimento antes de hoje (fuso da empresa)"
+                              },
+                              "dataProgramada": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "date",
+                                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "contaPrevistaId": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "aberta",
+                                  "parcial",
+                                  "liquidada",
+                                  "cancelada"
+                                ]
+                              },
+                              "encargos": {
+                                "type": "object",
+                                "properties": {
+                                  "multa": {
+                                    "type": "string",
+                                    "pattern": "^(0|[1-9]\\d{0,2})\\.\\d{4}$",
+                                    "description": "Percentual com 4 casas (ex.: \"66.6667\")"
+                                  },
+                                  "jurosAoMes": {
+                                    "type": "string",
+                                    "pattern": "^(0|[1-9]\\d{0,2})\\.\\d{4}$",
+                                    "description": "Percentual com 4 casas (ex.: \"66.6667\")"
+                                  },
+                                  "desconto": {
+                                    "type": "string",
+                                    "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                    "description": "Desconto em valor fixo da parcela (\"0.00\" = sem desconto)"
+                                  },
+                                  "descontoAte": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "format": "date",
+                                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "multa",
+                                  "jurosAoMes",
+                                  "desconto",
+                                  "descontoAte"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "versao": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "numero",
+                              "valor",
+                              "valorBaixado",
+                              "saldo",
+                              "vencimento",
+                              "vencida",
+                              "dataProgramada",
+                              "contaPrevistaId",
+                              "status",
+                              "encargos",
+                              "versao"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "Canceladas inclusive, por número"
+                        },
+                        "rateio": {
+                          "type": "object",
+                          "properties": {
+                            "modo": {
+                              "type": "string",
+                              "enum": [
+                                "percentual",
+                                "valor"
+                              ]
+                            },
+                            "linhas": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "categoriaId": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  },
+                                  "centroDeCustoId": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "format": "uuid",
+                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "valor": {
+                                    "type": "string",
+                                    "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                    "description": "String decimal sem sinal com 2 casas (ex.: \"1500.00\")"
+                                  },
+                                  "percentual": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "pattern": "^(0|[1-9]\\d{0,2})\\.\\d{4}$",
+                                        "description": "Percentual com 4 casas (ex.: \"66.6667\")"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ],
+                                    "description": "Nulo no rateio por valor"
+                                  }
+                                },
+                                "required": [
+                                  "categoriaId",
+                                  "centroDeCustoId",
+                                  "valor",
+                                  "percentual"
+                                ],
+                                "additionalProperties": false
+                              }
+                            }
+                          },
+                          "required": [
+                            "modo",
+                            "linhas"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "aprovadoEm": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "date-time",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "canceladoMotivo": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "criadoPor": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "criadoEm": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "versao": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "acoesPermitidas": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "editar",
+                              "reenviar",
+                              "cancelar"
+                            ]
+                          },
+                          "description": "editar (titulos.editar, sem baixa), reenviar (rejeitado) e cancelar (titulos.cancelar, sem baixa)"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "tipo",
+                        "status",
+                        "pessoa",
+                        "descricao",
+                        "documentoNumero",
+                        "linhaDigitavel",
+                        "competencia",
+                        "valorTotal",
+                        "valorBaixado",
+                        "saldo",
+                        "parcelas",
+                        "rateio",
+                        "aprovadoEm",
+                        "canceladoMotivo",
+                        "criadoPor",
+                        "criadoEm",
+                        "versao",
+                        "acoesPermitidas"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos (validacao, json_invalido). Códigos desta rota: validacao, idempotency_key_obrigatoria",
+            "x-codigos": [
+              "validacao",
+              "idempotency_key_obrigatoria"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou sessão expirada (nao_autenticado). Códigos desta rota: nao_autenticado, sessao_invalida",
+            "x-codigos": [
+              "nao_autenticado",
+              "sessao_invalida"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão (sem_permissao, csrf_invalido, sem_organizacao_ativa, modulo_inativo e códigos específicos). Códigos desta rota: sem_organizacao_ativa, sem_permissao, csrf_invalido",
+            "x-codigos": [
+              "sem_organizacao_ativa",
+              "sem_permissao",
+              "csrf_invalido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Estado alterado por outra requisição ou chave de idempotência reutilizada. Códigos desta rota: linha_digitavel_duplicada, idempotencia_conflito, requisicao_em_andamento",
+            "x-codigos": [
+              "linha_digitavel_duplicada",
+              "idempotencia_conflito",
+              "requisicao_em_andamento"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra de negócio recusou (regra_violada e códigos específicos). Códigos desta rota: parcelamento_invalido, rateio_nao_fecha, rateio_linha_sem_valor, rateio_linha_repetida, encargos_invalidos, linha_digitavel_invalida, linha_digitavel_divergente, pessoa_inexistente, pessoa_inativa, categoria_inexistente, categoria_inativa, categoria_sintetica, centro_custo_inexistente, centro_custo_inativo, conta_inexistente, conta_inativa, justificativa_obrigatoria, possivel_duplicidade",
+            "x-codigos": [
+              "parcelamento_invalido",
+              "rateio_nao_fecha",
+              "rateio_linha_sem_valor",
+              "rateio_linha_repetida",
+              "encargos_invalidos",
+              "linha_digitavel_invalida",
+              "linha_digitavel_divergente",
+              "pessoa_inexistente",
+              "pessoa_inativa",
+              "categoria_inexistente",
+              "categoria_inativa",
+              "categoria_sintetica",
+              "centro_custo_inexistente",
+              "centro_custo_inativo",
+              "conta_inexistente",
+              "conta_inativa",
+              "justificativa_obrigatoria",
+              "possivel_duplicidade"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas (limite_excedido). Códigos desta rota: limite_excedido",
+            "x-codigos": [
+              "limite_excedido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro interno (erro_interno); o detalhe fica no log com o requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Serviço indisponível no momento. Códigos desta rota: limite_indisponivel",
+            "x-codigos": [
+              "limite_indisponivel"
+            ],
             "content": {
               "application/json": {
                 "schema": {

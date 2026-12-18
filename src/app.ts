@@ -26,6 +26,7 @@ import {
   rotasModeloDaPlataforma,
 } from './modules/plano-de-contas/plano-de-contas.routes.js';
 import { rotasSaude } from './modules/saude/saude.routes.js';
+import { rotasTitulos } from './modules/titulos/titulos.routes.js';
 
 const LIMITE_CORPO = '100kb';
 
@@ -62,6 +63,7 @@ export class App {
       .use('/organizacao', rotasOrganizacao(controllers.organizacao, middlewares))
       .use('/equipe', rotasEquipe(controllers.equipe, middlewares))
       .use(this.rotasDeCadastros())
+      .use('/titulos', rotasTitulos(controllers.titulos, middlewares))
       .use('/arquivos', rotasArquivos(controllers.arquivos, middlewares))
       .use('/notificacoes', rotasNotificacoes(controllers.notificacoes, middlewares))
       .use('/plataforma', rotasPlataforma(controllers.plataforma, this.middlewaresDaPlataforma()))

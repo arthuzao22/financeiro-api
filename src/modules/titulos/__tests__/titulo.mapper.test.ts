@@ -1,0 +1,160 @@
+import { describe, expect, it } from 'vitest';
+import { Ator } from '../../../domain/permissoes/ator.js';
+import type { Papel } from '../../../domain/permissoes/catalogo.js';
+import { ModulosAtivos } from '../../../domain/permissoes/modulos-ativos.js';
+import { Competencia } from '../../../domain/valores/competencia.js';
+import { DataDeNegocio } from '../../../domain/valores/data-de-negocio.js';
+import { Dinheiro } from '../../../domain/valores/dinheiro.js';
+import { Percentual } from '../../../domain/valores/percentual.js';
+import { TituloMapper } from '../mappers/titulo.mapper.js';
+import { DetalhesDaDuplicidadeSchema, TituloSchema } from '../openapi/titulos.respostas.js';
+import type { ParcelaExistente } from '../repositories/parcelas.repository.js';
+import type { DadosDaParcela, DadosDoTitulo } from '../repositories/titulos.repository.js';
+
+const mapper = new TituloMapper();
+const ORG = '019b0000-0000-7000-8000-0000000000aa';
+const HOJE = DataDeNegocio.deTexto('2027-02-01');
+
+function atorCom(papel: Papel): Ator {
+  return Ator.doVinculo(
+    { usuarioId: '019b0000-0000-7000-8000-00000000000a', organizacaoId: ORG, papel },
+    ModulosAtivos.semAssinatura(),
+  );
+}
+
+function parcela(numero: number, vencimento: string, baixado = 0n): DadosDaParcela {
+  return {
+    id: `019b0000-0000-7000-8000-00000000010${String(numero)}`,
+    numero,
+    valor: Dinheiro.deCentavos(5000n),
+    valorBaixado: Dinheiro.deCentavos(baixado),
+    vencimento: DataDeNegocio.deTexto(vencimento),
+    dataProgramada: null,
+    contaPrevistaId: null,
+    status: baixado === 0n ? 'aberta' : 'parcial',
+    multa: Percentual.deTexto('2'),
+    jurosAoMes: Percentual.deTexto('1'),
+    desconto: Dinheiro.zero(),
+    descontoAte: null,
+    versao: 1,
+  };
+}
+
+function dados(parcelas: readonly DadosDaParcela[]): DadosDoTitulo {
+  return {
+    id: '019b0000-0000-7000-8000-000000000001',
+    tipo: 'pagar',
+    status: 'aberto',
+    pessoa: { id: '019b0000-0000-7000-8000-000000000002', nome: 'Fornecedor X' },
+    descricao: 'Aluguel',
+    documentoNumero: null,
+    linhaDigitavel: null,
+    competencia: Competencia.deTexto('2027-01'),
+    valorTotal: Dinheiro.deCentavos(10000n),
+    criadoPor: '019b0000-0000-7000-8000-00000000000a',
+    aprovadoEm: null,
+    canceladoMotivo: null,
+    criadoEm: new Date('2026-12-17T12:00:00.000Z'),
+    versao: 1,
+    parcelas,
+    rateio: [
+      {
+        categoriaId: '019b0000-0000-7000-8000-000000000003',
+        centroDeCustoId: null,
+        valor: Dinheiro.deCentavos(6667n),
+        percentual: Percentual.deTexto('66.6667'),
+        natureza: 'despesa',
+      },
+      {
+        categoriaId: '019b0000-0000-7000-8000-000000000004',
+        centroDeCustoId: null,
+        valor: Dinheiro.deCentavos(3333n),
+        percentual: Percentual.deTexto('33.3333'),
+        natureza: 'despesa',
+      },
+    ],
+  };
+}
+
+describe('TituloMapper', () => {
+  it('dinheiro em string, competência AAAA-MM, vencida pelo hoje da empresa; bate com o contrato', () => {
+    const dto = mapper.paraDto(
+      dados([parcela(1, '2027-01-31'), parcela(2, '2027-02-01')]),
+      atorCom('admin_empresa'),
+      HOJE,
+    );
+    expect(TituloSchema.parse(dto)).toEqual(dto);
+    expect(dto).toMatchObject({
+      competencia: '2027-01',
+      valorTotal: '100.00',
+      valorBaixado: '0.00',
+      saldo: '100.00',
+      acoesPermitidas: ['editar', 'cancelar'],
+      rateio: { modo: 'percentual' },
+    });
+    expect(dto.parcelas.map((p) => [p.numero, p.vencida, p.encargos.multa])).toEqual([
+      [1, true, '2.0000'],
+      [2, false, '2.0000'],
+    ]);
+    expect(dto.rateio.linhas.map((l) => l.percentual)).toEqual(['66.6667', '33.3333']);
+    expect(Object.keys(dto.rateio.linhas[0] ?? {})).not.toContain('natureza');
+  });
+
+  it('com baixa: saldo desconta o baixado e não há editar nem cancelar', () => {
+    const dto = mapper.paraDto(
+      dados([parcela(1, '2027-03-01', 1000n), parcela(2, '2027-04-01')]),
+      atorCom('admin_empresa'),
+      HOJE,
+    );
+    expect([dto.valorBaixado, dto.saldo, dto.parcelas[0]?.saldo]).toEqual(['10.00', '90.00', '40.00']);
+    expect(dto.acoesPermitidas).toEqual([]);
+  });
+
+  it('leitura: sem ações', () => {
+    expect(
+      mapper.paraDto(dados([parcela(1, '2027-03-01')]), atorCom('leitura'), HOJE).acoesPermitidas,
+    ).toEqual([]);
+  });
+
+  it('rateio sem percentual → modo valor', () => {
+    const base = dados([parcela(1, '2027-03-01')]);
+    const porValor = { ...base, rateio: base.rateio.map((linha) => ({ ...linha, percentual: null })) };
+    expect(mapper.paraDto(porValor, atorCom('admin_empresa'), HOJE).rateio.modo).toBe('valor');
+  });
+
+  it('RN-07b: existentes com descrição só para quem tem titulos.ver', () => {
+    const existente: ParcelaExistente = {
+      tituloId: '019b0000-0000-7000-8000-000000000001',
+      parcelaId: '019b0000-0000-7000-8000-000000000101',
+      numero: 1,
+      valor: Dinheiro.deCentavos(5000n),
+      vencimento: DataDeNegocio.deTexto('2027-03-01'),
+      statusDoTitulo: 'aberto',
+      criadoEm: new Date('2026-12-17T12:00:00.000Z'),
+      descricao: 'Aluguel',
+      documentoNumero: 'NF 1',
+    };
+    const comVer = mapper.existentesParaDetalhes(
+      { existentes: [existente], haMais: true },
+      atorCom('operador'),
+    );
+    expect(DetalhesDaDuplicidadeSchema.parse(comVer)).toEqual(comVer);
+    expect(comVer.existentes[0]).toMatchObject({
+      valor: '50.00',
+      descricao: 'Aluguel',
+      documentoNumero: 'NF 1',
+    });
+    const semVer = Ator.doVinculo(
+      {
+        usuarioId: '019b0000-0000-7000-8000-00000000000a',
+        organizacaoId: ORG,
+        papel: 'operador',
+        permissoesNegadas: ['titulos.ver'],
+      },
+      ModulosAtivos.semAssinatura(),
+    );
+    const detalhes = mapper.existentesParaDetalhes({ existentes: [existente], haMais: false }, semVer);
+    expect(Object.keys(detalhes.existentes[0] ?? {})).not.toContain('descricao');
+    expect(Object.keys(detalhes.existentes[0] ?? {})).not.toContain('documentoNumero');
+  });
+});

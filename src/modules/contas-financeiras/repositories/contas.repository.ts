@@ -71,7 +71,6 @@ const LinhaDaConta = z.object({
 });
 
 const LinhasDaConta = z.array(LinhaDaConta);
-const LinhasDoFuso = z.array(z.object({ fuso: z.string() }));
 
 /** Dinheiro e data como texto: nada passa por ponto flutuante nem por fuso do driver. */
 const SELECT_CONTA = Prisma.sql`
@@ -180,14 +179,5 @@ export class ContasRepository {
        WHERE id = ${mudanca.id}::uuid AND organizacao_id = ${mudanca.organizacaoId}::uuid
          AND ativo = ${mudanca.de} AND versao = ${mudanca.versao}`;
     return alteradas === 1;
-  }
-
-  /** Fuso (IANA) da empresa, para o "hoje" da data de corte. */
-  async fusoDaEmpresa(tx: Tx, organizacaoId: string): Promise<string> {
-    const linhas = await tx.$queryRaw<unknown[]>`
-      SELECT fuso FROM organizacoes WHERE id = ${organizacaoId}::uuid`;
-    const [linha] = LinhasDoFuso.parse(linhas);
-    if (linha === undefined) throw new Error('Empresa do contexto sem linha em organizacoes.');
-    return linha.fuso;
   }
 }

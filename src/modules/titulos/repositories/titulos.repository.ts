@@ -1,0 +1,239 @@
+import { z } from 'zod';
+import { STATUS_DA_PARCELA, type StatusDaParcela } from '../../../domain/titulos/parcela.maquina.js';
+import { STATUS_DO_TITULO, type StatusDoTitulo } from '../../../domain/titulos/titulo.maquina.js';
+import { TIPOS_DO_TITULO, type TipoDoTitulo } from '../../../domain/titulos/titulo-novo.js';
+import { Competencia } from '../../../domain/valores/competencia.js';
+import { DataDeNegocio } from '../../../domain/valores/data-de-negocio.js';
+import { Dinheiro } from '../../../domain/valores/dinheiro.js';
+import { Percentual } from '../../../domain/valores/percentual.js';
+import type { Tx } from '../../../infra/db/banco.js';
+
+export interface DadosDaParcela {
+  readonly id: string;
+  readonly numero: number;
+  readonly valor: Dinheiro;
+  readonly valorBaixado: Dinheiro;
+  readonly vencimento: DataDeNegocio;
+  readonly dataProgramada: DataDeNegocio | null;
+  readonly contaPrevistaId: string | null;
+  readonly status: StatusDaParcela;
+  readonly multa: Percentual;
+  readonly jurosAoMes: Percentual;
+  readonly desconto: Dinheiro;
+  readonly descontoAte: DataDeNegocio | null;
+  readonly versao: number;
+}
+
+export interface DadosDaLinhaDoRateio {
+  readonly categoriaId: string;
+  readonly centroDeCustoId: string | null;
+  readonly valor: Dinheiro;
+  /** Nulo no rateio por valor. */
+  readonly percentual: Percentual | null;
+  /** Natureza da categoria (livre × tipo do título, só auditada: D52 c). */
+  readonly natureza: string;
+}
+
+/** O título com parcelas (canceladas inclusive, por número) e rateio, como gravado. */
+export interface DadosDoTitulo {
+  readonly id: string;
+  readonly tipo: TipoDoTitulo;
+  readonly status: StatusDoTitulo;
+  readonly pessoa: { readonly id: string; readonly nome: string };
+  readonly descricao: string;
+  readonly documentoNumero: string | null;
+  readonly linhaDigitavel: string | null;
+  readonly competencia: Competencia;
+  readonly valorTotal: Dinheiro;
+  readonly criadoPor: string;
+  readonly aprovadoEm: Date | null;
+  readonly canceladoMotivo: string | null;
+  readonly criadoEm: Date;
+  readonly versao: number;
+  readonly parcelas: readonly DadosDaParcela[];
+  readonly rateio: readonly DadosDaLinhaDoRateio[];
+}
+
+/** Colunas do título novo (nasce na versão 1, sem aprovação). */
+export interface NovoTitulo {
+  readonly id: string;
+  readonly organizacaoId: string;
+  readonly tipo: TipoDoTitulo;
+  readonly status: StatusDoTitulo;
+  readonly pessoaId: string;
+  readonly descricao: string;
+  readonly documentoNumero: string | null;
+  readonly linhaDigitavel: string | null;
+  readonly competencia: Competencia;
+  readonly valorTotal: Dinheiro;
+  readonly criadoPor: string;
+}
+
+export interface ChaveDoTitulo {
+  readonly organizacaoId: string;
+  readonly id: string;
+}
+
+const LinhaDoTitulo = z.object({
+  id: z.uuid(),
+  tipo: z.enum(TIPOS_DO_TITULO),
+  status: z.enum(STATUS_DO_TITULO),
+  pessoa_id: z.uuid(),
+  pessoa_nome: z.string(),
+  descricao: z.string(),
+  documento_numero: z.string().nullable(),
+  linha_digitavel: z.string().nullable(),
+  competencia: z.string(),
+  valor_total: z.string(),
+  criado_por: z.uuid(),
+  aprovado_em: z.date().nullable(),
+  cancelado_motivo: z.string().nullable(),
+  criado_em: z.date(),
+  versao: z.number().int(),
+});
+
+const LinhaDaParcela = z.object({
+  id: z.uuid(),
+  numero: z.number().int(),
+  valor: z.string(),
+  valor_baixado: z.string(),
+  vencimento: z.string(),
+  data_programada: z.string().nullable(),
+  conta_prevista_id: z.uuid().nullable(),
+  status: z.enum(STATUS_DA_PARCELA),
+  multa_pct: z.string(),
+  juros_mes_pct: z.string(),
+  desconto_valor: z.string(),
+  desconto_ate: z.string().nullable(),
+  versao: z.number().int(),
+});
+
+const LinhaDoRateio = z.object({
+  categoria_id: z.uuid(),
+  centro_custo_id: z.uuid().nullable(),
+  valor: z.string(),
+  percentual: z.string().nullable(),
+  natureza: z.string(),
+});
+
+const dataOuNulo = (texto: string | null): DataDeNegocio | null =>
+  texto === null ? null : DataDeNegocio.deTexto(texto);
+
+function parcelaDe(linha: z.infer<typeof LinhaDaParcela>): DadosDaParcela {
+  return {
+    id: linha.id,
+    numero: linha.numero,
+    valor: Dinheiro.deTexto(linha.valor),
+    valorBaixado: Dinheiro.deTexto(linha.valor_baixado),
+    vencimento: DataDeNegocio.deTexto(linha.vencimento),
+    dataProgramada: dataOuNulo(linha.data_programada),
+    contaPrevistaId: linha.conta_prevista_id,
+    status: linha.status,
+    multa: Percentual.deTexto(linha.multa_pct),
+    jurosAoMes: Percentual.deTexto(linha.juros_mes_pct),
+    desconto: Dinheiro.deTexto(linha.desconto_valor),
+    descontoAte: dataOuNulo(linha.desconto_ate),
+    versao: linha.versao,
+  };
+}
+
+function linhaDoRateioDe(linha: z.infer<typeof LinhaDoRateio>): DadosDaLinhaDoRateio {
+  return {
+    categoriaId: linha.categoria_id,
+    centroDeCustoId: linha.centro_custo_id,
+    valor: Dinheiro.deTexto(linha.valor),
+    percentual: linha.percentual === null ? null : Percentual.deTexto(linha.percentual),
+    natureza: linha.natureza,
+  };
+}
+
+type Cabecalho = Omit<DadosDoTitulo, 'parcelas' | 'rateio'>;
+
+function cabecalhoDe(linha: z.infer<typeof LinhaDoTitulo>): Cabecalho {
+  return {
+    id: linha.id,
+    tipo: linha.tipo,
+    status: linha.status,
+    pessoa: { id: linha.pessoa_id, nome: linha.pessoa_nome },
+    descricao: linha.descricao,
+    documentoNumero: linha.documento_numero,
+    linhaDigitavel: linha.linha_digitavel,
+    competencia: Competencia.deTexto(linha.competencia),
+    valorTotal: Dinheiro.deTexto(linha.valor_total),
+    criadoPor: linha.criado_por,
+    aprovadoEm: linha.aprovado_em,
+    canceladoMotivo: linha.cancelado_motivo,
+    criadoEm: linha.criado_em,
+    versao: linha.versao,
+  };
+}
+
+/**
+ * Títulos da empresa ativa, sempre em `comTenant` (RLS) e com `organizacao_id` em toda consulta.
+ * Sem DELETE (RN-05). A linha digitável repetida entre os não cancelados estoura `23505`
+ * `titulos_linha_digitavel_uk` (RN-07a): quem chama traduz para 409.
+ */
+export class TitulosRepository {
+  /** Status inicial vem do service (aberto até a S5); `criado_por` = usuário do contexto (RLS). */
+  async inserir(tx: Tx, novo: NovoTitulo): Promise<void> {
+    await tx.$executeRaw`
+      INSERT INTO titulos (id, organizacao_id, tipo, pessoa_id, descricao, documento_numero,
+                           linha_digitavel, competencia, valor_total, status, criado_por)
+      VALUES (${novo.id}::uuid, ${novo.organizacaoId}::uuid, ${novo.tipo}, ${novo.pessoaId}::uuid,
+              ${novo.descricao}, ${novo.documentoNumero}, ${novo.linhaDigitavel},
+              ${novo.competencia.primeiroDia().paraTexto()}::date, ${novo.valorTotal.paraDecimal()}::numeric,
+              ${novo.status}, ${novo.criadoPor}::uuid)`;
+  }
+
+  /** RN-07a: a linha (canônica) já está num título não cancelado da empresa. */
+  async linhaEmUso(tx: Tx, organizacaoId: string, digitos: string): Promise<boolean> {
+    const linhas = await tx.$queryRaw<unknown[]>`
+      SELECT 1 AS um FROM titulos
+       WHERE organizacao_id = ${organizacaoId}::uuid AND linha_digitavel = ${digitos}
+         AND status <> 'cancelado'
+       LIMIT 1`;
+    return linhas.length > 0;
+  }
+
+  /** O título com parcelas e rateio; `null` se não é desta empresa. */
+  async obterCompleto(tx: Tx, chave: ChaveDoTitulo): Promise<DadosDoTitulo | null> {
+    const [cabecalho] = z.array(LinhaDoTitulo).parse(
+      await tx.$queryRaw<unknown[]>`
+        SELECT t.id, t.tipo, t.status, t.pessoa_id, p.nome AS pessoa_nome, t.descricao,
+               t.documento_numero, t.linha_digitavel, to_char(t.competencia, 'YYYY-MM') AS competencia,
+               t.valor_total::text AS valor_total, t.criado_por, t.aprovado_em, t.cancelado_motivo,
+               t.created_at AS criado_em, t.versao
+          FROM titulos t
+          JOIN pessoas p ON p.organizacao_id = t.organizacao_id AND p.id = t.pessoa_id
+         WHERE t.organizacao_id = ${chave.organizacaoId}::uuid AND t.id = ${chave.id}::uuid`,
+    );
+    if (cabecalho === undefined) return null;
+    const parcelas = await this.parcelasDo(tx, chave);
+    const rateio = await this.rateioDo(tx, chave);
+    return { ...cabecalhoDe(cabecalho), parcelas, rateio };
+  }
+
+  private async parcelasDo(tx: Tx, chave: ChaveDoTitulo): Promise<DadosDaParcela[]> {
+    const linhas = await tx.$queryRaw<unknown[]>`
+      SELECT id, numero, valor::text AS valor, valor_baixado::text AS valor_baixado,
+             vencimento::text AS vencimento, data_programada::text AS data_programada,
+             conta_prevista_id, status, multa_pct::text AS multa_pct, juros_mes_pct::text AS juros_mes_pct,
+             desconto_valor::text AS desconto_valor, desconto_ate::text AS desconto_ate, versao
+        FROM parcelas
+       WHERE organizacao_id = ${chave.organizacaoId}::uuid AND titulo_id = ${chave.id}::uuid
+       ORDER BY numero, id`;
+    return z.array(LinhaDaParcela).parse(linhas).map(parcelaDe);
+  }
+
+  /** Na ordem do corpo: os ids das linhas nascem em ordem crescente (`RateiosRepository`). */
+  private async rateioDo(tx: Tx, chave: ChaveDoTitulo): Promise<DadosDaLinhaDoRateio[]> {
+    const linhas = await tx.$queryRaw<unknown[]>`
+      SELECT r.categoria_id, r.centro_custo_id, r.valor::text AS valor, r.percentual::text AS percentual,
+             c.natureza
+        FROM titulo_rateios r
+        JOIN categorias c ON c.organizacao_id = r.organizacao_id AND c.id = r.categoria_id
+       WHERE r.organizacao_id = ${chave.organizacaoId}::uuid AND r.titulo_id = ${chave.id}::uuid
+       ORDER BY r.id`;
+    return z.array(LinhaDoRateio).parse(linhas).map(linhaDoRateioDe);
+  }
+}

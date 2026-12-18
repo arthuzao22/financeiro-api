@@ -11,6 +11,7 @@ import {
   type ErroRegra,
 } from '../../../shared/errors/index.js';
 import type { OrigemRequisicao } from '../../../shared/http/origem.js';
+import type { FusoDaEmpresaRepository } from '../../organizacoes/repositories/fuso-da-empresa.repository.js';
 import type { ContaFinanceiraDto, ContaMapper } from '../mappers/conta.mapper.js';
 import type { CamposDaConta, ContasRepository, DadosDaConta } from '../repositories/contas.repository.js';
 import type { EntradaAlterarConta } from '../validators/alterar-conta.validator.js';
@@ -29,6 +30,7 @@ import type { VerificadorDeUsoDaConta } from './verificador-de-uso-da-conta.js';
 export interface DependenciasContas {
   readonly banco: Banco;
   readonly contas: ContasRepository;
+  readonly fuso: FusoDaEmpresaRepository;
   readonly verificadorDeUso: VerificadorDeUsoDaConta;
   readonly politica: PoliticaDaConta;
   readonly mapper: ContaMapper;
@@ -248,7 +250,7 @@ export class ContasService {
 
   /** D48 (b): hoje ou passado, no fuso da empresa. */
   private async conferirDataDeCorte(tx: Tx, ator: Ator, data: DataDeNegocio): Promise<void> {
-    const fuso = await this.deps.contas.fusoDaEmpresa(tx, ator.organizacaoId);
+    const fuso = await this.deps.fuso.ler(tx, ator.organizacaoId);
     lancar(this.deps.politica.recusaDataDeCorte(data, DataDeNegocio.hoje(this.deps.agora(), fuso)));
   }
 

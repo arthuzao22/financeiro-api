@@ -3,6 +3,7 @@ import { Auditor } from '../infra/auditoria/auditor.js';
 import { ContasController } from '../modules/contas-financeiras/controllers/contas.controller.js';
 import { ContaMapper } from '../modules/contas-financeiras/mappers/conta.mapper.js';
 import { ContasRepository } from '../modules/contas-financeiras/repositories/contas.repository.js';
+import { FusoDaEmpresaRepository } from '../modules/organizacoes/repositories/fuso-da-empresa.repository.js';
 import { ContasService } from '../modules/contas-financeiras/services/contas.service.js';
 import { SemUsoAteOLivro } from '../modules/contas-financeiras/services/sem-uso-ate-o-livro.js';
 import { IdDaContaValidator } from '../modules/contas-financeiras/validators/id-da-conta.validator.js';
@@ -14,6 +15,7 @@ export function montarContasFinanceiras(base: Pick<Base, 'banco'>): ContasContro
   const service = new ContasService({
     banco: base.banco,
     contas: new ContasRepository(),
+    fuso: new FusoDaEmpresaRepository(),
     verificadorDeUso: new SemUsoAteOLivro(),
     politica: new PoliticaDaConta(),
     mapper: new ContaMapper(),

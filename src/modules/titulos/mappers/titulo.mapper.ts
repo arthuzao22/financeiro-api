@@ -1,0 +1,185 @@
+import type { Ator } from '../../../domain/permissoes/ator.js';
+import { acoesDoTitulo, type AcaoDoTituloNoPainel } from '../../../domain/titulos/acoes-do-titulo.js';
+import type { StatusDaParcela } from '../../../domain/titulos/parcela.maquina.js';
+import { modoDoRateio, type ModoDoRateio } from '../../../domain/titulos/rateio.js';
+import { estaVencida } from '../../../domain/titulos/situacao-da-parcela.js';
+import type { StatusDoTitulo } from '../../../domain/titulos/titulo.maquina.js';
+import type { TipoDoTitulo } from '../../../domain/titulos/titulo-novo.js';
+import type { DataDeNegocio } from '../../../domain/valores/data-de-negocio.js';
+import { Dinheiro } from '../../../domain/valores/dinheiro.js';
+import type { ParcelaExistente } from '../repositories/parcelas.repository.js';
+import type {
+  DadosDaLinhaDoRateio,
+  DadosDaParcela,
+  DadosDoTitulo,
+} from '../repositories/titulos.repository.js';
+
+export interface EncargosDaParcelaDto {
+  readonly multa: string;
+  readonly jurosAoMes: string;
+  readonly desconto: string;
+  readonly descontoAte: string | null;
+}
+
+export interface ParcelaDto {
+  readonly id: string;
+  readonly numero: number;
+  readonly valor: string;
+  readonly valorBaixado: string;
+  readonly saldo: string;
+  readonly vencimento: string;
+  readonly vencida: boolean;
+  readonly dataProgramada: string | null;
+  readonly contaPrevistaId: string | null;
+  readonly status: StatusDaParcela;
+  readonly encargos: EncargosDaParcelaDto;
+  readonly versao: number;
+}
+
+export interface LinhaDoRateioDto {
+  readonly categoriaId: string;
+  readonly centroDeCustoId: string | null;
+  readonly valor: string;
+  readonly percentual: string | null;
+}
+
+/** O título completo (POST /titulos e, na S4.4, GET /titulos/:id). Dinheiro em string decimal. */
+export interface TituloDto {
+  readonly id: string;
+  readonly tipo: TipoDoTitulo;
+  readonly status: StatusDoTitulo;
+  readonly pessoa: { readonly id: string; readonly nome: string };
+  readonly descricao: string;
+  readonly documentoNumero: string | null;
+  readonly linhaDigitavel: string | null;
+  readonly competencia: string;
+  readonly valorTotal: string;
+  readonly valorBaixado: string;
+  readonly saldo: string;
+  readonly parcelas: readonly ParcelaDto[];
+  readonly rateio: { readonly modo: ModoDoRateio; readonly linhas: readonly LinhaDoRateioDto[] };
+  readonly aprovadoEm: string | null;
+  readonly canceladoMotivo: string | null;
+  readonly criadoPor: string;
+  readonly criadoEm: string;
+  readonly versao: number;
+  readonly acoesPermitidas: readonly AcaoDoTituloNoPainel[];
+}
+
+/** Uma parcela que pode ser a mesma obrigação (422 `possivel_duplicidade`). */
+export interface ExistenteDto {
+  readonly tituloId: string;
+  readonly parcelaId: string;
+  readonly numero: number;
+  readonly valor: string;
+  readonly vencimento: string;
+  readonly statusDoTitulo: StatusDoTitulo;
+  readonly criadoEm: string;
+  /** Só com `titulos.ver`. */
+  readonly descricao?: string | undefined;
+  readonly documentoNumero?: string | null | undefined;
+}
+
+export interface PossiveisDuplicidades {
+  readonly existentes: readonly ParcelaExistente[];
+  readonly haMais: boolean;
+}
+
+export interface DetalhesDaDuplicidade {
+  readonly existentes: readonly ExistenteDto[];
+  readonly haMais: boolean;
+}
+
+const somar = (valores: readonly Dinheiro[]): Dinheiro =>
+  valores.reduce((soma, valor) => soma.somar(valor), Dinheiro.zero());
+
+/** O que falta baixar; parcela cancelada não deve nada. */
+function saldoDa(parcela: DadosDaParcela): Dinheiro {
+  return parcela.status === 'cancelada' ? Dinheiro.zero() : parcela.valor.subtrair(parcela.valorBaixado);
+}
+
+function parcelaParaDto(parcela: DadosDaParcela, hoje: DataDeNegocio): ParcelaDto {
+  return {
+    id: parcela.id,
+    numero: parcela.numero,
+    valor: parcela.valor.paraDecimal(),
+    valorBaixado: parcela.valorBaixado.paraDecimal(),
+    saldo: saldoDa(parcela).paraDecimal(),
+    vencimento: parcela.vencimento.paraTexto(),
+    vencida: estaVencida(parcela, hoje),
+    dataProgramada: parcela.dataProgramada?.paraTexto() ?? null,
+    contaPrevistaId: parcela.contaPrevistaId,
+    status: parcela.status,
+    encargos: {
+      multa: parcela.multa.paraDecimal(),
+      jurosAoMes: parcela.jurosAoMes.paraDecimal(),
+      desconto: parcela.desconto.paraDecimal(),
+      descontoAte: parcela.descontoAte?.paraTexto() ?? null,
+    },
+    versao: parcela.versao,
+  };
+}
+
+function rateioParaDto(linhas: readonly DadosDaLinhaDoRateio[]): TituloDto['rateio'] {
+  return {
+    modo: modoDoRateio(linhas),
+    linhas: linhas.map((linha) => ({
+      categoriaId: linha.categoriaId,
+      centroDeCustoId: linha.centroDeCustoId,
+      valor: linha.valor.paraDecimal(),
+      percentual: linha.percentual?.paraDecimal() ?? null,
+    })),
+  };
+}
+
+function existenteParaDto(existente: ParcelaExistente, comTexto: boolean): ExistenteDto {
+  const base = {
+    tituloId: existente.tituloId,
+    parcelaId: existente.parcelaId,
+    numero: existente.numero,
+    valor: existente.valor.paraDecimal(),
+    vencimento: existente.vencimento.paraTexto(),
+    statusDoTitulo: existente.statusDoTitulo,
+    criadoEm: existente.criadoEm.toISOString(),
+  };
+  if (!comTexto) return base;
+  return { ...base, descricao: existente.descricao, documentoNumero: existente.documentoNumero };
+}
+
+/** Campo a campo, nunca a linha do banco. `hoje` (fuso da empresa) decide a parcela vencida. */
+export class TituloMapper {
+  paraDto(dados: DadosDoTitulo, ator: Ator, hoje: DataDeNegocio): TituloDto {
+    const { parcelas } = dados;
+    const valorBaixado = somar(parcelas.map((parcela) => parcela.valorBaixado));
+    return {
+      id: dados.id,
+      tipo: dados.tipo,
+      status: dados.status,
+      pessoa: dados.pessoa,
+      descricao: dados.descricao,
+      documentoNumero: dados.documentoNumero,
+      linhaDigitavel: dados.linhaDigitavel,
+      competencia: dados.competencia.paraTexto(),
+      valorTotal: dados.valorTotal.paraDecimal(),
+      valorBaixado: valorBaixado.paraDecimal(),
+      saldo: somar(parcelas.map(saldoDa)).paraDecimal(),
+      parcelas: parcelas.map((parcela) => parcelaParaDto(parcela, hoje)),
+      rateio: rateioParaDto(dados.rateio),
+      aprovadoEm: dados.aprovadoEm?.toISOString() ?? null,
+      canceladoMotivo: dados.canceladoMotivo,
+      criadoPor: dados.criadoPor,
+      criadoEm: dados.criadoEm.toISOString(),
+      versao: dados.versao,
+      acoesPermitidas: acoesDoTitulo({ status: dados.status, temBaixas: !valorBaixado.ehZero() }, ator),
+    };
+  }
+
+  /** RN-07b: descrição e número do documento das existentes só para quem tem `titulos.ver`. */
+  existentesParaDetalhes(possiveis: PossiveisDuplicidades, ator: Ator): DetalhesDaDuplicidade {
+    const comTexto = ator.pode('titulos.ver');
+    return {
+      existentes: possiveis.existentes.map((existente) => existenteParaDto(existente, comTexto)),
+      haMais: possiveis.haMais,
+    };
+  }
+}
