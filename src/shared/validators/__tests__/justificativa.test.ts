@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { ErroRegra } from '../../errors/index.js';
-import { exigirJustificativa, TAMANHO_MINIMO_JUSTIFICATIVA } from '../justificativa.js';
+import {
+  cabeNoTetoDaJustificativa,
+  contarCaracteres,
+  exigirJustificativa,
+  semControleNaJustificativa,
+  TAMANHO_MINIMO_JUSTIFICATIVA,
+} from '../justificativa.js';
 
 function erroAoExigir(texto: string | undefined): ErroRegra {
   try {
@@ -25,6 +31,8 @@ describe('exigirJustificativa', () => {
     ['9 caracteres com espaços em volta', `   ${'a'.repeat(9)}   `],
     ['só largura zero', '\u200B'.repeat(20)],
     ['9 caracteres completados com invisíveis', `${'a'.repeat(9)}\u200B\u200D\u2060\uFEFF\u200E`],
+    ['5 emojis (10 unidades UTF-16, mas 5 caracteres)', '😀'.repeat(5)],
+    ['9 letras acentuadas decompostas (18 code points antes da NFC)', 'e\u0301'.repeat(9)],
   ])('RN-17: recusa justificativa %s com 422 justificativa_obrigatoria', (_caso, texto) => {
     const erro = erroAoExigir(texto);
     expect(erro.status).toBe(422);
@@ -39,5 +47,33 @@ describe('exigirJustificativa', () => {
 
   it('RN-17: devolve o texto normalizado (NFC), sem invisíveis e aparado', () => {
     expect(exigirJustificativa(' \u200BMotivo\u200D válido e\u0301 ')).toBe('Motivo válido é');
+  });
+
+  it('RN-17: aceita 10 emojis (10 caracteres, contados em code points)', () => {
+    expect(exigirJustificativa('😀'.repeat(10))).toBe('😀'.repeat(10));
+  });
+});
+
+describe('contarCaracteres', () => {
+  it('conta code points: emoji fora do plano básico vale 1', () => {
+    expect(contarCaracteres('😀😀')).toBe(2);
+    expect(contarCaracteres('ação')).toBe(4);
+  });
+});
+
+describe('semControleNaJustificativa', () => {
+  it('aceita texto comum, \\n e \\r; recusa os demais controles e U+2028/U+2029', () => {
+    expect(semControleNaJustificativa('linha 1\r\nlinha 2\nfim')).toBe(true);
+    expect(semControleNaJustificativa('a\u0000b')).toBe(false);
+    expect(semControleNaJustificativa('a\u0007b')).toBe(false);
+    expect(semControleNaJustificativa('a\u2028b')).toBe(false);
+    expect(semControleNaJustificativa('a\u2029b')).toBe(false);
+  });
+});
+
+describe('cabeNoTetoDaJustificativa', () => {
+  it('confere os 500 no texto como fica gravado (NFC, sem invisíveis, aparado)', () => {
+    expect(cabeNoTetoDaJustificativa(`  ${'e\u0301'.repeat(500)}\u200B  `)).toBe(true);
+    expect(cabeNoTetoDaJustificativa('a'.repeat(501))).toBe(false);
   });
 });

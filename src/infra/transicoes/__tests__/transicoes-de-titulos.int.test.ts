@@ -94,23 +94,30 @@ interface Transicao<E extends string, A extends string, C> {
   readonly campos?: CamposExtras;
 }
 
+/** Uma transição dentro de uma transação já aberta (para juntar várias no mesmo COMMIT). */
+async function executarEm<E extends string, A extends string, C>(
+  tx: Tx,
+  empresa: EmpresaDeTitulos,
+  t: Transicao<E, A, C>,
+): Promise<{ de: E; para: E; versao: number }> {
+  return executor.executar(tx, {
+    maquina: t.maquina,
+    alvo: { tabela: t.tabela, id: t.id },
+    acao: t.acao,
+    contexto: t.contexto,
+    ator: { usuarioId: empresa.usuarioId, pode: () => true },
+    origem: t.origem ?? 'sistema',
+    ...(t.versao === undefined ? {} : { versao: t.versao }),
+    ...(t.justificativa === undefined ? {} : { justificativa: t.justificativa }),
+    ...(t.campos === undefined ? {} : { campos: t.campos }),
+  });
+}
+
 async function transicionar<E extends string, A extends string, C>(
   empresa: EmpresaDeTitulos,
   t: Transicao<E, A, C>,
 ): Promise<{ de: E; para: E; versao: number }> {
-  return banco.comTenant(atorDa(empresa), async (tx: Tx) =>
-    executor.executar(tx, {
-      maquina: t.maquina,
-      alvo: { tabela: t.tabela, id: t.id },
-      acao: t.acao,
-      contexto: t.contexto,
-      ator: { usuarioId: empresa.usuarioId, pode: () => true },
-      origem: t.origem ?? 'sistema',
-      ...(t.versao === undefined ? {} : { versao: t.versao }),
-      ...(t.justificativa === undefined ? {} : { justificativa: t.justificativa }),
-      ...(t.campos === undefined ? {} : { campos: t.campos }),
-    }),
-  );
+  return banco.comTenant(atorDa(empresa), async (tx: Tx) => executarEm(tx, empresa, t));
 }
 
 /** A linha de uma empresa e, se o cliente informou, a versão que ele leu. */
@@ -147,6 +154,36 @@ const noTitulo = (
     acao,
     contexto: { temBaixas: false },
     ...extra,
+  });
+
+/**
+ * Cancela o título e a parcela dele na mesma transação, como o service da S4.7 faz: desde a
+ * migration titulos_cancelamento (D57), o gatilho adiável recusa no COMMIT título cancelado com
+ * parcela não cancelada. A parcela vai pela origem `sistema`, como no service (a máquina da
+ * parcela não aceita `painel` no cancelar). Devolve o resultado da transição do título.
+ */
+const cancelarComParcela = (
+  { empresa, tituloId, parcelaId }: ComParcela,
+  extra: Partial<Transicao<StatusDoTitulo, AcaoDoTitulo, ContextoDoTitulo>> = {},
+): Promise<{ de: StatusDoTitulo; para: StatusDoTitulo; versao: number }> =>
+  banco.comTenant(atorDa(empresa), async (tx: Tx) => {
+    const resultado = await executarEm(tx, empresa, {
+      maquina: maquinaDoTitulo,
+      tabela: 'titulos',
+      id: tituloId,
+      acao: 'cancelar',
+      contexto: { temBaixas: false },
+      ...extra,
+    });
+    await executarEm(tx, empresa, {
+      maquina: maquinaDaParcela,
+      tabela: 'parcelas',
+      id: parcelaId,
+      acao: 'cancelar',
+      contexto: null,
+      origem: 'sistema',
+    });
+    return resultado;
   });
 
 /** O motivo de uma promessa recusada, sem `any`. */
@@ -463,9 +500,10 @@ describe('títulos: aprovado_em (titulos_aprovado_em_ck, P-07, RN-08)', () => {
 
 describe('títulos: cancelar e cancelado é final (RN-05, gatilhos 42501)', () => {
   it('cancelar grava cancelado + cancelado_motivo e a justificativa vai para a auditoria', async () => {
-    const { empresa, tituloId } = await cenarioComParcela();
+    const cenario = await cenarioComParcela();
+    const { tituloId, parcelaId } = cenario;
 
-    const resultado = await noTitulo({ empresa, id: tituloId }, 'cancelar', {
+    const resultado = await cancelarComParcela(cenario, {
       origem: 'painel',
       versao: 1,
       justificativa: 'Lançado em duplicidade',
@@ -479,6 +517,7 @@ describe('títulos: cancelar e cancelado é final (RN-05, gatilhos 42501)', () =
       valor_total: '100.00',
       versao: 2,
     });
+    expect(await parcela(parcelaId)).toEqual({ status: 'cancelada', valor_baixado: '0.00', versao: 2 });
     expect(await auditoriasDe(tituloId)).toEqual([
       {
         acao: 'titulo.cancelar',
@@ -509,8 +548,9 @@ describe('títulos: cancelar e cancelado é final (RN-05, gatilhos 42501)', () =
   });
 
   it('título cancelado não muda: UPDATE do repositório para qualquer estado → 42501 do gatilho', async () => {
-    const { empresa, tituloId } = await cenarioComParcela();
-    await noTitulo({ empresa, id: tituloId }, 'cancelar', {
+    const cenario = await cenarioComParcela();
+    const { empresa, tituloId } = cenario;
+    await cancelarComParcela(cenario, {
       origem: 'painel',
       justificativa: 'Lançado em duplicidade',
       campos: { cancelado_motivo: 'Lançado em duplicidade' },

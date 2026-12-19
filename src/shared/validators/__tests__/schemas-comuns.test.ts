@@ -187,6 +187,46 @@ describe('JustificativaSchema', () => {
   it('recusa o que não é texto', () => {
     expect(aceita(JustificativaSchema, 10)).toBe(false);
   });
+
+  it.each([
+    ['nulo (o Postgres recusa)', 'Lançado\u0000 errado no sistema'],
+    ['sino', 'Lançado\u0007 errado no sistema'],
+    ['DEL', 'Lançado\u007F errado no sistema'],
+    ['NEL (controle C1)', 'Lançado\u0085 errado no sistema'],
+    ['tabulação', 'Lançado\terrado no sistema'],
+    ['separador de linha U+2028', 'Lançado\u2028errado no sistema'],
+    ['separador de parágrafo U+2029', 'Lançado\u2029errado no sistema'],
+  ])('RN-17: recusa caractere de controle (%s) com 400', (_caso, texto) => {
+    const resultado = JustificativaSchema.safeParse(texto);
+    expect(resultado.success).toBe(false);
+    if (resultado.success) return;
+    expect(ErroValidacao.deZod(resultado.error).codigo).toBe('validacao');
+  });
+
+  it('RN-17: aceita quebra de linha (\\n e \\r\\n)', () => {
+    expect(aceita(JustificativaSchema, 'Lançado errado\nno sistema')).toBe(true);
+    expect(aceita(JustificativaSchema, 'Lançado errado\r\nno sistema')).toBe(true);
+  });
+
+  it('RN-17: o teto conta code points, não unidades UTF-16 (500 emojis cabem)', () => {
+    expect(aceita(JustificativaSchema, '😀'.repeat(500))).toBe(true);
+    expect(aceita(JustificativaSchema, '😀'.repeat(501))).toBe(false);
+  });
+
+  it('RN-17: o teto vale para o texto em NFC (acentos decompostos que viram 500)', () => {
+    expect(aceita(JustificativaSchema, 'e\u0301'.repeat(500))).toBe(true);
+    expect(aceita(JustificativaSchema, 'e\u0301'.repeat(501))).toBe(false);
+  });
+
+  it('RN-17: os invisíveis não contam no teto', () => {
+    expect(aceita(JustificativaSchema, `${'a'.repeat(250)}${'\u200B'.repeat(10)}${'a'.repeat(250)}`)).toBe(
+      true,
+    );
+  });
+
+  it('recusa texto bruto absurdo antes de normalizar', () => {
+    expect(aceita(JustificativaSchema, 'e\u0301'.repeat(1001))).toBe(false);
+  });
 });
 
 describe('VersaoSchema', () => {

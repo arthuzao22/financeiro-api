@@ -17,6 +17,7 @@ import { ContaPrevistaAtivaRegra } from '../modules/titulos/regras/conta-previst
 import type { ContextoDasReferencias } from '../modules/titulos/regras/contexto-das-referencias.js';
 import { PessoaAtivaRegra } from '../modules/titulos/regras/pessoa-ativa.regra.js';
 import { AgendamentoDeParcelaService } from '../modules/titulos/services/agendamento-de-parcela.service.js';
+import { CancelamentoDeTituloService } from '../modules/titulos/services/cancelamento-de-titulo.service.js';
 import { ConsultaDeTitulosService } from '../modules/titulos/services/consulta-de-titulos.service.js';
 import { DuplicidadeDeTituloService } from '../modules/titulos/services/duplicidade-de-titulo.service.js';
 import { EdicaoDeTituloService } from '../modules/titulos/services/edicao-de-titulo.service.js';
@@ -74,14 +75,16 @@ function escritaDeTitulos(base: Pick<Base, 'banco'>, titulos: TitulosRepository)
   };
 }
 
-/** /titulos (S4.3 criação; S4.4 consulta; S4.5 edição). */
+/** /titulos (S4.3 criação; S4.4 consulta; S4.5 edição; S4.7 cancelamento). */
 export function montarTitulos(base: Pick<Base, 'banco'>): TitulosController {
   const titulos = new TitulosRepository();
   const escrita = escritaDeTitulos(base, titulos);
+  const executor = montarExecutorDeTransicao();
   const servicos = {
     criacao: new TitulosService(escrita),
     consulta: montarConsulta(base, titulos),
-    edicao: new EdicaoDeTituloService({ ...escrita, executor: montarExecutorDeTransicao() }),
+    edicao: new EdicaoDeTituloService({ ...escrita, executor }),
+    cancelamento: new CancelamentoDeTituloService({ ...escrita, executor }),
   };
   return new TitulosController(servicos, {
     id: new IdDoTituloValidator(),

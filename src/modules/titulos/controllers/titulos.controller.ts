@@ -4,9 +4,11 @@ import { origemDa } from '../../../shared/http/origem.js';
 import { Resposta } from '../../../shared/http/resposta.js';
 import { StatusHttp } from '../../../shared/http/status-http.js';
 import type { AcaoComCorpo } from '../../../shared/validators/com-corpo.js';
+import type { CancelamentoDeTituloService } from '../services/cancelamento-de-titulo.service.js';
 import type { ConsultaDeTitulosService } from '../services/consulta-de-titulos.service.js';
 import type { EdicaoDeTituloService } from '../services/edicao-de-titulo.service.js';
 import type { TitulosService } from '../services/titulos.service.js';
+import type { EntradaCancelarTitulo } from '../validators/cancelar-titulo.validator.js';
 import type { EntradaCriarTitulo } from '../validators/criar-titulo.validator.js';
 import type { EntradaEditarTitulo } from '../validators/editar-titulo.validator.js';
 import type { IdDoTituloValidator } from '../validators/id-do-titulo.validator.js';
@@ -20,11 +22,12 @@ export interface ValidadoresDeTitulos {
   readonly totais: TotaisDosTitulosValidator;
 }
 
-/** Os serviços de /titulos: criação (S4.3), consulta (S4.4) e edição (S4.5). */
+/** Os serviços de /titulos: criação (S4.3), consulta (S4.4), edição (S4.5) e cancelamento (S4.7). */
 export interface ServicosDeTitulos {
   readonly criacao: TitulosService;
   readonly consulta: ConsultaDeTitulosService;
   readonly edicao: EdicaoDeTituloService;
+  readonly cancelamento: CancelamentoDeTituloService;
 }
 
 /** /titulos: títulos a pagar e a receber da empresa ativa. Responde sempre com `res.json` (idempotência). */
@@ -64,5 +67,11 @@ export class TitulosController {
     const { id } = this.validadores.id.validar(req.params);
     const pedido = { ator: atorDa(req), id, entrada, origem: origemDa(req) };
     res.status(StatusHttp.OK).json(Resposta.ok(await this.servicos.edicao.editar(pedido)));
+  };
+
+  cancelar: AcaoComCorpo<EntradaCancelarTitulo> = async (entrada, req, res) => {
+    const { id } = this.validadores.id.validar(req.params);
+    const pedido = { ator: atorDa(req), id, entrada, origem: origemDa(req) };
+    res.status(StatusHttp.OK).json(Resposta.ok(await this.servicos.cancelamento.cancelar(pedido)));
   };
 }

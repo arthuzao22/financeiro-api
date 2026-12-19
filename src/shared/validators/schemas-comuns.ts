@@ -4,7 +4,11 @@ import { DataDeNegocio, FUSO_PADRAO } from '../../domain/valores/data-de-negocio
 import { Dinheiro, FORMATO_DINHEIRO, FORMATO_DINHEIRO_COM_SINAL } from '../../domain/valores/dinheiro.js';
 import { Documento } from '../../domain/valores/documento.js';
 import { FORMATO_PERCENTUAL, Percentual } from '../../domain/valores/percentual.js';
-import { TAMANHO_MAXIMO_JUSTIFICATIVA } from './justificativa.js';
+import {
+  cabeNoTetoDaJustificativa,
+  semControleNaJustificativa,
+  TAMANHO_MAXIMO_JUSTIFICATIVA,
+} from './justificativa.js';
 
 export { TAMANHO_MAXIMO_JUSTIFICATIVA, TAMANHO_MINIMO_JUSTIFICATIVA } from './justificativa.js';
 
@@ -99,10 +103,30 @@ export const PaginacaoSchema = z
   .strict();
 
 /**
- * Formato da justificativa (RN-17): texto aparado, até o teto (acima dele é 400 `validacao`).
- * Aceita ausente, vazia ou curta de propósito: quem exige é `exigirJustificativa` (422).
+ * Teto bruto da justificativa, antes de normalizar: um caractere em NFC decompõe em até 4 code points
+ * (2 unidades UTF-16 cada no pior caso, já coberto pela folga). Só barra entrada absurda; o teto
+ * de verdade (500) é conferido no texto como fica gravado.
  */
-export const JustificativaSchema = z.string().trim().max(TAMANHO_MAXIMO_JUSTIFICATIVA).optional();
+const FATOR_DE_DECOMPOSICAO = 4;
+const TAMANHO_BRUTO_MAXIMO_JUSTIFICATIVA = TAMANHO_MAXIMO_JUSTIFICATIVA * FATOR_DE_DECOMPOSICAO;
+/** O recorte de `semControleNaJustificativa` para o contrato (`\p{Cc}` menos U+000A e U+000D, e U+2028/U+2029). */
+const SEM_CONTROLE_NA_JUSTIFICATIVA_NO_CONTRATO =
+  '^[^\\u0000-\\u0009\\u000B-\\u000C\\u000E-\\u001F\\u007F-\\u009F\\u2028\\u2029]*$';
+
+/**
+ * Formato da justificativa (RN-17): texto aparado, sem caractere de controle (só a quebra de linha)
+ * nem separador U+2028/U+2029, até 500 caracteres (code points, depois de normalizar em NFC e tirar
+ * os invisíveis, como fica gravado). Fora disso é 400 `validacao`. Aceita ausente, vazia ou curta de
+ * propósito: quem exige o mínimo é `exigirJustificativa` (422).
+ */
+export const JustificativaSchema = z
+  .string()
+  .max(TAMANHO_BRUTO_MAXIMO_JUSTIFICATIVA, { abort: true })
+  .trim()
+  .refine(semControleNaJustificativa, 'Caractere de controle não é aceito (só a quebra de linha)')
+  .refine(cabeNoTetoDaJustificativa, `Máximo de ${String(TAMANHO_MAXIMO_JUSTIFICATIVA)} caracteres`)
+  .meta({ maxLength: TAMANHO_MAXIMO_JUSTIFICATIVA, pattern: SEM_CONTROLE_NA_JUSTIFICATIVA_NO_CONTRATO })
+  .optional();
 
 /** Versão do registro para o controle de concorrência otimista (`versao` começa em 1). */
 export const VersaoSchema = z.number().int().min(1);

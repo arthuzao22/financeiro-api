@@ -1,5 +1,6 @@
 import type { RotaDocumentada } from '../../../shared/http/documentacao.js';
 import { StatusHttp } from '../../../shared/http/status-http.js';
+import { CancelarTituloValidator } from '../validators/cancelar-titulo.validator.js';
 import { CriarTituloValidator } from '../validators/criar-titulo.validator.js';
 import { EditarTituloValidator } from '../validators/editar-titulo.validator.js';
 import { ListarTitulosValidator } from '../validators/listar-titulos.validator.js';
@@ -262,5 +263,55 @@ const EDITAR: RotaDocumentada = {
   },
 };
 
-/** Títulos a pagar e a receber da empresa ativa (S4.3 D52; S4.4 D53; S4.5 D54). */
-export const ROTAS_TITULOS: readonly RotaDocumentada[] = [LISTAR, TOTAIS, OBTER, CRIAR, EDITAR];
+const RESUMO_DO_CANCELAMENTO = [
+  'Exige titulos.cancelar e também titulos.ver (devolve o título completo): sem uma delas, 403 sem_permissao.',
+  'Cancela o título com a versao lida (409 estado_alterado se mudou) e a justificativa (RN-17: de 10 a 500',
+  'caracteres depois de aparar; ausente ou curta → 422 justificativa_obrigatoria; acima de 500 → 400 validacao),',
+  'que vira o canceladoMotivo. Só cancela título aguardando aprovação, aberto ou rejeitado: liquidado ou já',
+  'cancelado → 409 transicao_invalida. Título com alguma baixa (principal baixado em qualquer parcela) → 422',
+  'titulo_com_baixas: estorne as baixas antes (RN-05). Nada é apagado: o título fica cancelado e todas as',
+  'parcelas não canceladas passam a canceladas (as já canceladas ficam como estão); rateio, data programada e',
+  'conta prevista ficam como histórico. Sem movimentação: nenhum saldo muda. O título cancelado não ocupa mais a',
+  'linha digitável (outro título pode usá-la, RN-07a). Resposta com acoesPermitidas vazio. Auditado em',
+  'titulo.cancelar (com a justificativa) e parcela.cancelar (uma por parcela), na mesma transação (RN-18).',
+  'Limite de escritas de títulos compartilhado com a criação e a edição (30 por minuto).',
+].join(' ');
+
+const CANCELAR: RotaDocumentada = {
+  metodo: 'post',
+  caminho: '/titulos/:id/cancelar',
+  operacao: 'titulos.cancelar',
+  tag: TAG,
+  resumo: RESUMO_DO_CANCELAMENTO,
+  acesso: 'sessao',
+  modulo: 'contas_a_pagar',
+  permissao: 'titulos.cancelar',
+  regras: ['RN-05', 'RN-07a', 'RN-17', 'RN-18'],
+  idempotente: true,
+  corpo: new CancelarTituloValidator().paraOpenApi(),
+  resposta: TituloSchema,
+  sucesso: OK,
+  erros: [
+    REQUISICAO_INVALIDA,
+    NAO_AUTENTICADO,
+    PROIBIDO,
+    NAO_ENCONTRADO,
+    CONFLITO,
+    REGRA_VIOLADA,
+    LIMITE_EXCEDIDO,
+    INDISPONIVEL,
+  ],
+  codigos: {
+    [REQUISICAO_INVALIDA]: ['validacao', 'idempotency_key_obrigatoria'],
+    [NAO_AUTENTICADO]: SEM_SESSAO,
+    [PROIBIDO]: ['csrf_invalido', 'sem_organizacao_ativa', 'sem_permissao'],
+    [NAO_ENCONTRADO]: ['nao_encontrado'],
+    [CONFLITO]: ['estado_alterado', 'transicao_invalida', 'idempotencia_conflito', 'requisicao_em_andamento'],
+    [REGRA_VIOLADA]: ['titulo_com_baixas', 'justificativa_obrigatoria'],
+    [LIMITE_EXCEDIDO]: LIMITE,
+    [INDISPONIVEL]: ['limite_indisponivel'],
+  },
+};
+
+/** Títulos a pagar e a receber da empresa ativa (S4.3 D52; S4.4 D53; S4.5 D54; S4.7 D57). */
+export const ROTAS_TITULOS: readonly RotaDocumentada[] = [LISTAR, TOTAIS, OBTER, CRIAR, EDITAR, CANCELAR];

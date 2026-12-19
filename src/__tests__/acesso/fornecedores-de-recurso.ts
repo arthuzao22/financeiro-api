@@ -315,6 +315,11 @@ export const FORNECEDORES: readonly FornecedorDeRecurso[] = [
     criar: tituloDaEmpresa,
   },
   {
+    padrao: /^POST \/titulos\/\{id\}\/cancelar$/,
+    corpo: { versao: 1, justificativa: 'Lançado em duplicidade' },
+    criar: tituloDaEmpresa,
+  },
+  {
     padrao: /^PATCH \/parcelas\/\{id\}\/agendamento$/,
     corpo: { versao: 1, dataProgramada: '2099-01-05' },
     criar: parcelaDaEmpresa,

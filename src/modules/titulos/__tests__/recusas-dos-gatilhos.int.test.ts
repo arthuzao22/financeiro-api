@@ -5,6 +5,7 @@ import { Prisma } from '../../../infra/db/generated/client.js';
 import { novoUuidV7 } from '../../../infra/ids/uuid-v7.js';
 import { mensagemDaRecusa } from '../../../infra/sqlstate/recusa-de-permissao.js';
 import { dono, encerrarPools } from '../../../infra/db/__tests__/cenario-de-cadastros.js';
+import { cancelarTitulo } from '../../../infra/db/__tests__/cenario-de-titulos.js';
 import { banco, encerrarTudo, novaApp } from '../../auth/__tests__/cenario-de-auth.js';
 import { gravandoSemCorrida, RECUSAS_POR_CORRIDA } from '../services/conflitos-do-titulo.js';
 import { cenaT1 } from './apoio-de-edicao.js';
@@ -36,10 +37,7 @@ describe('42501 na gravação da edição', () => {
 
   it('gatilho: mudar título cancelado → 409 estado_alterado', async () => {
     const { ref, t } = await cenaT1();
-    await dono.query(
-      `update titulos set status = 'cancelado', cancelado_motivo = 'teste do gatilho' where id = $1`,
-      [t.id],
-    );
+    await cancelarTitulo(t.id, 'teste do gatilho');
     const ator = { organizacaoId: ref.empresa, usuarioId: ref.usuarioId };
 
     const gravacao = gravarComo(
