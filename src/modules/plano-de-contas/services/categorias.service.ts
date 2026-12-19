@@ -101,6 +101,15 @@ const ATIVAR: EscritaDaCategoria<Versionada> = {
   propor: (atual) => ({ ...atual, ativo: true }),
 };
 
+/** D56: os campos que não mudam enquanto a categoria estiver no rateio de título não cancelado. */
+const CAMPOS_PRESOS_AO_USO: readonly (keyof CamposDaCategoria)[] = ['natureza', 'analitica'];
+
+/** A categoria como está e como ficará. */
+interface MudancaProposta {
+  readonly atual: DadosDaCategoria;
+  readonly proposta: CamposDaCategoria;
+}
+
 /** Nome da entidade na auditoria e da máquina no erro de transição. */
 const ENTIDADE = 'categoria';
 
@@ -135,7 +144,8 @@ function conferirPartida(atual: DadosDaCategoria, escrita: EscritaDaCategoria<ne
  * primeiro a trava da árvore da empresa (a mesma dos gatilhos e da cópia do modelo), lê a árvore e
  * as linhas da DRE e confere a categoria como ficará (`ConferenciaDaCategoria`, 422); o gatilho
  * `categorias_conferir` e os CHECKs ficam como rede de segurança. Ordem: alvo (404) → versão (409) →
- * situação (409) → sem mudança devolve → regras (422) → código (409) → grava → audita (RN-18).
+ * situação (409) → sem mudança devolve → uso em título (422, D56) → regras (422) → código (409) →
+ * grava → audita (RN-18).
  */
 export class CategoriasService {
   constructor(private readonly deps: DependenciasCategorias) {}
@@ -221,14 +231,10 @@ export class CategoriasService {
     const proposta = { ...atual, ...escrita.propor(atual, pedido.entrada) };
     const mudados = camposMudadosDaCategoria(atual, proposta);
     if (mudados.length === 0) return this.paraDto(plano.arvore, atual, ator);
+    await this.conferirUso(tx, ator, { atual, proposta });
     const arvore = this.conferir(plano, proposta);
-    const alteracao = {
-      organizacaoId: ator.organizacaoId,
-      id: atual.id,
-      versao: atual.versao,
-      campos: proposta,
-    };
-    const gravada = await this.deps.categorias.atualizar(tx, alteracao);
+    const alteracao = { organizacaoId: ator.organizacaoId, id: atual.id, versao: atual.versao };
+    const gravada = await this.deps.categorias.atualizar(tx, { ...alteracao, campos: proposta });
     if (gravada === null) throw estadoAlterado();
     await this.auditar(tx, pedido, {
       acao: `${ENTIDADE}.${escrita.acao}`,
@@ -292,6 +298,19 @@ export class CategoriasService {
       arvore: ArvoreDeCategorias.de(categorias),
       linhas: new Map(linhas.map((linha) => [linha.id, linha])),
     };
+  }
+
+  /**
+   * D56 (P-36): natureza ou analítica não mudam em categoria usada no rateio de título não
+   * cancelado (422 `categoria_em_uso`). Só confere quando um dos dois muda de fato; trava antes a
+   * linha da categoria, para enxergar o rateio de um título gravado em paralelo.
+   */
+  private async conferirUso(tx: Tx, ator: Ator, mudanca: MudancaProposta): Promise<void> {
+    const { atual, proposta } = mudanca;
+    if (!CAMPOS_PRESOS_AO_USO.some((campo) => atual[campo] !== proposta[campo])) return;
+    const chave = { organizacaoId: ator.organizacaoId, id: atual.id };
+    await this.deps.categorias.travarCategoria(tx, chave);
+    if (await this.deps.categorias.emUsoEmTitulo(tx, chave)) throw new ErroRegra('categoria_em_uso');
   }
 
   /** A árvore com a proposta, se passa nas regras (422) e o código é livre (409). */

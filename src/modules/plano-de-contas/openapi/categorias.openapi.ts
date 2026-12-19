@@ -1,4 +1,4 @@
-import type { RotaDocumentada } from '../../../shared/http/documentacao.js';
+import type { CodigoDeRegra, RotaDocumentada } from '../../../shared/http/documentacao.js';
 import { StatusHttp } from '../../../shared/http/status-http.js';
 import { AlterarCategoriaValidator } from '../validators/alterar-categoria.validator.js';
 import { AtribuirFuncaoValidator } from '../validators/atribuir-funcao.validator.js';
@@ -48,6 +48,8 @@ interface Escrita {
   readonly resumo: string;
   readonly corpo: RotaDocumentada['corpo'];
   readonly erros: ErrosProprios;
+  /** Regras do docs/01 além da RN-18 (auditoria, comum a toda escrita). */
+  readonly regras?: readonly CodigoDeRegra[];
 }
 
 function escrita(rota: Escrita): RotaDocumentada {
@@ -60,7 +62,7 @@ function escrita(rota: Escrita): RotaDocumentada {
     acesso: 'sessao',
     modulo: 'nucleo',
     permissao: GERENCIAR,
-    regras: ['RN-18'],
+    regras: ['RN-18', ...(rota.regras ?? [])],
     idempotente: true,
     ...(rota.corpo === undefined ? {} : { corpo: rota.corpo }),
     resposta: CategoriaSchema,
@@ -117,12 +119,15 @@ export const ROTAS_CATEGORIAS: readonly RotaDocumentada[] = [
       'Altera código, nome, natureza, analítica e linha da DRE com a versao lida (ausente mantém). Natureza ' +
       'e analítica só mudam em categoria sem filhas (422 categoria_com_filhas); virar sintética ou ' +
       'patrimonial exige linhaDreId null. Sem mudança real: devolve a atual sem gravar. Auditado em ' +
-      'categoria.alterar (só os campos que mudaram; natureza e linhaDreId sempre em par)',
+      'categoria.alterar (só os campos que mudaram; natureza e linhaDreId sempre em par). D56: natureza ' +
+      'e analítica também não mudam enquanto a categoria estiver no rateio de título não cancelado (422 ' +
+      'categoria_em_uso); nome, código e linha da DRE seguem livres',
     corpo: new AlterarCategoriaValidator().paraOpenApi(),
+    regras: ['RN-02'],
     erros: {
       comId: true,
       conflitos: [...CONFLITOS_SOBRE_CATEGORIA, 'categoria_codigo_existente'],
-      regras: [...REGRAS_DA_ARVORE, ...REGRAS_DA_LINHA, ...REGRAS_DA_FUNCAO],
+      regras: ['categoria_em_uso', ...REGRAS_DA_ARVORE, ...REGRAS_DA_LINHA, ...REGRAS_DA_FUNCAO],
     },
   }),
   escrita({

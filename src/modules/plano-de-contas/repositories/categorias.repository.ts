@@ -83,6 +83,13 @@ const LinhaDaCategoria = z.object({
 });
 const LinhasDaCategoria = z.array(LinhaDaCategoria);
 const Contagem = z.array(z.object({ total: z.number().int() }));
+const Existencia = z.array(z.object({ existe: z.boolean() }));
+
+/** Uma categoria da empresa, pela chave. */
+export interface ChaveDaCategoria {
+  readonly organizacaoId: string;
+  readonly id: string;
+}
 
 const COLUNAS = Prisma.sql`id, codigo, nome, pai_id, natureza, analitica, linha_dre_id, funcao, ativo, versao`;
 
@@ -185,6 +192,34 @@ export class CategoriasRepository {
          AND versao = ${mudanca.versao}
       RETURNING ${COLUNAS}`;
     return primeira(linhas);
+  }
+
+  /**
+   * Trava a linha da categoria até o fim da transação (`FOR NO KEY UPDATE`, depois da trava da
+   * árvore; a mesma força do UPDATE que vem depois, sem barrar o `FOR KEY SHARE` das FKs): a criação
+   * e a edição de título a travam com `FOR SHARE` antes de gravar o rateio, então a consulta de uso
+   * feita depois desta trava enxerga o rateio já confirmado (D56). Ordem global das travas: plano
+   * (árvore → categoria) e título (pessoa → categorias por id → centros → conta); título nunca pega a
+   * trava da árvore, senão abre ciclo.
+   */
+  async travarCategoria(tx: Tx, chave: ChaveDaCategoria): Promise<void> {
+    await tx.$queryRaw<unknown[]>`
+      SELECT id FROM categorias
+       WHERE organizacao_id = ${chave.organizacaoId}::uuid AND id = ${chave.id}::uuid
+         FOR NO KEY UPDATE`;
+  }
+
+  /** D56 (P-36): a categoria aparece no rateio de algum título não cancelado da empresa. */
+  async emUsoEmTitulo(tx: Tx, chave: ChaveDaCategoria): Promise<boolean> {
+    const consulta = Prisma.sql`
+      SELECT EXISTS (
+        SELECT 1 FROM titulo_rateios r
+          JOIN titulos t ON t.organizacao_id = r.organizacao_id AND t.id = r.titulo_id
+         WHERE r.organizacao_id = ${chave.organizacaoId}::uuid AND r.categoria_id = ${chave.id}::uuid
+           AND t.status <> 'cancelado'
+      ) AS existe`;
+    const [linha] = Existencia.parse(await tx.$queryRaw<unknown[]>(consulta));
+    return linha?.existe ?? false;
   }
 
   /** Quantas categorias ativas apontam a linha da DRE. */

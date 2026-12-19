@@ -8743,7 +8743,7 @@
         "tags": [
           "Cadastros: plano de contas"
         ],
-        "summary": "Altera código, nome, natureza, analítica e linha da DRE com a versao lida (ausente mantém). Natureza e analítica só mudam em categoria sem filhas (422 categoria_com_filhas); virar sintética ou patrimonial exige linhaDreId null. Sem mudança real: devolve a atual sem gravar. Auditado em categoria.alterar (só os campos que mudaram; natureza e linhaDreId sempre em par)",
+        "summary": "Altera código, nome, natureza, analítica e linha da DRE com a versao lida (ausente mantém). Natureza e analítica só mudam em categoria sem filhas (422 categoria_com_filhas); virar sintética ou patrimonial exige linhaDreId null. Sem mudança real: devolve a atual sem gravar. Auditado em categoria.alterar (só os campos que mudaram; natureza e linhaDreId sempre em par). D56: natureza e analítica também não mudam enquanto a categoria estiver no rateio de título não cancelado (422 categoria_em_uso); nome, código e linha da DRE seguem livres",
         "security": [
           {
             "cookieSessao": [],
@@ -8754,7 +8754,8 @@
         "x-modulo": "nucleo",
         "x-idempotente": true,
         "x-regras": [
-          "RN-18"
+          "RN-18",
+          "RN-02"
         ],
         "parameters": [
           {
@@ -9055,8 +9056,9 @@
             }
           },
           "422": {
-            "description": "Regra de negócio recusou (regra_violada e códigos específicos). Códigos desta rota: categoria_pai_inexistente, categoria_pai_analitica, categoria_natureza_diferente_do_pai, categoria_ciclo, categoria_profundidade_excedida, categoria_com_filhas, categoria_pai_inativo, linha_dre_inexistente, categoria_sem_linha_dre, categoria_linha_dre_proibida, linha_dre_nao_soma, linha_dre_inativa, categoria_funcao_em_sintetica, categoria_funcao_natureza_incompativel, categoria_funcao_exige_ativa",
+            "description": "Regra de negócio recusou (regra_violada e códigos específicos). Códigos desta rota: categoria_em_uso, categoria_pai_inexistente, categoria_pai_analitica, categoria_natureza_diferente_do_pai, categoria_ciclo, categoria_profundidade_excedida, categoria_com_filhas, categoria_pai_inativo, linha_dre_inexistente, categoria_sem_linha_dre, categoria_linha_dre_proibida, linha_dre_nao_soma, linha_dre_inativa, categoria_funcao_em_sintetica, categoria_funcao_natureza_incompativel, categoria_funcao_exige_ativa",
             "x-codigos": [
+              "categoria_em_uso",
               "categoria_pai_inexistente",
               "categoria_pai_analitica",
               "categoria_natureza_diferente_do_pai",
