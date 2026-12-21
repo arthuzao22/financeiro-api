@@ -3,9 +3,11 @@ import { ArquivoSchema } from '../../arquivos/openapi/arquivos.respostas.js';
 import { TIPOS_DE_ANEXO } from '../../../domain/titulos/anexos-do-titulo.js';
 import { ACOES_DA_PARCELA_NO_PAINEL } from '../../../domain/titulos/acoes-da-parcela.js';
 import { ACOES_DO_TITULO_NO_PAINEL } from '../../../domain/titulos/acoes-do-titulo.js';
+import { TIPOS_DE_LINHA_DIGITAVEL } from '../../../domain/titulos/dados-da-linha.js';
 import { STATUS_DA_PARCELA } from '../../../domain/titulos/parcela.maquina.js';
 import { MODOS_DO_RATEIO } from '../../../domain/titulos/rateio.js';
 import { STATUS_DO_TITULO, TIPOS_DO_TITULO } from '../../../domain/titulos/titulo.maquina.js';
+import type { LeituraDeLinhaDto, TituloComALinhaDto } from '../mappers/leitura-de-linha.mapper.js';
 import type { ParcelaDaAgendaDto } from '../mappers/parcela.mapper.js';
 import type {
   ResumoDoTituloDto,
@@ -228,3 +230,37 @@ export const ParcelaDaAgendaSchema = z.object({
       'agendar (titulos.editar; parcela aberta ou parcial de título aguardando aprovação, aberto ou rejeitado)',
     ),
 }) satisfies z.ZodType<ParcelaDaAgendaDto>;
+
+const TituloComALinhaSchema = z.object({
+  id: z.uuid(),
+  tipo: z.enum(TIPOS_DO_TITULO),
+  status: z.enum(STATUS_DO_TITULO),
+  descricao: z.string(),
+  documentoNumero: z.string().nullable(),
+  valorTotal: DinheiroRespostaSchema,
+}) satisfies z.ZodType<TituloComALinhaDto>;
+
+/** POST /titulos/ler-linha-digitavel (S4.9, D59 b). */
+export const LeituraDeLinhaSchema = z.object({
+  tipo: z.enum(TIPOS_DE_LINHA_DIGITAVEL),
+  banco: z
+    .string()
+    .meta({ pattern: '^\\d{3}$' })
+    .nullable()
+    .describe('Código COMPE do banco (3 dígitos, sem o nome); null na arrecadação'),
+  valor: DinheiroRespostaSchema.nullable().describe(
+    'null quando o boleto não traz valor (zero, ou identificador de referência na arrecadação)',
+  ),
+  vencimento: z.iso
+    .date()
+    .nullable()
+    .describe('Do fator de vencimento, no ciclo do "hoje" da empresa; null no fator 0000 e na arrecadação'),
+  linhaDigitavel: z
+    .string()
+    .meta({ pattern: '^(\\d{47}|\\d{48})$' })
+    .describe('Forma canônica: só dígitos, 47 bancário ou 48 arrecadação (o código de barras vira a linha)'),
+  tituloExistente: TituloComALinhaSchema.nullable().describe(
+    'Título não cancelado da empresa ativa que já usa a linha (criar outro com ela dá 409 ' +
+      'linha_digitavel_duplicada, RN-07a); null se nenhum',
+  ),
+}) satisfies z.ZodType<LeituraDeLinhaDto>;

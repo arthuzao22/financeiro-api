@@ -15659,7 +15659,7 @@
                   },
                   "linhaDigitavel": {
                     "default": null,
-                    "description": "Boleto (47 dígitos) ou arrecadação (48), com ou sem separadores; exige uma parcela só",
+                    "description": "Boleto (47 dígitos), arrecadação (48) ou o código de barras (44, gravado como a linha), com ou sem separadores; exige uma parcela só",
                     "anyOf": [
                       {
                         "type": "string",
@@ -17760,7 +17760,7 @@
                     "pattern": "^(\\d{4})-(0[1-9]|1[0-2])$"
                   },
                   "linhaDigitavel": {
-                    "description": "Boleto (47 dígitos) ou arrecadação (48), com ou sem separadores; exige uma parcela só; null tira",
+                    "description": "Boleto (47 dígitos), arrecadação (48) ou o código de barras (44, gravado como a linha), com ou sem separadores; exige uma parcela só; null tira",
                     "anyOf": [
                       {
                         "type": "string",
@@ -19551,6 +19551,268 @@
             "x-codigos": [
               "limite_indisponivel"
             ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/titulos/ler-linha-digitavel": {
+      "post": {
+        "operationId": "titulos.lerLinhaDigitavel",
+        "tags": [
+          "Títulos"
+        ],
+        "summary": "Lê uma linha digitável sem gravar nada: boleto bancário (47 dígitos), arrecadação (48) ou o código de barras (44, convertido na linha), com ou sem espaços, pontos e hífens. Devolve tipo, banco (código COMPE, sem o nome; null na arrecadação), valor (null sem valor), vencimento (do fator, no ciclo do \"hoje\" da empresa; null no fator 0000 e na arrecadação) e a linha canônica, a mesma que a criação grava. DVs, moeda, produto ou tamanho errados → 422 linha_digitavel_invalida com detalhes.motivo (a linha não é repetida no erro). tituloExistente: o título não cancelado da empresa ativa que já usa a linha (criar outro com ela dá 409 linha_digitavel_duplicada, RN-07a), ou null; cancelado ou de outra empresa não aparece. POST só para a linha ir no corpo, fora da URL: sem Idempotency-Key, sem auditoria; só o limite geral.",
+        "security": [
+          {
+            "cookieSessao": [],
+            "csrf": []
+          }
+        ],
+        "x-permissao": "titulos.ver",
+        "x-modulo": "contas_a_pagar",
+        "x-idempotente": false,
+        "x-sem-idempotencia": "leitura por POST (a linha vai no corpo, fora da URL); repetir só lê de novo",
+        "x-regras": [
+          "RN-06",
+          "RN-07a"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "linhaDigitavel": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64,
+                    "description": "Boleto (47 dígitos), arrecadação (48) ou o código de barras (44, gravado como a linha), com ou sem separadores"
+                  }
+                },
+                "required": [
+                  "linhaDigitavel"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "object",
+                      "properties": {
+                        "tipo": {
+                          "type": "string",
+                          "enum": [
+                            "bancario",
+                            "arrecadacao"
+                          ]
+                        },
+                        "banco": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "pattern": "^\\d{3}$"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Código COMPE do banco (3 dígitos, sem o nome); null na arrecadação"
+                        },
+                        "valor": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                              "description": "String decimal sem sinal com 2 casas (ex.: \"1500.00\")"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "null quando o boleto não traz valor (zero, ou identificador de referência na arrecadação)"
+                        },
+                        "vencimento": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "date",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Do fator de vencimento, no ciclo do \"hoje\" da empresa; null no fator 0000 e na arrecadação"
+                        },
+                        "linhaDigitavel": {
+                          "type": "string",
+                          "pattern": "^(\\d{47}|\\d{48})$",
+                          "description": "Forma canônica: só dígitos, 47 bancário ou 48 arrecadação (o código de barras vira a linha)"
+                        },
+                        "tituloExistente": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                "tipo": {
+                                  "type": "string",
+                                  "enum": [
+                                    "pagar",
+                                    "receber"
+                                  ]
+                                },
+                                "status": {
+                                  "type": "string",
+                                  "enum": [
+                                    "aguardando_aprovacao",
+                                    "aberto",
+                                    "rejeitado",
+                                    "liquidado",
+                                    "cancelado"
+                                  ]
+                                },
+                                "descricao": {
+                                  "type": "string"
+                                },
+                                "documentoNumero": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "valorTotal": {
+                                  "type": "string",
+                                  "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                  "description": "String decimal sem sinal com 2 casas (ex.: \"1500.00\")"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "tipo",
+                                "status",
+                                "descricao",
+                                "documentoNumero",
+                                "valorTotal"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Título não cancelado da empresa ativa que já usa a linha (criar outro com ela dá 409 linha_digitavel_duplicada, RN-07a); null se nenhum"
+                        }
+                      },
+                      "required": [
+                        "tipo",
+                        "banco",
+                        "valor",
+                        "vencimento",
+                        "linhaDigitavel",
+                        "tituloExistente"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos (validacao, json_invalido). Códigos desta rota: validacao",
+            "x-codigos": [
+              "validacao"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou sessão expirada (nao_autenticado). Códigos desta rota: nao_autenticado, sessao_invalida",
+            "x-codigos": [
+              "nao_autenticado",
+              "sessao_invalida"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão (sem_permissao, csrf_invalido, sem_organizacao_ativa, modulo_inativo e códigos específicos). Códigos desta rota: sem_organizacao_ativa, sem_permissao, csrf_invalido",
+            "x-codigos": [
+              "sem_organizacao_ativa",
+              "sem_permissao",
+              "csrf_invalido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra de negócio recusou (regra_violada e códigos específicos). Códigos desta rota: linha_digitavel_invalida",
+            "x-codigos": [
+              "linha_digitavel_invalida"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas (limite_excedido). Códigos desta rota: limite_excedido",
+            "x-codigos": [
+              "limite_excedido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro interno (erro_interno); o detalhe fica no log com o requestId",
             "content": {
               "application/json": {
                 "schema": {

@@ -8,6 +8,7 @@ import { AnexarArquivoValidator } from './validators/anexar-arquivo.validator.js
 import { CancelarTituloValidator } from './validators/cancelar-titulo.validator.js';
 import { CriarTituloValidator } from './validators/criar-titulo.validator.js';
 import { EditarTituloValidator } from './validators/editar-titulo.validator.js';
+import { LerLinhaDigitavelValidator } from './validators/ler-linha-digitavel.validator.js';
 import { RegistrarNotaFiscalValidator } from './validators/registrar-nota-fiscal.validator.js';
 
 export interface MiddlewaresTitulos extends MiddlewaresDeCadastro {
@@ -24,7 +25,9 @@ export interface MiddlewaresTitulos extends MiddlewaresDeCadastro {
  * `titulos.editar` e também `titulos.ver`, porque devolve o título completo (S4.5; o limite de
  * escritas é o mesmo, compartilhado); cancelamento igual com `titulos.cancelar` e `titulos.ver` (S4.7);
  * anexar e desvincular igual com `titulos.editar` e `titulos.ver`; nota fiscal com
- * `exigirModulo('fiscal') → exigir('fiscal.registrar') → exigir('titulos.ver')` (S4.8, D58 j).
+ * `exigirModulo('fiscal') → exigir('fiscal.registrar') → exigir('titulos.ver')` (S4.8, D58 j); leitura
+ * da linha digitável por POST como as leituras (`titulos.ver`), sem o limite de escritas nem
+ * idempotência, porque não grava nada (S4.9, D59 c).
  */
 export function rotasTitulos(c: TitulosController, m: MiddlewaresTitulos): Router {
   const base = [m.autenticar, m.csrf, m.contextoOrg];
@@ -42,6 +45,7 @@ export function rotasTitulos(c: TitulosController, m: MiddlewaresTitulos): Route
     .get('/', ...leitura, c.listar)
     .get('/totais', ...leitura, c.totais)
     .get('/:id', ...leitura, c.obter)
+    .post('/ler-linha-digitavel', ...leitura, comCorpo(new LerLinhaDigitavelValidator(), c.lerLinhaDigitavel))
     .post('/', ...base, m.exigir('titulos.criar'), ...escrita, comCorpo(new CriarTituloValidator(), c.criar))
     .patch('/:id', ...comLeitura('titulos.editar'), comCorpo(new EditarTituloValidator(), c.editar))
     .post(

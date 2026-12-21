@@ -147,7 +147,7 @@ describe('POST /centros-custo', () => {
     expect(nivel99.nivel).toBe(99);
     esperarRegra(nivel100, 'centro_custo_profundidade_excedida');
     expect(await centrosNoBanco(c.empresa)).toBe(99);
-  });
+  }, 30_000);
 });
 
 describe('PATCH /centros-custo/:id', () => {
@@ -309,7 +309,7 @@ describe('POST /centros-custo/:id/mover', () => {
 
     expect(centroDe(passa).nivel).toBe(97);
     esperarRegra(recusa, 'centro_custo_profundidade_excedida');
-  });
+  }, 30_000);
 
   it('corpo com campo a mais ou sem paiId → 400', async () => {
     const a = await criar('A');

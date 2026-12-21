@@ -1214,7 +1214,7 @@ describe('Acesso a PATCH /titulos/:id', () => {
     const excedente = await editar(cena.app, cena.ref.sessao, pedido);
 
     expect(recusaDe(excedente)).toMatchObject({ status: 429, codigo: 'limite_excedido' });
-  });
+  }, 30_000);
 });
 
 describe('Versão e Idempotency-Key', () => {

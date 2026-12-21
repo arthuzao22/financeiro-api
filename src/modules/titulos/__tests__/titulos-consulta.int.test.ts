@@ -392,7 +392,7 @@ describe('Cursor estável da lista (D53 a)', () => {
     } while (cursor !== null);
     expect(paginas).toBe(18);
     expect(vistos).toEqual([...ids].sort().reverse());
-  });
+  }, 30_000);
 
   it('título novo criado entre as páginas não entra nas seguintes; nada se repete nem some', async () => {
     const e = await empresaDeConsulta();

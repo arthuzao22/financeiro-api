@@ -3,10 +3,16 @@ import { StatusHttp } from '../../../shared/http/status-http.js';
 import { CancelarTituloValidator } from '../validators/cancelar-titulo.validator.js';
 import { CriarTituloValidator } from '../validators/criar-titulo.validator.js';
 import { EditarTituloValidator } from '../validators/editar-titulo.validator.js';
+import { LerLinhaDigitavelValidator } from '../validators/ler-linha-digitavel.validator.js';
 import { ListarTitulosValidator } from '../validators/listar-titulos.validator.js';
 import { TotaisDosTitulosValidator } from '../validators/totais-dos-titulos.validator.js';
 import { ROTAS_DOCUMENTOS_DO_TITULO } from './documentos-do-titulo.openapi.js';
-import { ResumoDoTituloSchema, TituloSchema, TotaisDosTitulosSchema } from './titulos.respostas.js';
+import {
+  LeituraDeLinhaSchema,
+  ResumoDoTituloSchema,
+  TituloSchema,
+  TotaisDosTitulosSchema,
+} from './titulos.respostas.js';
 
 const {
   REQUISICAO_INVALIDA,
@@ -315,7 +321,45 @@ const CANCELAR: RotaDocumentada = {
   },
 };
 
-/** Títulos a pagar e a receber da empresa ativa (S4.3 D52; S4.4 D53; S4.5 D54; S4.7 D57; S4.8 D58). */
+const RESUMO_DA_LEITURA = [
+  'Lê uma linha digitável sem gravar nada: boleto bancário (47 dígitos), arrecadação (48) ou o código de',
+  'barras (44, convertido na linha), com ou sem espaços, pontos e hífens. Devolve tipo, banco (código COMPE,',
+  'sem o nome; null na arrecadação), valor (null sem valor), vencimento (do fator, no ciclo do "hoje" da',
+  'empresa; null no fator 0000 e na arrecadação) e a linha canônica, a mesma que a criação grava.',
+  'DVs, moeda, produto ou tamanho errados → 422 linha_digitavel_invalida com detalhes.motivo (a linha não é',
+  'repetida no erro). tituloExistente: o título não cancelado da empresa ativa que já usa a linha (criar outro',
+  'com ela dá 409 linha_digitavel_duplicada, RN-07a), ou null; cancelado ou de outra empresa não aparece.',
+  'POST só para a linha ir no corpo, fora da URL: sem Idempotency-Key, sem auditoria; só o limite geral.',
+].join(' ');
+
+const LER_LINHA: RotaDocumentada = {
+  metodo: 'post',
+  caminho: '/titulos/ler-linha-digitavel',
+  operacao: 'titulos.lerLinhaDigitavel',
+  tag: TAG,
+  resumo: RESUMO_DA_LEITURA,
+  acesso: 'sessao',
+  modulo: 'contas_a_pagar',
+  permissao: 'titulos.ver',
+  regras: ['RN-06', 'RN-07a'],
+  semIdempotencia: 'leitura por POST (a linha vai no corpo, fora da URL); repetir só lê de novo',
+  corpo: new LerLinhaDigitavelValidator().paraOpenApi(),
+  resposta: LeituraDeLinhaSchema,
+  sucesso: OK,
+  erros: [REQUISICAO_INVALIDA, NAO_AUTENTICADO, PROIBIDO, REGRA_VIOLADA, LIMITE_EXCEDIDO],
+  codigos: {
+    [REQUISICAO_INVALIDA]: ['validacao'],
+    [NAO_AUTENTICADO]: SEM_SESSAO,
+    [PROIBIDO]: ['csrf_invalido', ...SEM_ACESSO],
+    [REGRA_VIOLADA]: ['linha_digitavel_invalida'],
+    [LIMITE_EXCEDIDO]: LIMITE,
+  },
+};
+
+/**
+ * Títulos a pagar e a receber da empresa ativa (S4.3 D52; S4.4 D53; S4.5 D54; S4.7 D57; S4.8 D58;
+ * S4.9 D59).
+ */
 export const ROTAS_TITULOS: readonly RotaDocumentada[] = [
   LISTAR,
   TOTAIS,
@@ -323,5 +367,6 @@ export const ROTAS_TITULOS: readonly RotaDocumentada[] = [
   CRIAR,
   EDITAR,
   CANCELAR,
+  LER_LINHA,
   ...ROTAS_DOCUMENTOS_DO_TITULO,
 ];

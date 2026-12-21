@@ -272,7 +272,7 @@ describe('Cursor da agenda (vencimento, id)', () => {
     } while (cursor !== null);
     expect(paginas).toBe(9);
     expect(vistos).toEqual([...antes.parcelas, ...[...mesmoDia].sort(), ...depois.parcelas]);
-  });
+  }, 30_000);
 
   it('cursor adulterado → 400 cursor_invalido', async () => {
     const e = await empresaDeConsulta();

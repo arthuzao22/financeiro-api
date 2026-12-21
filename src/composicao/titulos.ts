@@ -31,6 +31,7 @@ import { CancelamentoDeTituloService } from '../modules/titulos/services/cancela
 import { ConsultaDeTitulosService } from '../modules/titulos/services/consulta-de-titulos.service.js';
 import { DuplicidadeDeTituloService } from '../modules/titulos/services/duplicidade-de-titulo.service.js';
 import { EdicaoDeTituloService } from '../modules/titulos/services/edicao-de-titulo.service.js';
+import { LeituraDeLinhaService } from '../modules/titulos/services/leitura-de-linha.service.js';
 import { ParcelasService } from '../modules/titulos/services/parcelas.service.js';
 import { TitulosService, type DependenciasTitulos } from '../modules/titulos/services/titulos.service.js';
 import { IdDoAnexoValidator } from '../modules/titulos/validators/id-do-anexo.validator.js';
@@ -104,8 +105,9 @@ function montarDocumentos(
 }
 
 /**
- * /titulos (S4.3 criação; S4.4 consulta; S4.5 edição; S4.7 cancelamento; S4.8 anexos e NF). O
- * serviço de arquivos é o mesmo do /arquivos (fronteira entre os módulos).
+ * /titulos (S4.3 criação; S4.4 consulta; S4.5 edição; S4.7 cancelamento; S4.8 anexos e NF; S4.9
+ * leitura da linha digitável). O serviço de arquivos é o mesmo do /arquivos (fronteira entre os
+ * módulos).
  */
 export function montarTitulos(base: Pick<Base, 'banco'>, arquivos: ArquivosService): TitulosController {
   const titulos = new TitulosRepository();
@@ -117,6 +119,7 @@ export function montarTitulos(base: Pick<Base, 'banco'>, arquivos: ArquivosServi
     edicao: new EdicaoDeTituloService({ ...escrita, executor }),
     cancelamento: new CancelamentoDeTituloService({ ...escrita, executor }),
     ...montarDocumentos(escrita, arquivos),
+    leitura: new LeituraDeLinhaService({ banco: base.banco, fuso: escrita.fuso, titulos, agora }),
   };
   return new TitulosController(servicos, {
     id: new IdDoTituloValidator(),

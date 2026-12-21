@@ -117,6 +117,25 @@ export interface AlteracaoDoTitulo {
   readonly valorTotal: Dinheiro;
 }
 
+/** O título não cancelado que já usa uma linha digitável (S4.9, D59 b). */
+export interface ResumoDaLinha {
+  readonly id: string;
+  readonly tipo: TipoDoTitulo;
+  readonly status: StatusDoTitulo;
+  readonly descricao: string;
+  readonly documentoNumero: string | null;
+  readonly valorTotal: Dinheiro;
+}
+
+const LinhaDoResumoDaLinha = z.object({
+  id: z.uuid(),
+  tipo: z.enum(TIPOS_DO_TITULO),
+  status: z.enum(STATUS_DO_TITULO),
+  descricao: z.string(),
+  documento_numero: z.string().nullable(),
+  valor_total: z.string(),
+});
+
 const LinhaTravada = z.object({ id: z.uuid(), status: z.enum(STATUS_DO_TITULO), versao: z.number().int() });
 
 const LinhaDoTitulo = z.object({
@@ -285,12 +304,22 @@ export class TitulosRepository {
 
   /** RN-07a: a linha (canônica) já está num título não cancelado da empresa. */
   async linhaEmUso(tx: Tx, organizacaoId: string, digitos: string): Promise<boolean> {
-    const linhas = await tx.$queryRaw<unknown[]>`
-      SELECT 1 AS um FROM titulos
-       WHERE organizacao_id = ${organizacaoId}::uuid AND linha_digitavel = ${digitos}
-         AND status <> 'cancelado'
-       LIMIT 1`;
-    return linhas.length > 0;
+    return (await this.comALinha(tx, organizacaoId, digitos)) !== null;
+  }
+
+  /** O título não cancelado da empresa com a linha (S4.9, RN-07a), ou `null`; base de `linhaEmUso`. */
+  async comALinha(tx: Tx, organizacaoId: string, digitos: string): Promise<ResumoDaLinha | null> {
+    const [linha] = z.array(LinhaDoResumoDaLinha).parse(
+      await tx.$queryRaw<unknown[]>`
+        SELECT id, tipo, status, descricao, documento_numero, valor_total::text AS valor_total
+          FROM titulos
+         WHERE organizacao_id = ${organizacaoId}::uuid AND linha_digitavel = ${digitos}
+           AND status <> 'cancelado'
+         LIMIT 1`,
+    );
+    if (linha === undefined) return null;
+    const { documento_numero: documentoNumero, valor_total: valorTotal, ...resto } = linha;
+    return { ...resto, documentoNumero, valorTotal: Dinheiro.deTexto(valorTotal) };
   }
 
   /**

@@ -1,30 +1,19 @@
 import type { DataDeNegocio } from '../valores/data-de-negocio.js';
 import { Dinheiro } from '../valores/dinheiro.js';
-import { dvConfere, modulo10, modulo11Arrecadacao, type CalculoDeDv } from './digitos-verificadores.js';
+import { dvConfere, type CalculoDeDv } from './digitos-verificadores.js';
+import {
+  IDENTIFICADORES_DE_ARRECADACAO,
+  POSICAO_DO_IDENTIFICADOR,
+} from './identificadores-de-arrecadacao.js';
 import { recusarLinha, type DadosDaLinha, type LeitorDeLinha } from './dados-da-linha.js';
 
 const PRODUTO_ARRECADACAO = '8';
-const POSICAO_DO_IDENTIFICADOR = 2;
 const TAMANHO_DO_BLOCO = 12;
 const DADOS_DO_BLOCO = 11;
 const BLOCOS = 4;
 const DV_GERAL = 3;
 const INICIO_DO_VALOR = 4;
 const FIM_DO_VALOR = 15;
-
-interface Identificador {
-  readonly calculo: CalculoDeDv;
-  /** `true` quando o campo de valor é o valor efetivo; `false` quando é referência. */
-  readonly valorEfetivo: boolean;
-}
-
-/** 3º dígito (D50 d): 6/7 → módulo 10; 8/9 → módulo 11; 6/8 trazem valor efetivo. */
-const IDENTIFICADORES: Readonly<Record<string, Identificador>> = {
-  '6': { calculo: modulo10, valorEfetivo: true },
-  '7': { calculo: modulo10, valorEfetivo: false },
-  '8': { calculo: modulo11Arrecadacao, valorEfetivo: true },
-  '9': { calculo: modulo11Arrecadacao, valorEfetivo: false },
-};
 
 function blocos(linha: string): string[] {
   return Array.from({ length: BLOCOS }, (_, indice) =>
@@ -52,7 +41,7 @@ function exigirDigitosVerificadores(linha: string, calculo: CalculoDeDv): string
 export const leitorDeArrecadacao: LeitorDeLinha = {
   ler(linha: string, _hoje: DataDeNegocio): DadosDaLinha {
     if (!linha.startsWith(PRODUTO_ARRECADACAO)) recusarLinha('produto');
-    const identificador = IDENTIFICADORES[linha.charAt(POSICAO_DO_IDENTIFICADOR)];
+    const identificador = IDENTIFICADORES_DE_ARRECADACAO[linha.charAt(POSICAO_DO_IDENTIFICADOR)];
     if (identificador === undefined) return recusarLinha('identificador_de_valor');
     const codigo = exigirDigitosVerificadores(linha, identificador.calculo);
     const valor = Dinheiro.deCentavos(BigInt(codigo.slice(INICIO_DO_VALOR, FIM_DO_VALOR)));

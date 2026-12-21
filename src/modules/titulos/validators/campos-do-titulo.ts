@@ -30,8 +30,12 @@ export const DocumentoNumeroSchema = textoDeCadastro(TAMANHO_MAXIMO_DOCUMENTO_NU
 
 export const LinhaDigitavelSchema = z.string().trim().min(1).max(TAMANHO_MAXIMO_LINHA_DIGITAVEL);
 
-export const DESCRICAO_DA_LINHA =
-  'Boleto (47 dígitos) ou arrecadação (48), com ou sem separadores; exige uma parcela só';
+/** Os formatos aceitos (D50 d, D59 a): o código de barras de 44 vira a linha de 47 ou 48. */
+export const FORMATOS_DA_LINHA =
+  'Boleto (47 dígitos), arrecadação (48) ou o código de barras (44, gravado como a linha), com ou sem ' +
+  'separadores';
+
+export const DESCRICAO_DA_LINHA = `${FORMATOS_DA_LINHA}; exige uma parcela só`;
 
 const PartesIguaisSchema = z
   .object({

@@ -72,6 +72,9 @@ const MUTACOES_SEM_IDEMPOTENCIA: readonly string[] = [
   // só lê de novo e grava outra auditoria de acesso excepcional.
   'plataforma.suporte.equipe',
   'plataforma.suporte.arquivos',
+  // S4.9 (D59 c): leitura da linha digitável por POST (a linha vai no corpo, fora da URL); não
+  // grava nem audita, repetir só lê de novo.
+  'titulos.lerLinhaDigitavel',
 ];
 
 function cabecalhoDeIdempotencia(operacao: z.infer<typeof Operacao>): z.infer<typeof Parametro> | undefined {
