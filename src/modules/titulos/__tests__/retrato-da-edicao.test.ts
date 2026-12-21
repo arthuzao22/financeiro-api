@@ -51,6 +51,8 @@ const ANTES: DadosDoTitulo = {
       natureza: 'despesa',
     },
   ],
+  anexos: [],
+  notaFiscal: null,
 };
 
 describe('retratoDaEdicao (D54: auditoria titulo.editar)', () => {

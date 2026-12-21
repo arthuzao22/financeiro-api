@@ -11,16 +11,21 @@ export interface ArquivoDto {
   readonly criadoEm: string;
 }
 
+/** O arquivo como a API mostra (também dentro do anexo do título, S4.8). */
+export function arquivoParaDto(arquivo: ArquivoGravado): ArquivoDto {
+  return {
+    id: arquivo.id,
+    categoria: arquivo.categoria,
+    mime: arquivo.mime,
+    tamanhoBytes: Number(arquivo.tamanhoBytes),
+    confirmado: arquivo.confirmadoEm !== null,
+    confirmadoEm: arquivo.confirmadoEm?.toISOString() ?? null,
+    criadoEm: arquivo.createdAt.toISOString(),
+  };
+}
+
 export class ArquivoMapper {
   paraDto(arquivo: ArquivoGravado): ArquivoDto {
-    return {
-      id: arquivo.id,
-      categoria: arquivo.categoria,
-      mime: arquivo.mime,
-      tamanhoBytes: Number(arquivo.tamanhoBytes),
-      confirmado: arquivo.confirmadoEm !== null,
-      confirmadoEm: arquivo.confirmadoEm?.toISOString() ?? null,
-      criadoEm: arquivo.createdAt.toISOString(),
-    };
+    return arquivoParaDto(arquivo);
   }
 }

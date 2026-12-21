@@ -59,7 +59,7 @@ describe('POST /titulos', () => {
       saldo: '100.00',
       criadoPor: ref.usuarioId,
       versao: 1,
-      acoesPermitidas: ['editar', 'cancelar'],
+      acoesPermitidas: ['editar', 'cancelar', 'anexar'],
     });
     expect(titulo.parcelas.map((p) => [p.numero, p.valor, p.vencimento, p.contaPrevistaId])).toEqual([
       [1, '33.33', '2027-01-31', ref.contaId],

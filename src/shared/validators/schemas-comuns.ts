@@ -216,13 +216,13 @@ export const TelefoneSchema = z.string().trim().regex(FORMATO_TELEFONE, 'Telefon
  * Sem caractere de controle (Cc), de formatação invisível (Cf: zero-width, bidi, BOM) nem separador
  * de linha ou parágrafo: o texto vai a e-mail, PDF e tela.
  */
-const SEM_CONTROLE = /^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]*$/u;
+export const SEM_CONTROLE = /^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]*$/u;
 
 /**
  * O mesmo recorte para o contrato, numa classe explícita que validadores JSON Schema sem suporte a
  * `\p{...}` entendem (Cc, os Cf do plano básico, U+2028 e U+2029). O refine do Zod é o completo.
  */
-const SEM_CONTROLE_NO_CONTRATO =
+export const SEM_CONTROLE_NO_CONTRATO =
   '^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E' +
   '\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$';
 

@@ -58,9 +58,10 @@ describe('Acesso a POST /titulos', () => {
     expect(peloOperador.status).toBe(201);
     expect(tituloDe(peloOperador)).toMatchObject({
       criadoPor: operador.usuarioId,
-      acoesPermitidas: ['editar'],
+      acoesPermitidas: ['editar', 'anexar'],
     });
-    expect(tituloDe(peloFinanceiro).acoesPermitidas).toEqual(['editar', 'cancelar']);
+    // S4.8: sem o módulo fiscal na empresa, sem registrar_nota_fiscal.
+    expect(tituloDe(peloFinanceiro).acoesPermitidas).toEqual(['editar', 'cancelar', 'anexar']);
   });
 
   it('sem sessão → 401; sem CSRF → 403 csrf_invalido; sem Idempotency-Key → 400', async () => {

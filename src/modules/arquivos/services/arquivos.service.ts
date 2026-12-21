@@ -10,7 +10,7 @@ import type {
   UrlDeEnvio,
   UrlTemporaria,
 } from '../../../infra/armazenamento/armazenamento-de-arquivos.js';
-import type { Banco } from '../../../infra/db/banco.js';
+import type { Banco, Tx } from '../../../infra/db/banco.js';
 import { ErroNaoEncontrado, ErroPermissao, ErroRegra } from '../../../shared/errors/index.js';
 import type { ArquivoDto, ArquivoMapper } from '../mappers/arquivo.mapper.js';
 import type {
@@ -40,6 +40,20 @@ export interface DependenciasArquivos {
 export interface EnvioPreparado {
   readonly arquivo: ArquivoDto;
   readonly envio: UrlDeEnvio;
+}
+
+/** O formato exigido no vínculo e o campo do pedido que aponta para o arquivo (só a NF, D58 d). */
+export interface FormatoDoVinculo {
+  readonly campo: string;
+  readonly mime: string;
+}
+
+/** Arquivo que outro módulo vai ligar a um registro seu, na transação dele. */
+export interface PedidoDeVinculo {
+  readonly id: string;
+  readonly organizacaoId: string;
+  readonly categoria: CategoriaArquivo;
+  readonly formato?: FormatoDoVinculo | undefined;
 }
 
 /** Ação sobre um arquivo existente: quem pede e o id da URL. */
@@ -114,6 +128,29 @@ export class ArquivosService {
     }
     if (arquivo.confirmadoEm === null) throw new ErroRegra('arquivo_nao_confirmado');
     return this.deps.armazenamento.urlDeLeitura(arquivo.chaveStorage, VALIDADE_DA_LEITURA_MS);
+  }
+
+  /**
+   * Fronteira para outro módulo ligar um arquivo (S4.8, D58 d; padrão `exigirDaNota` do ZGo), na
+   * transação de quem liga. Da empresa (de outra ou inexistente: 422 `arquivo_inexistente` com
+   * `detalhes.arquivoId`), confirmado (422 `arquivo_nao_confirmado` com `detalhes.arquivoId`), da categoria pedida (422
+   * `arquivo_de_outra_categoria` com `arquivoId` e `esperada`) e, se pedido, do formato (422
+   * `arquivo_de_outro_formato` com `campo` e `esperado`). Sem trava: categoria e mime não mudam e
+   * a confirmação só vai de nulo a preenchida.
+   */
+  async exigirParaVinculo(tx: Tx, pedido: PedidoDeVinculo): Promise<void> {
+    const { id: arquivoId, categoria, formato } = pedido;
+    const arquivo = await this.deps.arquivos.obter(tx, {
+      id: arquivoId,
+      organizacaoId: pedido.organizacaoId,
+    });
+    if (arquivo === null) throw new ErroRegra('arquivo_inexistente', { arquivoId });
+    if (arquivo.confirmadoEm === null) throw new ErroRegra('arquivo_nao_confirmado', { arquivoId });
+    if (arquivo.categoria !== categoria) {
+      throw new ErroRegra('arquivo_de_outra_categoria', { arquivoId, esperada: categoria });
+    }
+    if (formato === undefined || arquivo.mime === formato.mime) return;
+    throw new ErroRegra('arquivo_de_outro_formato', { campo: formato.campo, esperado: formato.mime });
   }
 
   private exigirEnvioPermitido(ator: Ator, entrada: EntradaPedirEnvio): void {

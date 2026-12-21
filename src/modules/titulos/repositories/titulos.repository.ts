@@ -11,6 +11,15 @@ import { DataDeNegocio } from '../../../domain/valores/data-de-negocio.js';
 import { Dinheiro } from '../../../domain/valores/dinheiro.js';
 import { Percentual } from '../../../domain/valores/percentual.js';
 import type { Tx } from '../../../infra/db/banco.js';
+import {
+  anexoDe,
+  COLUNAS_DA_NOTA,
+  LinhaDaNota,
+  LinhaDoAnexo,
+  notaDe,
+  type DadosDaNotaFiscal,
+  type DadosDoAnexo,
+} from './documentos-do-titulo.js';
 
 export interface DadosDaParcela {
   readonly id: string;
@@ -38,7 +47,10 @@ export interface DadosDaLinhaDoRateio {
   readonly natureza: string;
 }
 
-/** O título com parcelas (canceladas inclusive, por número) e rateio, como gravado. */
+/**
+ * O título com parcelas (canceladas inclusive, por número), rateio, anexos ativos (por vínculo) e
+ * nota fiscal, como gravado.
+ */
 export interface DadosDoTitulo {
   readonly id: string;
   readonly tipo: TipoDoTitulo;
@@ -56,6 +68,8 @@ export interface DadosDoTitulo {
   readonly versao: number;
   readonly parcelas: readonly DadosDaParcela[];
   readonly rateio: readonly DadosDaLinhaDoRateio[];
+  readonly anexos: readonly DadosDoAnexo[];
+  readonly notaFiscal: DadosDaNotaFiscal | null;
 }
 
 /** Colunas do título novo (nasce na versão 1, sem aprovação). */
@@ -178,7 +192,7 @@ function linhaDoRateioDe(linha: z.infer<typeof LinhaDoRateio>): DadosDaLinhaDoRa
   };
 }
 
-type Cabecalho = Omit<DadosDoTitulo, 'parcelas' | 'rateio'>;
+type Cabecalho = Omit<DadosDoTitulo, 'parcelas' | 'rateio' | 'anexos' | 'notaFiscal'>;
 
 function cabecalhoDe(linha: z.infer<typeof LinhaDoTitulo>): Cabecalho {
   return {
@@ -279,7 +293,10 @@ export class TitulosRepository {
     return linhas.length > 0;
   }
 
-  /** O título com parcelas e rateio; `null` se não é desta empresa. */
+  /**
+   * O título com parcelas, rateio, anexos ativos e nota fiscal; `null` se não é desta empresa.
+   * Uma consulta por parte, todas pela chave do título (sem N+1).
+   */
   async obterCompleto(tx: Tx, chave: ChaveDoTitulo): Promise<DadosDoTitulo | null> {
     const [cabecalho] = z.array(LinhaDoTitulo).parse(
       await tx.$queryRaw<unknown[]>`
@@ -294,7 +311,9 @@ export class TitulosRepository {
     if (cabecalho === undefined) return null;
     const parcelas = await this.parcelasDo(tx, chave);
     const rateio = await this.rateioDo(tx, chave);
-    return { ...cabecalhoDe(cabecalho), parcelas, rateio };
+    const anexos = await this.anexosDo(tx, chave);
+    const notaFiscal = await this.notaDo(tx, chave);
+    return { ...cabecalhoDe(cabecalho), parcelas, rateio, anexos, notaFiscal };
   }
 
   private async parcelasDo(tx: Tx, chave: ChaveDoTitulo): Promise<DadosDaParcela[]> {
@@ -319,5 +338,32 @@ export class TitulosRepository {
        WHERE r.organizacao_id = ${chave.organizacaoId}::uuid AND r.titulo_id = ${chave.id}::uuid
        ORDER BY r.id`;
     return z.array(LinhaDoRateio).parse(linhas).map(linhaDoRateioDe);
+  }
+
+  /**
+   * D58 (k): só os ativos, pela ordem do vínculo, com o arquivo (mesma empresa pela FK composta).
+   * Projeção de leitura: o JOIN em `arquivos` aqui (e não um `ArquivosService` por anexo) evita o
+   * N+1 no detalhe; nenhuma regra do módulo de arquivos é decidida nesta leitura.
+   */
+  private async anexosDo(tx: Tx, chave: ChaveDoTitulo): Promise<DadosDoAnexo[]> {
+    const linhas = await tx.$queryRaw<unknown[]>`
+      SELECT x.id, x.tipo, x.created_at AS vinculado_em, x.vinculado_por, a.id AS arquivo_id,
+             a.organizacao_id, a.chave_storage, a.mime, a.tamanho_bytes, a.categoria, a.enviado_por,
+             a.confirmado_em, a.created_at AS arquivo_criado_em
+        FROM titulo_anexos x
+        JOIN arquivos a ON a.organizacao_id = x.organizacao_id AND a.id = x.arquivo_id
+       WHERE x.organizacao_id = ${chave.organizacaoId}::uuid AND x.titulo_id = ${chave.id}::uuid
+         AND x.desvinculado_em IS NULL
+       ORDER BY x.created_at, x.id`;
+    return z.array(LinhaDoAnexo).parse(linhas).map(anexoDe);
+  }
+
+  private async notaDo(tx: Tx, chave: ChaveDoTitulo): Promise<DadosDaNotaFiscal | null> {
+    const linhas = await tx.$queryRaw<unknown[]>`
+      SELECT ${COLUNAS_DA_NOTA}
+        FROM notas_fiscais
+       WHERE organizacao_id = ${chave.organizacaoId}::uuid AND titulo_id = ${chave.id}::uuid`;
+    const [linha] = z.array(LinhaDaNota).parse(linhas);
+    return linha === undefined ? null : notaDe(linha);
   }
 }

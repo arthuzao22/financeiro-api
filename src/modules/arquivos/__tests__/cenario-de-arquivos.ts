@@ -2,7 +2,7 @@ import type { Express } from 'express';
 import request, { type Response } from 'supertest';
 import { z } from 'zod';
 import { App } from '../../../app.js';
-import { montarArquivos } from '../../../composicao/arquivos.js';
+import { montarArquivos, montarServicoDeArquivos } from '../../../composicao/arquivos.js';
 import { Env } from '../../../config/env.js';
 import { montarContainer, type Container } from '../../../container.js';
 import { ArmazenamentoEmMemoria } from '../../../infra/armazenamento/__tests__/armazenamento-em-memoria.js';
@@ -43,7 +43,7 @@ export function appCom(armazenamento: ArmazenamentoEmMemoria): Express {
   });
   const base = montarContainer(env);
   containers.push(base);
-  const arquivos = montarArquivos(base, armazenamento);
+  const arquivos = montarArquivos(montarServicoDeArquivos(base, armazenamento));
   return new App({ ...base, controllers: { ...base.controllers, arquivos } }).montar();
 }
 

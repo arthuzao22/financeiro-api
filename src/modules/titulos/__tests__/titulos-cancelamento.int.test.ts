@@ -280,7 +280,7 @@ describe('Acesso e idempotência', () => {
     expect(recusaDe(resposta)).toMatchObject({ status: 403, codigo: 'sem_permissao' });
     expect(await gravadoDo(cena.t.id)).toEqual(antes);
     const visto = await request(cena.app).get(`${ROTA}/${cena.t.id}`).set('Cookie', `sid=${sessao.sid}`);
-    expect(tituloDe(visto).acoesPermitidas).toEqual(['editar']);
+    expect(tituloDe(visto).acoesPermitidas).toEqual(['editar', 'anexar']);
   });
 
   it('titulos.cancelar sem titulos.ver → 403', async () => {

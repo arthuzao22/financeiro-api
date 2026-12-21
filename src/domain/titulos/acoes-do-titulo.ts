@@ -1,8 +1,17 @@
 import type { AtorDaTransicao } from '../estados/tipos.js';
 import { maquinaDoTitulo, type StatusDoTitulo } from './titulo.maquina.js';
 
-/** O que o painel pode oferecer para o título (anexos e nota fiscal entram na S4.8). */
-export const ACOES_DO_TITULO_NO_PAINEL = ['editar', 'reenviar', 'cancelar'] as const;
+/**
+ * O que o painel pode oferecer para o título. `anexar` vale também para desvincular um anexo e
+ * `registrar_nota_fiscal` para registrar ou corrigir a nota (S4.8, D58 k).
+ */
+export const ACOES_DO_TITULO_NO_PAINEL = [
+  'editar',
+  'reenviar',
+  'cancelar',
+  'anexar',
+  'registrar_nota_fiscal',
+] as const;
 export type AcaoDoTituloNoPainel = (typeof ACOES_DO_TITULO_NO_PAINEL)[number];
 
 /** Estados em que o título aceita edição (o mesmo critério de `titulo_aceita_edicao` no banco). */
@@ -19,13 +28,30 @@ export function statusAceitaEdicao(status: StatusDoTitulo): boolean {
   return EDITAVEIS.includes(status);
 }
 
-function podeEditar(situacao: SituacaoDoTitulo, ator: AtorDaTransicao): boolean {
-  return ator.pode('titulos.editar') && statusAceitaEdicao(situacao.status) && !situacao.temBaixas;
+/**
+ * D58 (g): anexos e nota fiscal em qualquer estado menos cancelado (liquidado inclusive; RN-05:
+ * cancelado é final).
+ */
+export function aceitaDocumentos(status: StatusDoTitulo): boolean {
+  return status !== 'cancelado';
 }
+
+/** O que cada ação fora da máquina exige; as demais vêm da `maquinaDoTitulo`. */
+type Criterio = (situacao: SituacaoDoTitulo, ator: AtorDaTransicao) => boolean;
+
+const FORA_DA_MAQUINA: Readonly<Partial<Record<AcaoDoTituloNoPainel, Criterio>>> = {
+  editar: (situacao, ator) =>
+    ator.pode('titulos.editar') && statusAceitaEdicao(situacao.status) && !situacao.temBaixas,
+  anexar: (situacao, ator) => ator.pode('titulos.editar') && aceitaDocumentos(situacao.status),
+  registrar_nota_fiscal: (situacao, ator) =>
+    ator.pode('fiscal.registrar') && aceitaDocumentos(situacao.status),
+};
 
 /**
  * `acoesPermitidas` do título: `editar` com `titulos.editar`, em estado editável e sem baixa;
- * `reenviar` e `cancelar` pela `maquinaDoTitulo` (origem painel, com a permissão e o guard).
+ * `reenviar` e `cancelar` pela `maquinaDoTitulo` (origem painel, com a permissão e o guard);
+ * `anexar` com `titulos.editar` e `registrar_nota_fiscal` com `fiscal.registrar` (que só vale com o
+ * módulo `fiscal` ativo), os dois em título não cancelado.
  */
 export function acoesDoTitulo(situacao: SituacaoDoTitulo, ator: AtorDaTransicao): AcaoDoTituloNoPainel[] {
   const daMaquina: ReadonlySet<string> = new Set(
@@ -36,6 +62,8 @@ export function acoesDoTitulo(situacao: SituacaoDoTitulo, ator: AtorDaTransicao)
       origem: 'painel',
     }),
   );
-  const editar = podeEditar(situacao, ator);
-  return ACOES_DO_TITULO_NO_PAINEL.filter((acao) => (acao === 'editar' ? editar : daMaquina.has(acao)));
+  return ACOES_DO_TITULO_NO_PAINEL.filter((acao) => {
+    const criterio = FORA_DA_MAQUINA[acao];
+    return criterio === undefined ? daMaquina.has(acao) : criterio(situacao, ator);
+  });
 }

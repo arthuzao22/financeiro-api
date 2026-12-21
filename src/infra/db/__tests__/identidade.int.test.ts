@@ -631,7 +631,9 @@ describe('identidade: funções de autenticação (antes de existir app.usuario_
       ]
         .map((nome) => ({ nome, publico: false, app: true }))
         // migration titulos_protecoes (S4.2, D51): só os gatilhos (que rodam como o dono) a chamam.
-        .concat([{ nome: 'titulo_aceita_edicao', publico: false, app: false }]),
+        .concat([{ nome: 'titulo_aceita_edicao', publico: false, app: false }])
+        // migration titulos_anexos (S4.8, D58): idem, só os gatilhos de anexos e nota fiscal.
+        .concat([{ nome: 'titulo_esta_cancelado', publico: false, app: false }]),
     );
   });
 });

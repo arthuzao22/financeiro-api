@@ -1,10 +1,16 @@
 import { Auditor } from '../infra/auditoria/auditor.js';
+import { novoUuidV7 } from '../infra/ids/uuid-v7.js';
 import { FusoDaEmpresaRepository } from '../modules/organizacoes/repositories/fuso-da-empresa.repository.js';
 import { ParcelasController } from '../modules/titulos/controllers/parcelas.controller.js';
-import { TitulosController } from '../modules/titulos/controllers/titulos.controller.js';
+import {
+  TitulosController,
+  type ServicosDeTitulos,
+} from '../modules/titulos/controllers/titulos.controller.js';
 import { ParcelaMapper } from '../modules/titulos/mappers/parcela.mapper.js';
 import { ResumoDoTituloMapper } from '../modules/titulos/mappers/resumo-do-titulo.mapper.js';
 import { TituloMapper } from '../modules/titulos/mappers/titulo.mapper.js';
+import { AnexosRepository } from '../modules/titulos/repositories/anexos.repository.js';
+import { NotasFiscaisRepository } from '../modules/titulos/repositories/notas-fiscais.repository.js';
 import { AgendaDeParcelasRepository } from '../modules/titulos/repositories/agenda-de-parcelas.repository.js';
 import { ListagemDeTitulosRepository } from '../modules/titulos/repositories/listagem-de-titulos.repository.js';
 import { ParcelasRepository } from '../modules/titulos/repositories/parcelas.repository.js';
@@ -16,6 +22,10 @@ import { CentrosDeCustoAtivosRegra } from '../modules/titulos/regras/centros-de-
 import { ContaPrevistaAtivaRegra } from '../modules/titulos/regras/conta-prevista-ativa.regra.js';
 import type { ContextoDasReferencias } from '../modules/titulos/regras/contexto-das-referencias.js';
 import { PessoaAtivaRegra } from '../modules/titulos/regras/pessoa-ativa.regra.js';
+import type { ArquivosService } from '../modules/arquivos/services/arquivos.service.js';
+import { AnexosDoTituloService } from '../modules/titulos/services/anexos-do-titulo.service.js';
+import { TransacaoDeDocumentos } from '../modules/titulos/services/documentos-do-titulo.js';
+import { NotaFiscalDoTituloService } from '../modules/titulos/services/nota-fiscal-do-titulo.service.js';
 import { AgendamentoDeParcelaService } from '../modules/titulos/services/agendamento-de-parcela.service.js';
 import { CancelamentoDeTituloService } from '../modules/titulos/services/cancelamento-de-titulo.service.js';
 import { ConsultaDeTitulosService } from '../modules/titulos/services/consulta-de-titulos.service.js';
@@ -23,6 +33,7 @@ import { DuplicidadeDeTituloService } from '../modules/titulos/services/duplicid
 import { EdicaoDeTituloService } from '../modules/titulos/services/edicao-de-titulo.service.js';
 import { ParcelasService } from '../modules/titulos/services/parcelas.service.js';
 import { TitulosService, type DependenciasTitulos } from '../modules/titulos/services/titulos.service.js';
+import { IdDoAnexoValidator } from '../modules/titulos/validators/id-do-anexo.validator.js';
 import { IdDaParcelaValidator } from '../modules/titulos/validators/id-da-parcela.validator.js';
 import { IdDoTituloValidator } from '../modules/titulos/validators/id-do-titulo.validator.js';
 import { ListarParcelasValidator } from '../modules/titulos/validators/listar-parcelas.validator.js';
@@ -75,8 +86,28 @@ function escritaDeTitulos(base: Pick<Base, 'banco'>, titulos: TitulosRepository)
   };
 }
 
-/** /titulos (S4.3 criação; S4.4 consulta; S4.5 edição; S4.7 cancelamento). */
-export function montarTitulos(base: Pick<Base, 'banco'>): TitulosController {
+/** Anexos e nota fiscal (S4.8, D58): a mesma transação e a fronteira com o módulo de arquivos. */
+function montarDocumentos(
+  escrita: DependenciasTitulos,
+  arquivos: ArquivosService,
+): Pick<ServicosDeTitulos, 'anexos' | 'notaFiscal'> {
+  const comum = {
+    transacao: new TransacaoDeDocumentos(escrita),
+    arquivos,
+    auditor: escrita.auditor,
+    novoId: () => novoUuidV7(),
+  };
+  return {
+    anexos: new AnexosDoTituloService({ ...comum, anexos: new AnexosRepository() }),
+    notaFiscal: new NotaFiscalDoTituloService({ ...comum, notas: new NotasFiscaisRepository() }),
+  };
+}
+
+/**
+ * /titulos (S4.3 criação; S4.4 consulta; S4.5 edição; S4.7 cancelamento; S4.8 anexos e NF). O
+ * serviço de arquivos é o mesmo do /arquivos (fronteira entre os módulos).
+ */
+export function montarTitulos(base: Pick<Base, 'banco'>, arquivos: ArquivosService): TitulosController {
   const titulos = new TitulosRepository();
   const escrita = escritaDeTitulos(base, titulos);
   const executor = montarExecutorDeTransicao();
@@ -85,9 +116,11 @@ export function montarTitulos(base: Pick<Base, 'banco'>): TitulosController {
     consulta: montarConsulta(base, titulos),
     edicao: new EdicaoDeTituloService({ ...escrita, executor }),
     cancelamento: new CancelamentoDeTituloService({ ...escrita, executor }),
+    ...montarDocumentos(escrita, arquivos),
   };
   return new TitulosController(servicos, {
     id: new IdDoTituloValidator(),
+    anexo: new IdDoAnexoValidator(),
     listar: new ListarTitulosValidator(),
     totais: new TotaisDosTitulosValidator(),
   });

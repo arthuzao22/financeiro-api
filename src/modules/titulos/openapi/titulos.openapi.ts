@@ -5,6 +5,7 @@ import { CriarTituloValidator } from '../validators/criar-titulo.validator.js';
 import { EditarTituloValidator } from '../validators/editar-titulo.validator.js';
 import { ListarTitulosValidator } from '../validators/listar-titulos.validator.js';
 import { TotaisDosTitulosValidator } from '../validators/totais-dos-titulos.validator.js';
+import { ROTAS_DOCUMENTOS_DO_TITULO } from './documentos-do-titulo.openapi.js';
 import { ResumoDoTituloSchema, TituloSchema, TotaisDosTitulosSchema } from './titulos.respostas.js';
 
 const {
@@ -172,7 +173,8 @@ const OBTER: RotaDocumentada = {
   operacao: 'titulos.obter',
   tag: TAG,
   resumo:
-    'Um título da empresa ativa com parcelas (canceladas inclusive, por número), rateio e acoesPermitidas: ' +
+    'Um título da empresa ativa com parcelas (canceladas inclusive, por número), rateio, anexos ativos, ' +
+    'notaFiscal (mesmo sem o módulo fiscal) e acoesPermitidas: ' +
     'o mesmo formato da criação. Título de outra empresa → 404 nao_encontrado.',
   acesso: 'sessao',
   modulo: 'contas_a_pagar',
@@ -313,5 +315,13 @@ const CANCELAR: RotaDocumentada = {
   },
 };
 
-/** Títulos a pagar e a receber da empresa ativa (S4.3 D52; S4.4 D53; S4.5 D54; S4.7 D57). */
-export const ROTAS_TITULOS: readonly RotaDocumentada[] = [LISTAR, TOTAIS, OBTER, CRIAR, EDITAR, CANCELAR];
+/** Títulos a pagar e a receber da empresa ativa (S4.3 D52; S4.4 D53; S4.5 D54; S4.7 D57; S4.8 D58). */
+export const ROTAS_TITULOS: readonly RotaDocumentada[] = [
+  LISTAR,
+  TOTAIS,
+  OBTER,
+  CRIAR,
+  EDITAR,
+  CANCELAR,
+  ...ROTAS_DOCUMENTOS_DO_TITULO,
+];

@@ -4,30 +4,41 @@ import { origemDa } from '../../../shared/http/origem.js';
 import { Resposta } from '../../../shared/http/resposta.js';
 import { StatusHttp } from '../../../shared/http/status-http.js';
 import type { AcaoComCorpo } from '../../../shared/validators/com-corpo.js';
+import type { AnexosDoTituloService } from '../services/anexos-do-titulo.service.js';
 import type { CancelamentoDeTituloService } from '../services/cancelamento-de-titulo.service.js';
 import type { ConsultaDeTitulosService } from '../services/consulta-de-titulos.service.js';
 import type { EdicaoDeTituloService } from '../services/edicao-de-titulo.service.js';
+import type { NotaFiscalDoTituloService } from '../services/nota-fiscal-do-titulo.service.js';
 import type { TitulosService } from '../services/titulos.service.js';
+import type { EntradaAnexarArquivo } from '../validators/anexar-arquivo.validator.js';
 import type { EntradaCancelarTitulo } from '../validators/cancelar-titulo.validator.js';
 import type { EntradaCriarTitulo } from '../validators/criar-titulo.validator.js';
 import type { EntradaEditarTitulo } from '../validators/editar-titulo.validator.js';
+import type { IdDoAnexoValidator } from '../validators/id-do-anexo.validator.js';
 import type { IdDoTituloValidator } from '../validators/id-do-titulo.validator.js';
+import type { EntradaRegistrarNotaFiscal } from '../validators/registrar-nota-fiscal.validator.js';
 import type { ListarTitulosValidator } from '../validators/listar-titulos.validator.js';
 import type { TotaisDosTitulosValidator } from '../validators/totais-dos-titulos.validator.js';
 
 /** Validadores da URL (o corpo passa por `comCorpo` na rota). */
 export interface ValidadoresDeTitulos {
   readonly id: IdDoTituloValidator;
+  readonly anexo: IdDoAnexoValidator;
   readonly listar: ListarTitulosValidator;
   readonly totais: TotaisDosTitulosValidator;
 }
 
-/** Os serviços de /titulos: criação (S4.3), consulta (S4.4), edição (S4.5) e cancelamento (S4.7). */
+/**
+ * Os serviços de /titulos: criação (S4.3), consulta (S4.4), edição (S4.5), cancelamento (S4.7),
+ * anexos e nota fiscal (S4.8).
+ */
 export interface ServicosDeTitulos {
   readonly criacao: TitulosService;
   readonly consulta: ConsultaDeTitulosService;
   readonly edicao: EdicaoDeTituloService;
   readonly cancelamento: CancelamentoDeTituloService;
+  readonly anexos: AnexosDoTituloService;
+  readonly notaFiscal: NotaFiscalDoTituloService;
 }
 
 /** /titulos: títulos a pagar e a receber da empresa ativa. Responde sempre com `res.json` (idempotência). */
@@ -73,5 +84,24 @@ export class TitulosController {
     const { id } = this.validadores.id.validar(req.params);
     const pedido = { ator: atorDa(req), id, entrada, origem: origemDa(req) };
     res.status(StatusHttp.OK).json(Resposta.ok(await this.servicos.cancelamento.cancelar(pedido)));
+  };
+
+  anexar: AcaoComCorpo<EntradaAnexarArquivo> = async (entrada, req, res) => {
+    const { id } = this.validadores.id.validar(req.params);
+    const pedido = { ator: atorDa(req), id, entrada, origem: origemDa(req) };
+    res.status(StatusHttp.CRIADO).json(Resposta.criado(await this.servicos.anexos.anexar(pedido)));
+  };
+
+  /** Sem corpo; responde com `res.json` (a idempotência só conclui por ele). */
+  desvincularAnexo = async (req: Request, res: Response): Promise<void> => {
+    const { id, anexoId } = this.validadores.anexo.validar(req.params);
+    const pedido = { ator: atorDa(req), id, anexoId, origem: origemDa(req) };
+    res.status(StatusHttp.OK).json(Resposta.ok(await this.servicos.anexos.desvincular(pedido)));
+  };
+
+  registrarNotaFiscal: AcaoComCorpo<EntradaRegistrarNotaFiscal> = async (entrada, req, res) => {
+    const { id } = this.validadores.id.validar(req.params);
+    const pedido = { ator: atorDa(req), id, entrada, origem: origemDa(req) };
+    res.status(StatusHttp.OK).json(Resposta.ok(await this.servicos.notaFiscal.registrar(pedido)));
   };
 }

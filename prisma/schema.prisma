@@ -108,6 +108,9 @@ model Usuario {
   arquivosEnviados      Arquivo[]
   segundoFator          UsuarioSegundoFator?
   titulosCriados        Titulo[]
+  anexosVinculados      TituloAnexo[]          @relation("titulo_anexos_vinculado_por")
+  anexosDesvinculados   TituloAnexo[]          @relation("titulo_anexos_desvinculado_por")
+  notasFiscais          NotaFiscal[]
 
   @@map("usuarios")
 }
@@ -448,6 +451,9 @@ model Arquivo {
   faturasNfXml          FaturaPlataforma[] @relation("faturas_plataforma_nf_xml")
   faturasNfPdfDaEmpresa FaturaPlataforma[] @relation("faturas_plataforma_nf_pdf_org")
   faturasNfXmlDaEmpresa FaturaPlataforma[] @relation("faturas_plataforma_nf_xml_org")
+  anexosDeTitulo        TituloAnexo[]
+  notasFiscaisPdf       NotaFiscal[]       @relation("notas_fiscais_pdf")
+  notasFiscaisXml       NotaFiscal[]       @relation("notas_fiscais_xml")
 
   /// Alvo das FKs compostas (organizacao_id, arquivo_id) das próximas migrations.
   @@unique([organizacaoId, id], map: "arquivos_organizacao_id_uk")
@@ -693,6 +699,8 @@ model Titulo {
   criadoPorUsuario Usuario        @relation(fields: [criadoPor], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "titulos_criado_por_fk")
   parcelas         Parcela[]
   rateios          TituloRateio[]
+  anexos           TituloAnexo[]
+  notaFiscal       NotaFiscal?
 
   /// Alvo das FKs compostas (organizacao_id, titulo_id) de parcelas, rateios e das próximas migrations.
   @@unique([organizacaoId, id], map: "titulos_organizacao_id_uk")
@@ -771,4 +779,74 @@ model TituloRateio {
   @@index([organizacaoId, categoriaId], map: "titulo_rateios_categoria_ix")
   @@index([organizacaoId, centroCustoId], map: "titulo_rateios_centro_custo_ix", where: raw("(centro_custo_id IS NOT NULL)"))
   @@map("titulo_rateios")
+}
+
+// ---------------------------------------------------------------------------
+// Migration titulos_anexos (S4.8, docs/04 P11; D58): anexos do título e nota fiscal do título.
+// CHECKs (tipo do anexo, desvínculo, textos e link da NF), único parcial do anexo ativo, RLS,
+// GRANTs por coluna e gatilhos (só o desvínculo muda; título cancelado não aceita) ficam no
+// migration.sql.
+// ---------------------------------------------------------------------------
+
+/// Arquivo anexado ao título (categoria `anexo_titulo`, conferida no service). Nada é apagado:
+/// desvincular grava `desvinculado_em`/`desvinculado_por` (uma vez só). O mesmo arquivo pode voltar
+/// a ser vinculado depois de desvinculado (linha nova).
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model TituloAnexo {
+  id                     String    @id @db.Uuid
+  organizacaoId          String    @map("organizacao_id") @db.Uuid
+  tituloId               String    @map("titulo_id") @db.Uuid
+  arquivoId              String    @map("arquivo_id") @db.Uuid
+  /// `nf`, `boleto`, `comprovante` ou `outro` (TIPOS_DE_ANEXO).
+  tipo                   String
+  /// Usuário do contexto no INSERT (outro só pelo sistema).
+  vinculadoPor           String    @map("vinculado_por") @db.Uuid
+  /// Preenchidos juntos, uma vez só.
+  desvinculadoEm         DateTime? @map("desvinculado_em") @db.Timestamptz(6)
+  desvinculadoPor        String?   @map("desvinculado_por") @db.Uuid
+  /// Vinculado em.
+  createdAt              DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  titulo                 Titulo    @relation(fields: [organizacaoId, tituloId], references: [organizacaoId, id], onDelete: NoAction, onUpdate: NoAction, map: "titulo_anexos_titulo_fk")
+  arquivo                Arquivo   @relation(fields: [organizacaoId, arquivoId], references: [organizacaoId, id], onDelete: NoAction, onUpdate: NoAction, map: "titulo_anexos_arquivo_fk")
+  vinculadoPorUsuario    Usuario   @relation("titulo_anexos_vinculado_por", fields: [vinculadoPor], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "titulo_anexos_vinculado_por_fk")
+  desvinculadoPorUsuario Usuario?  @relation("titulo_anexos_desvinculado_por", fields: [desvinculadoPor], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "titulo_anexos_desvinculado_por_fk")
+
+  /// O mesmo arquivo uma vez só entre os anexos ativos do título (revínculo depois de desvincular).
+  @@unique([organizacaoId, tituloId, arquivoId], map: "titulo_anexos_ativo_uk", where: raw("(desvinculado_em IS NULL)"))
+  /// Anexos do título (FK e leitura por created_at, desvinculados inclusive).
+  @@index([organizacaoId, tituloId, createdAt], map: "titulo_anexos_titulo_ix")
+  /// Onde o arquivo está anexado (FK e varredura de órfãos, P-28).
+  @@index([organizacaoId, arquivoId], map: "titulo_anexos_arquivo_ix")
+  @@map("titulo_anexos")
+}
+
+/// Nota fiscal do título: uma por título, substituível (PUT). PDF e XML são arquivos da categoria
+/// `nota_fiscal` (formato conferido no service). O histórico das correções fica na auditoria.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model NotaFiscal {
+  id                   String   @id @db.Uuid
+  organizacaoId        String   @map("organizacao_id") @db.Uuid
+  tituloId             String   @map("titulo_id") @db.Uuid
+  numero               String
+  emitidaEm            DateTime @map("emitida_em") @db.Date
+  codigoVerificacao    String?  @map("codigo_verificacao")
+  /// http(s) apenas.
+  link                 String?
+  pdfArquivoId         String?  @map("pdf_arquivo_id") @db.Uuid
+  xmlArquivoId         String?  @map("xml_arquivo_id") @db.Uuid
+  /// Último usuário que registrou ou corrigiu (o do contexto; outro só pelo sistema).
+  registradaPor        String   @map("registrada_por") @db.Uuid
+  versao               Int      @default(1)
+  /// Registrada em.
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  titulo               Titulo   @relation(fields: [organizacaoId, tituloId], references: [organizacaoId, id], onDelete: NoAction, onUpdate: NoAction, map: "notas_fiscais_titulo_fk")
+  pdfArquivo           Arquivo? @relation("notas_fiscais_pdf", fields: [organizacaoId, pdfArquivoId], references: [organizacaoId, id], onDelete: NoAction, onUpdate: NoAction, map: "notas_fiscais_pdf_arquivo_fk")
+  xmlArquivo           Arquivo? @relation("notas_fiscais_xml", fields: [organizacaoId, xmlArquivoId], references: [organizacaoId, id], onDelete: NoAction, onUpdate: NoAction, map: "notas_fiscais_xml_arquivo_fk")
+  registradaPorUsuario Usuario  @relation(fields: [registradaPor], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "notas_fiscais_registrada_por_fk")
+
+  /// Uma nota por título (23505 → 409 estado_alterado). Também alvo da leitura pelo título.
+  @@unique([organizacaoId, tituloId], map: "notas_fiscais_titulo_uk")
+  @@map("notas_fiscais")
 }

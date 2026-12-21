@@ -213,6 +213,8 @@ const tituloDaEmpresa: FornecedorDeRecurso['criar'] = async (organizacaoId) => {
       banco.comSistema(async (tx) => ({
         titulo: await tx.$queryRaw<unknown[]>`SELECT * FROM titulos WHERE id = ${id}::uuid`,
         parcelas: await tx.$queryRaw<unknown[]>`SELECT * FROM parcelas WHERE titulo_id = ${id}::uuid`,
+        anexos: await tx.$queryRaw<unknown[]>`SELECT * FROM titulo_anexos WHERE titulo_id = ${id}::uuid`,
+        nota: await tx.$queryRaw<unknown[]>`SELECT * FROM notas_fiscais WHERE titulo_id = ${id}::uuid`,
         auditoria: await tx.auditoriaLog.findMany({ where: { entidadeTipo: 'titulo', entidadeId: id } }),
       })),
   };
@@ -239,6 +241,30 @@ const parcelaDaEmpresa: FornecedorDeRecurso['criar'] = async (organizacaoId) => 
       ),
     }),
   };
+};
+
+/**
+ * Anexo ativo (`/titulos/{id}/anexos/{anexoId}`) do título de `tituloDaEmpresa`, com um arquivo
+ * confirmado da categoria `anexo_titulo` (S4.8). O retrato do título já traz os anexos.
+ */
+const anexoDaEmpresa: FornecedorDeRecurso['criar'] = async (organizacaoId) => {
+  const titulo = await tituloDaEmpresa(organizacaoId);
+  const id = titulo.parametros.id ?? '';
+  const [arquivoId, anexoId] = [novoUuidV7(), novoUuidV7()];
+  const chaveStorage = `org/${organizacaoId}/anexo_titulo/2026/12/${arquivoId}.pdf`;
+  await banco.comSistema(async (tx) => {
+    const criador = await tx.$queryRaw<{ criado_por: string }[]>`
+      SELECT criado_por::text FROM titulos WHERE id = ${id}::uuid`;
+    await tx.$executeRaw`
+      INSERT INTO arquivos (id, organizacao_id, chave_storage, mime, tamanho_bytes, categoria, confirmado_em)
+      VALUES (${arquivoId}::uuid, ${organizacaoId}::uuid, ${chaveStorage}, 'application/pdf', 1,
+              'anexo_titulo', now())`;
+    await tx.$executeRaw`
+      INSERT INTO titulo_anexos (id, organizacao_id, titulo_id, arquivo_id, tipo, vinculado_por)
+      VALUES (${anexoId}::uuid, ${organizacaoId}::uuid, ${id}::uuid, ${arquivoId}::uuid, 'boleto',
+              ${criador[0]?.criado_por ?? ''}::uuid)`;
+  });
+  return { parametros: { id, anexoId }, retrato: async () => titulo.retrato() };
 };
 
 export const FORNECEDORES: readonly FornecedorDeRecurso[] = [
@@ -317,6 +343,17 @@ export const FORNECEDORES: readonly FornecedorDeRecurso[] = [
   {
     padrao: /^POST \/titulos\/\{id\}\/cancelar$/,
     corpo: { versao: 1, justificativa: 'Lançado em duplicidade' },
+    criar: tituloDaEmpresa,
+  },
+  {
+    padrao: /^POST \/titulos\/\{id\}\/anexos$/,
+    corpo: { arquivoId: novoUuidV7(), tipo: 'nf' },
+    criar: tituloDaEmpresa,
+  },
+  { padrao: /^DELETE \/titulos\/\{id\}\/anexos\/\{anexoId\}$/, criar: anexoDaEmpresa },
+  {
+    padrao: /^PUT \/titulos\/\{id\}\/nota-fiscal$/,
+    corpo: { numero: '123', emitidaEm: '2026-01-05' },
     criar: tituloDaEmpresa,
   },
   {

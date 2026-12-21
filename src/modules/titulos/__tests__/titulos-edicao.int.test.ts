@@ -1150,7 +1150,7 @@ describe('Acesso a PATCH /titulos/:id', () => {
     });
 
     expect(ok.status, JSON.stringify(ok.body)).toBe(200);
-    expect(tituloDe(ok).acoesPermitidas).toEqual(['editar']);
+    expect(tituloDe(ok).acoesPermitidas).toEqual(['editar', 'anexar']);
     const autores = (await auditoriasDaEdicao(id)).map((a) => a.usuario_id);
     expect(autores).toEqual([operador.usuarioId, operador.usuarioId]);
     expect(recusaDe(confirmar)).toEqual({

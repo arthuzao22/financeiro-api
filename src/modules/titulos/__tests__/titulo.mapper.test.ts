@@ -73,6 +73,8 @@ function dados(parcelas: readonly DadosDaParcela[]): DadosDoTitulo {
         natureza: 'despesa',
       },
     ],
+    anexos: [],
+    notaFiscal: null,
   };
 }
 
@@ -89,7 +91,10 @@ describe('TituloMapper', () => {
       valorTotal: '100.00',
       valorBaixado: '0.00',
       saldo: '100.00',
-      acoesPermitidas: ['editar', 'cancelar'],
+      // Sem assinatura: o módulo fiscal está fora, então sem registrar_nota_fiscal (S4.8).
+      acoesPermitidas: ['editar', 'cancelar', 'anexar'],
+      anexos: [],
+      notaFiscal: null,
       rateio: { modo: 'percentual' },
     });
     expect(dto.parcelas.map((p) => [p.numero, p.vencida, p.encargos.multa])).toEqual([
@@ -100,14 +105,84 @@ describe('TituloMapper', () => {
     expect(Object.keys(dto.rateio.linhas[0] ?? {})).not.toContain('natureza');
   });
 
-  it('com baixa: saldo desconta o baixado e não há editar nem cancelar', () => {
+  it('com baixa: saldo desconta o baixado e não há editar nem cancelar (anexar segue)', () => {
     const dto = mapper.paraDto(
       dados([parcela(1, '2027-03-01', 1000n), parcela(2, '2027-04-01')]),
       atorCom('admin_empresa'),
       HOJE,
     );
     expect([dto.valorBaixado, dto.saldo, dto.parcelas[0]?.saldo]).toEqual(['10.00', '90.00', '40.00']);
-    expect(dto.acoesPermitidas).toEqual([]);
+    expect(dto.acoesPermitidas).toEqual(['anexar']);
+  });
+
+  it('S4.8: anexos com o arquivo (sem chave do storage) e a nota fiscal; bate com o contrato', () => {
+    const arquivo = {
+      id: '019b0000-0000-7000-8000-000000000301',
+      organizacaoId: ORG,
+      chaveStorage: 'org/x/anexo_titulo/2027/01/a.pdf',
+      mime: 'application/pdf',
+      tamanhoBytes: 2048n,
+      categoria: 'anexo_titulo',
+      enviadoPor: null,
+      confirmadoEm: new Date('2027-01-10T10:00:00.000Z'),
+      createdAt: new Date('2027-01-10T09:59:00.000Z'),
+    };
+    const comDocumentos = {
+      ...dados([parcela(1, '2027-03-01')]),
+      anexos: [
+        {
+          id: '019b0000-0000-7000-8000-000000000401',
+          tipo: 'boleto' as const,
+          arquivo,
+          vinculadoEm: new Date('2027-01-11T12:00:00.000Z'),
+          vinculadoPor: '019b0000-0000-7000-8000-00000000000a',
+        },
+      ],
+      notaFiscal: {
+        id: '019b0000-0000-7000-8000-000000000501',
+        numero: '123',
+        emitidaEm: DataDeNegocio.deTexto('2027-01-05'),
+        codigoVerificacao: null,
+        link: 'https://nfse.exemplo.gov.br/123',
+        pdfArquivoId: null,
+        xmlArquivoId: null,
+        registradaPor: '019b0000-0000-7000-8000-00000000000a',
+        registradaEm: new Date('2027-01-12T12:00:00.000Z'),
+        atualizadaEm: new Date('2027-01-13T08:00:00.000Z'),
+        versao: 2,
+      },
+    };
+    const dto = mapper.paraDto(comDocumentos, atorCom('admin_empresa'), HOJE);
+    expect(TituloSchema.parse(dto)).toEqual(dto);
+    expect(dto.anexos).toEqual([
+      {
+        id: '019b0000-0000-7000-8000-000000000401',
+        tipo: 'boleto',
+        arquivo: {
+          id: arquivo.id,
+          categoria: 'anexo_titulo',
+          mime: 'application/pdf',
+          tamanhoBytes: 2048,
+          confirmado: true,
+          confirmadoEm: '2027-01-10T10:00:00.000Z',
+          criadoEm: '2027-01-10T09:59:00.000Z',
+        },
+        vinculadoEm: '2027-01-11T12:00:00.000Z',
+        vinculadoPor: '019b0000-0000-7000-8000-00000000000a',
+      },
+    ]);
+    expect(dto.notaFiscal).toEqual({
+      numero: '123',
+      emitidaEm: '2027-01-05',
+      codigoVerificacao: null,
+      link: 'https://nfse.exemplo.gov.br/123',
+      pdfArquivoId: null,
+      xmlArquivoId: null,
+      registradaEm: '2027-01-12T12:00:00.000Z',
+      atualizadaEm: '2027-01-13T08:00:00.000Z',
+      registradaPor: '019b0000-0000-7000-8000-00000000000a',
+      versao: 2,
+    });
   });
 
   it('leitura: sem ações', () => {

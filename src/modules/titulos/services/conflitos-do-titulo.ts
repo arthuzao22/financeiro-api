@@ -7,6 +7,10 @@ import { ErroConflito } from '../../../shared/errors/index.js';
 const CONFLITO_POR_RESTRICAO: ReadonlyMap<string, string> = new Map([
   // RN-07a: a mesma linha digitável num título não cancelado (corrida entre criações e edições).
   ['titulos_linha_digitavel_uk', 'linha_digitavel_duplicada'],
+  // D58 (h): duas primeiras notas do mesmo título (o título em fila já evita; defesa em profundidade).
+  ['notas_fiscais_titulo_uk', 'estado_alterado'],
+  // D58 (b): o mesmo arquivo duas vezes entre os anexos ativos (idem).
+  ['titulo_anexos_ativo_uk', 'anexo_ja_vinculado'],
 ]);
 
 /** O 409 do índice violado, ou `null` (outro erro: segue como veio). */

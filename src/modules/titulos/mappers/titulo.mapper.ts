@@ -1,12 +1,15 @@
 import type { Ator } from '../../../domain/permissoes/ator.js';
 import { acoesDoTitulo, type AcaoDoTituloNoPainel } from '../../../domain/titulos/acoes-do-titulo.js';
 import type { StatusDaParcela } from '../../../domain/titulos/parcela.maquina.js';
+import type { TipoDeAnexo } from '../../../domain/titulos/anexos-do-titulo.js';
 import { modoDoRateio, type ModoDoRateio } from '../../../domain/titulos/rateio.js';
 import { estaVencida } from '../../../domain/titulos/situacao-da-parcela.js';
 import type { StatusDoTitulo } from '../../../domain/titulos/titulo.maquina.js';
 import type { TipoDoTitulo } from '../../../domain/titulos/titulo.maquina.js';
 import type { DataDeNegocio } from '../../../domain/valores/data-de-negocio.js';
 import { Dinheiro } from '../../../domain/valores/dinheiro.js';
+import { arquivoParaDto, type ArquivoDto } from '../../arquivos/mappers/arquivo.mapper.js';
+import type { DadosDaNotaFiscal, DadosDoAnexo } from '../repositories/documentos-do-titulo.js';
 import type { ParcelaExistente } from '../repositories/parcelas.repository.js';
 import type {
   DadosDaLinhaDoRateio,
@@ -43,6 +46,29 @@ export interface LinhaDoRateioDto {
   readonly percentual: string | null;
 }
 
+/** Um anexo ativo do título (S4.8, D58 k). */
+export interface AnexoDoTituloDto {
+  readonly id: string;
+  readonly tipo: TipoDeAnexo;
+  readonly arquivo: ArquivoDto;
+  readonly vinculadoEm: string;
+  readonly vinculadoPor: string;
+}
+
+/** A nota fiscal do título (S4.8, D58 k); visível a quem tem `titulos.ver`, mesmo sem o módulo fiscal. */
+export interface NotaFiscalDoTituloDto {
+  readonly numero: string;
+  readonly emitidaEm: string;
+  readonly codigoVerificacao: string | null;
+  readonly link: string | null;
+  readonly pdfArquivoId: string | null;
+  readonly xmlArquivoId: string | null;
+  readonly registradaEm: string;
+  readonly atualizadaEm: string;
+  readonly registradaPor: string;
+  readonly versao: number;
+}
+
 /** O título completo (POST /titulos e, na S4.4, GET /titulos/:id). Dinheiro em string decimal. */
 export interface TituloDto {
   readonly id: string;
@@ -58,6 +84,8 @@ export interface TituloDto {
   readonly saldo: string;
   readonly parcelas: readonly ParcelaDto[];
   readonly rateio: { readonly modo: ModoDoRateio; readonly linhas: readonly LinhaDoRateioDto[] };
+  readonly anexos: readonly AnexoDoTituloDto[];
+  readonly notaFiscal: NotaFiscalDoTituloDto | null;
   readonly aprovadoEm: string | null;
   readonly canceladoMotivo: string | null;
   readonly criadoPor: string;
@@ -132,6 +160,32 @@ function rateioParaDto(linhas: readonly DadosDaLinhaDoRateio[]): TituloDto['rate
   };
 }
 
+function anexoParaDto(anexo: DadosDoAnexo): AnexoDoTituloDto {
+  return {
+    id: anexo.id,
+    tipo: anexo.tipo,
+    arquivo: arquivoParaDto(anexo.arquivo),
+    vinculadoEm: anexo.vinculadoEm.toISOString(),
+    vinculadoPor: anexo.vinculadoPor,
+  };
+}
+
+function notaParaDto(nota: DadosDaNotaFiscal | null): NotaFiscalDoTituloDto | null {
+  if (nota === null) return null;
+  return {
+    numero: nota.numero,
+    emitidaEm: nota.emitidaEm.paraTexto(),
+    codigoVerificacao: nota.codigoVerificacao,
+    link: nota.link,
+    pdfArquivoId: nota.pdfArquivoId,
+    xmlArquivoId: nota.xmlArquivoId,
+    registradaEm: nota.registradaEm.toISOString(),
+    atualizadaEm: nota.atualizadaEm.toISOString(),
+    registradaPor: nota.registradaPor,
+    versao: nota.versao,
+  };
+}
+
 function existenteParaDto(existente: ParcelaExistente, comTexto: boolean): ExistenteDto {
   const base = {
     tituloId: existente.tituloId,
@@ -165,6 +219,8 @@ export class TituloMapper {
       saldo: somar(parcelas.map(saldoDa)).paraDecimal(),
       parcelas: parcelas.map((parcela) => parcelaParaDto(parcela, hoje)),
       rateio: rateioParaDto(dados.rateio),
+      anexos: dados.anexos.map(anexoParaDto),
+      notaFiscal: notaParaDto(dados.notaFiscal),
       aprovadoEm: dados.aprovadoEm?.toISOString() ?? null,
       canceladoMotivo: dados.canceladoMotivo,
       criadoPor: dados.criadoPor,

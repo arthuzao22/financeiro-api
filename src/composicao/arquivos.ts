@@ -19,12 +19,12 @@ export function montarArmazenamento(env: Env): ArmazenamentoDeArquivos {
     : new ArmazenamentoVercelBlob(BLOB_READ_WRITE_TOKEN);
 }
 
-/** /arquivos (S2.7). O armazenamento entra por parâmetro: os testes passam o em memória. */
-export function montarArquivos(
+/** O serviço de arquivos (também a fronteira dos títulos para ligar um arquivo, S4.8). */
+export function montarServicoDeArquivos(
   base: Pick<Base, 'banco'>,
   armazenamento: ArmazenamentoDeArquivos,
-): ArquivosController {
-  const service = new ArquivosService({
+): ArquivosService {
+  return new ArquivosService({
     banco: base.banco,
     arquivos: new ArquivosRepository(),
     armazenamento,
@@ -33,5 +33,12 @@ export function montarArquivos(
     novoId: () => novoUuidV7(),
     agora: () => new Date(),
   });
-  return new ArquivosController(service, new IdDoArquivoValidator());
+}
+
+/**
+ * /arquivos (S2.7) sobre o serviço montado uma vez (`montarServicoDeArquivos`; o armazenamento entra
+ * por parâmetro e os testes passam o em memória). A mesma instância vai para os títulos (S4.8).
+ */
+export function montarArquivos(servico: ArquivosService): ArquivosController {
+  return new ArquivosController(servico, new IdDoArquivoValidator());
 }

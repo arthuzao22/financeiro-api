@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { ArquivoSchema } from '../../arquivos/openapi/arquivos.respostas.js';
+import { TIPOS_DE_ANEXO } from '../../../domain/titulos/anexos-do-titulo.js';
 import { ACOES_DA_PARCELA_NO_PAINEL } from '../../../domain/titulos/acoes-da-parcela.js';
 import { ACOES_DO_TITULO_NO_PAINEL } from '../../../domain/titulos/acoes-do-titulo.js';
 import { STATUS_DA_PARCELA } from '../../../domain/titulos/parcela.maquina.js';
@@ -11,9 +13,11 @@ import type {
   TotaisDosTitulosDto,
 } from '../mappers/resumo-do-titulo.mapper.js';
 import type {
+  AnexoDoTituloDto,
   DetalhesDaDuplicidade,
   EncargosDaParcelaDto,
   LinhaDoRateioDto,
+  NotaFiscalDoTituloDto,
   ParcelaDto,
   TituloDto,
 } from '../mappers/titulo.mapper.js';
@@ -60,6 +64,27 @@ const LinhaDoRateioSchema = z.object({
   percentual: PercentualRespostaSchema.nullable().describe('Nulo no rateio por valor'),
 }) satisfies z.ZodType<LinhaDoRateioDto>;
 
+const AnexoDoTituloSchema = z.object({
+  id: z.uuid().describe('Id do anexo (DELETE /titulos/{id}/anexos/{anexoId} desvincula)'),
+  tipo: z.enum(TIPOS_DE_ANEXO),
+  arquivo: ArquivoSchema,
+  vinculadoEm: z.iso.datetime(),
+  vinculadoPor: z.uuid(),
+}) satisfies z.ZodType<AnexoDoTituloDto>;
+
+const NotaFiscalDoTituloSchema = z.object({
+  numero: z.string(),
+  emitidaEm: z.iso.date(),
+  codigoVerificacao: z.string().nullable(),
+  link: z.string().nullable(),
+  pdfArquivoId: z.uuid().nullable(),
+  xmlArquivoId: z.uuid().nullable(),
+  registradaEm: z.iso.datetime().describe('Primeiro registro da nota (não muda nas correções)'),
+  atualizadaEm: z.iso.datetime().describe('Última gravação da nota (o registro ou a última correção)'),
+  registradaPor: z.uuid().describe('Quem registrou ou corrigiu por último (o autor da atualizadaEm)'),
+  versao: z.number().int().describe('Versão da nota (mande-a no PUT para corrigir)'),
+}) satisfies z.ZodType<NotaFiscalDoTituloDto>;
+
 export const TituloSchema = z.object({
   id: z.uuid(),
   tipo: z.enum(TIPOS_DO_TITULO),
@@ -74,6 +99,12 @@ export const TituloSchema = z.object({
   saldo: DinheiroRespostaSchema,
   parcelas: z.array(ParcelaSchema).describe('Canceladas inclusive, por número'),
   rateio: z.object({ modo: z.enum(MODOS_DO_RATEIO), linhas: z.array(LinhaDoRateioSchema) }),
+  anexos: z
+    .array(AnexoDoTituloSchema)
+    .describe('Anexos ativos (desvinculados não aparecem), pela ordem do vínculo'),
+  notaFiscal: NotaFiscalDoTituloSchema.nullable().describe(
+    'null sem nota; visível com titulos.ver, mesmo sem o módulo fiscal',
+  ),
   aprovadoEm: z.iso.datetime().nullable(),
   canceladoMotivo: z.string().nullable(),
   criadoPor: z.uuid(),
@@ -82,7 +113,9 @@ export const TituloSchema = z.object({
   acoesPermitidas: z
     .array(z.enum(ACOES_DO_TITULO_NO_PAINEL))
     .describe(
-      'editar (titulos.editar, sem baixa), reenviar (rejeitado) e cancelar (titulos.cancelar, sem baixa)',
+      'editar (titulos.editar, sem baixa), reenviar (rejeitado), cancelar (titulos.cancelar, sem baixa), ' +
+        'anexar (titulos.editar, não cancelado; vale para desvincular) e registrar_nota_fiscal ' +
+        '(fiscal.registrar com o módulo fiscal, não cancelado)',
     ),
 }) satisfies z.ZodType<TituloDto>;
 
@@ -109,7 +142,9 @@ const PessoaDoTituloSchema = z.object({ id: z.uuid(), nome: z.string() });
 const AcoesDoTituloSchema = z
   .array(z.enum(ACOES_DO_TITULO_NO_PAINEL))
   .describe(
-    'editar (titulos.editar, sem baixa), reenviar (rejeitado) e cancelar (titulos.cancelar, sem baixa)',
+    'editar (titulos.editar, sem baixa), reenviar (rejeitado), cancelar (titulos.cancelar, sem baixa), ' +
+      'anexar (titulos.editar, não cancelado; vale para desvincular) e registrar_nota_fiscal ' +
+      '(fiscal.registrar com o módulo fiscal, não cancelado)',
   );
 
 /** Um título na lista (GET /titulos). */

@@ -8,7 +8,11 @@ import { montarAuditoria } from '../../../composicao/auditoria.js';
 import type { PecasAuth } from '../../../composicao/auth.js';
 import { montarBase, type Base } from '../../../composicao/base.js';
 import { montarNotificacoes } from '../../../composicao/notificacoes.js';
-import { montarArmazenamento, montarArquivos } from '../../../composicao/arquivos.js';
+import {
+  montarArmazenamento,
+  montarArquivos,
+  montarServicoDeArquivos,
+} from '../../../composicao/arquivos.js';
 import { montarAssinaturas } from '../../../composicao/assinaturas.js';
 import { montarCadastro } from '../../../composicao/cadastro.js';
 import { montarCentrosDeCusto } from '../../../composicao/centros-de-custo.js';
@@ -131,6 +135,7 @@ export function novaAppCom(subst: Substitutos): Express {
   const base = montarBase(envDeTeste(subst));
   pools.push(base.banco);
   const auth = montarAuthCom(base, subst);
+  const arquivos = montarServicoDeArquivos(base, montarArmazenamento(base.env));
   const container: Container = {
     ...base,
     redis: null,
@@ -144,7 +149,7 @@ export function novaAppCom(subst: Substitutos): Express {
       plataforma: montarPlataforma(base, auth.sessoes),
       cadastro: montarCadastro(base),
       assinaturas: montarAssinaturas(base),
-      arquivos: montarArquivos(base, montarArmazenamento(base.env)),
+      arquivos: montarArquivos(arquivos),
       notificacoes: montarNotificacoes(base),
       auditoria: montarAuditoria(base),
       modeloPlanoDeContas: montarModeloDaPlataforma(base),
@@ -153,7 +158,7 @@ export function novaAppCom(subst: Substitutos): Express {
       estruturaDre: montarEstruturaDre(base),
       contas: montarContasFinanceiras(base),
       centrosDeCusto: montarCentrosDeCusto(base),
-      titulos: montarTitulos(base),
+      titulos: montarTitulos(base, arquivos),
       parcelas: montarParcelas(base),
     },
     middlewares: montarMiddlewares(base, auth, null),

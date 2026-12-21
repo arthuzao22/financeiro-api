@@ -1,4 +1,4 @@
-import { montarArmazenamento, montarArquivos } from './composicao/arquivos.js';
+import { montarArmazenamento, montarArquivos, montarServicoDeArquivos } from './composicao/arquivos.js';
 import { type ControllersAssinaturas, montarAssinaturas } from './composicao/assinaturas.js';
 import { montarAuditoria } from './composicao/auditoria.js';
 import { montarAuth } from './composicao/auth.js';
@@ -23,6 +23,7 @@ import { montarParcelas, montarTitulos } from './composicao/titulos.js';
 import type { Env } from './config/env.js';
 import type { ConexaoRedis } from './infra/redis/conexao-redis.js';
 import type { PlataformaAuditoriaController } from './modules/auditoria/controllers/plataforma-auditoria.controller.js';
+import type { ArquivosService } from './modules/arquivos/services/arquivos.service.js';
 import type { ArquivosController } from './modules/arquivos/controllers/arquivos.controller.js';
 import type { SenhaController } from './modules/auth/controllers/senha.controller.js';
 import type { SegundoFatorController } from './modules/auth/controllers/segundo-fator.controller.js';
@@ -95,14 +96,14 @@ type ControllersDaEmpresa = Pick<
 >;
 
 /** Cadastros (S3) e títulos (S4) da empresa ativa. */
-function montarControllersDaEmpresa(base: Base): ControllersDaEmpresa {
+function montarControllersDaEmpresa(base: Base, arquivos: ArquivosService): ControllersDaEmpresa {
   return {
     pessoas: montarPessoas(base),
     categorias: montarCategorias(base),
     estruturaDre: montarEstruturaDre(base),
     contas: montarContasFinanceiras(base),
     centrosDeCusto: montarCentrosDeCusto(base),
-    titulos: montarTitulos(base),
+    titulos: montarTitulos(base, arquivos),
     parcelas: montarParcelas(base),
   };
 }
@@ -111,6 +112,7 @@ export function montarContainer(env: Env): Container {
   const base = montarBase(env);
   const redis = montarRedis(env, base.logger);
   const auth = montarAuth(base);
+  const arquivos = montarServicoDeArquivos(base, montarArmazenamento(env));
   return {
     ...base,
     redis,
@@ -124,11 +126,11 @@ export function montarContainer(env: Env): Container {
       plataforma: montarPlataforma(base, auth.sessoes),
       cadastro: montarCadastro(base),
       assinaturas: montarAssinaturas(base),
-      arquivos: montarArquivos(base, montarArmazenamento(env)),
+      arquivos: montarArquivos(arquivos),
       notificacoes: montarNotificacoes(base),
       auditoria: montarAuditoria(base),
       modeloPlanoDeContas: montarModeloDaPlataforma(base),
-      ...montarControllersDaEmpresa(base),
+      ...montarControllersDaEmpresa(base, arquivos),
     },
     middlewares: montarMiddlewares(base, auth, redis),
   };

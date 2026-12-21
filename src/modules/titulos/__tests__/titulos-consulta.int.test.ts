@@ -194,10 +194,11 @@ describe('Resumo dos títulos da base (D53 a, b; parecer do finance-analyst)', (
       0,
       '2027-03-05',
       true,
-      ['editar', 'cancelar'],
+      // S4.8: sem o módulo fiscal, anexar entra e registrar_nota_fiscal não.
+      ['editar', 'cancelar', 'anexar'],
     ]);
-    expect(numeros(base.t.T2)).toEqual(['100.00', '10.00', '90.00', 3, 0, '2027-03-09', true, []]);
-    expect(numeros(base.t.T3)).toEqual(['500.00', '500.00', '0.00', 1, 1, null, false, []]);
+    expect(numeros(base.t.T2)).toEqual(['100.00', '10.00', '90.00', 3, 0, '2027-03-09', true, ['anexar']]);
+    expect(numeros(base.t.T3)).toEqual(['500.00', '500.00', '0.00', 1, 1, null, false, ['anexar']]);
     expect(numeros(base.t.T5)).toEqual([
       '0.01',
       '0.00',
@@ -206,9 +207,19 @@ describe('Resumo dos títulos da base (D53 a, b; parecer do finance-analyst)', (
       0,
       '2027-03-09',
       true,
-      ['editar', 'cancelar'],
+      // S4.8: sem o módulo fiscal, anexar entra e registrar_nota_fiscal não.
+      ['editar', 'cancelar', 'anexar'],
     ]);
-    expect(numeros(base.t.T6)).toEqual(['1500.00', '250.00', '1250.00', 2, 0, '2027-03-01', true, []]);
+    expect(numeros(base.t.T6)).toEqual([
+      '1500.00',
+      '250.00',
+      '1250.00',
+      2,
+      0,
+      '2027-03-01',
+      true,
+      ['anexar'],
+    ]);
   });
 
   it('demais campos do resumo do T2 (pessoa, competência, documento, status, versão)', async () => {

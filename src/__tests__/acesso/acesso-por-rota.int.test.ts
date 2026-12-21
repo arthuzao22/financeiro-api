@@ -7,8 +7,10 @@
 import type { Express } from 'express';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PAPEIS, type Papel } from '../../domain/permissoes/catalogo.js';
+import { MODULOS_CONTRATAVEIS } from '../../domain/permissoes/modulos.js';
 import { TokenOpaco } from '../../infra/seguranca/token-opaco.js';
 import {
+  assinar,
   criarEmpresa,
   encerrarTudo,
   entrar,
@@ -50,6 +52,15 @@ const NEGADOS = CASOS.filter((caso) => !caso.permitido);
 const PERMITIDOS = CASOS.filter((caso) => caso.permitido);
 const COM_ID = rotasComRecursoDeEmpresa(ROTAS);
 const DO_ADMIN = rotasDoAdmin(ROTAS);
+/**
+ * S4.8: a primeira rota fora dos módulos sempre ativos (`PUT /titulos/{id}/nota-fiscal`, módulo
+ * `fiscal`). As empresas da matriz e do 404 assinam todos os módulos contratáveis, para que só a
+ * permissão (e o tenant) decida; o 403 `modulo_inativo` fica nos testes de cada módulo.
+ */
+async function comTodosOsModulos(organizacaoId: string): Promise<void> {
+  await assinar({ organizacaoId }, { modulos: MODULOS_CONTRATAVEIS });
+}
+
 const PAPEIS_DO_ADMIN = DO_ADMIN.flatMap((rota) => PAPEIS.map((papel) => ({ rota, nome: rota.nome, papel })));
 
 function credenciaisDe(sessao: SessaoWeb): { sid: string; csrf: string } {
@@ -117,6 +128,7 @@ describe('S1.9 · 403 por papel em toda rota com x-permissao (catálogo de permi
   beforeAll(async () => {
     app = novaApp();
     const empresa = await criarEmpresa({ nome: 'Matriz' });
+    await comTodosOsModulos(empresa);
     for (const papel of PAPEIS) {
       const membro = await criarMembro(empresa, { papel });
       sessoes.set(papel, await entrar(app, membro.email));
@@ -163,7 +175,8 @@ describe('S1.9 · 404 entre empresas em toda rota com id de recurso', () => {
     async (rota) => {
       const fornecedor = fornecedorPara(rota);
       const app = novaApp();
-      const { sessao } = await cenario(app);
+      const { sessao, empresa } = await cenario(app);
+      await comTodosOsModulos(empresa);
       const recurso = await fornecedor.criar(await criarEmpresa({ nome: 'Empresa B' }));
       const antes = await recurso.retrato();
       const credenciais = credenciaisDe(sessao);
