@@ -4,9 +4,9 @@
 import type { Response } from 'supertest';
 import { afterAll, describe, expect, it } from 'vitest';
 import { decidir, ultimaSolicitacao } from '../../../infra/db/__tests__/cenario-de-aprovacoes.js';
-import { encerrarPools, esperarQuemEspera } from '../../../infra/db/__tests__/cenario-de-cadastros.js';
+import { encerrarPools } from '../../../infra/db/__tests__/cenario-de-cadastros.js';
 import { encerrarTudo } from '../../auth/__tests__/cenario-de-auth.js';
-import { type Comando, comPausa, quemEspera, statusDe } from './apoio-de-corridas.js';
+import { type Comando, emOrdem, statusDe } from './apoio-de-corridas.js';
 import { type Cena, editar, ler, recusaDe } from './apoio-de-edicao.js';
 import {
   aprovado,
@@ -206,22 +206,6 @@ async function tentar(t: Titulo, por: Editor, data: string): Promise<Response> {
 
 const travarTitulo = (t: Titulo): Comando => ['select 1 from titulos where id = $1 for update', [t.id]];
 
-/** As duas disputam a linha do título: `primeira` na frente da fila, `segunda` atrás. */
-async function disputar(
-  t: Titulo,
-  primeira: () => Promise<Response>,
-  segunda: () => Promise<Response>,
-): Promise<[Response, Response]> {
-  return comPausa([travarTitulo(t)], async ({ pid, soltar }) => {
-    const naFrente = primeira();
-    const pidDaPrimeira = await quemEspera(pid);
-    const atras = segunda();
-    await esperarQuemEspera(pidDaPrimeira);
-    await soltar();
-    return Promise.all([naFrente, atras]);
-  });
-}
-
 describe('Duas pessoas editando ao mesmo tempo', () => {
   it.each([
     ['em aprovação', '9000.00', false],
@@ -232,8 +216,8 @@ describe('Duas pessoas editando ao mesmo tempo', () => {
     const novo = await lancado(cena, valor);
     const t = aprovar ? await aprovado(cena, novo) : novo;
 
-    const [deBia, deDavi] = await disputar(
-      t,
+    const [deBia, deDavi] = await emOrdem(
+      travarTitulo(t),
       async () => tentar(t, bia, '2027-04-20'),
       async () => tentar(t, davi, '2027-04-25'),
     );

@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { Ator } from '../../../domain/permissoes/ator.js';
 import { ModulosAtivos } from '../../../domain/permissoes/modulos-ativos.js';
-import type { VinculoDaEmpresa } from '../repositories/vinculos-da-empresa.repository.js';
-import { pessoaDaEmpresa } from '../services/vinculos-da-empresa.service.js';
+import { txInerte } from '../../aprovacoes/__tests__/tx-inerte.js';
+import {
+  VinculosDaEmpresaRepository,
+  type VinculoDaEmpresa,
+} from '../repositories/vinculos-da-empresa.repository.js';
+import { pessoaDaEmpresa, VinculosDaEmpresaService } from '../services/vinculos-da-empresa.service.js';
 
 const comModulos = (...modulos: string[]): Ator =>
   Ator.doVinculo(
@@ -45,5 +49,34 @@ describe('pessoaDaEmpresa: permissão efetiva como a do Ator', () => {
       papel: 'aprovador',
       pode: false,
     });
+  });
+});
+
+describe('VinculosDaEmpresaService.travarProprio', () => {
+  function montar(lido: VinculoDaEmpresa | null): { service: VinculosDaEmpresaService; passos: string[] } {
+    const passos: string[] = [];
+    const repositorio = new VinculosDaEmpresaRepository();
+    repositorio.travar = async (_tx, { organizacaoId, usuarioId }) => {
+      passos.push(`trava ${organizacaoId} ${usuarioId}`);
+      return Promise.resolve();
+    };
+    repositorio.obter = async (_tx, { organizacaoId, usuarioId }) => {
+      passos.push(`lê ${organizacaoId} ${usuarioId}`);
+      return Promise.resolve(lido);
+    };
+    return { service: new VinculosDaEmpresaService(repositorio), passos };
+  }
+
+  it('trava o vínculo do próprio ator e só então lê o papel e a permissão de agora', async () => {
+    const { service, passos } = montar(vinculo({ usuarioId: 'admin', papel: 'operador' }));
+    expect(await service.travarProprio(txInerte(), ator, 'titulos.aprovar')).toMatchObject({
+      papel: 'operador',
+      pode: false,
+    });
+    expect(passos).toEqual(['trava org admin', 'lê org admin']);
+  });
+
+  it('sem vínculo: null', async () => {
+    expect(await montar(null).service.travarProprio(txInerte(), ator, 'titulos.aprovar')).toBeNull();
   });
 });

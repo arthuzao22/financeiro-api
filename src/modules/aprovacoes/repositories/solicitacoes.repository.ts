@@ -1,4 +1,10 @@
 import { z } from 'zod';
+import type { DadosDoNivel } from '../../../domain/aprovacoes/nivel.js';
+import {
+  STATUS_DA_SOLICITACAO,
+  type StatusDaSolicitacao,
+} from '../../../domain/aprovacoes/solicitacao-aprovacao.maquina.js';
+import { PAPEIS } from '../../../domain/permissoes/catalogo.js';
 import type { DadoAuditado } from '../../../infra/auditoria/auditor.js';
 import type { Tx } from '../../../infra/db/banco.js';
 
@@ -15,7 +21,8 @@ export interface SolicitacaoTravada {
 }
 
 /** Por que a solicitação abre (`solicitacoes_aprovacao_motivo_ck`); o banco confere com o histórico. */
-export type MotivoDaAbertura = 'criacao' | 'alteracao' | 'reenvio' | 'reaplicacao';
+export const MOTIVOS_DA_ABERTURA = ['criacao', 'alteracao', 'reenvio', 'reaplicacao'] as const;
+export type MotivoDaAbertura = (typeof MOTIVOS_DA_ABERTURA)[number];
 
 /** O `regra_snapshot` (jsonb). */
 export type RetratoDaSolicitacao = Readonly<Record<string, DadoAuditado>>;
@@ -27,6 +34,62 @@ export interface NovaSolicitacao extends TituloDaSolicitacao {
   readonly motivo: MotivoDaAbertura;
 }
 
+export interface ChaveDaSolicitacao {
+  readonly organizacaoId: string;
+  readonly id: string;
+}
+
+/** Por onde a aprovação corre: o retrato da regra e o nível atual. */
+export interface AlcadaDaSolicitacao {
+  readonly regra: { readonly id: string; readonly nome: string };
+  readonly niveis: readonly DadosDoNivel[];
+  readonly nivelAtual: number;
+}
+
+export interface SolicitacaoLida {
+  readonly id: string;
+  readonly versao: number;
+  readonly tituloId: string;
+  readonly status: StatusDaSolicitacao;
+  readonly motivo: MotivoDaAbertura;
+  readonly abertaEm: Date;
+  /** `null` só na dispensa sem regra (D61 f); a pendente sempre tem. */
+  readonly alcada: AlcadaDaSolicitacao | null;
+}
+
+const RetratoGravado = z.object({
+  id: z.uuid(),
+  nome: z.string(),
+  niveis: z.array(
+    z.object({
+      ordem: z.number().int(),
+      aprovacoesMinimas: z.number().int(),
+      usuarioIds: z.array(z.uuid()),
+      papel: z.enum(PAPEIS).nullable(),
+    }),
+  ),
+});
+const LinhasDaSolicitacao = z.array(
+  z.object({
+    id: z.uuid(),
+    versao: z.number().int(),
+    titulo_id: z.uuid(),
+    status: z.enum(STATUS_DA_SOLICITACAO),
+    motivo: z.enum(MOTIVOS_DA_ABERTURA),
+    created_at: z.date(),
+    nivel_atual: z.number().int().nullable(),
+    regra_snapshot: RetratoGravado.nullable(),
+  }),
+);
+type LinhaDaSolicitacao = z.infer<typeof LinhasDaSolicitacao>[number];
+
+function alcadaDe({ regra_snapshot, nivel_atual }: LinhaDaSolicitacao): AlcadaDaSolicitacao | null {
+  if (regra_snapshot === null || nivel_atual === null) return null;
+  const { id, nome, niveis } = regra_snapshot;
+  return { regra: { id, nome }, niveis, nivelAtual: nivel_atual };
+}
+
+const LinhasDoDono = z.array(z.object({ titulo_id: z.uuid() }));
 const LinhasInseridas = z.array(z.object({ numero: z.number().int() }));
 const LinhasTravadas = z.array(z.object({ id: z.uuid(), versao: z.number().int() }));
 
@@ -75,5 +138,35 @@ export class SolicitacoesRepository {
          AND status = 'pendente'
          FOR NO KEY UPDATE`;
     return LinhasTravadas.parse(linhas)[0] ?? null;
+  }
+
+  /**
+   * O título dono, sem trava (nunca muda): é ele que se trava primeiro. `null` se a solicitação não é
+   * desta empresa.
+   */
+  async tituloDe(tx: Tx, { organizacaoId, id }: ChaveDaSolicitacao): Promise<string | null> {
+    const linhas = await tx.$queryRaw<unknown[]>`
+      SELECT titulo_id FROM solicitacoes_aprovacao
+       WHERE organizacao_id = ${organizacaoId}::uuid AND id = ${id}::uuid`;
+    return LinhasDoDono.parse(linhas)[0]?.titulo_id ?? null;
+  }
+
+  /** `FOR NO KEY UPDATE`, em qualquer status, com o título já travado; leia depois, com `obter`. */
+  async travar(tx: Tx, { organizacaoId, id }: ChaveDaSolicitacao): Promise<void> {
+    await tx.$queryRaw<unknown[]>`
+      SELECT id FROM solicitacoes_aprovacao
+       WHERE organizacao_id = ${organizacaoId}::uuid AND id = ${id}::uuid
+         FOR NO KEY UPDATE`;
+  }
+
+  async obter(tx: Tx, { organizacaoId, id }: ChaveDaSolicitacao): Promise<SolicitacaoLida | null> {
+    const linhas = await tx.$queryRaw<unknown[]>`
+      SELECT id, versao, titulo_id, status, motivo, created_at, nivel_atual, regra_snapshot
+        FROM solicitacoes_aprovacao
+       WHERE organizacao_id = ${organizacaoId}::uuid AND id = ${id}::uuid`;
+    const [linha] = LinhasDaSolicitacao.parse(linhas);
+    if (linha === undefined) return null;
+    const { versao, titulo_id: tituloId, status, motivo, created_at: abertaEm } = linha;
+    return { id: linha.id, versao, tituloId, status, motivo, abertaEm, alcada: alcadaDe(linha) };
   }
 }

@@ -1,4 +1,4 @@
-import { montarRegrasDeAprovacao } from './composicao/aprovacoes.js';
+import { montarCentralDeAprovacoes, montarRegrasDeAprovacao } from './composicao/aprovacoes.js';
 import { montarArmazenamento, montarArquivos, montarServicoDeArquivos } from './composicao/arquivos.js';
 import { type ControllersAssinaturas, montarAssinaturas } from './composicao/assinaturas.js';
 import { montarAuditoria } from './composicao/auditoria.js';
@@ -23,6 +23,7 @@ import { montarSenha } from './composicao/senha.js';
 import { montarParcelas, montarTitulos } from './composicao/titulos.js';
 import type { Env } from './config/env.js';
 import type { ConexaoRedis } from './infra/redis/conexao-redis.js';
+import type { CentralDeAprovacoesController } from './modules/aprovacoes/controllers/central-de-aprovacoes.controller.js';
 import type { RegrasDeAprovacaoController } from './modules/aprovacoes/controllers/regras-de-aprovacao.controller.js';
 import type { PlataformaAuditoriaController } from './modules/auditoria/controllers/plataforma-auditoria.controller.js';
 import type { ArquivosService } from './modules/arquivos/services/arquivos.service.js';
@@ -90,6 +91,8 @@ export interface Container extends Base {
     readonly parcelas: ParcelasController;
     /** Regras de aprovação da empresa ativa (S5.3). */
     readonly regrasDeAprovacao: RegrasDeAprovacaoController;
+    /** Aprovar e rejeitar títulos da empresa ativa (S5.5b). */
+    readonly centralDeAprovacoes: CentralDeAprovacoesController;
   };
   readonly middlewares: MiddlewaresContainer;
 }
@@ -104,9 +107,10 @@ type ControllersDaEmpresa = Pick<
   | 'titulos'
   | 'parcelas'
   | 'regrasDeAprovacao'
+  | 'centralDeAprovacoes'
 >;
 
-/** Cadastros (S3), títulos (S4) e regras de aprovação (S5) da empresa ativa. */
+/** Cadastros (S3), títulos (S4) e aprovações (S5) da empresa ativa. */
 function montarControllersDaEmpresa(base: Base, arquivos: ArquivosService): ControllersDaEmpresa {
   return {
     pessoas: montarPessoas(base),
@@ -117,6 +121,7 @@ function montarControllersDaEmpresa(base: Base, arquivos: ArquivosService): Cont
     titulos: montarTitulos(base, arquivos),
     parcelas: montarParcelas(base),
     regrasDeAprovacao: montarRegrasDeAprovacao(base),
+    centralDeAprovacoes: montarCentralDeAprovacoes(base),
   };
 }
 

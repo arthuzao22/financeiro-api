@@ -1,4 +1,5 @@
 import { VERSAO_API } from '../config/versao.js';
+import { ROTAS_CENTRAL_DE_APROVACOES } from '../modules/aprovacoes/openapi/central-de-aprovacoes.openapi.js';
 import { ROTAS_REGRAS_DE_APROVACAO } from '../modules/aprovacoes/openapi/regras-de-aprovacao.openapi.js';
 import { ROTAS_ARQUIVOS } from '../modules/arquivos/openapi/arquivos.openapi.js';
 import { ROTAS_ASSINATURAS } from '../modules/assinaturas/openapi/assinaturas.openapi.js';
@@ -39,6 +40,7 @@ export const ROTAS_DOCUMENTADAS: readonly RotaDocumentada[] = [
   ...ROTAS_TITULOS,
   ...ROTAS_PARCELAS,
   ...ROTAS_REGRAS_DE_APROVACAO,
+  ...ROTAS_CENTRAL_DE_APROVACOES,
   ...ROTAS_PLATAFORMA_PLANOS,
   ...ROTAS_PLATAFORMA_ORGANIZACOES,
   ...ROTAS_PLATAFORMA_GRUPOS,

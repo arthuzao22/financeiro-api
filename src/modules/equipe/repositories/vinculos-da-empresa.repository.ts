@@ -6,6 +6,7 @@ import {
   type PermissaoDaEmpresa,
 } from '../../../domain/permissoes/catalogo.js';
 import type { Tx } from '../../../infra/db/banco.js';
+import { Prisma } from '../../../infra/db/generated/client.js';
 
 /** Um vínculo da empresa, sem e-mail nem outro dado pessoal além do nome. */
 export interface VinculoDaEmpresa {
@@ -19,6 +20,11 @@ export interface VinculoDaEmpresa {
   readonly permissoesNegadas: readonly PermissaoDaEmpresa[];
 }
 
+export interface ChaveDoVinculo {
+  readonly organizacaoId: string;
+  readonly usuarioId: string;
+}
+
 const LinhasDoVinculo = z.array(
   z.object({
     usuario_id: z.uuid(),
@@ -30,23 +36,47 @@ const LinhasDoVinculo = z.array(
   }),
 );
 
-/** Todos os vínculos da empresa ativa numa consulta só, para os outros módulos (`comTenant`). */
-export class VinculosDaEmpresaRepository {
-  async listar(tx: Tx, organizacaoId: string): Promise<VinculoDaEmpresa[]> {
-    const linhas = await tx.$queryRaw<unknown[]>`
+function deLinha(linha: z.infer<typeof LinhasDoVinculo>[number]): VinculoDaEmpresa {
+  return {
+    usuarioId: linha.usuario_id,
+    nome: linha.nome,
+    papel: linha.papel,
+    ativo: linha.ativo,
+    permissoesExtra: permissoesDaEmpresa(linha.permissoes_extra),
+    permissoesNegadas: permissoesDaEmpresa(linha.permissoes_negadas),
+  };
+}
+
+const SELECT_VINCULO = Prisma.sql`
       SELECT ou.usuario_id, u.nome, ou.papel, (ou.status = 'ativo' AND coalesce(u.ativo, false)) AS ativo,
              ou.permissoes_extra, ou.permissoes_negadas
         FROM organizacao_usuarios ou
-        LEFT JOIN usuarios u ON u.id = ou.usuario_id
+        LEFT JOIN usuarios u ON u.id = ou.usuario_id`;
+
+/** Os vínculos da empresa ativa, para os outros módulos (`comTenant`). */
+export class VinculosDaEmpresaRepository {
+  async listar(tx: Tx, organizacaoId: string): Promise<VinculoDaEmpresa[]> {
+    const linhas = await tx.$queryRaw<unknown[]>`${SELECT_VINCULO}
        WHERE ou.organizacao_id = ${organizacaoId}::uuid
        ORDER BY ou.usuario_id`;
-    return LinhasDoVinculo.parse(linhas).map((linha) => ({
-      usuarioId: linha.usuario_id,
-      nome: linha.nome,
-      papel: linha.papel,
-      ativo: linha.ativo,
-      permissoesExtra: permissoesDaEmpresa(linha.permissoes_extra),
-      permissoesNegadas: permissoesDaEmpresa(linha.permissoes_negadas),
-    }));
+    return LinhasDoVinculo.parse(linhas).map(deLinha);
+  }
+
+  /**
+   * `FOR SHARE`: a equipe (`FOR NO KEY UPDATE`) só suspende ou troca o papel depois desta transação, e
+   * várias leituras convivem. Leia depois, em outro comando.
+   */
+  async travar(tx: Tx, { organizacaoId, usuarioId }: ChaveDoVinculo): Promise<void> {
+    await tx.$queryRaw<unknown[]>`
+      SELECT id FROM organizacao_usuarios
+       WHERE organizacao_id = ${organizacaoId}::uuid AND usuario_id = ${usuarioId}::uuid
+         FOR SHARE`;
+  }
+
+  async obter(tx: Tx, { organizacaoId, usuarioId }: ChaveDoVinculo): Promise<VinculoDaEmpresa | null> {
+    const linhas = await tx.$queryRaw<unknown[]>`${SELECT_VINCULO}
+       WHERE ou.organizacao_id = ${organizacaoId}::uuid AND ou.usuario_id = ${usuarioId}::uuid`;
+    const [linha] = LinhasDoVinculo.parse(linhas);
+    return linha === undefined ? null : deLinha(linha);
   }
 }

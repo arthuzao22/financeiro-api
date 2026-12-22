@@ -11,6 +11,7 @@ import { lancar, lancarOk } from '../../titulos/__tests__/apoio-de-alcada.js';
 import {
   type Comando,
   comPausa,
+  emOrdem,
   NA_ABERTURA,
   quemEspera,
   statusDe,
@@ -48,20 +49,6 @@ async function editarVencimento(c: CenaDaRetirada, t: Titulo): Promise<Response>
   const parcelamento = manual(parcela(t.valorTotal, '2027-04-20', parcelaEm(t, 0).id));
   const corpo = { versao: t.versao, parcelamento, justificativa: 'Fornecedor adiou a cobrança' };
   return editar(c.app, c.ref.sessao, { id: t.id, corpo });
-}
-
-type Acao = () => Promise<Response>;
-
-/** `primeira` para na pausa segurando a trava do módulo; `segunda` espera por ela; as duas concluem. */
-async function emOrdem(pausa: Comando, primeira: Acao, segunda: Acao): Promise<[Response, Response]> {
-  return comPausa([pausa], async ({ pid, soltar }) => {
-    const antes = primeira();
-    const pidDaPrimeira = await quemEspera(pid);
-    const depois = segunda();
-    await esperarQuemEspera(pidDaPrimeira);
-    await soltar();
-    return Promise.all([antes, depois]);
-  });
 }
 
 const um = (organizacaoId: string): { organizacaoId: string; titulos: number }[] => [

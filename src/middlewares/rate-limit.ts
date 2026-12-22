@@ -26,6 +26,7 @@ const ENVIOS_DE_ARQUIVO_POR_MINUTO = 30;
 const ESCRITAS_DE_TITULOS_POR_MINUTO = 30;
 /** Escritas de regras de aprovação (S5.3): 30 por minuto por usuário na empresa ativa. */
 const ESCRITAS_DE_REGRAS_POR_MINUTO = 30;
+const ESCRITAS_DE_APROVACOES_POR_MINUTO = 30;
 /** Tamanho máximo de um e-mail (RFC 5321): o resto não muda o balde. */
 const TAMANHO_MAXIMO_EMAIL = 254;
 
@@ -241,6 +242,17 @@ export function limitarEscritaDeTitulos(armazem: ArmazemDeLimites | null = null)
 export function limitarEscritaDeRegras(armazem: ArmazemDeLimites | null = null): RequestHandler[] {
   return porUsuarioNaEmpresa(
     { nome: 'escrita-de-regras-usuario', limit: ESCRITAS_DE_REGRAS_POR_MINUTO },
+    armazem,
+  );
+}
+
+/**
+ * Decisões de aprovação (S5.5b): 30 por minuto por usuário na empresa ativa, em balde próprio (429
+ * `limite_excedido`, 503 `limite_indisponivel`).
+ */
+export function limitarEscritaDeAprovacoes(armazem: ArmazemDeLimites | null = null): RequestHandler[] {
+  return porUsuarioNaEmpresa(
+    { nome: 'escrita-de-aprovacoes-usuario', limit: ESCRITAS_DE_APROVACOES_POR_MINUTO },
     armazem,
   );
 }

@@ -25185,6 +25185,734 @@
         }
       }
     },
+    "/aprovacoes/{id}/aprovar": {
+      "post": {
+        "operationId": "aprovacoes.aprovar",
+        "tags": [
+          "Aprovações"
+        ],
+        "summary": "Aprova no nível atual. Faltando gente no nível, só registra; com o mínimo, avança; no último nível a solicitação fica aprovada e o título, aberto, com aprovadoEm do servidor. O :id e a versao são da solicitação, não do título. A empresa vem da sessão. Recusas, nesta ordem: versao diferente → 409 estado_alterado (detalhes.versao); solicitação já encerrada → 409 transicao_invalida; vínculo suspenso ou sem titulos.aprovar agora → 403 sem_permissao; quem criou o título → 403 aprovador_e_criador; quem fez edição sensível desde a última aprovação (ou desde a criação) → 403 aprovador_e_editor; quem não é aprovador do nível atual → 403 aprovador_fora_do_nivel; quem já decidiu nesta solicitação, em qualquer nível → 403 aprovador_ja_decidiu. Vale a regra como era ao abrir. Decisão é definitiva. Duas pessoas ao mesmo tempo: uma grava e a outra recebe 409, relê e decide. Limite próprio: 30 decisões por minuto por usuário na empresa ativa (429 limite_excedido). Com a assinatura vencida, a empresa decide o que ficou pendente; depois da última pendência o módulo desliga e repetir a mesma Idempotency-Key responde 403 modulo_inativo, embora a decisão esteja gravada: confira o título. Auditado em aprovacao.registrar_aprovacao, aprovacao.avancar_nivel ou aprovacao.aprovar e titulo.aprovar (RN-18).",
+        "security": [
+          {
+            "cookieSessao": [],
+            "csrf": []
+          }
+        ],
+        "x-permissao": "titulos.aprovar",
+        "x-modulo": "aprovacoes",
+        "x-idempotente": true,
+        "x-regras": [
+          "RN-08",
+          "RN-09",
+          "RN-18"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Chave única por ação (8 a 100 caracteres). Repetir com o mesmo corpo devolve a mesma resposta; com corpo diferente, 409 idempotencia_conflito.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 100
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "versao": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991,
+                    "description": "A versão lida da solicitação, não a do título (409 estado_alterado)"
+                  }
+                },
+                "required": [
+                  "versao"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                          "description": "Da solicitação: é o :id de aprovar e rejeitar"
+                        },
+                        "versao": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "Enviada de volta em aprovar e rejeitar (trava otimista)"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "pendente",
+                            "aprovada",
+                            "rejeitada",
+                            "cancelada",
+                            "substituida",
+                            "dispensada"
+                          ]
+                        },
+                        "motivo": {
+                          "type": "string",
+                          "enum": [
+                            "criacao",
+                            "alteracao",
+                            "reenvio",
+                            "reaplicacao"
+                          ],
+                          "description": "Por que a solicitação abriu"
+                        },
+                        "regra": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "nome": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "nome"
+                          ],
+                          "additionalProperties": false,
+                          "description": "A regra como era ao abrir a solicitação"
+                        },
+                        "nivelAtual": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "Nível em decisão, a partir de 1"
+                        },
+                        "quantidadeDeNiveis": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "abertaEm": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "titulo": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "descricao": {
+                              "type": "string"
+                            },
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "aguardando_aprovacao",
+                                "aberto",
+                                "rejeitado",
+                                "liquidado",
+                                "cancelado"
+                              ]
+                            },
+                            "pessoa": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                "nome": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "nome"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "valorTotal": {
+                              "type": "string",
+                              "description": "String decimal; soma das parcelas não canceladas"
+                            },
+                            "primeiroVencimento": {
+                              "type": "string",
+                              "format": "date",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                              "description": "O menor entre as parcelas não canceladas"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "descricao",
+                            "status",
+                            "pessoa",
+                            "valorTotal",
+                            "primeiroVencimento"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "acoesPermitidas": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "aprovar",
+                              "rejeitar"
+                            ]
+                          },
+                          "description": "As duas se quem lê pode decidir agora (titulos.aprovar e a segregação da RN-08); senão, vazia"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "versao",
+                        "status",
+                        "motivo",
+                        "regra",
+                        "nivelAtual",
+                        "quantidadeDeNiveis",
+                        "abertaEm",
+                        "titulo",
+                        "acoesPermitidas"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos (validacao, json_invalido). Códigos desta rota: validacao, idempotency_key_obrigatoria",
+            "x-codigos": [
+              "validacao",
+              "idempotency_key_obrigatoria"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou sessão expirada (nao_autenticado). Códigos desta rota: nao_autenticado, sessao_invalida",
+            "x-codigos": [
+              "nao_autenticado",
+              "sessao_invalida"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão (sem_permissao, csrf_invalido, sem_organizacao_ativa, modulo_inativo e códigos específicos). Códigos desta rota: sem_organizacao_ativa, sem_permissao, modulo_inativo, csrf_invalido, aprovador_e_criador, aprovador_e_editor, aprovador_fora_do_nivel, aprovador_ja_decidiu",
+            "x-codigos": [
+              "sem_organizacao_ativa",
+              "sem_permissao",
+              "modulo_inativo",
+              "csrf_invalido",
+              "aprovador_e_criador",
+              "aprovador_e_editor",
+              "aprovador_fora_do_nivel",
+              "aprovador_ja_decidiu"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado, ou de outra empresa (nao_encontrado). Códigos desta rota: nao_encontrado",
+            "x-codigos": [
+              "nao_encontrado"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Estado alterado por outra requisição ou chave de idempotência reutilizada. Códigos desta rota: estado_alterado, transicao_invalida, idempotencia_conflito, requisicao_em_andamento",
+            "x-codigos": [
+              "estado_alterado",
+              "transicao_invalida",
+              "idempotencia_conflito",
+              "requisicao_em_andamento"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas (limite_excedido). Códigos desta rota: limite_excedido",
+            "x-codigos": [
+              "limite_excedido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro interno (erro_interno); o detalhe fica no log com o requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Serviço indisponível no momento. Códigos desta rota: limite_indisponivel",
+            "x-codigos": [
+              "limite_indisponivel"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/aprovacoes/{id}/rejeitar": {
+      "post": {
+        "operationId": "aprovacoes.rejeitar",
+        "tags": [
+          "Aprovações"
+        ],
+        "summary": "Rejeita no nível atual: uma rejeição encerra a solicitação, e o título fica rejeitado. O :id e a versao são da solicitação, não do título. A empresa vem da sessão. Recusas, nesta ordem: versao diferente → 409 estado_alterado (detalhes.versao); solicitação já encerrada → 409 transicao_invalida; vínculo suspenso ou sem titulos.aprovar agora → 403 sem_permissao; quem criou o título → 403 aprovador_e_criador; quem fez edição sensível desde a última aprovação (ou desde a criação) → 403 aprovador_e_editor; quem não é aprovador do nível atual → 403 aprovador_fora_do_nivel; quem já decidiu nesta solicitação, em qualquer nível → 403 aprovador_ja_decidiu. Vale a regra como era ao abrir. Decisão é definitiva. Duas pessoas ao mesmo tempo: uma grava e a outra recebe 409, relê e decide. Limite próprio: 30 decisões por minuto por usuário na empresa ativa (429 limite_excedido). Com a assinatura vencida, a empresa decide o que ficou pendente; depois da última pendência o módulo desliga e repetir a mesma Idempotency-Key responde 403 modulo_inativo, embora a decisão esteja gravada: confira o título. Por último, justificativa ausente ou com menos de 10 caracteres → 422 justificativa_obrigatoria; mais de 500 → 400. Auditado em aprovacao.rejeitar e titulo.rejeitar, com a justificativa (RN-18).",
+        "security": [
+          {
+            "cookieSessao": [],
+            "csrf": []
+          }
+        ],
+        "x-permissao": "titulos.aprovar",
+        "x-modulo": "aprovacoes",
+        "x-idempotente": true,
+        "x-regras": [
+          "RN-08",
+          "RN-12",
+          "RN-17",
+          "RN-18"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Chave única por ação (8 a 100 caracteres). Repetir com o mesmo corpo devolve a mesma resposta; com corpo diferente, 409 idempotencia_conflito.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 100
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "versao": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991,
+                    "description": "A versão lida da solicitação, não a do título (409 estado_alterado)"
+                  },
+                  "justificativa": {
+                    "description": "Obrigatória, de 10 a 500 caracteres (RN-12, RN-17)",
+                    "type": "string",
+                    "maxLength": 500,
+                    "pattern": "^[^\\u0000-\\u0009\\u000B-\\u000C\\u000E-\\u001F\\u007F-\\u009F\\u2028\\u2029]*$"
+                  }
+                },
+                "required": [
+                  "versao"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                          "description": "Da solicitação: é o :id de aprovar e rejeitar"
+                        },
+                        "versao": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "Enviada de volta em aprovar e rejeitar (trava otimista)"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "pendente",
+                            "aprovada",
+                            "rejeitada",
+                            "cancelada",
+                            "substituida",
+                            "dispensada"
+                          ]
+                        },
+                        "motivo": {
+                          "type": "string",
+                          "enum": [
+                            "criacao",
+                            "alteracao",
+                            "reenvio",
+                            "reaplicacao"
+                          ],
+                          "description": "Por que a solicitação abriu"
+                        },
+                        "regra": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "nome": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "nome"
+                          ],
+                          "additionalProperties": false,
+                          "description": "A regra como era ao abrir a solicitação"
+                        },
+                        "nivelAtual": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "Nível em decisão, a partir de 1"
+                        },
+                        "quantidadeDeNiveis": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "abertaEm": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "titulo": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "descricao": {
+                              "type": "string"
+                            },
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "aguardando_aprovacao",
+                                "aberto",
+                                "rejeitado",
+                                "liquidado",
+                                "cancelado"
+                              ]
+                            },
+                            "pessoa": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                "nome": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "nome"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "valorTotal": {
+                              "type": "string",
+                              "description": "String decimal; soma das parcelas não canceladas"
+                            },
+                            "primeiroVencimento": {
+                              "type": "string",
+                              "format": "date",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                              "description": "O menor entre as parcelas não canceladas"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "descricao",
+                            "status",
+                            "pessoa",
+                            "valorTotal",
+                            "primeiroVencimento"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "acoesPermitidas": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "aprovar",
+                              "rejeitar"
+                            ]
+                          },
+                          "description": "As duas se quem lê pode decidir agora (titulos.aprovar e a segregação da RN-08); senão, vazia"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "versao",
+                        "status",
+                        "motivo",
+                        "regra",
+                        "nivelAtual",
+                        "quantidadeDeNiveis",
+                        "abertaEm",
+                        "titulo",
+                        "acoesPermitidas"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos (validacao, json_invalido). Códigos desta rota: validacao, idempotency_key_obrigatoria",
+            "x-codigos": [
+              "validacao",
+              "idempotency_key_obrigatoria"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou sessão expirada (nao_autenticado). Códigos desta rota: nao_autenticado, sessao_invalida",
+            "x-codigos": [
+              "nao_autenticado",
+              "sessao_invalida"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão (sem_permissao, csrf_invalido, sem_organizacao_ativa, modulo_inativo e códigos específicos). Códigos desta rota: sem_organizacao_ativa, sem_permissao, modulo_inativo, csrf_invalido, aprovador_e_criador, aprovador_e_editor, aprovador_fora_do_nivel, aprovador_ja_decidiu",
+            "x-codigos": [
+              "sem_organizacao_ativa",
+              "sem_permissao",
+              "modulo_inativo",
+              "csrf_invalido",
+              "aprovador_e_criador",
+              "aprovador_e_editor",
+              "aprovador_fora_do_nivel",
+              "aprovador_ja_decidiu"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado, ou de outra empresa (nao_encontrado). Códigos desta rota: nao_encontrado",
+            "x-codigos": [
+              "nao_encontrado"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Estado alterado por outra requisição ou chave de idempotência reutilizada. Códigos desta rota: estado_alterado, transicao_invalida, idempotencia_conflito, requisicao_em_andamento",
+            "x-codigos": [
+              "estado_alterado",
+              "transicao_invalida",
+              "idempotencia_conflito",
+              "requisicao_em_andamento"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra de negócio recusou (regra_violada e códigos específicos). Códigos desta rota: justificativa_obrigatoria",
+            "x-codigos": [
+              "justificativa_obrigatoria"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas (limite_excedido). Códigos desta rota: limite_excedido",
+            "x-codigos": [
+              "limite_excedido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro interno (erro_interno); o detalhe fica no log com o requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Serviço indisponível no momento. Códigos desta rota: limite_indisponivel",
+            "x-codigos": [
+              "limite_indisponivel"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/plataforma/planos": {
       "get": {
         "operationId": "plataforma.planos.listar",

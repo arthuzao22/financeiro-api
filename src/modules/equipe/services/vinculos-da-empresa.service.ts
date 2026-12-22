@@ -40,4 +40,16 @@ export class VinculosDaEmpresaService {
     const vinculos = await this.vinculos.listar(tx, ator.organizacaoId);
     return vinculos.map((vinculo) => pessoaDaEmpresa(vinculo, ator, permissao));
   }
+
+  /**
+   * O próprio ator como está agora, com o vínculo travado até o fim da transação (S5.5b): ninguém o
+   * suspende nem troca o papel no meio de uma decisão. `null` sem vínculo. É a última trava de quem chama.
+   */
+  async travarProprio(tx: Tx, ator: Ator, permissao: PermissaoDaEmpresa): Promise<PessoaDaEmpresa | null> {
+    const { organizacaoId, usuarioId } = ator;
+    if (usuarioId === null) return null;
+    await this.vinculos.travar(tx, { organizacaoId, usuarioId });
+    const vinculo = await this.vinculos.obter(tx, { organizacaoId, usuarioId });
+    return vinculo === null ? null : pessoaDaEmpresa(vinculo, ator, permissao);
+  }
 }

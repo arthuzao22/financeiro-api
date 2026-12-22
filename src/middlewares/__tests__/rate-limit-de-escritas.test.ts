@@ -5,7 +5,12 @@ import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { RastreadorEmMemoria } from '../../infra/observabilidade/__tests__/rastreador-em-memoria.js';
 import { tratarErros } from '../erros.js';
-import { type ArmazemDeLimites, limitarEscritaDeRegras, limitarEscritaDeTitulos } from '../rate-limit.js';
+import {
+  type ArmazemDeLimites,
+  limitarEscritaDeAprovacoes,
+  limitarEscritaDeRegras,
+  limitarEscritaDeTitulos,
+} from '../rate-limit.js';
 import { requestId } from '../request-id.js';
 
 const USUARIO = 'x-teste-usuario';
@@ -30,6 +35,7 @@ function montarApp(armazem: ArmazemDeLimites | null = null): express.Express {
     .use(sessaoDeTeste)
     .post('/regras', ...limitarEscritaDeRegras(armazem), ok)
     .post('/titulos', ...limitarEscritaDeTitulos(armazem), ok)
+    .post('/aprovacoes', ...limitarEscritaDeAprovacoes(armazem), ok)
     .use(tratarErros(new RastreadorEmMemoria()));
 }
 
@@ -57,14 +63,17 @@ class StoreFora extends MemoryStore implements Store {
   }
 }
 
-describe('limite das escritas de regras e de títulos', () => {
-  it.each(['/regras', '/titulos'])('%s: a 31ª escrita do minuto responde 429', async (rota) => {
-    const app = montarApp();
-    await esgotar(app, { ...REGRA, rota });
-    const resposta = await escrever(app, { ...REGRA, rota });
-    expect(resposta.status).toBe(429);
-    expect(resposta.body).toMatchObject({ erro: { codigo: 'limite_excedido' } });
-  });
+describe('limite das escritas de regras, de títulos e de aprovações', () => {
+  it.each(['/regras', '/titulos', '/aprovacoes'])(
+    '%s: a 31ª escrita do minuto responde 429',
+    async (rota) => {
+      const app = montarApp();
+      await esgotar(app, { ...REGRA, rota });
+      const resposta = await escrever(app, { ...REGRA, rota });
+      expect(resposta.status).toBe(429);
+      expect(resposta.body).toMatchObject({ erro: { codigo: 'limite_excedido' } });
+    },
+  );
 
   it('cada usuário, empresa e recurso tem o próprio balde', async () => {
     const app = montarApp();
@@ -72,6 +81,7 @@ describe('limite das escritas de regras e de títulos', () => {
     expect((await escrever(app, { ...REGRA, usuario: 'bia' })).status).toBe(201);
     expect((await escrever(app, { ...REGRA, empresa: 'outra' })).status).toBe(201);
     expect((await escrever(app, { ...REGRA, rota: '/titulos' })).status).toBe(201);
+    expect((await escrever(app, { ...REGRA, rota: '/aprovacoes' })).status).toBe(201);
   });
 
   it('usa um store por recurso e, com ele fora, responde 503', async () => {
@@ -82,7 +92,11 @@ describe('limite das escritas de regras e de títulos', () => {
     };
     const app = montarApp({ criar, logger: pino({ level: 'silent' }) });
     const resposta = await escrever(app, REGRA);
-    expect(nomes).toEqual(['escrita-de-regras-usuario', 'escrita-de-titulos-usuario']);
+    expect(nomes).toEqual([
+      'escrita-de-regras-usuario',
+      'escrita-de-titulos-usuario',
+      'escrita-de-aprovacoes-usuario',
+    ]);
     expect(resposta.status).toBe(503);
     expect(resposta.body).toMatchObject({ erro: { codigo: 'limite_indisponivel' } });
   });

@@ -5,7 +5,9 @@ import {
   type StatusDoVinculo,
 } from '../../modules/equipe/__tests__/cenario-de-equipe.js';
 import { banco } from '../../modules/auth/__tests__/cenario-de-auth.js';
-import { inserirRegra, porPapel } from '../../infra/db/__tests__/cenario-de-aprovacoes.js';
+import { inserirRegra, pendenteDe, porPapel } from '../../infra/db/__tests__/cenario-de-aprovacoes.js';
+import { dono, inserirPessoa } from '../../infra/db/__tests__/cenario-de-cadastros.js';
+import { inserirTitulo } from '../../infra/db/__tests__/cenario-de-titulos.js';
 import { novoUuidV7 } from '../../infra/ids/uuid-v7.js';
 import type { RotaDoContrato } from './matriz-de-acesso.js';
 
@@ -283,6 +285,28 @@ const regraDeAprovacaoDaEmpresa: FornecedorDeRecurso['criar'] = async (organizac
   };
 };
 
+/** Solicitação pendente (`/aprovacoes/{id}`) de um título aguardando aprovação da empresa dada (S5.5b). */
+const solicitacaoDaEmpresa: FornecedorDeRecurso['criar'] = async (organizacaoId) => {
+  const { usuarioId } = await criarMembro(organizacaoId, { papel: 'operador', status: 'ativo' });
+  const pessoaId = await inserirPessoa({ organizacaoId, ehFornecedor: true });
+  const status = 'aguardando_aprovacao';
+  const tituloId = await inserirTitulo({ organizacaoId, pessoaId, criadoPor: usuarioId, status });
+  const { id } = await pendenteDe(tituloId);
+  return {
+    parametros: { id },
+    retrato: async () => {
+      const { rows } = await dono.query<object>(
+        `select to_jsonb(s) as solicitacao, to_jsonb(t) as titulo,
+                (select count(*) from aprovacao_decisoes d where d.solicitacao_id = s.id) as decisoes,
+                (select count(*) from auditoria_logs a where a.entidade_id in (s.id, t.id)) as auditorias
+           from solicitacoes_aprovacao s join titulos t on t.id = s.titulo_id where s.id = $1`,
+        [id],
+      );
+      return rows;
+    },
+  };
+};
+
 export const FORNECEDORES: readonly FornecedorDeRecurso[] = [
   {
     padrao: /^PATCH \/equipe\/\{id\}$/,
@@ -402,6 +426,12 @@ export const FORNECEDORES: readonly FornecedorDeRecurso[] = [
     padrao: /^PATCH \/aprovacoes\/regras\/\{id\}$/,
     corpo: { versao: 1, nome: 'Outro nome' },
     criar: regraDeAprovacaoDaEmpresa,
+  },
+  { padrao: /^POST \/aprovacoes\/\{id\}\/aprovar$/, corpo: { versao: 1 }, criar: solicitacaoDaEmpresa },
+  {
+    padrao: /^POST \/aprovacoes\/\{id\}\/rejeitar$/,
+    corpo: { versao: 1, justificativa: 'Valor acima do contrato' },
+    criar: solicitacaoDaEmpresa,
   },
 ];
 

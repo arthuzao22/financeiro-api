@@ -5,6 +5,7 @@ import type { Container } from './container.js';
 import { rotaInexistente, tratarErros } from './middlewares/erros.js';
 import { requestId } from './middlewares/request-id.js';
 import { semCache } from './middlewares/sem-cache.js';
+import { rotasCentralDeAprovacoes } from './modules/aprovacoes/central-de-aprovacoes.routes.js';
 import { rotasRegrasDeAprovacao } from './modules/aprovacoes/regras-de-aprovacao.routes.js';
 import { rotasAuditoriaDaPlataforma } from './modules/auditoria/auditoria.routes.js';
 import { rotasArquivos } from './modules/arquivos/arquivos.routes.js';
@@ -94,13 +95,14 @@ export class App {
       .use('/centros-custo', rotasCentrosDeCusto(controllers.centrosDeCusto, middlewares));
   }
 
-  /** Títulos a pagar e a receber, agenda por parcela (S4) e regras de aprovação (S5) da empresa ativa. */
+  /** Títulos a pagar e a receber, agenda por parcela (S4) e aprovações (S5: regras antes da central) da empresa ativa. */
   private rotasDeTitulos(): Router {
     const { controllers, middlewares } = this.container;
     return Router()
       .use('/titulos', rotasTitulos(controllers.titulos, middlewares))
       .use('/parcelas', rotasParcelas(controllers.parcelas, middlewares))
-      .use('/aprovacoes/regras', rotasRegrasDeAprovacao(controllers.regrasDeAprovacao, middlewares));
+      .use('/aprovacoes/regras', rotasRegrasDeAprovacao(controllers.regrasDeAprovacao, middlewares))
+      .use('/aprovacoes', rotasCentralDeAprovacoes(controllers.centralDeAprovacoes, middlewares));
   }
 
   private controllersAuth(): ControllersAuth {

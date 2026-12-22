@@ -45,6 +45,20 @@ export async function quemEspera(pid: number): Promise<number> {
   return rows[0]?.pid ?? 0;
 }
 
+type Acao = () => Promise<Response>;
+
+/** `primeira` para na pausa, `segunda` entra na fila atrás dela; solta a pausa e espera as duas. */
+export async function emOrdem(pausa: Comando, primeira: Acao, segunda: Acao): Promise<[Response, Response]> {
+  return comPausa([pausa], async ({ pid, soltar }) => {
+    const naFrente = primeira();
+    const pidDaPrimeira = await quemEspera(pid);
+    const atras = segunda();
+    await esperarQuemEspera(pidDaPrimeira);
+    await soltar();
+    return Promise.all([naFrente, atras]);
+  });
+}
+
 export const statusDe = (resposta: Response, status: number): Response => {
   expect(resposta.status, JSON.stringify(resposta.body)).toBe(status);
   return resposta;
