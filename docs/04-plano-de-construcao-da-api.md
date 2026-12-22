@@ -601,12 +601,12 @@ Ao fechar uma parte com rotas: `contrato/openapi.json` regenerado e commitado + 
 
 | Camada | Classes |
 | --- | --- |
-| Domínio | `MotorDeAprovacao` (aplica a regra, avança nível, conclui), `SelecaoDeRegra` (valor, categoria, centro de custo, tipo; sobreposição P-10), `Nivel`, `solicitacao-aprovacao.maquina.ts`, guards `AprovadorNaoECriadorGuard` (RN-08), `AprovadorDoNivelGuard`, `NaoAprovouOutroNivelGuard` |
+| Domínio | `MotorDeAprovacao` (aplica a regra, avança nível, conclui), `SelecaoDeRegra` (valor, categoria, centro de custo, tipo; sobreposição D60 e), `Nivel`, `solicitacao-aprovacao.maquina.ts`, guards `AprovadorNaoECriadorGuard` (RN-08; e quem fez a última edição sensível, D60 d), `AprovadorDoNivelGuard`, `NaoAprovouOutroNivelGuard` |
 | `aprovacoes` | `RegrasDeAprovacaoController`, `CentralDeAprovacoesController`; `RegrasDeAprovacaoService`, `SolicitacoesService` (`abrir(tx, titulo, motivo)`, `cancelar` — chamados pelo `TitulosService`), `DecisoesService` (aprovar, rejeitar, lote); repositories de regras, níveis, solicitações e decisões; `SolicitacaoMapper` |
-| Integração com P11 | `TitulosService` passa a chamar `SolicitacoesService` ao criar (RN-09), ao editar campo sensível (RN-10/P-07) e ao cancelar |
+| Integração com P11 | `TitulosService` passa a chamar `SolicitacoesService` ao criar (RN-09), ao editar campo sensível (RN-10, D60 a, c; entrar ou sair de regra, D60 d) e ao cancelar |
 | Job | `LembrarAprovacoesJob` (diário, resumo por e-mail) |
 
-**Banco — migration 07 `aprovacoes`** (`aprovacao_decisoes` sem UPDATE/DELETE; trigger criador ≠ aprovador).
+**Banco — migration 07 `aprovacoes`** (`aprovacao_decisoes` sem UPDATE/DELETE; trigger criador e último editor sensível ≠ aprovador; trigger da transição de status do título; `docs/03` S5.2).
 **Contrato:** tag `Aprovações` — `aprovacoes.regras.*`, `aprovacoes.listarPendentes`, `aprovacoes.aprovar`, `aprovacoes.rejeitar`, `aprovacoes.aprovarEmLote`, `titulos.historicoDeAprovacao`, `titulos.reenviarAprovacao`. Erros `aprovador_e_criador`, `justificativa_obrigatoria`.
 **Testes:** critérios "Aprovações".
 

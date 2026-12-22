@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { PaginacaoSchema } from '../../../shared/validators/schemas-comuns.js';
+import { PaginacaoSchema, textoDeCadastro } from '../../../shared/validators/schemas-comuns.js';
 import { ValidadorEntrada } from '../../../shared/validators/validador-entrada.js';
 
 /** Teto técnico do texto de busca. */
@@ -23,11 +23,7 @@ export class ListarPessoasValidator extends ValidadorEntrada<EntradaListarPessoa
   protected readonly schema = z
     .object({
       ...PaginacaoSchema.shape,
-      busca: z
-        .string()
-        .trim()
-        .min(1)
-        .max(TAMANHO_MAXIMO_BUSCA)
+      busca: textoDeCadastro(TAMANHO_MAXIMO_BUSCA)
         .optional()
         .describe('Parte do nome, do nome fantasia ou do documento (com ou sem máscara)'),
       papel: z.enum(PAPEIS_DA_PESSOA).optional().describe('Quem é cliente e fornecedor aparece nos dois'),

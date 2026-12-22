@@ -6,7 +6,12 @@ import {
   type TipoDoTitulo,
 } from '../../../domain/titulos/titulo.maquina.js';
 import type { Competencia } from '../../../domain/valores/competencia.js';
-import { CompetenciaSchema, DataSchema, UuidSchema } from '../../../shared/validators/schemas-comuns.js';
+import {
+  CompetenciaSchema,
+  DataSchema,
+  textoDeCadastro,
+  UuidSchema,
+} from '../../../shared/validators/schemas-comuns.js';
 
 /** Teto técnico do texto de busca. */
 const TAMANHO_MAXIMO_BUSCA = 100;
@@ -68,11 +73,7 @@ export const CamposDoFiltroDeTitulos = {
   pessoaId: UuidSchema.optional(),
   categoriaId: UuidSchema.optional().describe('Alguma linha do rateio nesta categoria (sem as filhas)'),
   centroDeCustoId: UuidSchema.optional().describe('Alguma linha do rateio neste centro de custo'),
-  busca: z
-    .string()
-    .trim()
-    .min(1)
-    .max(TAMANHO_MAXIMO_BUSCA)
+  busca: textoDeCadastro(TAMANHO_MAXIMO_BUSCA)
     .optional()
     .describe('Parte da descrição, do número do documento ou do nome (ou nome fantasia) da pessoa'),
 };

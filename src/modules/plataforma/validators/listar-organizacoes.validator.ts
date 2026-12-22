@@ -3,7 +3,7 @@ import {
   STATUS_DA_ORGANIZACAO,
   type StatusDaOrganizacao,
 } from '../../../domain/organizacoes/maquina-da-organizacao.js';
-import { PaginacaoSchema } from '../../../shared/validators/schemas-comuns.js';
+import { PaginacaoSchema, textoDeCadastro } from '../../../shared/validators/schemas-comuns.js';
 import { ValidadorEntrada } from '../../../shared/validators/validador-entrada.js';
 
 /** Teto técnico do texto de busca. */
@@ -23,11 +23,7 @@ export class ListarOrganizacoesValidator extends ValidadorEntrada<EntradaListarO
     .object({
       ...PaginacaoSchema.shape,
       status: z.enum(STATUS_DA_ORGANIZACAO).optional(),
-      busca: z
-        .string()
-        .trim()
-        .min(1)
-        .max(TAMANHO_MAXIMO_BUSCA)
+      busca: textoDeCadastro(TAMANHO_MAXIMO_BUSCA)
         .optional()
         .describe('Parte da razão social, do nome fantasia ou do documento'),
     })

@@ -46,16 +46,21 @@ describe('UuidSchema', () => {
 });
 
 describe('DataSchema', () => {
-  it.each(['2024-02-29', '2026-01-31', '2026-12-31'])('aceita %s', (data) => {
+  it.each(['2024-02-29', '2026-01-31', '2026-12-31', '0001-01-01', '9999-12-31'])('aceita %s', (data) => {
     expect(DataSchema.parse(data)).toBe(data);
   });
 
-  it.each(['2026-02-29', '2026-13-01', '2026-04-31', '2026-1-1', '2026-01-01T00:00:00Z', '01/02/2026'])(
-    'recusa %s',
-    (data) => {
-      expect(aceita(DataSchema, data)).toBe(false);
-    },
-  );
+  it.each([
+    '0000-01-01',
+    '2026-02-29',
+    '2026-13-01',
+    '2026-04-31',
+    '2026-1-1',
+    '2026-01-01T00:00:00Z',
+    '01/02/2026',
+  ])('recusa %s', (data) => {
+    expect(aceita(DataSchema, data)).toBe(false);
+  });
 });
 
 describe('PeriodoSchema', () => {

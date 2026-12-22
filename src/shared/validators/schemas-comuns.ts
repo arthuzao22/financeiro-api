@@ -31,8 +31,13 @@ const TAMANHO_MAXIMO_DOCUMENTO = 18;
  */
 export const UuidSchema = z.uuid().toLowerCase();
 
-/** Data de calendário sem hora (`YYYY-MM-DD`), conferindo mês, dia e ano bissexto. Fica como texto. */
-export const DataSchema = z.iso.date();
+/**
+ * Data de calendário sem hora (`YYYY-MM-DD`), conferindo mês, dia e ano bissexto. Fica como texto.
+ * O ano 0000 passa no formato ISO, mas não existe no domínio nem no banco.
+ */
+export const DataSchema = z.iso
+  .date({ abort: true })
+  .refine((valor) => DataDeNegocio.ehValida(valor), 'Data inválida (ano de 1 a 9999)');
 
 /**
  * Valor monetário na entrada (RN-06): só string decimal sem sinal, com ponto e até 2 casas
