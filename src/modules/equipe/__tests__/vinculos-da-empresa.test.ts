@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Ator } from '../../../domain/permissoes/ator.js';
 import { ModulosAtivos } from '../../../domain/permissoes/modulos-ativos.js';
-import { txInerte } from '../../aprovacoes/__tests__/tx-inerte.js';
+import { txInerte } from '../../../infra/db/__tests__/tx-inerte.js';
 import {
   VinculosDaEmpresaRepository,
   type VinculoDaEmpresa,

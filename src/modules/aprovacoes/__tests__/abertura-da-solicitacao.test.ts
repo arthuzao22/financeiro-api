@@ -8,7 +8,7 @@ import type { RegraGravada } from '../repositories/regras-de-aprovacao.repositor
 import { SolicitacoesRepository, type NovaSolicitacao } from '../repositories/solicitacoes.repository.js';
 import { retratoDaSolicitacao } from '../services/retrato-da-solicitacao.js';
 import { SolicitacoesService } from '../services/solicitacoes.service.js';
-import { txInerte } from './tx-inerte.js';
+import { txInerte } from '../../../infra/db/__tests__/tx-inerte.js';
 
 const REGRA: RegraGravada = {
   id: 'regra',

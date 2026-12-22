@@ -3,7 +3,7 @@ import { ResolvedorDeAssinatura } from '../../../domain/assinaturas/resolvedor-d
 import { Vigencia } from '../../../domain/assinaturas/vigencia.js';
 import { Dinheiro } from '../../../domain/valores/dinheiro.js';
 import { Banco } from '../../../infra/db/banco.js';
-import { txInerte } from '../../aprovacoes/__tests__/tx-inerte.js';
+import { txInerte } from '../../../infra/db/__tests__/tx-inerte.js';
 import { AprovacoesPendentesRepository } from '../repositories/aprovacoes-pendentes.repository.js';
 import {
   AssinaturasDaEmpresaRepository,

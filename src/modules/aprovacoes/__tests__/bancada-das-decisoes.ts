@@ -26,7 +26,7 @@ import { DecisoesRepository, type NovaDecisao } from '../repositories/decisoes.r
 import { SolicitacoesRepository } from '../repositories/solicitacoes.repository.js';
 import { TituloEmAprovacaoRepository } from '../repositories/titulo-em-aprovacao.repository.js';
 import { DecisoesService } from '../services/decisoes.service.js';
-import { txInerte } from './tx-inerte.js';
+import { txInerte } from '../../../infra/db/__tests__/tx-inerte.js';
 
 /**
  * O `DecisoesService` com motor, máquinas, executor e vínculos reais e só os repositórios falsos, em

@@ -25185,6 +25185,727 @@
         }
       }
     },
+    "/aprovacoes": {
+      "get": {
+        "operationId": "aprovacoes.listarPendentes",
+        "tags": [
+          "Aprovações"
+        ],
+        "summary": "Solicitações que quem está logado pode decidir agora, da mais antiga para a mais nova, por cursor. Ficam de fora as de título que a pessoa criou ou em que fez edição sensível, as de nível em que ela não é aprovadora e as que ela já decidiu. Filtros combinados com E. O id e a versao são da solicitação: vão em aprovar e rejeitar. Basta titulos.aprovar: descrição, fornecedor e valor aparecem mesmo sem titulos.ver.",
+        "security": [
+          {
+            "cookieSessao": []
+          }
+        ],
+        "x-permissao": "titulos.aprovar",
+        "x-modulo": "aprovacoes",
+        "x-regras": [
+          "RN-06",
+          "RN-08",
+          "RN-09"
+        ],
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "limite",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            }
+          },
+          {
+            "name": "pessoaId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "Fornecedor do título",
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "vencimentoAte",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "Alguma parcela não cancelada vence até esta data (inclusive)",
+              "type": "string",
+              "format": "date",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+            }
+          },
+          {
+            "name": "valorMinimo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "Total do título a partir deste valor (inclusive)",
+              "type": "string",
+              "pattern": "^(0|[1-9]\\d{0,12})(\\.\\d{1,2})?$"
+            }
+          },
+          {
+            "name": "valorMaximo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "Total do título até este valor (inclusive)",
+              "type": "string",
+              "pattern": "^(0|[1-9]\\d{0,12})(\\.\\d{1,2})?$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados",
+                    "meta"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                            "description": "Da solicitação: é o :id de aprovar e rejeitar"
+                          },
+                          "versao": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991,
+                            "description": "Enviada de volta em aprovar e rejeitar (trava otimista)"
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "pendente",
+                              "aprovada",
+                              "rejeitada",
+                              "cancelada",
+                              "substituida",
+                              "dispensada"
+                            ]
+                          },
+                          "motivo": {
+                            "type": "string",
+                            "enum": [
+                              "criacao",
+                              "alteracao",
+                              "reenvio",
+                              "reaplicacao"
+                            ],
+                            "description": "Por que a solicitação abriu"
+                          },
+                          "regra": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "nome": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "nome"
+                            ],
+                            "additionalProperties": false,
+                            "description": "A regra como era ao abrir a solicitação"
+                          },
+                          "nivelAtual": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991,
+                            "description": "Nível em decisão, a partir de 1"
+                          },
+                          "quantidadeDeNiveis": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "abertaEm": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          },
+                          "titulo": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "descricao": {
+                                "type": "string"
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "aguardando_aprovacao",
+                                  "aberto",
+                                  "rejeitado",
+                                  "liquidado",
+                                  "cancelado"
+                                ]
+                              },
+                              "pessoa": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  },
+                                  "nome": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "nome"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "valorTotal": {
+                                "type": "string",
+                                "description": "String decimal; soma das parcelas não canceladas"
+                              },
+                              "primeiroVencimento": {
+                                "type": "string",
+                                "format": "date",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                                "description": "O menor entre as parcelas não canceladas"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "descricao",
+                              "status",
+                              "pessoa",
+                              "valorTotal",
+                              "primeiroVencimento"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "acoesPermitidas": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "aprovar",
+                                "rejeitar"
+                              ]
+                            },
+                            "description": "As duas se quem lê pode decidir agora (titulos.aprovar e a segregação da RN-08); senão, vazia"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "versao",
+                          "status",
+                          "motivo",
+                          "regra",
+                          "nivelAtual",
+                          "quantidadeDeNiveis",
+                          "abertaEm",
+                          "titulo",
+                          "acoesPermitidas"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "meta": {
+                      "type": "object",
+                      "required": [
+                        "proximoCursor"
+                      ],
+                      "properties": {
+                        "proximoCursor": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "Repasse em ?cursor= para a próxima página"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos (validacao, json_invalido). Códigos desta rota: validacao, cursor_invalido",
+            "x-codigos": [
+              "validacao",
+              "cursor_invalido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou sessão expirada (nao_autenticado). Códigos desta rota: nao_autenticado, sessao_invalida",
+            "x-codigos": [
+              "nao_autenticado",
+              "sessao_invalida"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão (sem_permissao, csrf_invalido, sem_organizacao_ativa, modulo_inativo e códigos específicos). Códigos desta rota: sem_organizacao_ativa, sem_permissao, modulo_inativo",
+            "x-codigos": [
+              "sem_organizacao_ativa",
+              "sem_permissao",
+              "modulo_inativo"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas (limite_excedido). Códigos desta rota: limite_excedido",
+            "x-codigos": [
+              "limite_excedido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro interno (erro_interno); o detalhe fica no log com o requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/titulos/{id}/aprovacoes": {
+      "get": {
+        "operationId": "titulos.historicoDeAprovacao",
+        "tags": [
+          "Aprovações"
+        ],
+        "summary": "Histórico de aprovação do título (:id é o do título): todas as solicitações, da última para a primeira, com a regra e os níveis como eram ao abrir e as decisões. Sem paginação; vazio se nunca precisou de aprovação. Continua visível com o módulo aprovacoes desligado; nesse caso acoesPermitidas vem vazia.",
+        "security": [
+          {
+            "cookieSessao": []
+          }
+        ],
+        "x-permissao": "titulos.ver",
+        "x-modulo": "contas_a_pagar",
+        "x-regras": [
+          "RN-08",
+          "RN-12"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                            "description": "Da solicitação: é o :id de aprovar e rejeitar"
+                          },
+                          "versao": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991,
+                            "description": "Da solicitação"
+                          },
+                          "numero": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991,
+                            "description": "1 na primeira solicitação do título"
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "pendente",
+                              "aprovada",
+                              "rejeitada",
+                              "cancelada",
+                              "substituida",
+                              "dispensada"
+                            ]
+                          },
+                          "motivo": {
+                            "type": "string",
+                            "enum": [
+                              "criacao",
+                              "alteracao",
+                              "reenvio",
+                              "reaplicacao"
+                            ],
+                            "description": "Por que a solicitação abriu"
+                          },
+                          "regra": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  },
+                                  "nome": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "nome"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "A regra como era ao abrir; null na dispensa em que nenhuma regra se aplicava"
+                          },
+                          "nivelAtual": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "Onde está ou parou; null sem regra"
+                          },
+                          "niveis": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "ordem": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991,
+                                  "description": "1..n"
+                                },
+                                "aprovacoesMinimas": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "papel": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "admin_empresa",
+                                        "financeiro",
+                                        "aprovador",
+                                        "operador",
+                                        "leitura"
+                                      ]
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "null quando o nível é por pessoas"
+                                },
+                                "usuarios": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "id": {
+                                        "type": "string",
+                                        "format": "uuid",
+                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                      },
+                                      "nome": {
+                                        "description": "null quando a empresa não enxerga a pessoa (só convidada)",
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "id",
+                                      "nome"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "description": "Vazia quando o nível é por papel"
+                                }
+                              },
+                              "required": [
+                                "ordem",
+                                "aprovacoesMinimas",
+                                "papel",
+                                "usuarios"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "description": "Da regra como era ao abrir; vazia sem regra"
+                          },
+                          "decisoes": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "nivel": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991,
+                                  "description": "Nível em que a decisão contou"
+                                },
+                                "pessoa": {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string",
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    },
+                                    "nome": {
+                                      "description": "null quando a empresa não enxerga a pessoa (só convidada)",
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "nome"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "decisao": {
+                                  "type": "string",
+                                  "enum": [
+                                    "aprovar",
+                                    "rejeitar"
+                                  ]
+                                },
+                                "justificativa": {
+                                  "description": "null na aprovação",
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "decididaEm": {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                }
+                              },
+                              "required": [
+                                "nivel",
+                                "pessoa",
+                                "decisao",
+                                "justificativa",
+                                "decididaEm"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "description": "Na ordem em que saíram"
+                          },
+                          "abertaEm": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          },
+                          "acoesPermitidas": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "aprovar",
+                                "rejeitar"
+                              ]
+                            },
+                            "description": "Só na pendente, e só se quem lê pode decidir agora (titulos.aprovar, módulo e RN-08)"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "versao",
+                          "numero",
+                          "status",
+                          "motivo",
+                          "regra",
+                          "nivelAtual",
+                          "niveis",
+                          "decisoes",
+                          "abertaEm",
+                          "acoesPermitidas"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos (validacao, json_invalido). Códigos desta rota: validacao",
+            "x-codigos": [
+              "validacao"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou sessão expirada (nao_autenticado). Códigos desta rota: nao_autenticado, sessao_invalida",
+            "x-codigos": [
+              "nao_autenticado",
+              "sessao_invalida"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão (sem_permissao, csrf_invalido, sem_organizacao_ativa, modulo_inativo e códigos específicos). Códigos desta rota: sem_organizacao_ativa, sem_permissao",
+            "x-codigos": [
+              "sem_organizacao_ativa",
+              "sem_permissao"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado, ou de outra empresa (nao_encontrado). Códigos desta rota: nao_encontrado",
+            "x-codigos": [
+              "nao_encontrado"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas (limite_excedido). Códigos desta rota: limite_excedido",
+            "x-codigos": [
+              "limite_excedido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro interno (erro_interno); o detalhe fica no log com o requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/aprovacoes/{id}/aprovar": {
       "post": {
         "operationId": "aprovacoes.aprovar",

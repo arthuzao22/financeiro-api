@@ -4,7 +4,7 @@ import { Encerramento } from '../../../domain/assinaturas/encerramento.js';
 import { NovaVigencia } from '../../../domain/assinaturas/nova-vigencia.js';
 import { Auditor } from '../../../infra/auditoria/auditor.js';
 import { Banco } from '../../../infra/db/banco.js';
-import { txInerte } from '../../aprovacoes/__tests__/tx-inerte.js';
+import { txInerte } from '../../../infra/db/__tests__/tx-inerte.js';
 import { AssinaturaDaPlataformaMapper } from '../mappers/assinatura-da-plataforma.mapper.js';
 import { AssinaturasDaPlataformaRepository } from '../repositories/assinaturas-da-plataforma.repository.js';
 import { AssinaturasDaPlataformaService } from '../services/assinaturas-da-plataforma.service.js';

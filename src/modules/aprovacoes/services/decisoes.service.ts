@@ -1,10 +1,5 @@
-import { montarNiveis } from '../../../domain/aprovacoes/montar-niveis.js';
 import type { MotorDeAprovacao } from '../../../domain/aprovacoes/motor-de-aprovacao.js';
 import { maquinaDaSolicitacaoDeAprovacao } from '../../../domain/aprovacoes/solicitacao-aprovacao.maquina.js';
-import type {
-  DecisaoRegistrada,
-  SolicitacaoEmDecisao,
-} from '../../../domain/aprovacoes/solicitacao-em-decisao.js';
 import type { Ator } from '../../../domain/permissoes/ator.js';
 import { maquinaDoTitulo } from '../../../domain/titulos/titulo.maquina.js';
 import type { Banco, Tx } from '../../../infra/db/banco.js';
@@ -27,7 +22,6 @@ import type {
 } from '../mappers/solicitacao-de-aprovacao.mapper.js';
 import type { DecisoesRepository } from '../repositories/decisoes.repository.js';
 import type {
-  AlcadaDaSolicitacao,
   ChaveDaSolicitacao,
   SolicitacaoLida,
   SolicitacoesRepository,
@@ -44,8 +38,7 @@ import {
   type DecisaoPretendida,
   type PassoDaDecisao,
 } from './decisao-pretendida.js';
-
-const PERMISSAO_DE_APROVAR = 'titulos.aprovar';
+import { alcadaDe, emDecisao, PERMISSAO_DE_APROVAR, type Situacao } from './situacao-da-solicitacao.js';
 
 export interface DependenciasDasDecisoes {
   readonly banco: Banco;
@@ -68,35 +61,15 @@ export interface PedidoDeDecisao<E> {
 }
 
 /** Tudo lido depois das travas. */
-interface Situacao {
-  readonly solicitacao: SolicitacaoLida;
+interface SituacaoTravada extends Situacao {
   readonly titulo: TituloEmAprovacao;
-  readonly decisoes: readonly DecisaoRegistrada[];
 }
 
 /** A decisão já aceita: só falta gravar. */
 interface DecisaoAceita {
-  readonly situacao: Situacao;
+  readonly situacao: SituacaoTravada;
   readonly aprovador: PessoaDaEmpresa;
   readonly passo: PassoDaDecisao;
-}
-
-/** A pendente sempre tem retrato e nível (CHECK do banco): sem eles é defeito nosso. */
-function alcadaDe({ alcada }: SolicitacaoLida): AlcadaDaSolicitacao {
-  if (alcada === null) throw new Error('Solicitação de aprovação sem o retrato da regra.');
-  return alcada;
-}
-
-function emDecisao({ solicitacao, titulo, decisoes }: Situacao): SolicitacaoEmDecisao {
-  const { niveis, nivelAtual } = alcadaDe(solicitacao);
-  return {
-    status: solicitacao.status,
-    nivelAtual,
-    niveis: montarNiveis(niveis),
-    decisoes,
-    criadorId: titulo.criadorId,
-    editoresSensiveisIds: titulo.editoresSensiveisIds,
-  };
 }
 
 function exigirEmAberto({ versao, status }: SolicitacaoLida, pretendida: DecisaoPretendida): void {
@@ -155,7 +128,7 @@ export class DecisoesService {
     await this.deps.solicitacoes.travar(tx, chave);
   }
 
-  private async ler(tx: Tx, chave: ChaveDaSolicitacao): Promise<Situacao> {
+  private async ler(tx: Tx, chave: ChaveDaSolicitacao): Promise<SituacaoTravada> {
     const solicitacao = await this.deps.solicitacoes.obter(tx, chave);
     if (solicitacao === null) throw new Error('Solicitação travada não encontrada na mesma transação.');
     const { tituloId } = solicitacao;
@@ -165,7 +138,7 @@ export class DecisoesService {
 
   /** Só confere, sem gravar: o passo a dar ou a recusa. */
   private avaliar(
-    situacao: Situacao,
+    situacao: SituacaoTravada,
     pessoa: PessoaDaEmpresa | null,
     pretendida: DecisaoPretendida,
   ): DecisaoAceita {

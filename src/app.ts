@@ -5,7 +5,10 @@ import type { Container } from './container.js';
 import { rotaInexistente, tratarErros } from './middlewares/erros.js';
 import { requestId } from './middlewares/request-id.js';
 import { semCache } from './middlewares/sem-cache.js';
-import { rotasCentralDeAprovacoes } from './modules/aprovacoes/central-de-aprovacoes.routes.js';
+import {
+  rotasCentralDeAprovacoes,
+  rotasHistoricoDeAprovacao,
+} from './modules/aprovacoes/central-de-aprovacoes.routes.js';
 import { rotasRegrasDeAprovacao } from './modules/aprovacoes/regras-de-aprovacao.routes.js';
 import { rotasAuditoriaDaPlataforma } from './modules/auditoria/auditoria.routes.js';
 import { rotasArquivos } from './modules/arquivos/arquivos.routes.js';
@@ -100,6 +103,7 @@ export class App {
     const { controllers, middlewares } = this.container;
     return Router()
       .use('/titulos', rotasTitulos(controllers.titulos, middlewares))
+      .use('/titulos', rotasHistoricoDeAprovacao(controllers.centralDeAprovacoes, middlewares))
       .use('/parcelas', rotasParcelas(controllers.parcelas, middlewares))
       .use('/aprovacoes/regras', rotasRegrasDeAprovacao(controllers.regrasDeAprovacao, middlewares))
       .use('/aprovacoes', rotasCentralDeAprovacoes(controllers.centralDeAprovacoes, middlewares));

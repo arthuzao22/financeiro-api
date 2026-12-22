@@ -13,7 +13,7 @@ import {
   type SituacaoNaAlcada,
   type TituloNaAlcada,
 } from '../services/alcada.service.js';
-import { txInerte } from './tx-inerte.js';
+import { txInerte } from '../../../infra/db/__tests__/tx-inerte.js';
 
 const regra = (dados: Partial<RegraGravada> = {}): RegraGravada => ({
   id: 'regra-1',

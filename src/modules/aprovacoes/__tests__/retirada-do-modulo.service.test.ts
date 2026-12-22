@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { EmpresaComPendentes } from '../repositories/titulos-aguardando.repository.js';
 import { RetiradaDoModuloService } from '../services/retirada-do-modulo.service.js';
-import { txInerte } from './tx-inerte.js';
+import { txInerte } from '../../../infra/db/__tests__/tx-inerte.js';
 
 const ESCOPO = { tipo: 'plano', id: 'plano' } as const;
 

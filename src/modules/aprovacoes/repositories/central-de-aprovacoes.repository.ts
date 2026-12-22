@@ -1,0 +1,175 @@
+import { z } from 'zod';
+import type { Aprovador } from '../../../domain/aprovacoes/nivel.js';
+import type { DecisaoRegistrada } from '../../../domain/aprovacoes/solicitacao-em-decisao.js';
+import type { Tx } from '../../../infra/db/banco.js';
+import { Prisma } from '../../../infra/db/generated/client.js';
+import type { FiltrosDasPendentes } from '../validators/listar-aprovacoes.validator.js';
+import {
+  LinhaDaSolicitacao,
+  solicitacaoDe,
+  type SolicitacaoLida,
+  type TituloDaSolicitacao,
+} from './solicitacoes.repository.js';
+import {
+  LinhaDoResumo,
+  PRIMEIRO_VENCIMENTO,
+  resumoDe,
+  type ResumoDoTituloEmAprovacao,
+  type TituloEmAprovacao,
+} from './titulo-em-aprovacao.repository.js';
+
+/** A última linha da página anterior; `abertaEm` em texto, com os microssegundos do banco. */
+export interface PosicaoNaCentral {
+  readonly abertaEm: string;
+  readonly id: string;
+}
+
+export interface ConsultaDePendentes {
+  readonly organizacaoId: string;
+  readonly leitor: Aprovador;
+  readonly filtros: FiltrosDasPendentes;
+  readonly quantos: number;
+  readonly apos: PosicaoNaCentral | null;
+}
+
+export interface PendenteLida {
+  readonly solicitacao: SolicitacaoLida;
+  readonly decisoes: readonly DecisaoRegistrada[];
+  readonly titulo: Pick<TituloEmAprovacao, 'criadorId' | 'editoresSensiveisIds'>;
+  readonly resumo: ResumoDoTituloEmAprovacao;
+  readonly posicao: PosicaoNaCentral;
+}
+
+export interface DecisaoDoHistorico extends DecisaoRegistrada {
+  readonly justificativa: string | null;
+  readonly decididaEm: string;
+}
+
+export interface SolicitacaoDoHistorico {
+  readonly numero: number;
+  readonly solicitacao: SolicitacaoLida;
+  readonly decisoes: readonly DecisaoDoHistorico[];
+}
+
+const LinhaDaDecisao = z.object({
+  nivel: z.number().int(),
+  usuarioId: z.uuid(),
+  decisao: z.enum(['aprovar', 'rejeitar']),
+});
+const LinhasPendentes = z.array(
+  LinhaDaSolicitacao.extend({
+    aberta_em_texto: z.string(),
+    criado_por: z.uuid(),
+    editores_sensiveis: z.array(z.uuid()),
+    decisoes: z.array(LinhaDaDecisao),
+    titulo: LinhaDoResumo,
+  }),
+);
+const LinhasDoHistorico = z.array(
+  LinhaDaSolicitacao.extend({
+    numero: z.number().int(),
+    decisoes: z.array(
+      LinhaDaDecisao.extend({ justificativa: z.string().nullable(), decididaEm: z.iso.datetime() }),
+    ),
+  }),
+);
+
+const NADA = Prisma.empty;
+
+/**
+ * As mesmas recusas do `MotorDeAprovacao` (RN-08, D61 d, D64 n), em SQL para a paginação não furar:
+ * criador, editor, nível atual pelo papel ou pela pessoa, e quem já decidiu. Mudou um guard, mude aqui.
+ */
+function quePodeDecidir({ usuarioId, papel }: Aprovador): Prisma.Sql {
+  const nivel = Prisma.sql`(s.regra_snapshot -> 'niveis' -> (s.nivel_atual - 1))`;
+  return Prisma.sql`t.criado_por <> ${usuarioId}::uuid
+    AND NOT (${usuarioId}::uuid = ANY(t.editores_sensiveis))
+    AND (${nivel} ->> 'papel' = ${papel} OR ${nivel} -> 'usuarioIds' @> to_jsonb(${usuarioId}::text))
+    AND NOT EXISTS (SELECT 1 FROM aprovacao_decisoes m
+                     WHERE m.organizacao_id = s.organizacao_id AND m.solicitacao_id = s.id
+                       AND m.usuario_id = ${usuarioId}::uuid)`;
+}
+
+function porValor({ valorMinimo: de, valorMaximo: ate }: FiltrosDasPendentes): Prisma.Sql {
+  const desde = de === undefined ? NADA : Prisma.sql`AND t.valor_total >= ${de.paraDecimal()}::numeric`;
+  const ateQuanto = ate === undefined ? NADA : Prisma.sql`AND t.valor_total <= ${ate.paraDecimal()}::numeric`;
+  return Prisma.sql`${desde} ${ateQuanto}`;
+}
+
+function filtrosDe(filtros: FiltrosDasPendentes): Prisma.Sql {
+  const { pessoaId, vencimentoAte } = filtros;
+  const pessoa = pessoaId === undefined ? NADA : Prisma.sql`AND t.pessoa_id = ${pessoaId}::uuid`;
+  const vencimento =
+    vencimentoAte === undefined
+      ? NADA
+      : Prisma.sql`AND EXISTS (SELECT 1 FROM parcelas pv
+          WHERE pv.organizacao_id = t.organizacao_id AND pv.titulo_id = t.id
+            AND pv.status <> 'cancelada' AND pv.vencimento <= ${vencimentoAte}::date)`;
+  return Prisma.sql`${pessoa} ${vencimento} ${porValor(filtros)}`;
+}
+
+function depoisDe(apos: PosicaoNaCentral | null): Prisma.Sql {
+  if (apos === null) return NADA;
+  return Prisma.sql`AND (s.created_at, s.id) > (${apos.abertaEm}::timestamptz, ${apos.id}::uuid)`;
+}
+
+/**
+ * Leituras da central (S5.5c), na empresa ativa (`comTenant`). Cada uma num comando só: solicitação,
+ * título e decisões são do mesmo instante.
+ */
+export class CentralDeAprovacoesRepository {
+  /** Mais antiga primeiro; os índices parciais das pendentes limitam a varredura às da empresa. */
+  async pendentes(tx: Tx, consulta: ConsultaDePendentes): Promise<PendenteLida[]> {
+    const { organizacaoId, leitor, filtros, quantos, apos } = consulta;
+    const linhas = await tx.$queryRaw<unknown[]>`
+      SELECT s.id, s.versao, s.titulo_id, s.status, s.motivo, s.created_at, s.nivel_atual, s.regra_snapshot,
+             to_char(s.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS aberta_em_texto,
+             t.criado_por, t.editores_sensiveis,
+             (SELECT coalesce(jsonb_agg(jsonb_build_object('nivel', d.nivel, 'usuarioId', d.usuario_id,
+                                                           'decisao', d.decisao)), '[]'::jsonb)
+                FROM aprovacao_decisoes d
+               WHERE d.organizacao_id = s.organizacao_id AND d.solicitacao_id = s.id) AS decisoes,
+             jsonb_build_object('id', t.id, 'descricao', t.descricao, 'status', t.status,
+                                'pessoa_id', p.id, 'pessoa_nome', p.nome,
+                                'valor_total', t.valor_total::text,
+                                'primeiro_vencimento', ${PRIMEIRO_VENCIMENTO}) AS titulo
+        FROM solicitacoes_aprovacao s
+        JOIN titulos t ON t.organizacao_id = s.organizacao_id AND t.id = s.titulo_id
+        JOIN pessoas p ON p.organizacao_id = t.organizacao_id AND p.id = t.pessoa_id
+       WHERE s.organizacao_id = ${organizacaoId}::uuid AND s.status = 'pendente'
+         AND t.status = 'aguardando_aprovacao' AND ${quePodeDecidir(leitor)}
+         ${filtrosDe(filtros)} ${depoisDe(apos)}
+       ORDER BY s.created_at, s.id
+       LIMIT ${quantos}`;
+    return LinhasPendentes.parse(linhas).map((linha) => ({
+      solicitacao: solicitacaoDe(linha),
+      decisoes: linha.decisoes,
+      titulo: { criadorId: linha.criado_por, editoresSensiveisIds: linha.editores_sensiveis },
+      resumo: resumoDe(linha.titulo),
+      posicao: { abertaEm: linha.aberta_em_texto, id: linha.id },
+    }));
+  }
+
+  /** Todas as solicitações do título, da última para a primeira, com as decisões na ordem em que saíram. */
+  async historico(tx: Tx, titulo: TituloDaSolicitacao): Promise<SolicitacaoDoHistorico[]> {
+    const linhas = await tx.$queryRaw<unknown[]>`
+      SELECT s.id, s.versao, s.titulo_id, s.status, s.motivo, s.created_at, s.nivel_atual, s.regra_snapshot,
+             s.numero,
+             (SELECT coalesce(jsonb_agg(jsonb_build_object(
+                        'nivel', d.nivel, 'usuarioId', d.usuario_id, 'decisao', d.decisao,
+                        'justificativa', d.justificativa,
+                        'decididaEm', to_char(d.created_at AT TIME ZONE 'UTC',
+                                              'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'))
+                        ORDER BY d.created_at, d.id), '[]'::jsonb)
+                FROM aprovacao_decisoes d
+               WHERE d.organizacao_id = s.organizacao_id AND d.solicitacao_id = s.id) AS decisoes
+        FROM solicitacoes_aprovacao s
+       WHERE s.organizacao_id = ${titulo.organizacaoId}::uuid AND s.titulo_id = ${titulo.tituloId}::uuid
+       ORDER BY s.numero DESC`;
+    return LinhasDoHistorico.parse(linhas).map((linha) => ({
+      numero: linha.numero,
+      solicitacao: solicitacaoDe(linha),
+      decisoes: linha.decisoes,
+    }));
+  }
+}

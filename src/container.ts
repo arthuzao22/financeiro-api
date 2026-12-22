@@ -91,7 +91,7 @@ export interface Container extends Base {
     readonly parcelas: ParcelasController;
     /** Regras de aprovação da empresa ativa (S5.3). */
     readonly regrasDeAprovacao: RegrasDeAprovacaoController;
-    /** Aprovar e rejeitar títulos da empresa ativa (S5.5b). */
+    /** Pendentes, histórico, aprovar e rejeitar títulos da empresa ativa (S5.5b, S5.5c). */
     readonly centralDeAprovacoes: CentralDeAprovacoesController;
   };
   readonly middlewares: MiddlewaresContainer;

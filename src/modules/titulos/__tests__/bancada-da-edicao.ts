@@ -11,7 +11,7 @@ import { EstadoRepository } from '../../../infra/transicoes/estado.repository.js
 import { ExecutorDeTransicao } from '../../../infra/transicoes/executor-de-transicao.js';
 import { TABELAS_COM_ESTADO } from '../../../infra/transicoes/tabelas-com-estado.js';
 import { ConjuntoDeRegras } from '../../../shared/validators/conjunto-de-regras.js';
-import { txInerte } from '../../aprovacoes/__tests__/tx-inerte.js';
+import { txInerte } from '../../../infra/db/__tests__/tx-inerte.js';
 import type { RegraGravada } from '../../aprovacoes/repositories/regras-de-aprovacao.repository.js';
 import { SolicitacoesRepository } from '../../aprovacoes/repositories/solicitacoes.repository.js';
 import type { ConsultaDaAlcada, ResultadoDaAlcada } from '../../aprovacoes/services/alcada.service.js';

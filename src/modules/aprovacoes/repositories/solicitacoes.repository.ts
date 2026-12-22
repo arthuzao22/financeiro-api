@@ -69,24 +69,35 @@ const RetratoGravado = z.object({
     }),
   ),
 });
-const LinhasDaSolicitacao = z.array(
-  z.object({
-    id: z.uuid(),
-    versao: z.number().int(),
-    titulo_id: z.uuid(),
-    status: z.enum(STATUS_DA_SOLICITACAO),
-    motivo: z.enum(MOTIVOS_DA_ABERTURA),
-    created_at: z.date(),
-    nivel_atual: z.number().int().nullable(),
-    regra_snapshot: RetratoGravado.nullable(),
-  }),
-);
-type LinhaDaSolicitacao = z.infer<typeof LinhasDaSolicitacao>[number];
+/** As colunas que viram `SolicitacaoLida`; outras consultas do módulo acrescentam as delas. */
+export const LinhaDaSolicitacao = z.object({
+  id: z.uuid(),
+  versao: z.number().int(),
+  titulo_id: z.uuid(),
+  status: z.enum(STATUS_DA_SOLICITACAO),
+  motivo: z.enum(MOTIVOS_DA_ABERTURA),
+  created_at: z.date(),
+  nivel_atual: z.number().int().nullable(),
+  regra_snapshot: RetratoGravado.nullable(),
+});
+type LinhaDaSolicitacao = z.infer<typeof LinhaDaSolicitacao>;
 
 function alcadaDe({ regra_snapshot, nivel_atual }: LinhaDaSolicitacao): AlcadaDaSolicitacao | null {
   if (regra_snapshot === null || nivel_atual === null) return null;
   const { id, nome, niveis } = regra_snapshot;
   return { regra: { id, nome }, niveis, nivelAtual: nivel_atual };
+}
+
+export function solicitacaoDe(linha: LinhaDaSolicitacao): SolicitacaoLida {
+  return {
+    id: linha.id,
+    versao: linha.versao,
+    tituloId: linha.titulo_id,
+    status: linha.status,
+    motivo: linha.motivo,
+    abertaEm: linha.created_at,
+    alcada: alcadaDe(linha),
+  };
 }
 
 const LinhasDoDono = z.array(z.object({ titulo_id: z.uuid() }));
@@ -164,9 +175,7 @@ export class SolicitacoesRepository {
       SELECT id, versao, titulo_id, status, motivo, created_at, nivel_atual, regra_snapshot
         FROM solicitacoes_aprovacao
        WHERE organizacao_id = ${organizacaoId}::uuid AND id = ${id}::uuid`;
-    const [linha] = LinhasDaSolicitacao.parse(linhas);
-    if (linha === undefined) return null;
-    const { versao, titulo_id: tituloId, status, motivo, created_at: abertaEm } = linha;
-    return { id: linha.id, versao, tituloId, status, motivo, abertaEm, alcada: alcadaDe(linha) };
+    const [linha] = z.array(LinhaDaSolicitacao).parse(linhas);
+    return linha === undefined ? null : solicitacaoDe(linha);
   }
 }

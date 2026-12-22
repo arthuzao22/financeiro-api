@@ -307,6 +307,16 @@ const solicitacaoDaEmpresa: FornecedorDeRecurso['criar'] = async (organizacaoId)
   };
 };
 
+/** O título de `solicitacaoDaEmpresa` (`/titulos/{id}/aprovacoes`): o id na URL é o do título (S5.5c). */
+const tituloEmAprovacaoDaEmpresa: FornecedorDeRecurso['criar'] = async (organizacaoId) => {
+  const solicitacao = await solicitacaoDaEmpresa(organizacaoId);
+  const { rows } = await dono.query<{ titulo_id: string }>(
+    'select titulo_id from solicitacoes_aprovacao where id = $1',
+    [solicitacao.parametros.id],
+  );
+  return { parametros: { id: rows[0]?.titulo_id ?? '' }, retrato: async () => solicitacao.retrato() };
+};
+
 export const FORNECEDORES: readonly FornecedorDeRecurso[] = [
   {
     padrao: /^PATCH \/equipe\/\{id\}$/,
@@ -375,6 +385,7 @@ export const FORNECEDORES: readonly FornecedorDeRecurso[] = [
   { padrao: /^POST \/contas\/\{id\}\/desativar$/, corpo: { versao: 1 }, criar: contaDaEmpresa(true) },
   { padrao: /^POST \/contas\/\{id\}\/ativar$/, corpo: { versao: 1 }, criar: contaDaEmpresa(false) },
   { padrao: /^GET \/titulos\/\{id\}$/, criar: tituloDaEmpresa },
+  { padrao: /^GET \/titulos\/\{id\}\/aprovacoes$/, criar: tituloEmAprovacaoDaEmpresa },
   {
     padrao: /^PATCH \/titulos\/\{id\}$/,
     corpo: { versao: 1, descricao: 'Outra descrição' },

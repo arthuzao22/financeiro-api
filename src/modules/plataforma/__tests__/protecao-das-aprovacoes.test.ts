@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { Dinheiro } from '../../../domain/valores/dinheiro.js';
 import { Auditor } from '../../../infra/auditoria/auditor.js';
 import { Banco } from '../../../infra/db/banco.js';
-import { txInerte } from '../../aprovacoes/__tests__/tx-inerte.js';
+import { txInerte } from '../../../infra/db/__tests__/tx-inerte.js';
 import { GrupoMapper } from '../mappers/grupo.mapper.js';
 import { PlanoMapper } from '../mappers/plano.mapper.js';
 import { GruposRepository } from '../repositories/grupos.repository.js';

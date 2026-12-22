@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ResolvedorDeAssinatura } from '../../../domain/assinaturas/resolvedor-de-assinatura.js';
 import { Vigencia } from '../../../domain/assinaturas/vigencia.js';
-import { txInerte } from '../../aprovacoes/__tests__/tx-inerte.js';
+import { txInerte } from '../../../infra/db/__tests__/tx-inerte.js';
 import type { CandidataDaEmpresa } from '../repositories/coberturas-das-empresas.repository.js';
 import { ModulosDasEmpresasService } from '../services/modulos-das-empresas.service.js';
 

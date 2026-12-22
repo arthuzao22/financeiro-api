@@ -8,8 +8,10 @@ import type { ExecutorDeTransicao } from '../infra/transicoes/executor-de-transi
 import { CentralDeAprovacoesController } from '../modules/aprovacoes/controllers/central-de-aprovacoes.controller.js';
 import { RegrasDeAprovacaoController } from '../modules/aprovacoes/controllers/regras-de-aprovacao.controller.js';
 import { RegraDeAprovacaoMapper } from '../modules/aprovacoes/mappers/regra-de-aprovacao.mapper.js';
+import { HistoricoDeAprovacaoMapper } from '../modules/aprovacoes/mappers/historico-de-aprovacao.mapper.js';
 import { SolicitacaoDeAprovacaoMapper } from '../modules/aprovacoes/mappers/solicitacao-de-aprovacao.mapper.js';
 import { AncestraisDosDestinosRepository } from '../modules/aprovacoes/repositories/ancestrais-dos-destinos.repository.js';
+import { CentralDeAprovacoesRepository } from '../modules/aprovacoes/repositories/central-de-aprovacoes.repository.js';
 import { DecisoesRepository } from '../modules/aprovacoes/repositories/decisoes.repository.js';
 import { DestinosDaRegraRepository } from '../modules/aprovacoes/repositories/destinos-da-regra.repository.js';
 import { RegrasDeAprovacaoRepository } from '../modules/aprovacoes/repositories/regras-de-aprovacao.repository.js';
@@ -18,6 +20,7 @@ import { TituloEmAprovacaoRepository } from '../modules/aprovacoes/repositories/
 import { TitulosAguardandoRepository } from '../modules/aprovacoes/repositories/titulos-aguardando.repository.js';
 import { TravaDoModuloRepository } from '../modules/aprovacoes/repositories/trava-do-modulo.repository.js';
 import { AlcadaService } from '../modules/aprovacoes/services/alcada.service.js';
+import { CentralDeAprovacoesService } from '../modules/aprovacoes/services/central-de-aprovacoes.service.js';
 import { DecisoesService } from '../modules/aprovacoes/services/decisoes.service.js';
 import { ReferenciasDasRegrasService } from '../modules/aprovacoes/services/referencias-das-regras.service.js';
 import { RegrasDeAprovacaoService } from '../modules/aprovacoes/services/regras-de-aprovacao.service.js';
@@ -25,6 +28,8 @@ import { RetiradaDoModuloService } from '../modules/aprovacoes/services/retirada
 import { SolicitacoesService } from '../modules/aprovacoes/services/solicitacoes.service.js';
 import { IdDaRegraDeAprovacaoValidator } from '../modules/aprovacoes/validators/id-da-regra-de-aprovacao.validator.js';
 import { IdDaSolicitacaoValidator } from '../modules/aprovacoes/validators/id-da-solicitacao.validator.js';
+import { IdDoTituloEmAprovacaoValidator } from '../modules/aprovacoes/validators/id-do-titulo-em-aprovacao.validator.js';
+import { ListarAprovacoesValidator } from '../modules/aprovacoes/validators/listar-aprovacoes.validator.js';
 import { ListarRegrasDeAprovacaoValidator } from '../modules/aprovacoes/validators/listar-regras-de-aprovacao.validator.js';
 import type { Base } from './base.js';
 import { montarVinculosDaEmpresa } from './equipe.js';
@@ -79,19 +84,33 @@ export function montarRegrasDeAprovacao(base: Pick<Base, 'banco'>): RegrasDeApro
   });
 }
 
-/** /aprovacoes (S5.5b): aprovar e rejeitar as solicitações da empresa ativa. */
+/** /aprovacoes e /titulos/:id/aprovacoes (S5.5b, S5.5c): ver e decidir as solicitações da empresa ativa. */
 export function montarCentralDeAprovacoes(base: Pick<Base, 'banco'>): CentralDeAprovacoesController {
+  const { banco } = base;
   const motor = montarMotor();
-  const decisoes = new DecisoesService({
-    banco: base.banco,
-    solicitacoes: new SolicitacoesRepository(),
-    decisoes: new DecisoesRepository(),
+  const pecas = {
+    banco,
     titulos: new TituloEmAprovacaoRepository(),
     vinculos: montarVinculosDaEmpresa(),
+    mapper: new SolicitacaoDeAprovacaoMapper(motor),
+  };
+  const decisoes = new DecisoesService({
+    ...pecas,
+    solicitacoes: new SolicitacoesRepository(),
+    decisoes: new DecisoesRepository(),
     motor,
     executor: montarExecutorDeTransicao(),
-    mapper: new SolicitacaoDeAprovacaoMapper(motor),
     agora: () => new Date(),
   });
-  return new CentralDeAprovacoesController(decisoes, { id: new IdDaSolicitacaoValidator() });
+  const consulta = new CentralDeAprovacoesService({
+    ...pecas,
+    central: new CentralDeAprovacoesRepository(),
+    historico: new HistoricoDeAprovacaoMapper(motor),
+  });
+  const validadores = {
+    id: new IdDaSolicitacaoValidator(),
+    titulo: new IdDoTituloEmAprovacaoValidator(),
+    listar: new ListarAprovacoesValidator(),
+  };
+  return new CentralDeAprovacoesController({ consulta, decisoes }, validadores);
 }

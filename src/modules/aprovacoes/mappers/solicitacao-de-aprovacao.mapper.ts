@@ -47,6 +47,15 @@ export interface SolicitacaoDeAprovacaoDto {
   readonly acoesPermitidas: readonly AcaoDaSolicitacaoNoPainel[];
 }
 
+/** As duas ou nenhuma: aprovar e rejeitar têm as mesmas condições. */
+export function acoesNaSolicitacao(
+  motor: MotorDeAprovacao,
+  emDecisao: SolicitacaoEmDecisao,
+  leitor: LeitorDaSolicitacao,
+): readonly AcaoDaSolicitacaoNoPainel[] {
+  return leitor.pode && motor.podeDecidir(emDecisao, leitor) ? ACOES_DA_SOLICITACAO_NO_PAINEL : [];
+}
+
 function tituloDto(titulo: ResumoDoTituloEmAprovacao): SolicitacaoDeAprovacaoDto['titulo'] {
   return {
     id: titulo.id,
@@ -74,15 +83,7 @@ export class SolicitacaoDeAprovacaoMapper {
       quantidadeDeNiveis: alcada.niveis.length,
       abertaEm: solicitacao.abertaEm.toISOString(),
       titulo: tituloDto(vista.titulo),
-      acoesPermitidas: this.acoes(vista.emDecisao, leitor),
+      acoesPermitidas: acoesNaSolicitacao(this.motor, vista.emDecisao, leitor),
     };
-  }
-
-  /** As duas ou nenhuma: aprovar e rejeitar têm as mesmas condições. */
-  private acoes(
-    emDecisao: SolicitacaoEmDecisao,
-    leitor: LeitorDaSolicitacao,
-  ): readonly AcaoDaSolicitacaoNoPainel[] {
-    return leitor.pode && this.motor.podeDecidir(emDecisao, leitor) ? ACOES_DA_SOLICITACAO_NO_PAINEL : [];
   }
 }
