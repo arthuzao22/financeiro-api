@@ -11,14 +11,20 @@ export class CasamentoDeVagas {
     return this.acomodar(elegiveis, new Set());
   }
 
+  /** Quem está livre vem primeiro: só remaneja quando precisa (a lista de regras confere até 100 delas). */
   private acomodar(elegiveis: readonly string[], visitadas: Set<string>): boolean {
-    const pessoa = elegiveis.find((candidata) => this.libera(candidata, visitadas));
+    const pessoa =
+      elegiveis.find((candidata) => !this.ocupadas.has(candidata)) ??
+      elegiveis.find((candidata) => this.libera(candidata, visitadas));
     if (pessoa === undefined) return false;
     this.ocupadas.set(pessoa, elegiveis);
     return true;
   }
 
-  /** A pessoa está livre, ou a vaga dela pode ficar com outra. */
+  /**
+   * A vaga da pessoa pode ficar com outra. Aqui ela está sempre ocupada (`acomodar` pega antes quem
+   * está livre): a checagem de `undefined` existe só pelo tipo do `Map.get`.
+   */
   private libera(pessoa: string, visitadas: Set<string>): boolean {
     if (visitadas.has(pessoa)) return false;
     visitadas.add(pessoa);

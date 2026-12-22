@@ -24,6 +24,8 @@ const CADASTROS_POR_EMAIL = 3;
 const ENVIOS_DE_ARQUIVO_POR_MINUTO = 30;
 /** Escritas de títulos (S4.3): 30 por minuto por usuário na empresa ativa. */
 const ESCRITAS_DE_TITULOS_POR_MINUTO = 30;
+/** Escritas de regras de aprovação (S5.3): 30 por minuto por usuário na empresa ativa. */
+const ESCRITAS_DE_REGRAS_POR_MINUTO = 30;
 /** Tamanho máximo de um e-mail (RFC 5321): o resto não muda o balde. */
 const TAMANHO_MAXIMO_EMAIL = 254;
 
@@ -204,6 +206,21 @@ export function limitarEnvioDeArquivo(armazem: ArmazemDeLimites | null = null): 
   return [limite(regra, armazem)];
 }
 
+/** Um balde por usuário na empresa ativa e por `nome`, por minuto; Valkey fora, 503 (fechado). */
+function porUsuarioNaEmpresa(
+  balde: Pick<Limite, 'nome' | 'limit'>,
+  armazem: ArmazemDeLimites | null,
+): RequestHandler[] {
+  const regra = {
+    ...balde,
+    windowMs: MS_POR_MINUTO,
+    semStore: 'bloquear',
+    keyGenerator: (req: Request): string =>
+      `usuario:${req.sessao?.usuarioId ?? ''}:empresa:${req.sessao?.organizacaoAtivaId ?? ''}`,
+  } as const;
+  return [limite(regra, armazem)];
+}
+
 /**
  * Escritas de títulos (S4.3): cada criação grava título, até 360 parcelas, até 100 linhas de
  * rateio e auditoria. Um balde por usuário na empresa ativa (vem depois do `contextoOrg` e do
@@ -211,15 +228,21 @@ export function limitarEnvioDeArquivo(armazem: ArmazemDeLimites | null = null): 
  * 503 `limite_indisponivel` (fechado, como o envio de arquivo).
  */
 export function limitarEscritaDeTitulos(armazem: ArmazemDeLimites | null = null): RequestHandler[] {
-  const regra = {
-    windowMs: MS_POR_MINUTO,
-    semStore: 'bloquear',
-    nome: 'escrita-de-titulos-usuario',
-    limit: ESCRITAS_DE_TITULOS_POR_MINUTO,
-    keyGenerator: (req: Request): string =>
-      `usuario:${req.sessao?.usuarioId ?? ''}:empresa:${req.sessao?.organizacaoAtivaId ?? ''}`,
-  } as const;
-  return [limite(regra, armazem)];
+  return porUsuarioNaEmpresa(
+    { nome: 'escrita-de-titulos-usuario', limit: ESCRITAS_DE_TITULOS_POR_MINUTO },
+    armazem,
+  );
+}
+
+/**
+ * Escritas de regras de aprovação (S5.3): igual à de títulos (30 por minuto por usuário na empresa
+ * ativa; 429 `limite_excedido`, 503 `limite_indisponivel`), em balde próprio.
+ */
+export function limitarEscritaDeRegras(armazem: ArmazemDeLimites | null = null): RequestHandler[] {
+  return porUsuarioNaEmpresa(
+    { nome: 'escrita-de-regras-usuario', limit: ESCRITAS_DE_REGRAS_POR_MINUTO },
+    armazem,
+  );
 }
 
 /**

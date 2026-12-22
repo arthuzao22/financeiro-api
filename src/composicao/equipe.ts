@@ -8,8 +8,10 @@ import { NaoConcederAlemDoProprioRegra } from '../modules/equipe/regras/nao-conc
 import { NaoRemoverUltimoAdminRegra } from '../modules/equipe/regras/nao-remover-ultimo-admin.regra.js';
 import { RitmoDoConviteRegra } from '../modules/equipe/regras/ritmo-do-convite.regra.js';
 import { EquipeRepository } from '../modules/equipe/repositories/equipe.repository.js';
+import { VinculosDaEmpresaRepository } from '../modules/equipe/repositories/vinculos-da-empresa.repository.js';
 import { ConvidadorDeMembro } from '../modules/equipe/services/convidador-de-membro.js';
 import { EquipeService, type RegrasDaEquipe } from '../modules/equipe/services/equipe.service.js';
+import { VinculosDaEmpresaService } from '../modules/equipe/services/vinculos-da-empresa.service.js';
 import { IdDoMembroValidator } from '../modules/equipe/validators/id-do-membro.validator.js';
 import { ListarEquipeValidator } from '../modules/equipe/validators/listar-equipe.validator.js';
 import { ConjuntoDeRegras } from '../shared/validators/conjunto-de-regras.js';
@@ -26,6 +28,11 @@ function montarRegras(equipe: EquipeRepository): RegrasDaEquipe {
 /** Convite de membro: usado pela equipe (S1.7) e pela plataforma no primeiro admin (S2.4b). */
 export function montarConvidador(equipe: EquipeRepository = new EquipeRepository()): ConvidadorDeMembro {
   return new ConvidadorDeMembro(equipe, new OutboxPublisher());
+}
+
+/** Vínculos da empresa e o que cada um pode: usado pelas regras de aprovação (S5.3). */
+export function montarVinculosDaEmpresa(): VinculosDaEmpresaService {
+  return new VinculosDaEmpresaService(new VinculosDaEmpresaRepository());
 }
 
 /** /equipe (S1.7). As sessões são derrubadas pelo service do auth (suspender). */

@@ -8,10 +8,9 @@ export interface NivelComElegiveis {
   readonly elegiveis: readonly string[];
 }
 
-export interface SituacaoDosNiveis extends Pick<
-  SolicitacaoEmDecisao,
-  'criadorId' | 'editorSensivelId' | 'decisoes'
-> {
+export interface SituacaoDosNiveis extends Pick<SolicitacaoEmDecisao, 'editorSensivelId' | 'decisoes'> {
+  /** `null` ao conferir a regra em si (D61 g): ainda não há título, e ninguém está impedido. */
+  readonly criadorId: string | null;
   /** Todos os níveis do retrato, em ordem crescente. */
   readonly niveis: readonly NivelComElegiveis[];
 }
@@ -23,7 +22,7 @@ export interface SituacaoDosNiveis extends Pick<
  * Bia, Davi} pedindo 2 exigem 4 pessoas e só há 3. Vale para solicitação `pendente`.
  */
 export function nivelBloqueado(situacao: SituacaoDosNiveis): number | null {
-  const impedidos = new Set([
+  const impedidos = new Set<string | null>([
     situacao.criadorId,
     situacao.editorSensivelId,
     ...situacao.decisoes.map((decisao) => decisao.usuarioId),

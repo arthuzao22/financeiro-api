@@ -5,6 +5,7 @@ import {
   type StatusDoVinculo,
 } from '../../modules/equipe/__tests__/cenario-de-equipe.js';
 import { banco } from '../../modules/auth/__tests__/cenario-de-auth.js';
+import { inserirRegra, porPapel } from '../../infra/db/__tests__/cenario-de-aprovacoes.js';
 import { novoUuidV7 } from '../../infra/ids/uuid-v7.js';
 import type { RotaDoContrato } from './matriz-de-acesso.js';
 
@@ -267,6 +268,21 @@ const anexoDaEmpresa: FornecedorDeRecurso['criar'] = async (organizacaoId) => {
   return { parametros: { id, anexoId }, retrato: async () => titulo.retrato() };
 };
 
+/** Regra de aprovação ativa (`/aprovacoes/regras/{id}`), com um nível do papel aprovador (S5.3). */
+const regraDeAprovacaoDaEmpresa: FornecedorDeRecurso['criar'] = async (organizacaoId) => {
+  const { id } = await inserirRegra({ organizacaoId, niveis: [porPapel(1, 1, 'aprovador')] });
+  return {
+    parametros: { id },
+    retrato: async () =>
+      banco.comSistema(async (tx) => ({
+        regra: await tx.regraAprovacao.findUnique({ where: { id }, include: { niveis: true } }),
+        auditoria: await tx.auditoriaLog.findMany({
+          where: { entidadeTipo: 'regra_aprovacao', entidadeId: id },
+        }),
+      })),
+  };
+};
+
 export const FORNECEDORES: readonly FornecedorDeRecurso[] = [
   {
     padrao: /^PATCH \/equipe\/\{id\}$/,
@@ -380,6 +396,12 @@ export const FORNECEDORES: readonly FornecedorDeRecurso[] = [
     padrao: /^POST \/centros-custo\/\{id\}\/ativar$/,
     corpo: { versao: 1 },
     criar: centroDeCustoDaEmpresa(false),
+  },
+  { padrao: /^GET \/aprovacoes\/regras\/\{id\}$/, criar: regraDeAprovacaoDaEmpresa },
+  {
+    padrao: /^PATCH \/aprovacoes\/regras\/\{id\}$/,
+    corpo: { versao: 1, nome: 'Outro nome' },
+    criar: regraDeAprovacaoDaEmpresa,
   },
 ];
 

@@ -42,6 +42,9 @@
       "name": "Títulos"
     },
     {
+      "name": "Aprovações"
+    },
+    {
       "name": "Plataforma: planos e assinaturas"
     },
     {
@@ -22932,6 +22935,1749 @@
               "data_programada_invalida",
               "conta_inexistente",
               "conta_inativa"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas (limite_excedido). Códigos desta rota: limite_excedido",
+            "x-codigos": [
+              "limite_excedido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro interno (erro_interno); o detalhe fica no log com o requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Serviço indisponível no momento. Códigos desta rota: limite_indisponivel",
+            "x-codigos": [
+              "limite_indisponivel"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/aprovacoes/regras": {
+      "get": {
+        "operationId": "aprovacoes.regras.listar",
+        "tags": [
+          "Aprovações"
+        ],
+        "summary": "Regras de aprovação da empresa ativa, com níveis e avisos, da maior para a menor prioridade (no empate, a mais antiga). Sem paginação: até 100 por empresa. Sem o filtro, ativas e inativas",
+        "security": [
+          {
+            "cookieSessao": []
+          }
+        ],
+        "x-permissao": "aprovacoes.configurar",
+        "x-modulo": "aprovacoes",
+        "x-regras": [
+          "RN-08",
+          "RN-09"
+        ],
+        "parameters": [
+          {
+            "name": "ativo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "Sem o filtro, ativas e inativas",
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "nome": {
+                            "type": "string"
+                          },
+                          "prioridade": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "ativo": {
+                            "type": "boolean"
+                          },
+                          "tipoTitulo": {
+                            "type": "string",
+                            "enum": [
+                              "pagar",
+                              "receber"
+                            ],
+                            "description": "Hoje sempre pagar"
+                          },
+                          "valorMinimo": {
+                            "description": "String decimal; null = sem mínimo",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "valorMaximo": {
+                            "description": "String decimal; null = sem máximo",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "categorias": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                "nome": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "nome"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "description": "Vazia = qualquer categoria"
+                          },
+                          "centrosDeCusto": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                "nome": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "nome"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "description": "Vazia = qualquer centro"
+                          },
+                          "niveis": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "ordem": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991,
+                                  "description": "1..n"
+                                },
+                                "aprovacoesMinimas": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 9007199254740991
+                                },
+                                "papel": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "admin_empresa",
+                                        "financeiro",
+                                        "aprovador",
+                                        "operador",
+                                        "leitura"
+                                      ]
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "null quando o nível é por pessoas"
+                                },
+                                "usuarios": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "id": {
+                                        "type": "string",
+                                        "format": "uuid",
+                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                      },
+                                      "nome": {
+                                        "description": "null enquanto a pessoa é convidada",
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "id",
+                                      "nome"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "description": "Vazia quando o nível é por papel"
+                                }
+                              },
+                              "required": [
+                                "ordem",
+                                "aprovacoesMinimas",
+                                "papel",
+                                "usuarios"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "description": "Em ordem crescente"
+                          },
+                          "avisos": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "codigo": {
+                                  "type": "string",
+                                  "enum": [
+                                    "nivel_sem_aprovadores_suficientes"
+                                  ]
+                                },
+                                "nivel": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991,
+                                  "description": "Ordem do primeiro nível que não se cumpre"
+                                }
+                              },
+                              "required": [
+                                "codigo",
+                                "nivel"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "description": "Calculados na hora: hoje não há gente suficiente (vínculo e usuário ativos, com titulos.aprovar) para cumprir os níveis até este com pessoas diferentes. Não impedem salvar"
+                          },
+                          "versao": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991,
+                            "description": "Enviada de volta no PATCH (trava otimista)"
+                          },
+                          "acoesPermitidas": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "alterar",
+                                "desativar",
+                                "ativar"
+                              ]
+                            },
+                            "description": "desativar e ativar são o PATCH com ativo"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "nome",
+                          "prioridade",
+                          "ativo",
+                          "tipoTitulo",
+                          "valorMinimo",
+                          "valorMaximo",
+                          "categorias",
+                          "centrosDeCusto",
+                          "niveis",
+                          "avisos",
+                          "versao",
+                          "acoesPermitidas"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos (validacao, json_invalido). Códigos desta rota: validacao",
+            "x-codigos": [
+              "validacao"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou sessão expirada (nao_autenticado). Códigos desta rota: nao_autenticado, sessao_invalida",
+            "x-codigos": [
+              "nao_autenticado",
+              "sessao_invalida"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão (sem_permissao, csrf_invalido, sem_organizacao_ativa, modulo_inativo e códigos específicos). Códigos desta rota: sem_organizacao_ativa, sem_permissao, modulo_inativo",
+            "x-codigos": [
+              "sem_organizacao_ativa",
+              "sem_permissao",
+              "modulo_inativo"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas (limite_excedido). Códigos desta rota: limite_excedido",
+            "x-codigos": [
+              "limite_excedido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro interno (erro_interno); o detalhe fica no log com o requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "aprovacoes.regras.criar",
+        "tags": [
+          "Aprovações"
+        ],
+        "summary": "Cria uma regra de aprovação. A regra se aplica a título a pagar cujo total (soma das parcelas não canceladas) está na faixa, com limites inclusivos, e com uma linha do rateio que casa categoria e centro ao mesmo tempo; lista vazia ou limite null = qualquer. Entre as que se aplicam vale uma só: mais níveis, depois maior soma dos mínimos, maior prioridade e a mais antiga. Cada nível tem pessoas nomeadas (usuarioIds) ou um papel, nunca os dois; a ordem é a posição na lista e ninguém aprova dois níveis do mesmo título (RN-08). Defeito da regra → 422 regra_de_aprovacao_invalida com detalhes.motivo (niveis_vazios, minimo_invalido, pessoas_e_papel_juntos, nenhum_aprovador, minimo_maior_que_pessoas, valor_minimo_maior_que_maximo). Id que não é da empresa → 422 categoria_inexistente (detalhes.categoriaIds), centro_custo_inexistente (detalhes.centroDeCustoIds) ou aprovador_inexistente (detalhes.usuarioIds). Se falta gente para cumprir um nível hoje, a regra é salva e a resposta traz avisos. Limite próprio: 30 escritas de regras por minuto por usuário na empresa ativa (429 limite_excedido). Até 100 regras por empresa, contando as inativas (422 regras_de_aprovacao_demais, detalhes.limite e detalhes.total). Não mexe nos títulos já abertos. Auditado em regra_aprovacao.criar (RN-18).",
+        "security": [
+          {
+            "cookieSessao": [],
+            "csrf": []
+          }
+        ],
+        "x-permissao": "aprovacoes.configurar",
+        "x-modulo": "aprovacoes",
+        "x-idempotente": true,
+        "x-regras": [
+          "RN-06",
+          "RN-08",
+          "RN-09",
+          "RN-18"
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Chave única por ação (8 a 100 caracteres). Repetir com o mesmo corpo devolve a mesma resposta; com corpo diferente, 409 idempotencia_conflito.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 100
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "nome": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100,
+                    "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$",
+                    "description": "Pode repetir"
+                  },
+                  "prioridade": {
+                    "default": 0,
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1000000,
+                    "description": "Número maior vale mais; só desempata regras igualmente restritivas (D61 b)"
+                  },
+                  "ativo": {
+                    "default": true,
+                    "type": "boolean",
+                    "description": "Só regra ativa se aplica a título"
+                  },
+                  "tipoTitulo": {
+                    "default": "pagar",
+                    "description": "Só título a pagar tem alçada",
+                    "type": "string",
+                    "const": "pagar"
+                  },
+                  "valorMinimo": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^(0|[1-9]\\d{0,12})(\\.\\d{1,2})?$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Limite inclusivo sobre o total do título; null = sem mínimo"
+                  },
+                  "valorMaximo": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^(0|[1-9]\\d{0,12})(\\.\\d{1,2})?$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Maior que zero; limite inclusivo; null = sem máximo"
+                  },
+                  "categoriaIds": {
+                    "default": [],
+                    "maxItems": 100,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "uniqueItems": true,
+                    "description": "Vazia = qualquer; a categoria pai cobre as filhas"
+                  },
+                  "centroDeCustoIds": {
+                    "default": [],
+                    "maxItems": 100,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "uniqueItems": true,
+                    "description": "Vazia = qualquer; o centro pai cobre os filhos"
+                  },
+                  "niveis": {
+                    "maxItems": 10,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "aprovacoesMinimas": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 50,
+                          "description": "Ao menos 1 e, com pessoas nomeadas, até a quantidade delas (422)"
+                        },
+                        "usuarioIds": {
+                          "default": [],
+                          "description": "Pessoas nomeadas, com vínculo na empresa; nunca junto com papel (422)",
+                          "maxItems": 50,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "uniqueItems": true
+                        },
+                        "papel": {
+                          "default": null,
+                          "description": "Qualquer pessoa com o papel; nunca junto com usuarioIds (422)",
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "admin_empresa",
+                                "financeiro",
+                                "aprovador",
+                                "operador",
+                                "leitura"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "aprovacoesMinimas"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "description": "A posição na lista é a ordem; ao menos um (422)"
+                  }
+                },
+                "required": [
+                  "nome",
+                  "niveis"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "nome": {
+                          "type": "string"
+                        },
+                        "prioridade": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "ativo": {
+                          "type": "boolean"
+                        },
+                        "tipoTitulo": {
+                          "type": "string",
+                          "enum": [
+                            "pagar",
+                            "receber"
+                          ],
+                          "description": "Hoje sempre pagar"
+                        },
+                        "valorMinimo": {
+                          "description": "String decimal; null = sem mínimo",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "valorMaximo": {
+                          "description": "String decimal; null = sem máximo",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "categorias": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "nome": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "nome"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "Vazia = qualquer categoria"
+                        },
+                        "centrosDeCusto": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "nome": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "nome"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "Vazia = qualquer centro"
+                        },
+                        "niveis": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "ordem": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991,
+                                "description": "1..n"
+                              },
+                              "aprovacoesMinimas": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 9007199254740991
+                              },
+                              "papel": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "admin_empresa",
+                                      "financeiro",
+                                      "aprovador",
+                                      "operador",
+                                      "leitura"
+                                    ]
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "null quando o nível é por pessoas"
+                              },
+                              "usuarios": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string",
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    },
+                                    "nome": {
+                                      "description": "null enquanto a pessoa é convidada",
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "nome"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "description": "Vazia quando o nível é por papel"
+                              }
+                            },
+                            "required": [
+                              "ordem",
+                              "aprovacoesMinimas",
+                              "papel",
+                              "usuarios"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "Em ordem crescente"
+                        },
+                        "avisos": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "codigo": {
+                                "type": "string",
+                                "enum": [
+                                  "nivel_sem_aprovadores_suficientes"
+                                ]
+                              },
+                              "nivel": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991,
+                                "description": "Ordem do primeiro nível que não se cumpre"
+                              }
+                            },
+                            "required": [
+                              "codigo",
+                              "nivel"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "Calculados na hora: hoje não há gente suficiente (vínculo e usuário ativos, com titulos.aprovar) para cumprir os níveis até este com pessoas diferentes. Não impedem salvar"
+                        },
+                        "versao": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "Enviada de volta no PATCH (trava otimista)"
+                        },
+                        "acoesPermitidas": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "alterar",
+                              "desativar",
+                              "ativar"
+                            ]
+                          },
+                          "description": "desativar e ativar são o PATCH com ativo"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "nome",
+                        "prioridade",
+                        "ativo",
+                        "tipoTitulo",
+                        "valorMinimo",
+                        "valorMaximo",
+                        "categorias",
+                        "centrosDeCusto",
+                        "niveis",
+                        "avisos",
+                        "versao",
+                        "acoesPermitidas"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos (validacao, json_invalido). Códigos desta rota: validacao, idempotency_key_obrigatoria",
+            "x-codigos": [
+              "validacao",
+              "idempotency_key_obrigatoria"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou sessão expirada (nao_autenticado). Códigos desta rota: nao_autenticado, sessao_invalida",
+            "x-codigos": [
+              "nao_autenticado",
+              "sessao_invalida"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão (sem_permissao, csrf_invalido, sem_organizacao_ativa, modulo_inativo e códigos específicos). Códigos desta rota: sem_organizacao_ativa, sem_permissao, modulo_inativo, csrf_invalido",
+            "x-codigos": [
+              "sem_organizacao_ativa",
+              "sem_permissao",
+              "modulo_inativo",
+              "csrf_invalido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Estado alterado por outra requisição ou chave de idempotência reutilizada. Códigos desta rota: idempotencia_conflito, requisicao_em_andamento",
+            "x-codigos": [
+              "idempotencia_conflito",
+              "requisicao_em_andamento"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra de negócio recusou (regra_violada e códigos específicos). Códigos desta rota: regra_de_aprovacao_invalida, categoria_inexistente, centro_custo_inexistente, aprovador_inexistente, regras_de_aprovacao_demais",
+            "x-codigos": [
+              "regra_de_aprovacao_invalida",
+              "categoria_inexistente",
+              "centro_custo_inexistente",
+              "aprovador_inexistente",
+              "regras_de_aprovacao_demais"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas (limite_excedido). Códigos desta rota: limite_excedido",
+            "x-codigos": [
+              "limite_excedido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro interno (erro_interno); o detalhe fica no log com o requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Serviço indisponível no momento. Códigos desta rota: limite_indisponivel",
+            "x-codigos": [
+              "limite_indisponivel"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/aprovacoes/regras/{id}": {
+      "get": {
+        "operationId": "aprovacoes.regras.obter",
+        "tags": [
+          "Aprovações"
+        ],
+        "summary": "Uma regra de aprovação da empresa ativa, com níveis e avisos",
+        "security": [
+          {
+            "cookieSessao": []
+          }
+        ],
+        "x-permissao": "aprovacoes.configurar",
+        "x-modulo": "aprovacoes",
+        "x-regras": [
+          "RN-08",
+          "RN-09"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "nome": {
+                          "type": "string"
+                        },
+                        "prioridade": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "ativo": {
+                          "type": "boolean"
+                        },
+                        "tipoTitulo": {
+                          "type": "string",
+                          "enum": [
+                            "pagar",
+                            "receber"
+                          ],
+                          "description": "Hoje sempre pagar"
+                        },
+                        "valorMinimo": {
+                          "description": "String decimal; null = sem mínimo",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "valorMaximo": {
+                          "description": "String decimal; null = sem máximo",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "categorias": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "nome": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "nome"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "Vazia = qualquer categoria"
+                        },
+                        "centrosDeCusto": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "nome": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "nome"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "Vazia = qualquer centro"
+                        },
+                        "niveis": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "ordem": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991,
+                                "description": "1..n"
+                              },
+                              "aprovacoesMinimas": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 9007199254740991
+                              },
+                              "papel": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "admin_empresa",
+                                      "financeiro",
+                                      "aprovador",
+                                      "operador",
+                                      "leitura"
+                                    ]
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "null quando o nível é por pessoas"
+                              },
+                              "usuarios": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string",
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    },
+                                    "nome": {
+                                      "description": "null enquanto a pessoa é convidada",
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "nome"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "description": "Vazia quando o nível é por papel"
+                              }
+                            },
+                            "required": [
+                              "ordem",
+                              "aprovacoesMinimas",
+                              "papel",
+                              "usuarios"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "Em ordem crescente"
+                        },
+                        "avisos": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "codigo": {
+                                "type": "string",
+                                "enum": [
+                                  "nivel_sem_aprovadores_suficientes"
+                                ]
+                              },
+                              "nivel": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991,
+                                "description": "Ordem do primeiro nível que não se cumpre"
+                              }
+                            },
+                            "required": [
+                              "codigo",
+                              "nivel"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "Calculados na hora: hoje não há gente suficiente (vínculo e usuário ativos, com titulos.aprovar) para cumprir os níveis até este com pessoas diferentes. Não impedem salvar"
+                        },
+                        "versao": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "Enviada de volta no PATCH (trava otimista)"
+                        },
+                        "acoesPermitidas": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "alterar",
+                              "desativar",
+                              "ativar"
+                            ]
+                          },
+                          "description": "desativar e ativar são o PATCH com ativo"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "nome",
+                        "prioridade",
+                        "ativo",
+                        "tipoTitulo",
+                        "valorMinimo",
+                        "valorMaximo",
+                        "categorias",
+                        "centrosDeCusto",
+                        "niveis",
+                        "avisos",
+                        "versao",
+                        "acoesPermitidas"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos (validacao, json_invalido). Códigos desta rota: validacao",
+            "x-codigos": [
+              "validacao"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou sessão expirada (nao_autenticado). Códigos desta rota: nao_autenticado, sessao_invalida",
+            "x-codigos": [
+              "nao_autenticado",
+              "sessao_invalida"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão (sem_permissao, csrf_invalido, sem_organizacao_ativa, modulo_inativo e códigos específicos). Códigos desta rota: sem_organizacao_ativa, sem_permissao, modulo_inativo",
+            "x-codigos": [
+              "sem_organizacao_ativa",
+              "sem_permissao",
+              "modulo_inativo"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado, ou de outra empresa (nao_encontrado). Códigos desta rota: nao_encontrado",
+            "x-codigos": [
+              "nao_encontrado"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas (limite_excedido). Códigos desta rota: limite_excedido",
+            "x-codigos": [
+              "limite_excedido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro interno (erro_interno); o detalhe fica no log com o requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "aprovacoes.regras.alterar",
+        "tags": [
+          "Aprovações"
+        ],
+        "summary": "Altera a regra com a versao lida (diferente → 409 estado_alterado, detalhes.versao). Ausente mantém; null na faixa tira o limite; categoriaIds, centroDeCustoIds e niveis trocam a lista inteira. Desativar e ativar são ativo: false e true; não há exclusão. O tipo de título não muda. A regra final (gravada + mudanças) é conferida como na criação. A regra se aplica a título a pagar cujo total (soma das parcelas não canceladas) está na faixa, com limites inclusivos, e com uma linha do rateio que casa categoria e centro ao mesmo tempo; lista vazia ou limite null = qualquer. Entre as que se aplicam vale uma só: mais níveis, depois maior soma dos mínimos, maior prioridade e a mais antiga. Cada nível tem pessoas nomeadas (usuarioIds) ou um papel, nunca os dois; a ordem é a posição na lista e ninguém aprova dois níveis do mesmo título (RN-08). Defeito da regra → 422 regra_de_aprovacao_invalida com detalhes.motivo (niveis_vazios, minimo_invalido, pessoas_e_papel_juntos, nenhum_aprovador, minimo_maior_que_pessoas, valor_minimo_maior_que_maximo). Id que não é da empresa → 422 categoria_inexistente (detalhes.categoriaIds), centro_custo_inexistente (detalhes.centroDeCustoIds) ou aprovador_inexistente (detalhes.usuarioIds). Se falta gente para cumprir um nível hoje, a regra é salva e a resposta traz avisos. Limite próprio: 30 escritas de regras por minuto por usuário na empresa ativa (429 limite_excedido). Vale para os títulos novos e os editados depois: solicitação em curso segue a regra como era ao abrir, e título já aberto não muda. Sem mudança real: devolve a atual sem gravar nem auditar. Auditado em regra_aprovacao.alterar (RN-18).",
+        "security": [
+          {
+            "cookieSessao": [],
+            "csrf": []
+          }
+        ],
+        "x-permissao": "aprovacoes.configurar",
+        "x-modulo": "aprovacoes",
+        "x-idempotente": true,
+        "x-regras": [
+          "RN-06",
+          "RN-08",
+          "RN-09",
+          "RN-18"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Chave única por ação (8 a 100 caracteres). Repetir com o mesmo corpo devolve a mesma resposta; com corpo diferente, 409 idempotencia_conflito.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 100
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "versao": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  },
+                  "nome": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100,
+                    "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$",
+                    "description": "Pode repetir"
+                  },
+                  "prioridade": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1000000,
+                    "description": "Número maior vale mais; só desempata regras igualmente restritivas (D61 b)"
+                  },
+                  "ativo": {
+                    "type": "boolean",
+                    "description": "Só regra ativa se aplica a título"
+                  },
+                  "valorMinimo": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^(0|[1-9]\\d{0,12})(\\.\\d{1,2})?$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Limite inclusivo sobre o total do título; null = sem mínimo"
+                  },
+                  "valorMaximo": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^(0|[1-9]\\d{0,12})(\\.\\d{1,2})?$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Maior que zero; limite inclusivo; null = sem máximo"
+                  },
+                  "categoriaIds": {
+                    "maxItems": 100,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "uniqueItems": true,
+                    "description": "Vazia = qualquer; a categoria pai cobre as filhas"
+                  },
+                  "centroDeCustoIds": {
+                    "maxItems": 100,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "uniqueItems": true,
+                    "description": "Vazia = qualquer; o centro pai cobre os filhos"
+                  },
+                  "niveis": {
+                    "maxItems": 10,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "aprovacoesMinimas": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 50,
+                          "description": "Ao menos 1 e, com pessoas nomeadas, até a quantidade delas (422)"
+                        },
+                        "usuarioIds": {
+                          "default": [],
+                          "description": "Pessoas nomeadas, com vínculo na empresa; nunca junto com papel (422)",
+                          "maxItems": 50,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "uniqueItems": true
+                        },
+                        "papel": {
+                          "default": null,
+                          "description": "Qualquer pessoa com o papel; nunca junto com usuarioIds (422)",
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "admin_empresa",
+                                "financeiro",
+                                "aprovador",
+                                "operador",
+                                "leitura"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "aprovacoesMinimas"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "description": "A posição na lista é a ordem; ao menos um (422)"
+                  }
+                },
+                "required": [
+                  "versao"
+                ],
+                "additionalProperties": false,
+                "minProperties": 2
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "nome": {
+                          "type": "string"
+                        },
+                        "prioridade": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "ativo": {
+                          "type": "boolean"
+                        },
+                        "tipoTitulo": {
+                          "type": "string",
+                          "enum": [
+                            "pagar",
+                            "receber"
+                          ],
+                          "description": "Hoje sempre pagar"
+                        },
+                        "valorMinimo": {
+                          "description": "String decimal; null = sem mínimo",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "valorMaximo": {
+                          "description": "String decimal; null = sem máximo",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "categorias": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "nome": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "nome"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "Vazia = qualquer categoria"
+                        },
+                        "centrosDeCusto": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "nome": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "nome"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "Vazia = qualquer centro"
+                        },
+                        "niveis": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "ordem": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991,
+                                "description": "1..n"
+                              },
+                              "aprovacoesMinimas": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 9007199254740991
+                              },
+                              "papel": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "admin_empresa",
+                                      "financeiro",
+                                      "aprovador",
+                                      "operador",
+                                      "leitura"
+                                    ]
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "null quando o nível é por pessoas"
+                              },
+                              "usuarios": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string",
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    },
+                                    "nome": {
+                                      "description": "null enquanto a pessoa é convidada",
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "nome"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "description": "Vazia quando o nível é por papel"
+                              }
+                            },
+                            "required": [
+                              "ordem",
+                              "aprovacoesMinimas",
+                              "papel",
+                              "usuarios"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "Em ordem crescente"
+                        },
+                        "avisos": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "codigo": {
+                                "type": "string",
+                                "enum": [
+                                  "nivel_sem_aprovadores_suficientes"
+                                ]
+                              },
+                              "nivel": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991,
+                                "description": "Ordem do primeiro nível que não se cumpre"
+                              }
+                            },
+                            "required": [
+                              "codigo",
+                              "nivel"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "Calculados na hora: hoje não há gente suficiente (vínculo e usuário ativos, com titulos.aprovar) para cumprir os níveis até este com pessoas diferentes. Não impedem salvar"
+                        },
+                        "versao": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "Enviada de volta no PATCH (trava otimista)"
+                        },
+                        "acoesPermitidas": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "alterar",
+                              "desativar",
+                              "ativar"
+                            ]
+                          },
+                          "description": "desativar e ativar são o PATCH com ativo"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "nome",
+                        "prioridade",
+                        "ativo",
+                        "tipoTitulo",
+                        "valorMinimo",
+                        "valorMaximo",
+                        "categorias",
+                        "centrosDeCusto",
+                        "niveis",
+                        "avisos",
+                        "versao",
+                        "acoesPermitidas"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos (validacao, json_invalido). Códigos desta rota: validacao, idempotency_key_obrigatoria",
+            "x-codigos": [
+              "validacao",
+              "idempotency_key_obrigatoria"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou sessão expirada (nao_autenticado). Códigos desta rota: nao_autenticado, sessao_invalida",
+            "x-codigos": [
+              "nao_autenticado",
+              "sessao_invalida"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão (sem_permissao, csrf_invalido, sem_organizacao_ativa, modulo_inativo e códigos específicos). Códigos desta rota: sem_organizacao_ativa, sem_permissao, modulo_inativo, csrf_invalido",
+            "x-codigos": [
+              "sem_organizacao_ativa",
+              "sem_permissao",
+              "modulo_inativo",
+              "csrf_invalido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado, ou de outra empresa (nao_encontrado). Códigos desta rota: nao_encontrado",
+            "x-codigos": [
+              "nao_encontrado"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Estado alterado por outra requisição ou chave de idempotência reutilizada. Códigos desta rota: estado_alterado, idempotencia_conflito, requisicao_em_andamento",
+            "x-codigos": [
+              "estado_alterado",
+              "idempotencia_conflito",
+              "requisicao_em_andamento"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra de negócio recusou (regra_violada e códigos específicos). Códigos desta rota: regra_de_aprovacao_invalida, categoria_inexistente, centro_custo_inexistente, aprovador_inexistente",
+            "x-codigos": [
+              "regra_de_aprovacao_invalida",
+              "categoria_inexistente",
+              "centro_custo_inexistente",
+              "aprovador_inexistente"
             ],
             "content": {
               "application/json": {

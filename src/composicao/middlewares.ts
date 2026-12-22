@@ -17,6 +17,7 @@ import {
   type ArmazemDeLimites,
   limitarCadastro,
   limitarEnvioDeArquivo,
+  limitarEscritaDeRegras,
   limitarEscritaDeTitulos,
   limitarEsqueciSenha,
   limitarGeral,
@@ -87,6 +88,8 @@ export interface MiddlewaresContainer {
   readonly limitarEnvioDeArquivo: readonly RequestHandler[];
   /** Escritas de títulos (S4.3): 30 por minuto por usuário na empresa ativa. */
   readonly limitarEscritaDeTitulos: readonly RequestHandler[];
+  /** Escritas de regras de aprovação (S5.3): 30 por minuto por usuário na empresa ativa. */
+  readonly limitarEscritaDeRegras: readonly RequestHandler[];
 }
 
 /** Com Valkey, a contagem é compartilhada entre as instâncias; sem ele, fica na memória. */
@@ -104,6 +107,7 @@ type Limitadores = Pick<
   | 'limitarCadastro'
   | 'limitarEnvioDeArquivo'
   | 'limitarEscritaDeTitulos'
+  | 'limitarEscritaDeRegras'
 >;
 
 /** Os limitadores de rota (o geral fica à parte: precisa do cookie de sessão). */
@@ -116,6 +120,7 @@ function montarLimitadores(armazem: ArmazemDeLimites | null): Limitadores {
     limitarCadastro: limitarCadastro(armazem),
     limitarEnvioDeArquivo: limitarEnvioDeArquivo(armazem),
     limitarEscritaDeTitulos: limitarEscritaDeTitulos(armazem),
+    limitarEscritaDeRegras: limitarEscritaDeRegras(armazem),
   };
 }
 
