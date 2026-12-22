@@ -17,7 +17,10 @@ export async function encerrarPools(): Promise<void> {
 
 /** Quem executa o SQL: o pool do dono ou uma conexão já aberta (com contexto). */
 export interface Executor {
-  query: (texto: string, valores?: unknown[]) => Promise<pg.QueryResult>;
+  query: <R extends pg.QueryResultRow = pg.QueryResultRow>(
+    texto: string,
+    valores?: unknown[],
+  ) => Promise<pg.QueryResult<R>>;
 }
 
 export interface ContextoApp {
@@ -41,6 +44,18 @@ function valoresDoContexto(contexto: ContextoApp): string[] {
   ];
 }
 
+/** BEGIN com o contexto do RLS valendo só nesta transação. */
+export async function iniciarComo(conexao: pg.PoolClient, contexto: ContextoApp): Promise<void> {
+  await conexao.query('begin');
+  await conexao.query(
+    `select set_config('app.org_id', $1, true), set_config('app.usuario_id', $2, true),
+            set_config('app.admin', $3, true), set_config('app.sistema', $4, true),
+            set_config('app.grupo_id', '', true), set_config('app.org_contraparte', '', true),
+            set_config('app.somente_leitura', $5, true)`,
+    valoresDoContexto(contexto),
+  );
+}
+
 /** Transação como zflow_app com o contexto do RLS (como o Banco faz). Erro desfaz e relança. */
 export async function comoApp<T>(
   contexto: ContextoApp,
@@ -48,14 +63,7 @@ export async function comoApp<T>(
 ): Promise<T> {
   const conexao = await app.connect();
   try {
-    await conexao.query('begin');
-    await conexao.query(
-      `select set_config('app.org_id', $1, true), set_config('app.usuario_id', $2, true),
-              set_config('app.admin', $3, true), set_config('app.sistema', $4, true),
-              set_config('app.grupo_id', '', true), set_config('app.org_contraparte', '', true),
-              set_config('app.somente_leitura', $5, true)`,
-      valoresDoContexto(contexto),
-    );
+    await iniciarComo(conexao, contexto);
     const resultado = await operacao(conexao);
     await conexao.query('commit');
     return resultado;
@@ -95,6 +103,15 @@ export async function criarEmpresa(): Promise<string> {
      values ($1, 'Empresa Teste Ltda', 'Empresa', $2, 'ativa', 'plataforma')`,
     [id, novoDocumentoDaEmpresa()],
   );
+  return id;
+}
+
+export async function criarUsuario(): Promise<string> {
+  const id = randomUUID();
+  await dono.query(`insert into usuarios (id, nome, email, senha_hash) values ($1, 'Usuário', $2, 'hash')`, [
+    id,
+    `${id}@teste.local`,
+  ]);
   return id;
 }
 
@@ -321,17 +338,26 @@ export interface Comando {
 const TENTATIVAS_DE_ESPERA = 250;
 const INTERVALO_DE_ESPERA_MS = 20;
 
-/** Espera (por consulta, sem sleep fixo) a conexão `pid` ficar parada numa trava. */
-async function esperarBloqueio(pid: number): Promise<void> {
+async function esperarAte(consulta: string, pid: number): Promise<void> {
   for (let tentativa = 0; tentativa < TENTATIVAS_DE_ESPERA; tentativa++) {
-    const { rows } = await dono.query<{ esperando: boolean }>(
-      `select exists (select 1 from pg_locks where pid = $1 and not granted) as esperando`,
-      [pid],
-    );
+    const { rows } = await dono.query<{ esperando: boolean }>(consulta, [pid]);
     if (rows[0]?.esperando === true) return;
     await esperar(INTERVALO_DE_ESPERA_MS);
   }
   throw new Error('a segunda transação não chegou a esperar a trava');
+}
+
+/** Espera (por consulta, sem sleep fixo) a conexão `pid` ficar parada numa trava. */
+export async function esperarBloqueio(pid: number): Promise<void> {
+  await esperarAte(`select exists (select 1 from pg_locks where pid = $1 and not granted) as esperando`, pid);
+}
+
+/** Espera alguma conexão (ex.: a da rota, de pid desconhecido) ficar parada numa trava de `pid`. */
+export async function esperarQuemEspera(pid: number): Promise<void> {
+  await esperarAte(
+    `select exists (select 1 from pg_stat_activity where $1::int = any(pg_blocking_pids(pid))) as esperando`,
+    pid,
+  );
 }
 
 /**
@@ -356,6 +382,41 @@ export async function emCorrida(primeiro: Comando, segundo: Comando): Promise<un
     const erro = await pendente;
     await b.query(erro === null ? 'commit' : 'rollback');
     return erro;
+  } finally {
+    a.release(true);
+    b.release(true);
+  }
+}
+
+/** Um lado da corrida: o contexto do RLS e o que ele executa na transação. */
+export interface LadoDaCorrida {
+  readonly contexto: ContextoApp;
+  readonly executar: (conexao: pg.PoolClient) => Promise<unknown>;
+}
+
+const erroOuNulo = async (operacao: Promise<unknown>): Promise<unknown> =>
+  operacao.then(
+    () => null,
+    (erro: unknown) => erro,
+  );
+
+/**
+ * Como `emCorrida`, mas como zflow_app: o primeiro executa e segura as travas; o segundo começa e
+ * fica esperando; o primeiro faz COMMIT. Devolve o erro do segundo, inclusive o do COMMIT (ou null).
+ */
+export async function emCorridaComoApp(primeiro: LadoDaCorrida, segundo: LadoDaCorrida): Promise<unknown> {
+  const a = await app.connect();
+  const b = await app.connect();
+  try {
+    await iniciarComo(a, primeiro.contexto);
+    await iniciarComo(b, segundo.contexto);
+    await primeiro.executar(a);
+    const { rows } = await b.query<{ pid: number }>('select pg_backend_pid() as pid');
+    const pendente = erroOuNulo(segundo.executar(b));
+    await esperarBloqueio(rows[0]?.pid ?? 0);
+    await a.query('commit');
+    const erro = await pendente;
+    return erro ?? (await erroOuNulo(b.query('commit')));
   } finally {
     a.release(true);
     b.release(true);

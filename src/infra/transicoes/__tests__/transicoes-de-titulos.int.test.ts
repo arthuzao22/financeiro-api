@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { capturarAppErrorAssincrono } from '../../../domain/estados/__tests__/capturar-app-error.js';
+import { maquinaDaSolicitacaoDeAprovacao } from '../../../domain/aprovacoes/solicitacao-aprovacao.maquina.js';
 import type { MaquinaDeEstados } from '../../../domain/estados/maquina-de-estados.js';
 import type { Origem } from '../../../domain/estados/tipos.js';
 import {
@@ -23,6 +24,12 @@ import type { ContextoDoTitulo } from '../../../domain/titulos/sem-baixas.guard.
 import { ErroConflito, ErroNaoEncontrado } from '../../../shared/errors/index.js';
 import { Auditor } from '../../auditoria/auditor.js';
 import { Banco, type Tx } from '../../db/banco.js';
+import {
+  criarMembro,
+  inserirRegra,
+  pendenteDe,
+  porPessoas,
+} from '../../db/__tests__/cenario-de-aprovacoes.js';
 import { dono, encerrarPools } from '../../db/__tests__/cenario-de-cadastros.js';
 import {
   baixarParcela,
@@ -38,7 +45,7 @@ import { EstadoRepository } from '../estado.repository.js';
 import { ExecutorDeTransicao } from '../executor-de-transicao.js';
 import type { MudancaDeStatus, MudancaDoAlvo } from '../portas.js';
 import type { CamposExtras } from '../tabelas-com-estado.js';
-import { TABELAS_COM_ESTADO } from '../tabelas-com-estado.js';
+import { TABELAS_COM_ESTADO, type TabelaComEstado } from '../tabelas-com-estado.js';
 
 const banco = new Banco(process.env.TEST_DATABASE_URL ?? '');
 const estados = new EstadoRepository(TABELAS_COM_ESTADO);
@@ -84,7 +91,7 @@ const atorDa = (empresa: EmpresaDeTitulos): { organizacaoId: string; usuarioId: 
 
 interface Transicao<E extends string, A extends string, C> {
   readonly maquina: MaquinaDeEstados<E, A, C>;
-  readonly tabela: 'titulos' | 'parcelas';
+  readonly tabela: TabelaComEstado;
   readonly id: string;
   readonly acao: A;
   readonly contexto: C;
@@ -437,13 +444,71 @@ describe('isolamento entre empresas (RLS)', () => {
   });
 });
 
+/** A aprovação da pessoa no nível 1, na transação dela. */
+async function gravarAprovacao(tx: Tx, aprovador: EmpresaDeTitulos, solicitacaoId: string): Promise<void> {
+  await tx.$executeRaw`
+    insert into aprovacao_decisoes (id, organizacao_id, solicitacao_id, nivel, usuario_id, decisao)
+    values (${randomUUID()}::uuid, ${aprovador.organizacaoId}::uuid, ${solicitacaoId}::uuid, 1,
+            ${aprovador.usuarioId}::uuid, 'aprovar')`;
+}
+
+/**
+ * O aprovador decide e a solicitação encerra `aprovada`, pelo executor, na transação dele (RN-08);
+ * falta o título abrir, no mesmo COMMIT (07b aprovacoes_protecoes, S5.2).
+ */
+async function aprovarSolicitacao(tx: Tx, aprovador: EmpresaDeTitulos, solicitacaoId: string): Promise<void> {
+  await gravarAprovacao(tx, aprovador, solicitacaoId);
+  await executarEm(tx, aprovador, {
+    maquina: maquinaDaSolicitacaoDeAprovacao,
+    tabela: 'solicitacoes_aprovacao',
+    id: solicitacaoId,
+    acao: 'aprovar',
+    contexto: null,
+    origem: 'painel',
+  });
+}
+
+/** `voltar_para_aprovacao` como a edição sensível fará (D60 c): a solicitação nova antes do título. */
+async function voltarParaAprovacao(
+  { empresa, id }: Linha,
+  extra: Partial<Transicao<StatusDoTitulo, AcaoDoTitulo, ContextoDoTitulo>> = {},
+): Promise<{ de: StatusDoTitulo; para: StatusDoTitulo; versao: number }> {
+  return banco.comTenant(atorDa(empresa), async (tx) => {
+    await tx.$executeRaw`
+      insert into solicitacoes_aprovacao (id, organizacao_id, titulo_id, numero, regra_id, regra_snapshot,
+                                          motivo, nivel_atual, status)
+      select ${randomUUID()}::uuid, organizacao_id, titulo_id, numero + 1, regra_id, regra_snapshot,
+             'alteracao', 1, 'pendente'
+        from solicitacoes_aprovacao where titulo_id = ${id}::uuid order by numero desc limit 1`;
+    return executarEm(tx, empresa, {
+      maquina: maquinaDoTitulo,
+      tabela: 'titulos',
+      id,
+      acao: 'voltar_para_aprovacao',
+      contexto: { temBaixas: false },
+      ...extra,
+    });
+  });
+}
+
 describe('títulos: aprovado_em (titulos_aprovado_em_ck, P-07, RN-08)', () => {
   it('aprovar grava aberto + aprovado_em (Date → timestamptz) e a auditoria leva o ISO', async () => {
     const empresa = await criarEmpresaDeTitulos();
     const tituloId = await inserirTituloDa(empresa, { status: 'aguardando_aprovacao' });
 
-    const resultado = await noTitulo({ empresa, id: tituloId }, 'aprovar', {
-      campos: { aprovado_em: APROVADO_EM },
+    const pendente = await pendenteDe(tituloId);
+    const aprovador = { ...empresa, usuarioId: pendente.aprovadorId };
+
+    const resultado = await banco.comTenant(atorDa(aprovador), async (tx) => {
+      await aprovarSolicitacao(tx, aprovador, pendente.id);
+      return executarEm(tx, aprovador, {
+        maquina: maquinaDoTitulo,
+        tabela: 'titulos',
+        id: tituloId,
+        acao: 'aprovar',
+        contexto: { temBaixas: false },
+        campos: { aprovado_em: APROVADO_EM },
+      });
     });
 
     expect(resultado).toEqual({ de: 'aguardando_aprovacao', para: 'aberto', versao: 2 });
@@ -464,15 +529,26 @@ describe('títulos: aprovado_em (titulos_aprovado_em_ck, P-07, RN-08)', () => {
     const tituloId = await inserirTituloDa(empresa);
     await levarTituloA(tituloId, 'aberto', APROVADO_EM.toISOString());
 
-    await comSqlstate(
-      noTitulo({ empresa, id: tituloId }, 'voltar_para_aprovacao'),
-      '23514',
-      /titulos_aprovado_em_ck/,
-    );
+    await comSqlstate(voltarParaAprovacao({ empresa, id: tituloId }), '23514', /titulos_aprovado_em_ck/);
 
     const linha = await titulo(tituloId);
     expect(linha).toMatchObject({ status: 'aberto', versao: 2 });
     expect(linha.aprovado_em?.toISOString()).toBe(APROVADO_EM.toISOString());
+    expect(await auditoriasDe(tituloId)).toEqual([]);
+  });
+
+  it('D60 c: voltar_para_aprovacao sem solicitação pendente → 42501, sem efeito', async () => {
+    const empresa = await criarEmpresaDeTitulos();
+    const tituloId = await inserirTituloDa(empresa);
+    await levarTituloA(tituloId, 'aberto', APROVADO_EM.toISOString());
+
+    await comSqlstate(
+      noTitulo({ empresa, id: tituloId }, 'voltar_para_aprovacao', { campos: { aprovado_em: null } }),
+      '42501',
+      /título só volta à aprovação com uma solicitação pendente/,
+    );
+
+    expect(await titulo(tituloId)).toMatchObject({ status: 'aberto', versao: 2 });
     expect(await auditoriasDe(tituloId)).toEqual([]);
   });
 
@@ -481,10 +557,13 @@ describe('títulos: aprovado_em (titulos_aprovado_em_ck, P-07, RN-08)', () => {
     const tituloId = await inserirTituloDa(empresa);
     await levarTituloA(tituloId, 'aberto', APROVADO_EM.toISOString());
 
-    const resultado = await noTitulo({ empresa, id: tituloId }, 'voltar_para_aprovacao', {
-      campos: { aprovado_em: null },
-      versao: 2,
-    });
+    const resultado = await voltarParaAprovacao(
+      { empresa, id: tituloId },
+      {
+        campos: { aprovado_em: null },
+        versao: 2,
+      },
+    );
 
     expect(resultado).toEqual({ de: 'aberto', para: 'aguardando_aprovacao', versao: 3 });
     expect(await titulo(tituloId)).toMatchObject({
@@ -617,6 +696,48 @@ describe('lista fechada de colunas (TABELAS_COM_ESTADO)', () => {
     expect(await titulo(tituloId)).toMatchObject({ status: 'aberto', valor_total: '100.00', versao: 1 });
     expect(await parcela(parcelaId)).toEqual({ status: 'aberta', valor_baixado: '0.00', versao: 1 });
     expect(await auditoriasDe(tituloId)).toEqual([]);
+  });
+
+  it('P12: a solicitação aceita nivel_atual (avancar_nivel) e recusa outra coluna (motivo)', async () => {
+    const empresa = await criarEmpresaDeTitulos();
+    const { organizacaoId } = empresa;
+    const [ana, bia] = [await criarMembro(organizacaoId), await criarMembro(organizacaoId)];
+    const regra = await inserirRegra({
+      organizacaoId,
+      niveis: [porPessoas(1, 1, [ana]), porPessoas(2, 1, [bia])],
+    });
+    const { id } = await pendenteDe(
+      await inserirTituloDa(empresa, { status: 'aguardando_aprovacao', regra }),
+    );
+    const comoAna = { ...empresa, usuarioId: ana };
+    const avancar = (campos: CamposExtras): Promise<unknown> =>
+      banco.comTenant(atorDa(comoAna), async (tx) => {
+        await gravarAprovacao(tx, comoAna, id);
+        return executarEm(tx, comoAna, {
+          maquina: maquinaDaSolicitacaoDeAprovacao,
+          tabela: 'solicitacoes_aprovacao',
+          id,
+          acao: 'avancar_nivel',
+          contexto: null,
+          origem: 'painel',
+          campos,
+        });
+      });
+
+    await expect(avancar({ nivel_atual: 2, motivo: 'reenvio' })).rejects.toThrow(
+      /fora da lista fechada: motivo/,
+    );
+    expect(await auditoriasDe(id)).toEqual([]);
+
+    expect(await avancar({ nivel_atual: 2 })).toEqual({ de: 'pendente', para: 'pendente', versao: 2 });
+    const { rows } = await dono.query(
+      `select status, nivel_atual, motivo, versao from solicitacoes_aprovacao where id = $1`,
+      [id],
+    );
+    expect(rows).toEqual([{ status: 'pendente', nivel_atual: 2, motivo: 'criacao', versao: 2 }]);
+    expect(await auditoriasDe(id)).toMatchObject([
+      { acao: 'aprovacao.avancar_nivel', depois: { nivel_atual: 2, versao: 2 } },
+    ]);
   });
 
   it('coluna reservada (versao, organizacao_id) → recusada, sem efeito', async () => {

@@ -3,16 +3,31 @@
 // parcelas e titulo_rateios. Por padrão grava como dono (ignora o RLS, mas não os gatilhos); com um
 // executor (conexão de comoApp), grava como zflow_app. Os gatilhos só deixam nascer título aberto
 // ou aguardando_aprovacao e parcela aberta sem baixa: os outros estados se alcançam por UPDATE,
-// como o ExecutorDeTransicao faz (baixarParcela, levarTituloA, cancelarTitulo).
+// como o ExecutorDeTransicao faz (baixarParcela, levarTituloA, cancelarTitulo). Desde a 07b
+// aprovacoes_protecoes (S5.2), o título em aprovação tem sempre a solicitação que conta a mesma
+// história: estes apoios gravam o ciclo real (regra, solicitação, decisão de outra pessoa, título).
 import { randomUUID } from 'node:crypto';
 import {
+  comoDonoEmTransacao,
   criarEmpresa,
+  criarUsuario,
   dono,
   type Executor,
   inserirAnalitica,
   inserirConta,
   inserirPessoa,
 } from './cenario-de-cadastros.js';
+import {
+  decidirPendente,
+  inserirDispensa,
+  inserirSolicitacao,
+  mudarSolicitacao,
+  pendenteDe,
+  type RegraDoCenario,
+  regraComAprovador,
+  type UltimaSolicitacao,
+  ultimaSolicitacao,
+} from './cenario-de-aprovacoes.js';
 
 /** O que um título precisa existir antes: empresa, criador, pessoa, categoria e conta. */
 export interface EmpresaDeTitulos {
@@ -23,14 +38,7 @@ export interface EmpresaDeTitulos {
   readonly contaId: string;
 }
 
-export async function criarUsuario(): Promise<string> {
-  const id = randomUUID();
-  await dono.query(`insert into usuarios (id, nome, email, senha_hash) values ($1, 'Criador', $2, 'hash')`, [
-    id,
-    `${id}@teste.local`,
-  ]);
-  return id;
-}
+export { criarUsuario };
 
 export async function criarEmpresaDeTitulos(): Promise<EmpresaDeTitulos> {
   const organizacaoId = await criarEmpresa();
@@ -44,6 +52,7 @@ export async function criarEmpresaDeTitulos(): Promise<EmpresaDeTitulos> {
 }
 
 export interface NovoTitulo {
+  readonly id?: string;
   readonly organizacaoId: string;
   readonly pessoaId: string;
   readonly criadoPor: string;
@@ -57,6 +66,8 @@ export interface NovoTitulo {
   readonly aprovadoEm?: string | null;
   readonly canceladoMotivo?: string | null;
   readonly versao?: number;
+  /** Só para aguardando_aprovacao: a regra da solicitação (padrão: uma nova, com outro aprovador). */
+  readonly regra?: RegraDoCenario;
 }
 
 const PADRAO_DO_TITULO = {
@@ -72,8 +83,9 @@ const PADRAO_DO_TITULO = {
   versao: 1,
 } as const;
 
-export async function inserirTitulo(dados: NovoTitulo, executor: Executor = dono): Promise<string> {
-  const id = randomUUID();
+/** Só a linha de titulos: um aguardando_aprovacao assim é recusado no COMMIT (07b). */
+export async function inserirSoOTitulo(dados: NovoTitulo, executor: Executor = dono): Promise<string> {
+  const id = dados.id ?? randomUUID();
   const t = { ...PADRAO_DO_TITULO, ...dados };
   await executor.query(
     `insert into titulos (id, organizacao_id, tipo, pessoa_id, descricao, documento_numero, linha_digitavel,
@@ -96,6 +108,29 @@ export async function inserirTitulo(dados: NovoTitulo, executor: Executor = dono
       t.versao,
     ],
   );
+  return id;
+}
+
+/** Título e a solicitação da criação (nesta ordem: a FK exige o título). */
+async function inserirEmAprovacao(dados: NovoTitulo, executor: Executor): Promise<string> {
+  const { organizacaoId } = dados;
+  const regra = dados.regra ?? (await regraComAprovador(organizacaoId, executor));
+  const tituloId = await inserirSoOTitulo(dados, executor);
+  await inserirSolicitacao({ organizacaoId, tituloId, regra }, executor);
+  return tituloId;
+}
+
+/**
+ * Título como a criação o grava; aguardando_aprovacao nasce com a solicitação, no mesmo COMMIT
+ * (um executor recebido já está dentro de uma transação).
+ */
+export async function inserirTitulo(dados: NovoTitulo, executor: Executor = dono): Promise<string> {
+  if (dados.status !== 'aguardando_aprovacao') return inserirSoOTitulo(dados, executor);
+  if (executor !== dono) return inserirEmAprovacao(dados, executor);
+  const id = dados.id ?? randomUUID();
+  await comoDonoEmTransacao(async (conexao) => {
+    await inserirEmAprovacao({ ...dados, id }, conexao);
+  });
   return id;
 }
 
@@ -228,25 +263,118 @@ export async function baixarParcela(
   );
 }
 
-/** Transição do título por UPDATE, como dono (rejeitado, liquidado, aberto com aprovado_em...). */
+interface Ciclo {
+  readonly id: string;
+  readonly organizacaoId: string;
+  readonly status: string;
+  readonly aprovadoEm: Date | null;
+  readonly ultima: UltimaSolicitacao | null;
+}
+
+async function cicloDo(id: string, executor: Executor): Promise<Ciclo> {
+  const { rows } = await executor.query<Omit<Ciclo, 'ultima'>>(
+    `select id, organizacao_id as "organizacaoId", status, aprovado_em as "aprovadoEm"
+       from titulos where id = $1`,
+    [id],
+  );
+  const [titulo] = rows;
+  if (titulo === undefined) throw new Error('título do cenário não existe');
+  return { ...titulo, ultima: await ultimaSolicitacao(id, executor) };
+}
+
+/** A próxima solicitação do título, com o motivo que combina com o histórico. */
+export async function abrirProximaSolicitacao(tituloId: string, executor: Executor): Promise<void> {
+  const { organizacaoId, ultima } = await cicloDo(tituloId, executor);
+  await inserirSolicitacao(
+    {
+      organizacaoId,
+      tituloId,
+      regra: await regraComAprovador(organizacaoId, executor),
+      numero: (ultima?.numero ?? 0) + 1,
+      motivo: ultima?.status === 'rejeitada' ? 'reenvio' : 'alteracao',
+    },
+    executor,
+  );
+}
+
+/** Quem ainda não está em aprovação passa por ela antes da decisão (sem subir a versão). */
+async function garantirEmAprovacao(ciclo: Ciclo, executor: Executor): Promise<void> {
+  if (ciclo.status === 'aguardando_aprovacao') return;
+  await abrirProximaSolicitacao(ciclo.id, executor);
+  await executor.query(
+    `update titulos set status = 'aguardando_aprovacao', aprovado_em = null where id = $1`,
+    [ciclo.id],
+  );
+}
+
+async function decidirCiclo(
+  ciclo: Ciclo,
+  decisao: 'aprovar' | 'rejeitar',
+  executor: Executor,
+): Promise<void> {
+  await garantirEmAprovacao(ciclo, executor);
+  await decidirPendente(ciclo.id, decisao, executor);
+}
+
+/** O título abre sem aprovação: a pendente é dispensada (D60 d) ou o reenvio registra a dispensa (D61 f). */
+async function dispensarCiclo(ciclo: Ciclo, executor: Executor): Promise<void> {
+  if (ciclo.status === 'aguardando_aprovacao') {
+    const pendente = await pendenteDe(ciclo.id, executor);
+    await mudarSolicitacao(pendente.id, `status = 'dispensada'`, executor);
+  }
+  if (ciclo.status === 'rejeitado') {
+    const numero = (ciclo.ultima?.numero ?? 0) + 1;
+    await inserirDispensa({ organizacaoId: ciclo.organizacaoId, tituloId: ciclo.id, numero }, executor);
+  }
+}
+
+type Preparo = (ciclo: Ciclo, executor: Executor) => Promise<void>;
+
+/** O que a aprovação grava antes do UPDATE do título; os outros destinos não têm nada a gravar. */
+const PREPAROS: Readonly<Record<string, Preparo>> = {
+  aguardando_aprovacao: garantirEmAprovacao,
+  rejeitado: async (ciclo, executor) => decidirCiclo(ciclo, 'rejeitar', executor),
+  aberto: dispensarCiclo,
+  aberto_aprovado: async (ciclo, executor) => {
+    // Reabrir o que já foi aprovado (ex.: estorno do liquidado) não é outra aprovação.
+    if (ciclo.aprovadoEm === null) await decidirCiclo(ciclo, 'aprovar', executor);
+  },
+};
+
+/**
+ * Leva o título ao estado, como dono, pelo ciclo real da aprovação: solicitação → decisão de outra
+ * pessoa → título, num COMMIT só. A versão do título sobe 1 por chamada, qualquer que seja o caminho.
+ */
 export async function levarTituloA(
   id: string,
   status: string,
   aprovadoEm: string | null = null,
 ): Promise<void> {
-  await dono.query(
-    `update titulos set status = $2, aprovado_em = $3, versao = versao + 1, updated_at = now() where id = $1`,
-    [id, status, aprovadoEm],
-  );
+  const destino = status === 'aberto' && aprovadoEm !== null ? 'aberto_aprovado' : status;
+  await comoDonoEmTransacao(async (conexao) => {
+    await PREPAROS[destino]?.(await cicloDo(id, conexao), conexao);
+    await conexao.query(
+      `update titulos set status = $2, aprovado_em = $3, versao = versao + 1, updated_at = now() where id = $1`,
+      [id, status, aprovadoEm],
+    );
+  });
 }
 
-/** Cancela o título e as parcelas abertas dele (como o cancelamento da S4.7). */
+/** Cancela o título, as parcelas abertas e a solicitação pendente dele, num COMMIT só (S4.7, S5.2). */
 export async function cancelarTitulo(id: string, motivo = 'Lançado em duplicidade'): Promise<void> {
-  await dono.query(`update parcelas set status = 'cancelada' where titulo_id = $1 and status = 'aberta'`, [
-    id,
-  ]);
-  await dono.query(`update titulos set status = 'cancelado', cancelado_motivo = $2 where id = $1`, [
-    id,
-    motivo,
-  ]);
+  await comoDonoEmTransacao(async (conexao) => {
+    await conexao.query(
+      `update parcelas set status = 'cancelada' where titulo_id = $1 and status = 'aberta'`,
+      [id],
+    );
+    await conexao.query(`update titulos set status = 'cancelado', cancelado_motivo = $2 where id = $1`, [
+      id,
+      motivo,
+    ]);
+    await conexao.query(
+      `update solicitacoes_aprovacao set status = 'cancelada', versao = versao + 1, updated_at = now()
+        where titulo_id = $1 and status = 'pendente'`,
+      [id],
+    );
+  });
 }

@@ -14,6 +14,7 @@ import {
   type EmpresaDeTitulos,
   inserirParcela,
   inserirRateio,
+  inserirTitulo,
   levarTituloA,
 } from '../../../infra/db/__tests__/cenario-de-titulos.js';
 import { novoUuidV7 } from '../../../infra/ids/uuid-v7.js';
@@ -94,23 +95,18 @@ function somaDe(parcelas: readonly ParcelaDoCenario[]): string {
 }
 
 async function inserirCabecalho(e: EmpresaDeConsulta, t: TituloDoCenario, id: string): Promise<void> {
-  await dono.query(
-    `insert into titulos (id, organizacao_id, tipo, pessoa_id, descricao, documento_numero, competencia,
-                          valor_total, status, criado_por)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
-    [
-      id,
-      e.organizacaoId,
-      t.tipo ?? 'pagar',
-      t.pessoaId ?? e.pessoaId,
-      t.descricao ?? 'Título de consulta',
-      t.documentoNumero ?? null,
-      t.competencia ?? '2027-03-01',
-      somaDe(t.parcelas),
-      t.status === 'aguardando_aprovacao' ? 'aguardando_aprovacao' : 'aberto',
-      e.usuarioId,
-    ],
-  );
+  await inserirTitulo({
+    id,
+    organizacaoId: e.organizacaoId,
+    criadoPor: e.usuarioId,
+    tipo: t.tipo ?? 'pagar',
+    pessoaId: t.pessoaId ?? e.pessoaId,
+    descricao: t.descricao ?? 'Título de consulta',
+    documentoNumero: t.documentoNumero ?? null,
+    competencia: t.competencia ?? '2027-03-01',
+    valorTotal: somaDe(t.parcelas),
+    status: t.status === 'aguardando_aprovacao' ? 'aguardando_aprovacao' : 'aberto',
+  });
 }
 
 async function levarAoEstado(id: string, status: TituloDoCenario['status']): Promise<void> {

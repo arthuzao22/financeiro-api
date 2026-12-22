@@ -107,7 +107,8 @@ model Usuario {
   notificacoes          Notificacao[]
   arquivosEnviados      Arquivo[]
   segundoFator          UsuarioSegundoFator?
-  titulosCriados        Titulo[]
+  titulosCriados        Titulo[]               @relation("titulos_criado_por")
+  edicoesSensiveis      Titulo[]               @relation("titulos_edicao_sensivel_por")
   anexosVinculados      TituloAnexo[]          @relation("titulo_anexos_vinculado_por")
   anexosDesvinculados   TituloAnexo[]          @relation("titulo_anexos_desvinculado_por")
   notasFiscais          NotaFiscal[]
@@ -243,6 +244,7 @@ model Organizacao {
   pessoas            Pessoa[]
   contasFinanceiras  ContaFinanceira[]
   titulos            Titulo[]
+  regrasAprovacao    RegraAprovacao[]
 
   /// Alvo da FK composta grupos_economicos (titular_organizacao_id, id).
   @@unique([id, grupoId], map: "organizacoes_id_grupo_uk")
@@ -256,20 +258,21 @@ model Organizacao {
 /// Vínculo usuário × empresa com papel (catálogo em src/domain/permissoes, S1.2).
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model OrganizacaoUsuario {
-  id                String        @id @db.Uuid
-  organizacaoId     String        @map("organizacao_id") @db.Uuid
-  usuarioId         String        @map("usuario_id") @db.Uuid
+  id                String             @id @db.Uuid
+  organizacaoId     String             @map("organizacao_id") @db.Uuid
+  usuarioId         String             @map("usuario_id") @db.Uuid
   papel             String
-  status            String        @default("ativo")
-  permissoesExtra   String[]      @default([]) @map("permissoes_extra")
-  permissoesNegadas String[]      @default([]) @map("permissoes_negadas")
-  versao            Int           @default(1)
-  createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt         DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
-  organizacao       Organizacao   @relation(fields: [organizacaoId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "organizacao_usuarios_organizacao_fk")
-  usuario           Usuario       @relation(fields: [usuarioId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "organizacao_usuarios_usuario_fk")
+  status            String             @default("ativo")
+  permissoesExtra   String[]           @default([]) @map("permissoes_extra")
+  permissoesNegadas String[]           @default([]) @map("permissoes_negadas")
+  versao            Int                @default(1)
+  createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  organizacao       Organizacao        @relation(fields: [organizacaoId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "organizacao_usuarios_organizacao_fk")
+  usuario           Usuario            @relation(fields: [usuarioId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "organizacao_usuarios_usuario_fk")
   convites          TokenSenha[]
   notificacoes      Notificacao[]
+  decisoesAprovacao AprovacaoDecisao[]
 
   @@unique([organizacaoId, usuarioId], map: "organizacao_usuarios_uk")
   @@index([usuarioId], map: "organizacao_usuarios_usuario_ix")
@@ -673,34 +676,38 @@ model ContaFinanceira {
 /// (conferidas na transação do service).
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model Titulo {
-  id               String         @id @db.Uuid
-  organizacaoId    String         @map("organizacao_id") @db.Uuid
+  id                       String                 @id @db.Uuid
+  organizacaoId            String                 @map("organizacao_id") @db.Uuid
   /// `pagar` ou `receber`; não muda depois de criado (fora do GRANT de UPDATE).
-  tipo             String
-  pessoaId         String         @map("pessoa_id") @db.Uuid
-  descricao        String
-  documentoNumero  String?        @map("documento_numero")
+  tipo                     String
+  pessoaId                 String                 @map("pessoa_id") @db.Uuid
+  descricao                String
+  documentoNumero          String?                @map("documento_numero")
   /// Forma canônica (só dígitos, 47 ou 48). Única entre os não cancelados da empresa (RN-07a).
-  linhaDigitavel   String?        @map("linha_digitavel")
+  linhaDigitavel           String?                @map("linha_digitavel")
   /// 1º dia do mês.
-  competencia      DateTime       @db.Date
-  valorTotal       Decimal        @map("valor_total") @db.Decimal(15, 2)
-  status           String
-  criadoPor        String         @map("criado_por") @db.Uuid
+  competencia              DateTime               @db.Date
+  valorTotal               Decimal                @map("valor_total") @db.Decimal(15, 2)
+  status                   String
+  criadoPor                String                 @map("criado_por") @db.Uuid
   /// Só em aberto, liquidado ou cancelado (a volta para aprovação zera).
-  aprovadoEm       DateTime?      @map("aprovado_em") @db.Timestamptz(6)
+  aprovadoEm               DateTime?              @map("aprovado_em") @db.Timestamptz(6)
+  /// Quem fez a última edição sensível (D60 d): não decide a aprovação. Nulo ao nascer; nunca volta a nulo.
+  edicaoSensivelPor        String?                @map("edicao_sensivel_por") @db.Uuid
   /// Preenchido se e só se `cancelado`.
-  canceladoMotivo  String?        @map("cancelado_motivo")
-  versao           Int            @default(1)
-  createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt        DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
-  organizacao      Organizacao    @relation(fields: [organizacaoId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "titulos_organizacao_fk")
-  pessoa           Pessoa         @relation(fields: [organizacaoId, pessoaId], references: [organizacaoId, id], onDelete: NoAction, onUpdate: NoAction, map: "titulos_pessoa_fk")
-  criadoPorUsuario Usuario        @relation(fields: [criadoPor], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "titulos_criado_por_fk")
-  parcelas         Parcela[]
-  rateios          TituloRateio[]
-  anexos           TituloAnexo[]
-  notaFiscal       NotaFiscal?
+  canceladoMotivo          String?                @map("cancelado_motivo")
+  versao                   Int                    @default(1)
+  createdAt                DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                DateTime               @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  organizacao              Organizacao            @relation(fields: [organizacaoId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "titulos_organizacao_fk")
+  pessoa                   Pessoa                 @relation(fields: [organizacaoId, pessoaId], references: [organizacaoId, id], onDelete: NoAction, onUpdate: NoAction, map: "titulos_pessoa_fk")
+  criadoPorUsuario         Usuario                @relation("titulos_criado_por", fields: [criadoPor], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "titulos_criado_por_fk")
+  edicaoSensivelPorUsuario Usuario?               @relation("titulos_edicao_sensivel_por", fields: [edicaoSensivelPor], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "titulos_edicao_sensivel_por_fk")
+  parcelas                 Parcela[]
+  rateios                  TituloRateio[]
+  solicitacoesAprovacao    SolicitacaoAprovacao[]
+  anexos                   TituloAnexo[]
+  notaFiscal               NotaFiscal?
 
   /// Alvo das FKs compostas (organizacao_id, titulo_id) de parcelas, rateios e das próximas migrations.
   @@unique([organizacaoId, id], map: "titulos_organizacao_id_uk")
@@ -849,4 +856,97 @@ model NotaFiscal {
   /// Uma nota por título (23505 → 409 estado_alterado). Também alvo da leitura pelo título.
   @@unique([organizacaoId, tituloId], map: "notas_fiscais_titulo_uk")
   @@map("notas_fiscais")
+}
+
+// ---------------------------------------------------------------------------
+// Migration 07 aprovacoes (S5.2, docs/04 P12; D60, D61): regras de alçada, níveis, solicitações e
+// decisões. CHECKs, imutabilidade, RLS e GRANTs ficam no migration.sql; retrato igual à regra viva,
+// segregação (RN-08), avanço de nível e a transição do título, na 07b (aprovacoes_protecoes).
+// ---------------------------------------------------------------------------
+
+/// Regra de alçada do título a pagar (RN-09, D60 e, D61). Listas vazias = qualquer categoria ou centro.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model RegraAprovacao {
+  id             String                 @id @db.Uuid
+  organizacaoId  String                 @map("organizacao_id") @db.Uuid
+  nome           String
+  prioridade     Int                    @default(0)
+  ativo          Boolean                @default(true)
+  tipoTitulo     String                 @default("pagar") @map("tipo_titulo")
+  valorMinimo    Decimal?               @map("valor_minimo") @db.Decimal(15, 2)
+  valorMaximo    Decimal?               @map("valor_maximo") @db.Decimal(15, 2)
+  categoriaIds   String[]               @default([]) @map("categoria_ids") @db.Uuid
+  centroCustoIds String[]               @default([]) @map("centro_custo_ids") @db.Uuid
+  versao         Int                    @default(1)
+  createdAt      DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime               @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  organizacao    Organizacao            @relation(fields: [organizacaoId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "regras_aprovacao_organizacao_fk")
+  niveis         RegraNivel[]
+  solicitacoes   SolicitacaoAprovacao[]
+
+  @@unique([organizacaoId, id], map: "regras_aprovacao_organizacao_id_uk")
+  @@index([organizacaoId, prioridade], map: "regras_aprovacao_ativas_ix", where: raw("ativo"))
+  @@map("regras_aprovacao")
+}
+
+/// Nível da regra: pessoas OU um papel. Sem UPDATE: editar a regra troca os níveis inteiros (S5.2).
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model RegraNivel {
+  id                    String         @id @db.Uuid
+  organizacaoId         String         @map("organizacao_id") @db.Uuid
+  regraId               String         @map("regra_id") @db.Uuid
+  ordem                 Int
+  aprovacoesMinimas     Int            @map("aprovacoes_minimas")
+  aprovadoresUsuarioIds String[]       @default([]) @map("aprovadores_usuario_ids") @db.Uuid
+  aprovadoresPapel      String?        @map("aprovadores_papel")
+  createdAt             DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  regra                 RegraAprovacao @relation(fields: [organizacaoId, regraId], references: [organizacaoId, id], onDelete: NoAction, onUpdate: NoAction, map: "regra_niveis_regra_fk")
+
+  @@unique([organizacaoId, regraId, ordem], map: "regra_niveis_ordem_uk")
+  @@map("regra_niveis")
+}
+
+/// Um ciclo de aprovação do título, com o retrato da regra. A última é a de maior `numero`. Sem regra,
+/// retrato e nível só na dispensa do reenvio (D61 f).
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model SolicitacaoAprovacao {
+  id            String             @id @db.Uuid
+  organizacaoId String             @map("organizacao_id") @db.Uuid
+  tituloId      String             @map("titulo_id") @db.Uuid
+  numero        Int
+  regraId       String?            @map("regra_id") @db.Uuid
+  regraSnapshot Json?              @map("regra_snapshot")
+  motivo        String
+  nivelAtual    Int?               @map("nivel_atual")
+  status        String
+  versao        Int                @default(1)
+  createdAt     DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  titulo        Titulo             @relation(fields: [organizacaoId, tituloId], references: [organizacaoId, id], onDelete: NoAction, onUpdate: NoAction, map: "solicitacoes_aprovacao_titulo_fk")
+  regra         RegraAprovacao?    @relation(fields: [organizacaoId, regraId], references: [organizacaoId, id], onDelete: NoAction, onUpdate: NoAction, map: "solicitacoes_aprovacao_regra_fk")
+  decisoes      AprovacaoDecisao[]
+
+  @@unique([organizacaoId, id], map: "solicitacoes_aprovacao_organizacao_id_uk")
+  @@unique([organizacaoId, tituloId, numero], map: "solicitacoes_aprovacao_numero_uk")
+  @@unique([organizacaoId, tituloId], map: "solicitacoes_aprovacao_pendente_uk", where: raw("(status = 'pendente'::text)"))
+  @@index([organizacaoId, createdAt, id], map: "solicitacoes_aprovacao_pendentes_ix", where: raw("(status = 'pendente'::text)"))
+  @@map("solicitacoes_aprovacao")
+}
+
+/// Decisão de um aprovador (RN-08, RN-12): imutável, uma por pessoa e solicitação.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model AprovacaoDecisao {
+  id            String               @id @db.Uuid
+  organizacaoId String               @map("organizacao_id") @db.Uuid
+  solicitacaoId String               @map("solicitacao_id") @db.Uuid
+  nivel         Int
+  usuarioId     String               @map("usuario_id") @db.Uuid
+  decisao       String
+  justificativa String?
+  createdAt     DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  solicitacao   SolicitacaoAprovacao @relation(fields: [organizacaoId, solicitacaoId], references: [organizacaoId, id], onDelete: NoAction, onUpdate: NoAction, map: "aprovacao_decisoes_solicitacao_fk")
+  vinculo       OrganizacaoUsuario   @relation(fields: [organizacaoId, usuarioId], references: [organizacaoId, usuarioId], onDelete: NoAction, onUpdate: NoAction, map: "aprovacao_decisoes_vinculo_fk")
+
+  @@unique([organizacaoId, solicitacaoId, usuarioId], map: "aprovacao_decisoes_pessoa_uk")
+  @@map("aprovacao_decisoes")
 }

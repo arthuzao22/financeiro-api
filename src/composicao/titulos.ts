@@ -41,6 +41,7 @@ import { ListarParcelasValidator } from '../modules/titulos/validators/listar-pa
 import { ListarTitulosValidator } from '../modules/titulos/validators/listar-titulos.validator.js';
 import { TotaisDosTitulosValidator } from '../modules/titulos/validators/totais-dos-titulos.validator.js';
 import { ConjuntoDeRegras } from '../shared/validators/conjunto-de-regras.js';
+import { montarSolicitacoes } from './aprovacoes.js';
 import type { Base } from './base.js';
 import { montarExecutorDeTransicao } from './transicoes.js';
 
@@ -117,7 +118,11 @@ export function montarTitulos(base: Pick<Base, 'banco'>, arquivos: ArquivosServi
     criacao: new TitulosService(escrita),
     consulta: montarConsulta(base, titulos),
     edicao: new EdicaoDeTituloService({ ...escrita, executor }),
-    cancelamento: new CancelamentoDeTituloService({ ...escrita, executor }),
+    cancelamento: new CancelamentoDeTituloService({
+      ...escrita,
+      executor,
+      solicitacoes: montarSolicitacoes(executor),
+    }),
     ...montarDocumentos(escrita, arquivos),
     leitura: new LeituraDeLinhaService({ banco: base.banco, fuso: escrita.fuso, titulos, agora }),
   };

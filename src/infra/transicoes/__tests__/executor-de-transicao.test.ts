@@ -254,11 +254,12 @@ describe('ExecutorDeTransicao (portas em memória)', () => {
 });
 
 describe('TABELAS_COM_ESTADO', () => {
-  it('a P11 (S4.2) registra titulos e parcelas, cada uma com a sua lista fechada de colunas', () => {
+  it('registra títulos, parcelas (P11) e solicitações (P12), cada uma com a sua lista fechada de colunas', () => {
     expect(TABELAS_COM_ESTADO).toEqual({
       titulos: { colunas: ['aprovado_em', 'cancelado_motivo'] },
       parcelas: { colunas: ['valor_baixado'] },
+      solicitacoes_aprovacao: { colunas: ['nivel_atual'] },
     });
-    expectTypeOf<TabelaComEstado>().toEqualTypeOf<'titulos' | 'parcelas'>();
+    expectTypeOf<TabelaComEstado>().toEqualTypeOf<'titulos' | 'parcelas' | 'solicitacoes_aprovacao'>();
   });
 });

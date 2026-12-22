@@ -7,6 +7,7 @@ import type { ExecutorDeTransicao } from '../../../infra/transicoes/executor-de-
 import { ErroConflito, ErroNaoEncontrado } from '../../../shared/errors/index.js';
 import type { OrigemRequisicao } from '../../../shared/http/origem.js';
 import { apararJustificativa } from '../../../shared/validators/justificativa.js';
+import type { SolicitacoesService } from '../../aprovacoes/services/solicitacoes.service.js';
 import type { FusoDaEmpresaRepository } from '../../organizacoes/repositories/fuso-da-empresa.repository.js';
 import type { TituloDto, TituloMapper } from '../mappers/titulo.mapper.js';
 import type { ParcelasRepository, ParcelaTravada } from '../repositories/parcelas.repository.js';
@@ -19,6 +20,8 @@ export interface DependenciasDoCancelamento {
   readonly parcelas: ParcelasRepository;
   /** O único caminho para mudar status: título e parcelas, com auditoria e outbox (RN-18). */
   readonly executor: ExecutorDeTransicao;
+  /** Encerra a aprovação pendente do título (S5.2). */
+  readonly solicitacoes: SolicitacoesService;
   readonly fuso: FusoDaEmpresaRepository;
   readonly mapper: TituloMapper;
   readonly agora: () => Date;
@@ -46,8 +49,9 @@ interface EmCurso {
  * `maquinaDoTitulo.cancelar` pelo executor: estado (409 `transicao_invalida` em liquidado ou
  * cancelado), `semBaixasGuard` (422 `titulo_com_baixas`), justificativa (422
  * `justificativa_obrigatoria`) → título `cancelado` com `cancelado_motivo` e versão +1 → parcelas
- * (todas abertas, já que sem baixa) `cancelada` em lote. Auditoria `titulo.cancelar` (com a
- * justificativa) e `parcela.cancelar` por parcela, e um evento por linha, na mesma transação. Rateio,
+ * (todas abertas, já que sem baixa) `cancelada` em lote → solicitação de aprovação pendente, se
+ * houver, travada por último e `cancelada`. Auditoria `titulo.cancelar` (com a justificativa),
+ * `parcela.cancelar` por parcela e `aprovacao.cancelar`, e um evento por linha, na mesma transação. Rateio,
  * data programada e conta prevista ficam como estão (histórico); sem movimentação, sem efeito em
  * saldo. Cancelado não ocupa mais a linha digitável (o índice da RN-07a ignora cancelado).
  */
@@ -61,7 +65,7 @@ export class CancelamentoDeTituloService {
       const emCurso = await this.travar(tx, pedido);
       await this.cancelarTitulo(emCurso);
       await this.cancelarParcelas(emCurso);
-      // S5.x: título aguardando aprovação cancela aqui, na mesma transação, a solicitação pendente.
+      await this.encerrarAprovacao(emCurso);
       return this.deps.mapper.paraDto(await this.reler(emCurso), ator, hoje);
     });
   }
@@ -109,6 +113,12 @@ export class CancelamentoDeTituloService {
       origem: 'sistema',
       requisicao: pedido.origem,
     });
+  }
+
+  /** A pendente do título, se houver, por último na ordem das travas (título → parcelas → solicitação). */
+  private async encerrarAprovacao({ tx, pedido, chave }: EmCurso): Promise<void> {
+    const { ator, origem } = pedido;
+    await this.deps.solicitacoes.cancelar(tx, { tituloId: chave.id, ator, requisicao: origem });
   }
 
   private async reler(emCurso: EmCurso): Promise<DadosDoTitulo> {

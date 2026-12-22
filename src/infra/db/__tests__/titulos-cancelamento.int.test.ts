@@ -2,6 +2,7 @@
 // com parcela com principal baixado (gatilho BEFORE, 42501) e, no COMMIT, título cancelado com
 // parcela não cancelada (constraint trigger adiável, 42501). Vale como zflow_app e como dono.
 import { afterAll, describe, expect, it } from 'vitest';
+import { decidirPendente, pendenteDe } from './cenario-de-aprovacoes.js';
 import {
   comoApp,
   comoDonoEmTransacao,
@@ -15,6 +16,7 @@ import {
   type EmpresaDeTitulos,
   inserirParcela,
   inserirTituloDa,
+  levarTituloA,
 } from './cenario-de-titulos.js';
 
 afterAll(async () => {
@@ -152,7 +154,11 @@ describe.each(COMO)('titulos_cancelamento como %s (RN-05, D57)', (_quem, rodar) 
 
     const outro = await cenario();
     await baixarParcela(outro.parcelas[0] ?? '', '50.00');
-    await rodar(outro, async (conexao) => {
+    await levarTituloA(outro.tituloId, 'aguardando_aprovacao');
+    // RN-08: quem rejeita é o aprovador, não o criador (o contexto do app é o dele).
+    const { aprovadorId } = await pendenteDe(outro.tituloId);
+    await rodar({ ...outro, usuarioId: aprovadorId }, async (conexao) => {
+      await decidirPendente(outro.tituloId, 'rejeitar', conexao);
       await conexao.query(`update titulos set status = 'rejeitado' where id = $1`, [outro.tituloId]);
     });
     expect(await situacao(outro)).toEqual({ titulo: 'rejeitado', parcelas: ['liquidada', 'aberta'] });

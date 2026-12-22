@@ -9,6 +9,7 @@ import { z } from 'zod';
 import { linhaBancaria } from '../../../domain/titulos/__tests__/montar-linha.js';
 import { Dinheiro } from '../../../domain/valores/dinheiro.js';
 import { encerrarPools } from '../../../infra/db/__tests__/cenario-de-cadastros.js';
+import { ultimaSolicitacao } from '../../../infra/db/__tests__/cenario-de-aprovacoes.js';
 import { baixarParcela, levarTituloA } from '../../../infra/db/__tests__/cenario-de-titulos.js';
 import { encerrarTudo, entrar } from '../../auth/__tests__/cenario-de-auth.js';
 import { novaChave } from '../../auth/__tests__/cenario-de-senha.js';
@@ -132,17 +133,19 @@ describe('Cancelar (D57; RN-05, RN-18)', () => {
     ]);
   });
 
-  it('C22: rejeitado e aguardando_aprovacao → 200 (aprovado_em nulo)', async () => {
-    for (const status of ['rejeitado', 'aguardando_aprovacao']) {
-      const cena = await cenaDoCancelamento();
-      await levarTituloA(cena.t.id, status);
+  it.each([
+    ['rejeitado', 'rejeitada'],
+    ['aguardando_aprovacao', 'cancelada'],
+  ])('C22: %s → 200 (aprovado_em nulo); a solicitação termina %s (S5.2)', async (status, solicitacao) => {
+    const cena = await cenaDoCancelamento();
+    await levarTituloA(cena.t.id, status);
 
-      const depois = await cancelarOk(cena, await atual(cena, cena.t.id));
+    const depois = await cancelarOk(cena, await atual(cena, cena.t.id));
 
-      expect(depois.aprovadoEm).toBeNull();
-      expect(depois.parcelas.every((p) => p.status === 'cancelada')).toBe(true);
-      expect((await auditoriasDaEdicao(cena.t.id))[0]?.antes).toMatchObject({ status });
-    }
+    expect(depois.aprovadoEm).toBeNull();
+    expect(depois.parcelas.every((p) => p.status === 'cancelada')).toBe(true);
+    expect((await auditoriasDaEdicao(cena.t.id))[0]?.antes).toMatchObject({ status });
+    expect((await ultimaSolicitacao(cena.t.id))?.status).toBe(solicitacao);
   });
 
   it('C23: aberto com aprovado_em → 200; aprovado_em preservado', async () => {

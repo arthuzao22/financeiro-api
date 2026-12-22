@@ -13,6 +13,7 @@ import {
   criarUsuario,
   type EmpresaDeTitulos,
   inserirTituloDa,
+  levarTituloA,
 } from './cenario-de-titulos.js';
 
 afterAll(async () => {
@@ -384,8 +385,10 @@ describe('gatilhos', () => {
     const empresa = await criarEmpresaDeTitulos();
     for (const status of ['aguardando_aprovacao', 'rejeitado', 'liquidado']) {
       const tituloId = await inserirTituloDa(empresa, { status: 'aguardando_aprovacao' });
-      if (status !== 'aguardando_aprovacao') {
-        await dono.query(`update titulos set status = $2 where id = $1`, [tituloId, status]);
+      if (status === 'rejeitado') await levarTituloA(tituloId, 'rejeitado');
+      if (status === 'liquidado') {
+        await levarTituloA(tituloId, 'aberto', '2026-12-16T12:00:00Z');
+        await levarTituloA(tituloId, 'liquidado', '2026-12-16T12:00:00Z');
       }
       const base = { ...empresa, tituloId };
       await comoApp(daEmpresa(empresa), async (c) => {

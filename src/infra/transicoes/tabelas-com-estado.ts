@@ -23,6 +23,8 @@ export const TABELAS_COM_ESTADO = {
   titulos: { colunas: ['aprovado_em', 'cancelado_motivo'] },
   /** Máquina `parcela` (S4.2): `valor_baixado` anda junto com o status (`parcelas_situacao_ck`). */
   parcelas: { colunas: ['valor_baixado'] },
+  /** Máquina `aprovacao` (S5.2): `nivel_atual` anda junto ao avançar de nível. */
+  solicitacoes_aprovacao: { colunas: ['nivel_atual'] },
 } as const satisfies Readonly<Record<string, ConfiguracaoDeTabela>>;
 
 /** As tabelas que aceitam transição pelo executor. */
