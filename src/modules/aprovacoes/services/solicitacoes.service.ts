@@ -84,8 +84,9 @@ export class SolicitacoesService {
   }
 
   /**
-   * Edição sensível de título em aprovação que ainda cai numa regra (D60 c): a pendente vira
-   * `substituida` (`aprovacao.substituir`). Antes de o título mudar; a nova vem depois, com `abrir`.
+   * Edição sensível de título em aprovação que ainda cai numa regra (D60 c), ou regra reaplicada (D61 g):
+   * a pendente vira `substituida` (`aprovacao.substituir`). Antes de o título mudar; a nova vem depois, com
+   * `abrir`.
    */
   async substituir(tx: Tx, pedido: EncerramentoDaSolicitacao): Promise<void> {
     await this.encerrar(tx, pedido, { pendente: await this.exigirPendente(tx, pedido), acao: 'substituir' });
@@ -96,18 +97,21 @@ export class SolicitacoesService {
     await this.encerrar(tx, pedido, { pendente: await this.exigirPendente(tx, pedido), acao: 'dispensar' });
   }
 
+  /**
+   * Trava e devolve a pendente. Com o título travado em `aguardando_aprovacao`, o banco garante que ela
+   * existe: sem ela é defeito nosso.
+   */
+  async exigirPendente(tx: Tx, pedido: EncerramentoDaSolicitacao): Promise<SolicitacaoTravada> {
+    const pendente = await this.travarPendente(tx, pedido);
+    if (pendente === null) throw new Error('Título em aprovação sem solicitação pendente.');
+    return pendente;
+  }
+
   private async travarPendente(
     tx: Tx,
     { ator, tituloId }: EncerramentoDaSolicitacao,
   ): Promise<SolicitacaoTravada | null> {
     return this.solicitacoes.travarPendente(tx, { organizacaoId: ator.organizacaoId, tituloId });
-  }
-
-  /** Com o título travado em `aguardando_aprovacao`, o banco garante a pendente: sem ela é defeito nosso. */
-  private async exigirPendente(tx: Tx, pedido: EncerramentoDaSolicitacao): Promise<SolicitacaoTravada> {
-    const pendente = await this.travarPendente(tx, pedido);
-    if (pendente === null) throw new Error('Título em aprovação sem solicitação pendente.');
-    return pendente;
   }
 
   private async encerrar(

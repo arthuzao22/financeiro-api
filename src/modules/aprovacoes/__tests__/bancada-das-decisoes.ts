@@ -26,6 +26,7 @@ import { DecisoesRepository, type NovaDecisao } from '../repositories/decisoes.r
 import { SolicitacoesRepository } from '../repositories/solicitacoes.repository.js';
 import { TituloEmAprovacaoRepository } from '../repositories/titulo-em-aprovacao.repository.js';
 import { DecisoesService } from '../services/decisoes.service.js';
+import { ProcessoDaDecisao } from '../services/processo-da-decisao.js';
 import { txInerte } from '../../../infra/db/__tests__/tx-inerte.js';
 
 /**
@@ -84,13 +85,14 @@ function anotar(diario: Diario, passo: string): Promise<void> {
 function solicitacoesDe(diario: Diario, cena: CenaDaDecisao): SolicitacoesRepository {
   const repositorio = new SolicitacoesRepository();
   const { niveis = [nivelDe(1, 1, ['ana'])], nivelAtual = 1, existe = true } = cena;
-  repositorio.tituloDe = async () => Promise.resolve(existe ? 'titulo' : null);
+  repositorio.titulosDonos = async () => Promise.resolve(existe ? ['titulo'] : []);
   repositorio.travar = async () => anotar(diario, 'trava solicitação');
-  repositorio.obter = async () => {
+  repositorio.ler = async () => {
+    if (!existe) return [];
     await anotar(diario, 'lê solicitação');
     const { status, versao, campos } = diario.solicitacao;
     const { nivel_atual } = campos;
-    return {
+    const solicitacao = {
       id: 'solicitacao',
       versao,
       tituloId: 'titulo',
@@ -102,7 +104,8 @@ function solicitacoesDe(diario: Diario, cena: CenaDaDecisao): SolicitacoesReposi
         niveis,
         nivelAtual: typeof nivel_atual === 'number' ? nivel_atual : nivelAtual,
       },
-    };
+    } as const;
+    return [solicitacao];
   };
   repositorio.conferirCoerencia = async () => anotar(diario, 'coerência');
   return repositorio;
@@ -119,20 +122,22 @@ function statusDe(texto: string): StatusDaSolicitacao {
 function titulosDe(diario: Diario, cena: CenaDaDecisao): TituloEmAprovacaoRepository {
   const titulos = new TituloEmAprovacaoRepository();
   titulos.travar = async () => anotar(diario, 'trava título');
-  titulos.obter = async () => {
+  titulos.ler = async () => {
     await anotar(diario, 'lê título');
     const { criadorId = 'caio', editores = [] } = cena;
-    return { id: 'titulo', versao: diario.titulo.versao, criadorId, editoresSensiveisIds: editores };
+    return [{ id: 'titulo', versao: diario.titulo.versao, criadorId, editoresSensiveisIds: editores }];
   };
   titulos.resumir = async () =>
-    Promise.resolve({
-      id: 'titulo',
-      descricao: 'Campanha',
-      status: diario.titulo.status === 'aberto' ? 'aberto' : 'aguardando_aprovacao',
-      pessoa: { id: 'fornecedor', nome: 'Fornecedor' },
-      valorTotal: Dinheiro.deTexto('9000.00'),
-      primeiroVencimento: '2027-03-10',
-    });
+    Promise.resolve([
+      {
+        id: 'titulo',
+        descricao: 'Campanha',
+        status: diario.titulo.status === 'aberto' ? 'aberto' : 'aguardando_aprovacao',
+        pessoa: { id: 'fornecedor', nome: 'Fornecedor' },
+        valorTotal: Dinheiro.deTexto('9000.00'),
+        primeiroVencimento: '2027-03-10',
+      },
+    ]);
   return titulos;
 }
 
@@ -140,7 +145,7 @@ function decisoesDe(diario: Diario): DecisoesRepository {
   const decisoes = new DecisoesRepository();
   decisoes.listar = async () => {
     await anotar(diario, 'lê decisões');
-    return [...diario.decisoes];
+    return diario.decisoes.map((decisao) => ({ ...decisao, solicitacaoId: 'solicitacao' }));
   };
   decisoes.inserir = async (_tx, nova) => {
     diario.gravadas.push(nova);
@@ -201,17 +206,16 @@ export function montarBancada(cena: CenaDaDecisao = {}): Bancada {
   const banco = new Banco('postgresql://inerte:1/nenhum');
   banco.comTenant = async (_ator, operacao) => operacao(txInerte());
   const motor = montarMotorDeTeste();
-  const service = new DecisoesService({
-    banco,
+  const processo = new ProcessoDaDecisao({
     solicitacoes: solicitacoesDe(diario, cena),
     decisoes: decisoesDe(diario),
     titulos: titulosDe(diario, cena),
-    vinculos: vinculosDe(diario, cena),
     motor,
     executor: executorDe(diario),
     mapper: new SolicitacaoDeAprovacaoMapper(motor),
     agora: () => AGORA,
   });
+  const service = new DecisoesService({ banco, processo, vinculos: vinculosDe(diario, cena) });
   const ator = Ator.doVinculo(
     { usuarioId: 'ana', organizacaoId: 'empresa', papel: 'aprovador' },
     ModulosAtivos.daAssinatura(['aprovacoes']),

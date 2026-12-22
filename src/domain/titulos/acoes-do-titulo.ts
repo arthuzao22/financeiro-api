@@ -3,7 +3,8 @@ import { maquinaDoTitulo, type StatusDoTitulo } from './titulo.maquina.js';
 
 /**
  * O que o painel pode oferecer para o título. `anexar` vale também para desvincular um anexo e
- * `registrar_nota_fiscal` para registrar ou corrigir a nota (S4.8, D58 k).
+ * `registrar_nota_fiscal` para registrar ou corrigir a nota (S4.8, D58 k). `reaplicar_aprovacao` pede o id e
+ * a versão da solicitação, que vêm do histórico.
  */
 export const ACOES_DO_TITULO_NO_PAINEL = [
   'editar',
@@ -11,6 +12,7 @@ export const ACOES_DO_TITULO_NO_PAINEL = [
   'cancelar',
   'anexar',
   'registrar_nota_fiscal',
+  'reaplicar_aprovacao',
 ] as const;
 export type AcaoDoTituloNoPainel = (typeof ACOES_DO_TITULO_NO_PAINEL)[number];
 
@@ -45,13 +47,16 @@ const FORA_DA_MAQUINA: Readonly<Partial<Record<AcaoDoTituloNoPainel, Criterio>>>
   anexar: (situacao, ator) => ator.pode('titulos.editar') && aceitaDocumentos(situacao.status),
   registrar_nota_fiscal: (situacao, ator) =>
     ator.pode('fiscal.registrar') && aceitaDocumentos(situacao.status),
+  reaplicar_aprovacao: (situacao, ator) =>
+    ator.pode('aprovacoes.configurar') && situacao.status === 'aguardando_aprovacao',
 };
 
 /**
  * `acoesPermitidas` do título: `editar` com `titulos.editar`, em estado editável e sem baixa;
  * `reenviar` e `cancelar` pela `maquinaDoTitulo` (origem painel, com a permissão e o guard);
  * `anexar` com `titulos.editar` e `registrar_nota_fiscal` com `fiscal.registrar` (que só vale com o
- * módulo `fiscal` ativo), os dois em título não cancelado.
+ * módulo `fiscal` ativo), os dois em título não cancelado; `reaplicar_aprovacao` com
+ * `aprovacoes.configurar` (com o módulo `aprovacoes`), só aguardando aprovação (S5.5d).
  */
 export function acoesDoTitulo(situacao: SituacaoDoTitulo, ator: AtorDaTransicao): AcaoDoTituloNoPainel[] {
   const daMaquina: ReadonlySet<string> = new Set(

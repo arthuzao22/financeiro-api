@@ -7,6 +7,7 @@ import { LerLinhaDigitavelValidator } from '../validators/ler-linha-digitavel.va
 import { ListarTitulosValidator } from '../validators/listar-titulos.validator.js';
 import { TotaisDosTitulosValidator } from '../validators/totais-dos-titulos.validator.js';
 import { ROTAS_DOCUMENTOS_DO_TITULO } from './documentos-do-titulo.openapi.js';
+import { REAPLICAR_APROVACAO } from './reaplicar-aprovacao.openapi.js';
 import {
   LeituraDeLinhaSchema,
   ResumoDoTituloSchema,
@@ -369,7 +370,7 @@ const LER_LINHA: RotaDocumentada = {
 
 /**
  * Títulos a pagar e a receber da empresa ativa (S4.3 D52; S4.4 D53; S4.5 D54; S4.7 D57; S4.8 D58;
- * S4.9 D59).
+ * S4.9 D59; S5.5d D65).
  */
 export const ROTAS_TITULOS: readonly RotaDocumentada[] = [
   LISTAR,
@@ -378,6 +379,7 @@ export const ROTAS_TITULOS: readonly RotaDocumentada[] = [
   CRIAR,
   EDITAR,
   CANCELAR,
+  REAPLICAR_APROVACAO,
   LER_LINHA,
   ...ROTAS_DOCUMENTOS_DO_TITULO,
 ];

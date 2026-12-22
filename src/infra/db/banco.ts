@@ -31,9 +31,13 @@ export class Banco {
   }
 
   /** Tudo que é de uma empresa (o padrão dos services). */
-  async comTenant<T>(ator: AtorNoBanco, operacao: (tx: Tx) => Promise<T>): Promise<T> {
+  async comTenant<T>(
+    ator: AtorNoBanco,
+    operacao: (tx: Tx) => Promise<T>,
+    opcoes: OpcoesDeTransacao = {},
+  ): Promise<T> {
     const contexto = { organizacaoId: ator.organizacaoId, usuarioId: ator.usuarioId, sistema: false };
-    return this.comContexto(contexto, operacao);
+    return this.comContexto(contexto, operacao, opcoes);
   }
 
   /**

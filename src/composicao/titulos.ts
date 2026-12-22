@@ -33,6 +33,10 @@ import { ConsultaDeTitulosService } from '../modules/titulos/services/consulta-d
 import { DuplicidadeDeTituloService } from '../modules/titulos/services/duplicidade-de-titulo.service.js';
 import { EdicaoDeTituloService } from '../modules/titulos/services/edicao-de-titulo.service.js';
 import { LeituraDeLinhaService } from '../modules/titulos/services/leitura-de-linha.service.js';
+import {
+  ReaplicacaoDaAprovacaoService,
+  type DependenciasDaReaplicacao,
+} from '../modules/titulos/services/reaplicacao-da-aprovacao.service.js';
 import { ParcelasService } from '../modules/titulos/services/parcelas.service.js';
 import { TitulosService, type DependenciasTitulos } from '../modules/titulos/services/titulos.service.js';
 import { IdDoAnexoValidator } from '../modules/titulos/validators/id-do-anexo.validator.js';
@@ -44,6 +48,7 @@ import { TotaisDosTitulosValidator } from '../modules/titulos/validators/totais-
 import { ConjuntoDeRegras } from '../shared/validators/conjunto-de-regras.js';
 import { montarAlcada, montarSolicitacoes } from './aprovacoes.js';
 import type { Base } from './base.js';
+import { montarVinculosDaEmpresa } from './equipe.js';
 import { montarExecutorDeTransicao } from './transicoes.js';
 
 /** Referências do título na ordem das travas (D52 j): pessoa, categorias, centros, conta. */
@@ -108,9 +113,21 @@ function montarDocumentos(
   };
 }
 
+/** S5.5d: a regra que vale hoje, no título que já aguarda aprovação. */
+function montarReaplicacao(
+  escrita: EscritaDeTitulos,
+  aprovacao: Pick<DependenciasDaReaplicacao, 'alcada' | 'solicitacoes'>,
+): ReaplicacaoDaAprovacaoService {
+  return new ReaplicacaoDaAprovacaoService({
+    ...escrita,
+    ...aprovacao,
+    vinculos: montarVinculosDaEmpresa(),
+  });
+}
+
 /**
  * /titulos (S4.3 criação; S4.4 consulta; S4.5 edição; S4.7 cancelamento; S4.8 anexos e NF; S4.9
- * leitura da linha digitável). O serviço de arquivos é o mesmo do /arquivos (fronteira entre os
+ * leitura da linha digitável; S5.5d reaplicar a regra). O serviço de arquivos é o mesmo do /arquivos (fronteira entre os
  * módulos).
  */
 export function montarTitulos(base: Pick<Base, 'banco'>, arquivos: ArquivosService): TitulosController {
@@ -127,11 +144,8 @@ export function montarTitulos(base: Pick<Base, 'banco'>, arquivos: ArquivosServi
       executor,
       alcada: new AlcadaDaEdicaoService({ alcada, solicitacoes, executor }),
     }),
-    cancelamento: new CancelamentoDeTituloService({
-      ...escrita,
-      executor,
-      solicitacoes,
-    }),
+    cancelamento: new CancelamentoDeTituloService({ ...escrita, executor, solicitacoes }),
+    reaplicacao: montarReaplicacao(escrita, { alcada, solicitacoes }),
     ...montarDocumentos(escrita, arquivos),
     leitura: new LeituraDeLinhaService({ banco: base.banco, fuso: escrita.fuso, titulos, agora }),
   };

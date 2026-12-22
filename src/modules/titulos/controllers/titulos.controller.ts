@@ -10,6 +10,7 @@ import type { ConsultaDeTitulosService } from '../services/consulta-de-titulos.s
 import type { EdicaoDeTituloService } from '../services/edicao-de-titulo.service.js';
 import type { LeituraDeLinhaService } from '../services/leitura-de-linha.service.js';
 import type { NotaFiscalDoTituloService } from '../services/nota-fiscal-do-titulo.service.js';
+import type { ReaplicacaoDaAprovacaoService } from '../services/reaplicacao-da-aprovacao.service.js';
 import type { TitulosService } from '../services/titulos.service.js';
 import type { EntradaAnexarArquivo } from '../validators/anexar-arquivo.validator.js';
 import type { EntradaCancelarTitulo } from '../validators/cancelar-titulo.validator.js';
@@ -18,6 +19,7 @@ import type { EntradaEditarTitulo } from '../validators/editar-titulo.validator.
 import type { IdDoAnexoValidator } from '../validators/id-do-anexo.validator.js';
 import type { IdDoTituloValidator } from '../validators/id-do-titulo.validator.js';
 import type { EntradaLerLinhaDigitavel } from '../validators/ler-linha-digitavel.validator.js';
+import type { EntradaReaplicarAprovacao } from '../validators/reaplicar-aprovacao.validator.js';
 import type { EntradaRegistrarNotaFiscal } from '../validators/registrar-nota-fiscal.validator.js';
 import type { ListarTitulosValidator } from '../validators/listar-titulos.validator.js';
 import type { TotaisDosTitulosValidator } from '../validators/totais-dos-titulos.validator.js';
@@ -32,7 +34,7 @@ export interface ValidadoresDeTitulos {
 
 /**
  * Os serviços de /titulos: criação (S4.3), consulta (S4.4), edição (S4.5), cancelamento (S4.7),
- * anexos e nota fiscal (S4.8), leitura de linha digitável (S4.9).
+ * anexos e nota fiscal (S4.8), leitura de linha digitável (S4.9), reaplicar a regra de aprovação (S5.5d).
  */
 export interface ServicosDeTitulos {
   readonly criacao: TitulosService;
@@ -42,6 +44,7 @@ export interface ServicosDeTitulos {
   readonly anexos: AnexosDoTituloService;
   readonly notaFiscal: NotaFiscalDoTituloService;
   readonly leitura: LeituraDeLinhaService;
+  readonly reaplicacao: ReaplicacaoDaAprovacaoService;
 }
 
 /** /titulos: títulos a pagar e a receber da empresa ativa. Responde sempre com `res.json` (idempotência). */
@@ -92,6 +95,13 @@ export class TitulosController {
     const { id } = this.validadores.id.validar(req.params);
     const pedido = { ator: atorDa(req), id, entrada, origem: origemDa(req) };
     res.status(StatusHttp.OK).json(Resposta.ok(await this.servicos.cancelamento.cancelar(pedido)));
+  };
+
+  /** Responde o título; a solicitação nova está em `/titulos/:id/aprovacoes`. */
+  reaplicarAprovacao: AcaoComCorpo<EntradaReaplicarAprovacao> = async (entrada, req, res) => {
+    const { id } = this.validadores.id.validar(req.params);
+    const pedido = { ator: atorDa(req), id, entrada, origem: origemDa(req) };
+    res.status(StatusHttp.OK).json(Resposta.ok(await this.servicos.reaplicacao.reaplicar(pedido)));
   };
 
   anexar: AcaoComCorpo<EntradaAnexarArquivo> = async (entrada, req, res) => {

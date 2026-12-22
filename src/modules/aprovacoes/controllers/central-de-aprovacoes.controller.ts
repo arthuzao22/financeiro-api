@@ -5,7 +5,9 @@ import { Resposta } from '../../../shared/http/resposta.js';
 import { StatusHttp } from '../../../shared/http/status-http.js';
 import type { AcaoComCorpo } from '../../../shared/validators/com-corpo.js';
 import type { CentralDeAprovacoesService } from '../services/central-de-aprovacoes.service.js';
+import type { DecisoesEmLoteService } from '../services/decisoes-em-lote.service.js';
 import type { DecisoesService } from '../services/decisoes.service.js';
+import type { EntradaAprovarEmLote } from '../validators/aprovar-em-lote.validator.js';
 import type { EntradaAprovarSolicitacao } from '../validators/aprovar-solicitacao.validator.js';
 import type { IdDaSolicitacaoValidator } from '../validators/id-da-solicitacao.validator.js';
 import type { IdDoTituloEmAprovacaoValidator } from '../validators/id-do-titulo-em-aprovacao.validator.js';
@@ -22,6 +24,7 @@ export interface ValidadoresDaCentral {
 export interface ServicosDaCentral {
   readonly consulta: CentralDeAprovacoesService;
   readonly decisoes: DecisoesService;
+  readonly lote: DecisoesEmLoteService;
 }
 
 /** /aprovacoes e /titulos/:id/aprovacoes: ver e decidir as solicitações da empresa ativa. Responde sempre com `res.json` (idempotência). */
@@ -51,6 +54,11 @@ export class CentralDeAprovacoesController {
       origem: origemDa(req),
     });
     res.status(StatusHttp.OK).json(Resposta.ok(decidida));
+  };
+
+  aprovarEmLote: AcaoComCorpo<EntradaAprovarEmLote> = async (entrada, req, res) => {
+    const pedido = { ator: atorDa(req), entrada, origem: origemDa(req) };
+    res.status(StatusHttp.OK).json(Resposta.ok(await this.servicos.lote.aprovar(pedido)));
   };
 
   rejeitar: AcaoComCorpo<EntradaRejeitarSolicitacao> = async (entrada, req, res) => {

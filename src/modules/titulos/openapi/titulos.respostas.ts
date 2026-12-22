@@ -132,8 +132,9 @@ export const TituloSchema = z.object({
     .array(z.enum(ACOES_DO_TITULO_NO_PAINEL))
     .describe(
       'editar (titulos.editar, sem baixa), reenviar (rejeitado), cancelar (titulos.cancelar, sem baixa), ' +
-        'anexar (titulos.editar, não cancelado; vale para desvincular) e registrar_nota_fiscal ' +
-        '(fiscal.registrar com o módulo fiscal, não cancelado)',
+        'anexar (titulos.editar, não cancelado; vale para desvincular), registrar_nota_fiscal ' +
+        '(fiscal.registrar com o módulo fiscal, não cancelado) e reaplicar_aprovacao ' +
+        '(aprovacoes.configurar com o módulo aprovacoes, aguardando aprovação)',
     ),
 }) satisfies z.ZodType<TituloDto>;
 
@@ -161,8 +162,9 @@ const AcoesDoTituloSchema = z
   .array(z.enum(ACOES_DO_TITULO_NO_PAINEL))
   .describe(
     'editar (titulos.editar, sem baixa), reenviar (rejeitado), cancelar (titulos.cancelar, sem baixa), ' +
-      'anexar (titulos.editar, não cancelado; vale para desvincular) e registrar_nota_fiscal ' +
-      '(fiscal.registrar com o módulo fiscal, não cancelado)',
+      'anexar (titulos.editar, não cancelado; vale para desvincular), registrar_nota_fiscal ' +
+      '(fiscal.registrar com o módulo fiscal, não cancelado) e reaplicar_aprovacao ' +
+      '(aprovacoes.configurar com o módulo aprovacoes, aguardando aprovação)',
   );
 
 /** Um título na lista (GET /titulos). */

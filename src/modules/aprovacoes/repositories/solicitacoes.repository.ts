@@ -39,6 +39,12 @@ export interface ChaveDaSolicitacao {
   readonly id: string;
 }
 
+/** Vários registros da mesma empresa (uma decisão ou um lote), num comando só. */
+export interface IdsNaEmpresa {
+  readonly organizacaoId: string;
+  readonly ids: readonly string[];
+}
+
 /** Por onde a aprovação corre: o retrato da regra e o nível atual. */
 export interface AlcadaDaSolicitacao {
   readonly regra: { readonly id: string; readonly nome: string };
@@ -152,30 +158,34 @@ export class SolicitacoesRepository {
   }
 
   /**
-   * O título dono, sem trava (nunca muda): é ele que se trava primeiro. `null` se a solicitação não é
-   * desta empresa.
+   * Os títulos donos, sem trava (nunca mudam) e sem repetir: são eles que se travam primeiro. A
+   * solicitação que não é desta empresa não traz título.
    */
-  async tituloDe(tx: Tx, { organizacaoId, id }: ChaveDaSolicitacao): Promise<string | null> {
+  async titulosDonos(tx: Tx, { organizacaoId, ids }: IdsNaEmpresa): Promise<string[]> {
     const linhas = await tx.$queryRaw<unknown[]>`
-      SELECT titulo_id FROM solicitacoes_aprovacao
-       WHERE organizacao_id = ${organizacaoId}::uuid AND id = ${id}::uuid`;
-    return LinhasDoDono.parse(linhas)[0]?.titulo_id ?? null;
+      SELECT DISTINCT titulo_id FROM solicitacoes_aprovacao
+       WHERE organizacao_id = ${organizacaoId}::uuid AND id = ANY(${[...ids]}::uuid[])`;
+    return LinhasDoDono.parse(linhas).map((linha) => linha.titulo_id);
   }
 
-  /** `FOR NO KEY UPDATE`, em qualquer status, com o título já travado; leia depois, com `obter`. */
-  async travar(tx: Tx, { organizacaoId, id }: ChaveDaSolicitacao): Promise<void> {
+  /**
+   * `FOR NO KEY UPDATE`, por id (lotes cruzados entram em fila, sem impasse), em qualquer status, com os
+   * títulos já travados; leia depois, com `ler`.
+   */
+  async travar(tx: Tx, { organizacaoId, ids }: IdsNaEmpresa): Promise<void> {
     await tx.$queryRaw<unknown[]>`
       SELECT id FROM solicitacoes_aprovacao
-       WHERE organizacao_id = ${organizacaoId}::uuid AND id = ${id}::uuid
+       WHERE organizacao_id = ${organizacaoId}::uuid AND id = ANY(${[...ids]}::uuid[])
+       ORDER BY id
          FOR NO KEY UPDATE`;
   }
 
-  async obter(tx: Tx, { organizacaoId, id }: ChaveDaSolicitacao): Promise<SolicitacaoLida | null> {
+  /** As desta empresa, em qualquer ordem; a que falta não veio. */
+  async ler(tx: Tx, { organizacaoId, ids }: IdsNaEmpresa): Promise<SolicitacaoLida[]> {
     const linhas = await tx.$queryRaw<unknown[]>`
       SELECT id, versao, titulo_id, status, motivo, created_at, nivel_atual, regra_snapshot
         FROM solicitacoes_aprovacao
-       WHERE organizacao_id = ${organizacaoId}::uuid AND id = ${id}::uuid`;
-    const [linha] = z.array(LinhaDaSolicitacao).parse(linhas);
-    return linha === undefined ? null : solicitacaoDe(linha);
+       WHERE organizacao_id = ${organizacaoId}::uuid AND id = ANY(${[...ids]}::uuid[])`;
+    return z.array(LinhaDaSolicitacao).parse(linhas).map(solicitacaoDe);
   }
 }

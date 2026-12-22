@@ -1,5 +1,6 @@
 import type { RotaDocumentada } from '../../../shared/http/documentacao.js';
 import { StatusHttp } from '../../../shared/http/status-http.js';
+import { AprovarEmLoteValidator } from '../validators/aprovar-em-lote.validator.js';
 import { AprovarSolicitacaoValidator } from '../validators/aprovar-solicitacao.validator.js';
 import { RejeitarSolicitacaoValidator } from '../validators/rejeitar-solicitacao.validator.js';
 import { SolicitacaoDeAprovacaoSchema } from './central-de-aprovacoes.respostas.js';
@@ -97,5 +98,44 @@ const REJEITAR: RotaDocumentada = {
   codigos: { ...CODIGOS, [REGRA_VIOLADA]: ['justificativa_obrigatoria'] },
 };
 
-/** Decidir as solicitações da empresa ativa (S5.5b; D61 d, e; D64 n). */
-export const ROTAS_CENTRAL_DE_APROVACOES: readonly RotaDocumentada[] = [APROVAR, REJEITAR];
+const APROVAR_EM_LOTE: RotaDocumentada = {
+  ...COMUM,
+  caminho: '/aprovacoes/lote',
+  operacao: 'aprovacoes.aprovarEmLote',
+  resumo: [
+    'Aprova de 1 a 50 solicitações de uma vez, tudo ou nada; cada uma como em POST /aprovacoes/{id}/aprovar.',
+    'Só aprova: rejeitar pede justificativa por título. id e versao são da solicitação; id repetido → 400.',
+    'Se alguma não pode ser aprovada → 422 lote_recusado e nada é gravado: detalhes.recusados traz todas as',
+    'recusadas, na ordem do corpo, como { id, codigo, versao? }. O codigo é nao_encontrado, estado_alterado (com',
+    `a versao atual), transicao_invalida, ${SEGREGACAO.join(', ')}.`,
+    'O formato é o mesmo com um item só. Vínculo suspenso ou sem titulos.aprovar agora → 403 sem_permissao para o',
+    'lote todo. A soma dos valores não muda a alçada: vale a regra de cada título. Responde as solicitações na',
+    'ordem do corpo. O lote conta como uma decisão no limite de 30 por minuto (429 limite_excedido). Depois da',
+    'última pendência de uma assinatura vencida, repetir a mesma Idempotency-Key responde 403 modulo_inativo.',
+    'Auditado por título, como na aprovação individual (RN-18).',
+  ].join(' '),
+  regras: ['RN-08', 'RN-09', 'RN-18'],
+  corpo: new AprovarEmLoteValidator().paraOpenApi(),
+  resposta: SolicitacaoDeAprovacaoSchema.array(),
+  erros: [
+    REQUISICAO_INVALIDA,
+    NAO_AUTENTICADO,
+    PROIBIDO,
+    CONFLITO,
+    REGRA_VIOLADA,
+    LIMITE_EXCEDIDO,
+    INDISPONIVEL,
+  ],
+  codigos: {
+    [REQUISICAO_INVALIDA]: CODIGOS[REQUISICAO_INVALIDA],
+    [NAO_AUTENTICADO]: CODIGOS[NAO_AUTENTICADO],
+    [PROIBIDO]: ['csrf_invalido'],
+    [CONFLITO]: ['idempotencia_conflito', 'requisicao_em_andamento'],
+    [REGRA_VIOLADA]: ['lote_recusado'],
+    [LIMITE_EXCEDIDO]: CODIGOS[LIMITE_EXCEDIDO],
+    [INDISPONIVEL]: CODIGOS[INDISPONIVEL],
+  },
+};
+
+/** Decidir as solicitações da empresa ativa (S5.5b, S5.5d; D61 d, e; D64 n; D65 c). */
+export const ROTAS_CENTRAL_DE_APROVACOES: readonly RotaDocumentada[] = [APROVAR, REJEITAR, APROVAR_EM_LOTE];

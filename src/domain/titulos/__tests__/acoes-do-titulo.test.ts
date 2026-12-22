@@ -76,6 +76,12 @@ describe('acoesDoTitulo', () => {
     expect(acoesDoTitulo({ status, temBaixas: false }, TUDO)).toEqual(esperado);
   });
 
+  it.each(STATUS_DO_TITULO)('S5.5d: reaplicar_aprovacao com aprovacoes.configurar, em %s', (status) => {
+    const administrador = atorCom('aprovacoes.configurar');
+    const esperado = status === 'aguardando_aprovacao' ? ['reaplicar_aprovacao'] : [];
+    expect(acoesDoTitulo({ status, temBaixas: false }, administrador)).toEqual(esperado);
+  });
+
   it('cobre todos os estados da máquina', () => {
     expect(STATUS_DO_TITULO).toHaveLength(5);
   });

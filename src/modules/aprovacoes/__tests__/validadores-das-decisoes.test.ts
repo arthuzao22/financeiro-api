@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ErroValidacao } from '../../../shared/errors/index.js';
+import { AprovarEmLoteValidator } from '../validators/aprovar-em-lote.validator.js';
 import { AprovarSolicitacaoValidator } from '../validators/aprovar-solicitacao.validator.js';
 import { IdDaSolicitacaoValidator } from '../validators/id-da-solicitacao.validator.js';
 import { RejeitarSolicitacaoValidator } from '../validators/rejeitar-solicitacao.validator.js';
@@ -48,5 +49,32 @@ describe('validadores de aprovar e rejeitar', () => {
     const id = new IdDaSolicitacaoValidator();
     expect(id.validar({ id: ID.toUpperCase() })).toEqual({ id: ID });
     expect(() => id.validar({ id: 'x' })).toThrow(ErroValidacao);
+  });
+});
+
+describe('validador do lote (S5.5d)', () => {
+  const lote = new AprovarEmLoteValidator();
+  const item = { id: ID, versao: 1 };
+  const varios = (quantos: number): object[] =>
+    Array.from({ length: quantos }, (_, i) => ({ id: `${ID.slice(0, -3)}${String(100 + i)}`, versao: 1 }));
+
+  it('aceita de 1 a 50, com o id em minúsculas', () => {
+    expect(lote.validar({ itens: [{ id: ID.toUpperCase(), versao: 2 }] })).toEqual({
+      itens: [{ id: ID, versao: 2 }],
+    });
+    expect(lote.validar({ itens: varios(50) }).itens).toHaveLength(50);
+  });
+
+  it.each([
+    ['vazio', { itens: [] }],
+    ['sem itens', {}],
+    ['51 itens', { itens: varios(51) }],
+    ['id repetido', { itens: [item, { ...item, versao: 2 }] }],
+    ['id repetido em maiúsculas', { itens: [item, { ...item, id: ID.toUpperCase() }] }],
+    ['justificativa no item', { itens: [{ ...item, justificativa: 'Uma justificativa' }] }],
+    ['decisao no item', { itens: [{ ...item, decisao: 'rejeitar' }] }],
+    ['campo a mais', { itens: [item], organizacaoId: ID }],
+  ])('recusa %s', (_caso, corpo) => {
+    expect(() => lote.validar(corpo)).toThrow(ErroValidacao);
   });
 });
