@@ -1,19 +1,9 @@
-// S5.3 · corridas, tetos e Idempotency-Key de /aprovacoes/regras (RN-18, D62 c): versão, 100 regras por
-// empresa, 30 escritas por minuto e a alteração cruzando com uma solicitação que abre pela mesma regra.
+// S5.3 · corridas, tetos e Idempotency-Key de /aprovacoes/regras (RN-18): versão, 100 regras por
+// empresa e 30 escritas por minuto. PATCH × título que nasce pela mesma regra: titulos-alcada-corridas.
 import type { Response } from 'supertest';
 import { afterAll, describe, expect, it } from 'vitest';
-import {
-  inserirSolicitacao,
-  porPapel,
-  porPessoas,
-} from '../../../infra/db/__tests__/cenario-de-aprovacoes.js';
-import {
-  comoDonoEmTransacao,
-  dono,
-  encerrarPools,
-  esperarQuemEspera,
-  type Executor,
-} from '../../../infra/db/__tests__/cenario-de-cadastros.js';
+import { porPapel } from '../../../infra/db/__tests__/cenario-de-aprovacoes.js';
+import { encerrarPools } from '../../../infra/db/__tests__/cenario-de-cadastros.js';
 import { encerrarTudo, entrar } from '../../auth/__tests__/cenario-de-auth.js';
 import { novaChave } from '../../auth/__tests__/cenario-de-senha.js';
 import { criarMembro } from '../../equipe/__tests__/cenario-de-equipe.js';
@@ -22,23 +12,19 @@ import {
   alterar,
   alterarOk,
   auditoriasDa,
-  type Cena,
   cenaDeRegras,
   cenaDeRegrasComTitulo,
   corpoDaRegra,
   criarOk,
   dePapel,
-  dePessoas,
   encherDeAprovadores,
   encherDeRegras,
   gravadoNa,
   listar,
   obter,
-  pessoa,
   postar,
   recusada,
   recusaDe,
-  type Regra,
   regraDe,
 } from './apoio-de-regras.js';
 
@@ -153,84 +139,6 @@ describe('30 escritas de regras por minuto, por usuário na empresa', () => {
     expect((await alterar(cena, { ...semMudanca, sessao: sessaoDoOutro })).status).toBe(200);
     await editarOk(doTitulo, { descricao: 'Títulos têm o próprio limite' });
   }, 30_000);
-});
-
-interface Abertura {
-  readonly cena: Cena;
-  readonly tituloId: string;
-  readonly aprovador: string;
-  readonly regra: Regra;
-}
-
-/** Título aberto e uma regra de um aprovador, prontos para a solicitação abrir. */
-async function antesDeAbrir(): Promise<Abertura> {
-  const { cena, tituloId } = await cenaDeRegrasComTitulo();
-  const aprovador = await pessoa(cena);
-  const regra = await criarOk(cena, { niveis: [dePessoas([aprovador])] });
-  return { cena, tituloId, aprovador, regra };
-}
-
-/** Abre a solicitação com o retrato da regra como nasceu (um nível, um aprovador). */
-async function abrir(a: Abertura, executor: Executor): Promise<void> {
-  const { tituloId } = a;
-  const regra = { id: a.regra.id, niveis: [porPessoas(1, 1, [a.aprovador])] };
-  const nova = { organizacaoId: a.cena.empresa, tituloId, regra, motivo: 'alteracao' };
-  await inserirSolicitacao(nova, executor);
-  await executor.query(`update titulos set status = 'aguardando_aprovacao' where id = $1`, [tituloId]);
-}
-
-async function abertasDo(tituloId: string): Promise<unknown[]> {
-  const { rows } = await dono.query<object>(
-    `select status, regra_snapshot -> 'niveis' as niveis from solicitacoes_aprovacao where titulo_id = $1`,
-    [tituloId],
-  );
-  return rows;
-}
-
-const TROCA = { versao: 1, niveis: [dePapel('admin_empresa'), dePapel('aprovador')] };
-
-describe('PATCH × solicitação que abre pela mesma regra (D62 c)', () => {
-  it('abertura ainda sem COMMIT → o PATCH dá 200 sem esperar; a solicitação guarda o retrato antigo', async () => {
-    const a = await antesDeAbrir();
-    const conexao = await dono.connect();
-    try {
-      await conexao.query('begin');
-      await abrir(a, conexao);
-
-      const resposta = await alterar(a.cena, { id: a.regra.id, corpo: TROCA });
-      await conexao.query('commit');
-
-      expect(resposta.status, JSON.stringify(resposta.body)).toBe(200);
-    } finally {
-      conexao.release(true);
-    }
-    const niveis = [porPessoas(1, 1, [a.aprovador])];
-    expect(await abertasDo(a.tituloId)).toEqual([{ status: 'pendente', niveis }]);
-    expect((await obter(a.cena, a.regra.id)).niveis).toHaveLength(2);
-  });
-
-  it('PATCH parado na troca dos níveis → a solicitação abre com a regra de antes e o PATCH dá 200', async () => {
-    const a = await antesDeAbrir();
-    const pausa = await dono.connect();
-    try {
-      await pausa.query('begin');
-      await pausa.query('select 1 from regra_niveis where regra_id = $1 for update', [a.regra.id]);
-      const { rows } = await pausa.query<{ pid: number }>('select pg_backend_pid() as pid');
-      const alteracao = alterar(a.cena, { id: a.regra.id, corpo: TROCA });
-      await esperarQuemEspera(rows[0]?.pid ?? 0);
-      await comoDonoEmTransacao(async (c) => abrir(a, c));
-      await pausa.query('commit');
-
-      const resposta = await alteracao;
-
-      expect(resposta.status, JSON.stringify(resposta.body)).toBe(200);
-    } finally {
-      pausa.release(true);
-    }
-    const niveis = [porPessoas(1, 1, [a.aprovador])];
-    expect(await abertasDo(a.tituloId)).toEqual([{ status: 'pendente', niveis }]);
-    expect((await obter(a.cena, a.regra.id)).niveis).toHaveLength(2);
-  });
 });
 
 describe('Idempotency-Key (RN-18)', () => {

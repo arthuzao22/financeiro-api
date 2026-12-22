@@ -15587,7 +15587,7 @@
         "tags": [
           "Títulos"
         ],
-        "summary": "Cria um título a pagar ou a receber (contas_a_pagar e contas_a_receber, os dois sempre ativos), aberto. Parcelas em partes_iguais (a API divide o total; a última leva o resto) ou manual (numeradas pela ordem do vencimento); rateio por percentual (soma 100) ou por valor (soma o total), em categorias analíticas e ativas e centros de custo ativos da empresa. Encargos (multa, juros ao mês, desconto em valor fixo por parcela) iguais em todas as parcelas; contaPrevistaId copiada para cada parcela. Linha digitável: uma parcela só (400), DVs conferidos (422 linha_digitavel_invalida), valor e vencimento lidos iguais aos da parcela (422 linha_digitavel_divergente, detalhes.campos); repetida num título não cancelado da empresa → 409 linha_digitavel_duplicada (RN-07a). RN-07b: parcela não cancelada de título não cancelado do mesmo tipo, mesma pessoa, mesmo valor e vencimento → 422 possivel_duplicidade com detalhes.existentes (até 20: tituloId, parcelaId, numero, valor, vencimento, statusDoTitulo, criadoEm; descricao e documentoNumero com titulos.ver) e detalhes.haMais. Para seguir, reenvie com outra Idempotency-Key, confirmarDuplicidade: true (exige titulos.confirmar_duplicidade, senão 403 sem_permissao) e justificativa de 10 a 500 caracteres. Auditado em titulo.criar e, com a confirmação, titulo.confirmar_duplicidade. Limite próprio: 30 escritas de títulos por minuto por usuário na empresa ativa (429 limite_excedido).",
+        "summary": "Cria um título a pagar ou a receber (contas_a_pagar e contas_a_receber, os dois sempre ativos). Título a pagar que se encaixa numa regra de aprovação ativa (módulo aprovacoes contratado) nasce aguardando_aprovacao, com a aprovação no campo aprovacao; os demais nascem aberto (RN-09). A faixa da regra compara a soma das parcelas, sem multa, juros nem desconto. Parcelas em partes_iguais (a API divide o total; a última leva o resto) ou manual (numeradas pela ordem do vencimento); rateio por percentual (soma 100) ou por valor (soma o total), em categorias analíticas e ativas e centros de custo ativos da empresa. Encargos (multa, juros ao mês, desconto em valor fixo por parcela) iguais em todas as parcelas; contaPrevistaId copiada para cada parcela. Linha digitável: uma parcela só (400), DVs conferidos (422 linha_digitavel_invalida), valor e vencimento lidos iguais aos da parcela (422 linha_digitavel_divergente, detalhes.campos); repetida num título não cancelado da empresa → 409 linha_digitavel_duplicada (RN-07a). RN-07b: parcela não cancelada de título não cancelado do mesmo tipo, mesma pessoa, mesmo valor e vencimento → 422 possivel_duplicidade com detalhes.existentes (até 20: tituloId, parcelaId, numero, valor, vencimento, statusDoTitulo, criadoEm; descricao e documentoNumero com titulos.ver) e detalhes.haMais. Para seguir, reenvie com outra Idempotency-Key, confirmarDuplicidade: true (exige titulos.confirmar_duplicidade, senão 403 sem_permissao) e justificativa de 10 a 500 caracteres. Auditado em titulo.criar e, conforme o caso, aprovacao.abrir e titulo.confirmar_duplicidade. Limite próprio: 30 escritas de títulos por minuto por usuário na empresa ativa (429 limite_excedido).",
         "security": [
           {
             "cookieSessao": [],
@@ -15601,6 +15601,7 @@
           "RN-06",
           "RN-07a",
           "RN-07b",
+          "RN-09",
           "RN-17",
           "RN-18"
         ],
@@ -16465,6 +16466,70 @@
                           ],
                           "description": "null sem nota; visível com titulos.ver, mesmo sem o módulo fiscal"
                         },
+                        "aprovacao": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "situacao": {
+                                  "type": "string",
+                                  "enum": [
+                                    "pendente",
+                                    "aprovada",
+                                    "rejeitada"
+                                  ]
+                                },
+                                "regra": {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string",
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    },
+                                    "nome": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "nome"
+                                  ],
+                                  "additionalProperties": false,
+                                  "description": "A regra como era ao abrir a aprovação (mudá-la depois não muda aqui)"
+                                },
+                                "nivelAtual": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 9007199254740991,
+                                  "description": "Nível em que a aprovação está ou terminou"
+                                },
+                                "quantidadeDeNiveis": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 9007199254740991
+                                },
+                                "abertaEm": {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                }
+                              },
+                              "required": [
+                                "situacao",
+                                "regra",
+                                "nivelAtual",
+                                "quantidadeDeNiveis",
+                                "abertaEm"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "A última solicitação de aprovação enquanto vale; null se nunca houve, se foi dispensada, se o título foi cancelado ou se uma alteração posterior desfez a aprovação"
+                        },
                         "aprovadoEm": {
                           "anyOf": [
                             {
@@ -16529,6 +16594,7 @@
                         "rateio",
                         "anexos",
                         "notaFiscal",
+                        "aprovacao",
                         "aprovadoEm",
                         "canceladoMotivo",
                         "criadoPor",
@@ -16997,7 +17063,7 @@
         "tags": [
           "Títulos"
         ],
-        "summary": "Um título da empresa ativa com parcelas (canceladas inclusive, por número), rateio, anexos ativos, notaFiscal (mesmo sem o módulo fiscal) e acoesPermitidas: o mesmo formato da criação. Título de outra empresa → 404 nao_encontrado.",
+        "summary": "Um título da empresa ativa com parcelas (canceladas inclusive, por número), rateio, anexos ativos, notaFiscal (mesmo sem o módulo fiscal), aprovacao e acoesPermitidas: o mesmo formato da criação. Título de outra empresa → 404 nao_encontrado.",
         "security": [
           {
             "cookieSessao": []
@@ -17519,6 +17585,70 @@
                           ],
                           "description": "null sem nota; visível com titulos.ver, mesmo sem o módulo fiscal"
                         },
+                        "aprovacao": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "situacao": {
+                                  "type": "string",
+                                  "enum": [
+                                    "pendente",
+                                    "aprovada",
+                                    "rejeitada"
+                                  ]
+                                },
+                                "regra": {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string",
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    },
+                                    "nome": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "nome"
+                                  ],
+                                  "additionalProperties": false,
+                                  "description": "A regra como era ao abrir a aprovação (mudá-la depois não muda aqui)"
+                                },
+                                "nivelAtual": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 9007199254740991,
+                                  "description": "Nível em que a aprovação está ou terminou"
+                                },
+                                "quantidadeDeNiveis": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 9007199254740991
+                                },
+                                "abertaEm": {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                }
+                              },
+                              "required": [
+                                "situacao",
+                                "regra",
+                                "nivelAtual",
+                                "quantidadeDeNiveis",
+                                "abertaEm"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "A última solicitação de aprovação enquanto vale; null se nunca houve, se foi dispensada, se o título foi cancelado ou se uma alteração posterior desfez a aprovação"
+                        },
                         "aprovadoEm": {
                           "anyOf": [
                             {
@@ -17583,6 +17713,7 @@
                         "rateio",
                         "anexos",
                         "notaFiscal",
+                        "aprovacao",
                         "aprovadoEm",
                         "canceladoMotivo",
                         "criadoPor",
@@ -18570,6 +18701,70 @@
                           ],
                           "description": "null sem nota; visível com titulos.ver, mesmo sem o módulo fiscal"
                         },
+                        "aprovacao": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "situacao": {
+                                  "type": "string",
+                                  "enum": [
+                                    "pendente",
+                                    "aprovada",
+                                    "rejeitada"
+                                  ]
+                                },
+                                "regra": {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string",
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    },
+                                    "nome": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "nome"
+                                  ],
+                                  "additionalProperties": false,
+                                  "description": "A regra como era ao abrir a aprovação (mudá-la depois não muda aqui)"
+                                },
+                                "nivelAtual": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 9007199254740991,
+                                  "description": "Nível em que a aprovação está ou terminou"
+                                },
+                                "quantidadeDeNiveis": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 9007199254740991
+                                },
+                                "abertaEm": {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                }
+                              },
+                              "required": [
+                                "situacao",
+                                "regra",
+                                "nivelAtual",
+                                "quantidadeDeNiveis",
+                                "abertaEm"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "A última solicitação de aprovação enquanto vale; null se nunca houve, se foi dispensada, se o título foi cancelado ou se uma alteração posterior desfez a aprovação"
+                        },
                         "aprovadoEm": {
                           "anyOf": [
                             {
@@ -18634,6 +18829,7 @@
                         "rateio",
                         "anexos",
                         "notaFiscal",
+                        "aprovacao",
                         "aprovadoEm",
                         "canceladoMotivo",
                         "criadoPor",
@@ -19365,6 +19561,70 @@
                           ],
                           "description": "null sem nota; visível com titulos.ver, mesmo sem o módulo fiscal"
                         },
+                        "aprovacao": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "situacao": {
+                                  "type": "string",
+                                  "enum": [
+                                    "pendente",
+                                    "aprovada",
+                                    "rejeitada"
+                                  ]
+                                },
+                                "regra": {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string",
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    },
+                                    "nome": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "nome"
+                                  ],
+                                  "additionalProperties": false,
+                                  "description": "A regra como era ao abrir a aprovação (mudá-la depois não muda aqui)"
+                                },
+                                "nivelAtual": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 9007199254740991,
+                                  "description": "Nível em que a aprovação está ou terminou"
+                                },
+                                "quantidadeDeNiveis": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 9007199254740991
+                                },
+                                "abertaEm": {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                }
+                              },
+                              "required": [
+                                "situacao",
+                                "regra",
+                                "nivelAtual",
+                                "quantidadeDeNiveis",
+                                "abertaEm"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "A última solicitação de aprovação enquanto vale; null se nunca houve, se foi dispensada, se o título foi cancelado ou se uma alteração posterior desfez a aprovação"
+                        },
                         "aprovadoEm": {
                           "anyOf": [
                             {
@@ -19429,6 +19689,7 @@
                         "rateio",
                         "anexos",
                         "notaFiscal",
+                        "aprovacao",
                         "aprovadoEm",
                         "canceladoMotivo",
                         "criadoPor",
@@ -20404,6 +20665,70 @@
                           ],
                           "description": "null sem nota; visível com titulos.ver, mesmo sem o módulo fiscal"
                         },
+                        "aprovacao": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "situacao": {
+                                  "type": "string",
+                                  "enum": [
+                                    "pendente",
+                                    "aprovada",
+                                    "rejeitada"
+                                  ]
+                                },
+                                "regra": {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string",
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    },
+                                    "nome": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "nome"
+                                  ],
+                                  "additionalProperties": false,
+                                  "description": "A regra como era ao abrir a aprovação (mudá-la depois não muda aqui)"
+                                },
+                                "nivelAtual": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 9007199254740991,
+                                  "description": "Nível em que a aprovação está ou terminou"
+                                },
+                                "quantidadeDeNiveis": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 9007199254740991
+                                },
+                                "abertaEm": {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                }
+                              },
+                              "required": [
+                                "situacao",
+                                "regra",
+                                "nivelAtual",
+                                "quantidadeDeNiveis",
+                                "abertaEm"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "A última solicitação de aprovação enquanto vale; null se nunca houve, se foi dispensada, se o título foi cancelado ou se uma alteração posterior desfez a aprovação"
+                        },
                         "aprovadoEm": {
                           "anyOf": [
                             {
@@ -20468,6 +20793,7 @@
                         "rateio",
                         "anexos",
                         "notaFiscal",
+                        "aprovacao",
                         "aprovadoEm",
                         "canceladoMotivo",
                         "criadoPor",
@@ -21160,6 +21486,70 @@
                           ],
                           "description": "null sem nota; visível com titulos.ver, mesmo sem o módulo fiscal"
                         },
+                        "aprovacao": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "situacao": {
+                                  "type": "string",
+                                  "enum": [
+                                    "pendente",
+                                    "aprovada",
+                                    "rejeitada"
+                                  ]
+                                },
+                                "regra": {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string",
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    },
+                                    "nome": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "nome"
+                                  ],
+                                  "additionalProperties": false,
+                                  "description": "A regra como era ao abrir a aprovação (mudá-la depois não muda aqui)"
+                                },
+                                "nivelAtual": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 9007199254740991,
+                                  "description": "Nível em que a aprovação está ou terminou"
+                                },
+                                "quantidadeDeNiveis": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 9007199254740991
+                                },
+                                "abertaEm": {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                }
+                              },
+                              "required": [
+                                "situacao",
+                                "regra",
+                                "nivelAtual",
+                                "quantidadeDeNiveis",
+                                "abertaEm"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "A última solicitação de aprovação enquanto vale; null se nunca houve, se foi dispensada, se o título foi cancelado ou se uma alteração posterior desfez a aprovação"
+                        },
                         "aprovadoEm": {
                           "anyOf": [
                             {
@@ -21224,6 +21614,7 @@
                         "rateio",
                         "anexos",
                         "notaFiscal",
+                        "aprovacao",
                         "aprovadoEm",
                         "canceladoMotivo",
                         "criadoPor",
@@ -21962,6 +22353,70 @@
                           ],
                           "description": "null sem nota; visível com titulos.ver, mesmo sem o módulo fiscal"
                         },
+                        "aprovacao": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "situacao": {
+                                  "type": "string",
+                                  "enum": [
+                                    "pendente",
+                                    "aprovada",
+                                    "rejeitada"
+                                  ]
+                                },
+                                "regra": {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string",
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    },
+                                    "nome": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "nome"
+                                  ],
+                                  "additionalProperties": false,
+                                  "description": "A regra como era ao abrir a aprovação (mudá-la depois não muda aqui)"
+                                },
+                                "nivelAtual": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 9007199254740991,
+                                  "description": "Nível em que a aprovação está ou terminou"
+                                },
+                                "quantidadeDeNiveis": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 9007199254740991
+                                },
+                                "abertaEm": {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                }
+                              },
+                              "required": [
+                                "situacao",
+                                "regra",
+                                "nivelAtual",
+                                "quantidadeDeNiveis",
+                                "abertaEm"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "A última solicitação de aprovação enquanto vale; null se nunca houve, se foi dispensada, se o título foi cancelado ou se uma alteração posterior desfez a aprovação"
+                        },
                         "aprovadoEm": {
                           "anyOf": [
                             {
@@ -22026,6 +22481,7 @@
                         "rateio",
                         "anexos",
                         "notaFiscal",
+                        "aprovacao",
                         "aprovadoEm",
                         "canceladoMotivo",
                         "criadoPor",

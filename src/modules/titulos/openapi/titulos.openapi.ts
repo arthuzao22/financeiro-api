@@ -55,7 +55,10 @@ const REGRAS_DA_CRIACAO = [
 ];
 
 const RESUMO = [
-  'Cria um título a pagar ou a receber (contas_a_pagar e contas_a_receber, os dois sempre ativos), aberto.',
+  'Cria um título a pagar ou a receber (contas_a_pagar e contas_a_receber, os dois sempre ativos).',
+  'Título a pagar que se encaixa numa regra de aprovação ativa (módulo aprovacoes contratado) nasce',
+  'aguardando_aprovacao, com a aprovação no campo aprovacao; os demais nascem aberto (RN-09). A faixa da regra',
+  'compara a soma das parcelas, sem multa, juros nem desconto.',
   'Parcelas em partes_iguais (a API divide o total; a última leva o resto) ou manual (numeradas pela ordem',
   'do vencimento); rateio por percentual (soma 100) ou por valor (soma o total), em categorias analíticas',
   'e ativas e centros de custo ativos da empresa. Encargos (multa, juros ao mês, desconto em valor fixo por',
@@ -68,7 +71,7 @@ const RESUMO = [
   'vencimento, statusDoTitulo, criadoEm; descricao e documentoNumero com titulos.ver) e detalhes.haMais.',
   'Para seguir, reenvie com outra Idempotency-Key, confirmarDuplicidade: true (exige',
   'titulos.confirmar_duplicidade, senão 403 sem_permissao) e justificativa de 10 a 500 caracteres.',
-  'Auditado em titulo.criar e, com a confirmação, titulo.confirmar_duplicidade.',
+  'Auditado em titulo.criar e, conforme o caso, aprovacao.abrir e titulo.confirmar_duplicidade.',
   'Limite próprio: 30 escritas de títulos por minuto por usuário na empresa ativa (429 limite_excedido).',
 ].join(' ');
 
@@ -81,7 +84,7 @@ const CRIAR: RotaDocumentada = {
   acesso: 'sessao',
   modulo: 'contas_a_pagar',
   permissao: 'titulos.criar',
-  regras: ['RN-06', 'RN-07a', 'RN-07b', 'RN-17', 'RN-18'],
+  regras: ['RN-06', 'RN-07a', 'RN-07b', 'RN-09', 'RN-17', 'RN-18'],
   idempotente: true,
   corpo: new CriarTituloValidator().paraOpenApi(),
   resposta: TituloSchema,
@@ -180,7 +183,7 @@ const OBTER: RotaDocumentada = {
   tag: TAG,
   resumo:
     'Um título da empresa ativa com parcelas (canceladas inclusive, por número), rateio, anexos ativos, ' +
-    'notaFiscal (mesmo sem o módulo fiscal) e acoesPermitidas: ' +
+    'notaFiscal (mesmo sem o módulo fiscal), aprovacao e acoesPermitidas: ' +
     'o mesmo formato da criação. Título de outra empresa → 404 nao_encontrado.',
   acesso: 'sessao',
   modulo: 'contas_a_pagar',

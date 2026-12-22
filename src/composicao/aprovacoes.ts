@@ -1,10 +1,18 @@
+import { CRITERIOS_DA_REGRA } from '../domain/aprovacoes/criterios-da-regra.js';
+import { GUARDS_DA_DECISAO } from '../domain/aprovacoes/guards-da-decisao.js';
+import { MotorDeAprovacao } from '../domain/aprovacoes/motor-de-aprovacao.js';
+import { OrdemPorExigencia } from '../domain/aprovacoes/ordem-por-exigencia.js';
+import { SelecaoDeRegra } from '../domain/aprovacoes/selecao-de-regra.js';
 import { Auditor } from '../infra/auditoria/auditor.js';
 import type { ExecutorDeTransicao } from '../infra/transicoes/executor-de-transicao.js';
 import { RegrasDeAprovacaoController } from '../modules/aprovacoes/controllers/regras-de-aprovacao.controller.js';
 import { RegraDeAprovacaoMapper } from '../modules/aprovacoes/mappers/regra-de-aprovacao.mapper.js';
+import { AncestraisDosDestinosRepository } from '../modules/aprovacoes/repositories/ancestrais-dos-destinos.repository.js';
 import { DestinosDaRegraRepository } from '../modules/aprovacoes/repositories/destinos-da-regra.repository.js';
 import { RegrasDeAprovacaoRepository } from '../modules/aprovacoes/repositories/regras-de-aprovacao.repository.js';
 import { SolicitacoesRepository } from '../modules/aprovacoes/repositories/solicitacoes.repository.js';
+import { TravaDoModuloRepository } from '../modules/aprovacoes/repositories/trava-do-modulo.repository.js';
+import { AlcadaService } from '../modules/aprovacoes/services/alcada.service.js';
 import { ReferenciasDasRegrasService } from '../modules/aprovacoes/services/referencias-das-regras.service.js';
 import { RegrasDeAprovacaoService } from '../modules/aprovacoes/services/regras-de-aprovacao.service.js';
 import { SolicitacoesService } from '../modules/aprovacoes/services/solicitacoes.service.js';
@@ -12,10 +20,23 @@ import { IdDaRegraDeAprovacaoValidator } from '../modules/aprovacoes/validators/
 import { ListarRegrasDeAprovacaoValidator } from '../modules/aprovacoes/validators/listar-regras-de-aprovacao.validator.js';
 import type { Base } from './base.js';
 import { montarVinculosDaEmpresa } from './equipe.js';
+import { montarModulosDaEmpresa } from './organizacoes.js';
 
-/** O que o módulo de títulos usa das aprovações (S5.2: encerrar a pendente ao cancelar o título). */
+/** As solicitações, para o módulo de títulos: abrir ao criar (S5.4) e encerrar ao cancelar (S5.2). */
 export function montarSolicitacoes(executor: ExecutorDeTransicao): SolicitacoesService {
-  return new SolicitacoesService(new SolicitacoesRepository(), executor);
+  return new SolicitacoesService(new SolicitacoesRepository(), executor, new Auditor());
+}
+
+/** A alçada, para o módulo de títulos (S5.4): qual regra o título precisa cumprir. */
+export function montarAlcada(base: Pick<Base, 'banco'>): AlcadaService {
+  const selecao = new SelecaoDeRegra(CRITERIOS_DA_REGRA, new OrdemPorExigencia());
+  return new AlcadaService({
+    trava: new TravaDoModuloRepository(),
+    modulos: montarModulosDaEmpresa(base),
+    regras: new RegrasDeAprovacaoRepository(),
+    ancestrais: new AncestraisDosDestinosRepository(),
+    motor: new MotorDeAprovacao(selecao, GUARDS_DA_DECISAO),
+  });
 }
 
 /** /aprovacoes/regras (S5.3): a alçada da empresa ativa. */

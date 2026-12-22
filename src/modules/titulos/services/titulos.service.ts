@@ -9,6 +9,9 @@ import type { Banco, Tx } from '../../../infra/db/banco.js';
 import { novoUuidV7 } from '../../../infra/ids/uuid-v7.js';
 import type { OrigemRequisicao } from '../../../shared/http/origem.js';
 import type { ConjuntoDeRegras } from '../../../shared/validators/conjunto-de-regras.js';
+import type { RegraGravada } from '../../aprovacoes/repositories/regras-de-aprovacao.repository.js';
+import type { AlcadaService } from '../../aprovacoes/services/alcada.service.js';
+import type { SolicitacoesService } from '../../aprovacoes/services/solicitacoes.service.js';
 import type { FusoDaEmpresaRepository } from '../../organizacoes/repositories/fuso-da-empresa.repository.js';
 import type { PossiveisDuplicidades, TituloDto, TituloMapper } from '../mappers/titulo.mapper.js';
 import type { ParcelasRepository } from '../repositories/parcelas.repository.js';
@@ -29,6 +32,9 @@ export interface DependenciasTitulos {
   /** Pessoa → categorias → centros → conta: a ordem das travas (D52 j). */
   readonly regras: ConjuntoDeRegras<ContextoDasReferencias>;
   readonly duplicidade: DuplicidadeDeTituloService;
+  /** Qual regra de aprovação o título precisa cumprir (S5.4, RN-09). */
+  readonly alcada: AlcadaService;
+  readonly solicitacoes: SolicitacoesService;
   readonly fuso: FusoDaEmpresaRepository;
   readonly mapper: TituloMapper;
   readonly auditor: Auditor;
@@ -49,8 +55,13 @@ interface Criacao {
   readonly justificativa: string | null;
 }
 
-/** Sem regra de aprovação até a S5: todo título nasce aberto (D52 k). */
-const STATUS_INICIAL: StatusDoTitulo = 'aberto';
+/** O que sai das conferências para a gravação. */
+interface Conferida {
+  readonly linha: LinhaDigitavel | null;
+  /** A regra de aprovação que o título precisa cumprir (RN-09), travada; `null` = nasce aberto. */
+  readonly regra: RegraGravada | null;
+}
+
 const ENTIDADE = 'titulo';
 
 const semRepetir = (ids: readonly (string | null)[]): string[] =>
@@ -82,8 +93,9 @@ function contextoDasRegras(tx: Tx, criacao: Criacao): ContextoDasReferencias {
 /**
  * Títulos a pagar e a receber da empresa ativa (`docs/03` S4.3, D52). Uma transação `comTenant`:
  * fuso → linha digitável (422) → referências travadas (422) → RN-07a (409) → RN-07b (422 sem
- * confirmação) → título, parcelas e rateio → auditoria `titulo.criar` (e
- * `titulo.confirmar_duplicidade` sempre que confirmou) na mesma transação (RN-18). Sem outbox.
+ * confirmação) → alçada (RN-09: com regra, o título nasce `aguardando_aprovacao`) → título, parcelas,
+ * rateio e solicitação de aprovação → auditoria `aprovacao.abrir`, `titulo.criar` e
+ * `titulo.confirmar_duplicidade` (sempre que confirmou) na mesma transação (RN-18). Sem outbox.
  */
 export class TitulosService {
   constructor(private readonly deps: DependenciasTitulos) {}
@@ -103,7 +115,8 @@ export class TitulosService {
     await this.deps.regras.verificar(contextoDasRegras(tx, criacao));
     if (linha !== null) await this.deps.duplicidade.conferirLinha(tx, ator.organizacaoId, linha.digitos);
     const possiveis = await this.possiveisDuplicidades(tx, criacao);
-    const id = await this.gravar(tx, criacao, linha);
+    const regra = await this.regraDaAlcada(tx, criacao);
+    const id = await this.gravar(tx, criacao, { linha, regra });
     const dados = await this.reler(tx, ator, id);
     await this.auditar(tx, criacao, {
       acao: 'titulo.criar',
@@ -133,16 +146,29 @@ export class TitulosService {
     return existentesConfirmadas(possiveis, criacao.justificativa, { ator, mapper: this.deps.mapper });
   }
 
-  private async gravar(tx: Tx, criacao: Criacao, linha: LinhaDigitavel | null): Promise<string> {
+  /** RN-09: compara a soma das parcelas, sem encargos; título novo segue o módulo contratado agora. */
+  private async regraDaAlcada(tx: Tx, criacao: Criacao): Promise<RegraGravada | null> {
+    const { ator, entrada } = criacao.pedido;
+    const { parcelamento, rateio } = criacao.novo;
+    return this.deps.alcada.regraPara(tx, {
+      organizacaoId: ator.organizacaoId,
+      titulo: { tipo: entrada.tipo, valorTotal: parcelamento.total, rateio: rateio.linhas },
+      emAprovacao: false,
+    });
+  }
+
+  /** Título → parcelas → rateio → solicitação: fora desta ordem o banco recusa (`docs/02` §5.10). */
+  private async gravar(tx: Tx, criacao: Criacao, { linha, regra }: Conferida): Promise<string> {
     const { ator, entrada } = criacao.pedido;
     const { parcelamento, rateio, encargos } = criacao.novo;
-    const organizacaoId = ator.organizacaoId;
+    const { organizacaoId } = ator;
     const tituloId = novoUuidV7();
+    const status: StatusDoTitulo = regra === null ? 'aberto' : 'aguardando_aprovacao';
     await this.deps.titulos.inserir(tx, {
       id: tituloId,
       organizacaoId,
       tipo: entrada.tipo,
-      status: STATUS_INICIAL,
+      status,
       pessoaId: entrada.pessoaId,
       descricao: entrada.descricao,
       documentoNumero: entrada.documentoNumero,
@@ -153,15 +179,21 @@ export class TitulosService {
     });
     const { contaPrevistaId } = entrada;
     const { parcelas } = parcelamento;
-    await this.deps.parcelas.inserirLote(tx, {
-      organizacaoId,
-      tituloId,
-      parcelas,
-      contaPrevistaId,
-      encargos,
-    });
+    const lote = { organizacaoId, tituloId, parcelas, contaPrevistaId, encargos };
+    await this.deps.parcelas.inserirLote(tx, lote);
     await this.deps.rateios.inserirLote(tx, { organizacaoId, tituloId, rateio });
+    if (regra !== null) await this.abrirAprovacao(tx, criacao, { tituloId, regra });
     return tituloId;
+  }
+
+  private async abrirAprovacao(
+    tx: Tx,
+    criacao: Criacao,
+    alvo: { readonly tituloId: string; readonly regra: RegraGravada },
+  ): Promise<void> {
+    const { ator, origem } = criacao.pedido;
+    await this.deps.solicitacoes.abrir(tx, { ...alvo, motivo: 'criacao', ator, requisicao: origem });
+    await this.deps.solicitacoes.conferirCoerencia(tx);
   }
 
   private async reler(tx: Tx, ator: Ator, id: string): Promise<DadosDoTitulo> {

@@ -41,7 +41,7 @@ import { ListarParcelasValidator } from '../modules/titulos/validators/listar-pa
 import { ListarTitulosValidator } from '../modules/titulos/validators/listar-titulos.validator.js';
 import { TotaisDosTitulosValidator } from '../modules/titulos/validators/totais-dos-titulos.validator.js';
 import { ConjuntoDeRegras } from '../shared/validators/conjunto-de-regras.js';
-import { montarSolicitacoes } from './aprovacoes.js';
+import { montarAlcada, montarSolicitacoes } from './aprovacoes.js';
 import type { Base } from './base.js';
 import { montarExecutorDeTransicao } from './transicoes.js';
 
@@ -71,8 +71,10 @@ function montarConsulta(base: Pick<Base, 'banco'>, titulos: TitulosRepository): 
   });
 }
 
+type EscritaDeTitulos = Omit<DependenciasTitulos, 'alcada' | 'solicitacoes'>;
+
 /** O que a criação e a edição compartilham (repositórios, regras, duplicidade). */
-function escritaDeTitulos(base: Pick<Base, 'banco'>, titulos: TitulosRepository): DependenciasTitulos {
+function escritaDeTitulos(base: Pick<Base, 'banco'>, titulos: TitulosRepository): EscritaDeTitulos {
   const parcelas = new ParcelasRepository();
   return {
     banco: base.banco,
@@ -90,7 +92,7 @@ function escritaDeTitulos(base: Pick<Base, 'banco'>, titulos: TitulosRepository)
 
 /** Anexos e nota fiscal (S4.8, D58): a mesma transação e a fronteira com o módulo de arquivos. */
 function montarDocumentos(
-  escrita: DependenciasTitulos,
+  escrita: EscritaDeTitulos,
   arquivos: ArquivosService,
 ): Pick<ServicosDeTitulos, 'anexos' | 'notaFiscal'> {
   const comum = {
@@ -114,14 +116,15 @@ export function montarTitulos(base: Pick<Base, 'banco'>, arquivos: ArquivosServi
   const titulos = new TitulosRepository();
   const escrita = escritaDeTitulos(base, titulos);
   const executor = montarExecutorDeTransicao();
+  const solicitacoes = montarSolicitacoes(executor);
   const servicos = {
-    criacao: new TitulosService(escrita),
+    criacao: new TitulosService({ ...escrita, alcada: montarAlcada(base), solicitacoes }),
     consulta: montarConsulta(base, titulos),
     edicao: new EdicaoDeTituloService({ ...escrita, executor }),
     cancelamento: new CancelamentoDeTituloService({
       ...escrita,
       executor,
-      solicitacoes: montarSolicitacoes(executor),
+      solicitacoes,
     }),
     ...montarDocumentos(escrita, arquivos),
     leitura: new LeituraDeLinhaService({ banco: base.banco, fuso: escrita.fuso, titulos, agora }),

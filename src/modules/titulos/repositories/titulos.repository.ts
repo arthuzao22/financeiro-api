@@ -11,6 +11,7 @@ import { DataDeNegocio } from '../../../domain/valores/data-de-negocio.js';
 import { Dinheiro } from '../../../domain/valores/dinheiro.js';
 import { Percentual } from '../../../domain/valores/percentual.js';
 import type { Tx } from '../../../infra/db/banco.js';
+import { aprovacaoDe, LinhaDaAprovacao, type DadosDaAprovacao } from './aprovacao-do-titulo.js';
 import {
   anexoDe,
   COLUNAS_DA_NOTA,
@@ -48,8 +49,8 @@ export interface DadosDaLinhaDoRateio {
 }
 
 /**
- * O título com parcelas (canceladas inclusive, por número), rateio, anexos ativos (por vínculo) e
- * nota fiscal, como gravado.
+ * O título com parcelas (canceladas inclusive, por número), rateio, anexos ativos (por vínculo), nota
+ * fiscal e a última solicitação de aprovação, como gravado.
  */
 export interface DadosDoTitulo {
   readonly id: string;
@@ -70,6 +71,8 @@ export interface DadosDoTitulo {
   readonly rateio: readonly DadosDaLinhaDoRateio[];
   readonly anexos: readonly DadosDoAnexo[];
   readonly notaFiscal: DadosDaNotaFiscal | null;
+  /** Em qualquer status; `null` sem solicitação ou se a última é a dispensa sem regra (D62 a). */
+  readonly aprovacao: DadosDaAprovacao | null;
 }
 
 /** Colunas do título novo (nasce na versão 1, sem aprovação). */
@@ -211,7 +214,7 @@ function linhaDoRateioDe(linha: z.infer<typeof LinhaDoRateio>): DadosDaLinhaDoRa
   };
 }
 
-type Cabecalho = Omit<DadosDoTitulo, 'parcelas' | 'rateio' | 'anexos' | 'notaFiscal'>;
+type Cabecalho = Omit<DadosDoTitulo, 'parcelas' | 'rateio' | 'anexos' | 'notaFiscal' | 'aprovacao'>;
 
 function cabecalhoDe(linha: z.infer<typeof LinhaDoTitulo>): Cabecalho {
   return {
@@ -238,7 +241,7 @@ function cabecalhoDe(linha: z.infer<typeof LinhaDoTitulo>): Cabecalho {
  * `titulos_linha_digitavel_uk` (RN-07a): quem chama traduz para 409.
  */
 export class TitulosRepository {
-  /** Status inicial vem do service (aberto até a S5); `criado_por` = usuário do contexto (RLS). */
+  /** Status inicial vem do service (`aguardando_aprovacao` ou `aberto`, RN-09); `criado_por` = usuário do contexto (RLS). */
   async inserir(tx: Tx, novo: NovoTitulo): Promise<void> {
     await tx.$executeRaw`
       INSERT INTO titulos (id, organizacao_id, tipo, pessoa_id, descricao, documento_numero,
@@ -323,7 +326,7 @@ export class TitulosRepository {
   }
 
   /**
-   * O título com parcelas, rateio, anexos ativos e nota fiscal; `null` se não é desta empresa.
+   * O título com parcelas, rateio, anexos ativos, nota fiscal e aprovação; `null` se não é desta empresa.
    * Uma consulta por parte, todas pela chave do título (sem N+1).
    */
   async obterCompleto(tx: Tx, chave: ChaveDoTitulo): Promise<DadosDoTitulo | null> {
@@ -342,7 +345,8 @@ export class TitulosRepository {
     const rateio = await this.rateioDo(tx, chave);
     const anexos = await this.anexosDo(tx, chave);
     const notaFiscal = await this.notaDo(tx, chave);
-    return { ...cabecalhoDe(cabecalho), parcelas, rateio, anexos, notaFiscal };
+    const aprovacao = await this.aprovacaoDo(tx, chave);
+    return { ...cabecalhoDe(cabecalho), parcelas, rateio, anexos, notaFiscal, aprovacao };
   }
 
   private async parcelasDo(tx: Tx, chave: ChaveDoTitulo): Promise<DadosDaParcela[]> {
@@ -385,6 +389,21 @@ export class TitulosRepository {
          AND x.desvinculado_em IS NULL
        ORDER BY x.created_at, x.id`;
     return z.array(LinhaDoAnexo).parse(linhas).map(anexoDe);
+  }
+
+  /** Projeção de leitura, como os anexos: a última solicitação (maior número), com o que o retrato diz. */
+  private async aprovacaoDo(tx: Tx, chave: ChaveDoTitulo): Promise<DadosDaAprovacao | null> {
+    const linhas = await tx.$queryRaw<unknown[]>`
+      SELECT s.status, s.regra_id, s.regra_snapshot ->> 'nome' AS regra_nome, s.nivel_atual,
+             jsonb_array_length(s.regra_snapshot -> 'niveis') AS quantidade_de_niveis,
+             s.created_at AS aberta_em
+        FROM (SELECT status, regra_id, regra_snapshot, nivel_atual, created_at
+                FROM solicitacoes_aprovacao
+               WHERE organizacao_id = ${chave.organizacaoId}::uuid AND titulo_id = ${chave.id}::uuid
+               ORDER BY numero DESC LIMIT 1) s
+       WHERE s.regra_id IS NOT NULL`;
+    const [linha] = z.array(LinhaDaAprovacao).parse(linhas);
+    return linha === undefined ? null : aprovacaoDe(linha);
   }
 
   private async notaDo(tx: Tx, chave: ChaveDoTitulo): Promise<DadosDaNotaFiscal | null> {

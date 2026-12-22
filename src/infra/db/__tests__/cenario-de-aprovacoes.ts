@@ -52,6 +52,8 @@ export const porPapel = (ordem: number, minimo: number, papel: string): NivelDoR
 /** A regra gravada e o retrato que uma solicitação dela leva. */
 export interface RegraDoCenario {
   readonly id: string;
+  /** O retrato leva o nome, que o detalhe do título mostra (S5.4); sem ele, o do cenário. */
+  readonly nome?: string;
   readonly niveis: readonly NivelDoRetrato[];
 }
 
@@ -59,6 +61,7 @@ export interface NovaRegra {
   readonly organizacaoId: string;
   readonly niveis: readonly NivelDoRetrato[];
   readonly nome?: string;
+  readonly prioridade?: number;
   readonly ativo?: boolean;
   readonly tipoTitulo?: string;
   readonly valorMinimo?: string | null;
@@ -70,6 +73,7 @@ export interface NovaRegra {
 /** Faixa no teto da coluna: a regra do cenário não alcança os títulos que a API cria nos testes. */
 const PADRAO_DA_REGRA = {
   nome: 'Regra do cenário',
+  prioridade: 0,
   ativo: true,
   tipoTitulo: 'pagar',
   valorMinimo: '9999999999999.99',
@@ -85,8 +89,8 @@ export async function inserirRegra(dados: NovaRegra, executor: Executor = dono):
   await executor.query(
     `with regra as (
        insert into regras_aprovacao (id, organizacao_id, nome, ativo, tipo_titulo, valor_minimo,
-                                     valor_maximo, categoria_ids, centro_custo_ids)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9))
+                                     valor_maximo, categoria_ids, centro_custo_ids, prioridade)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $11))
      insert into regra_niveis (id, organizacao_id, regra_id, ordem, aprovacoes_minimas,
                                aprovadores_usuario_ids, aprovadores_papel)
      select gen_random_uuid(), $2, $1, (n ->> 'ordem')::int, (n ->> 'aprovacoesMinimas')::int,
@@ -105,9 +109,10 @@ export async function inserirRegra(dados: NovaRegra, executor: Executor = dono):
       r.categoriaIds,
       r.centroCustoIds,
       JSON.stringify(r.niveis),
+      r.prioridade,
     ],
   );
-  return { id, niveis: r.niveis };
+  return { id, nome: r.nome, niveis: r.niveis };
 }
 
 /** Regra de um nível com um aprovador novo (nunca o criador do título). */
@@ -133,6 +138,7 @@ export interface NovaSolicitacao {
 export async function inserirSolicitacao(dados: NovaSolicitacao, executor: Executor = dono): Promise<string> {
   const id = randomUUID();
   const s = { numero: 1, motivo: 'criacao', nivelAtual: 1, status: 'pendente', ...dados };
+  const { id: regraId, nome = PADRAO_DA_REGRA.nome, niveis } = s.regra;
   await executor.query(
     `insert into solicitacoes_aprovacao (id, organizacao_id, titulo_id, numero, regra_id, regra_snapshot,
                                          motivo, nivel_atual, status)
@@ -142,8 +148,8 @@ export async function inserirSolicitacao(dados: NovaSolicitacao, executor: Execu
       s.organizacaoId,
       s.tituloId,
       s.numero,
-      s.regra.id,
-      JSON.stringify({ id: s.regra.id, niveis: s.regra.niveis }),
+      regraId,
+      JSON.stringify({ id: regraId, nome, niveis }),
       s.motivo,
       s.nivelAtual,
       s.status,

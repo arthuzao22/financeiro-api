@@ -2,7 +2,7 @@ import type { ResolvedorDeAssinatura } from '../../../domain/assinaturas/resolve
 import type { AtorDoTenant } from '../../../domain/permissoes/ator.js';
 import { ModulosAtivos } from '../../../domain/permissoes/modulos-ativos.js';
 import { DataDeNegocio } from '../../../domain/valores/data-de-negocio.js';
-import type { Banco } from '../../../infra/db/banco.js';
+import type { Banco, Tx } from '../../../infra/db/banco.js';
 import type { LeitorDeModulos } from '../../../shared/http/leitor-de-modulos.js';
 import type {
   AssinaturaComModulos,
@@ -36,11 +36,12 @@ export class ModulosDaEmpresaService implements LeitorDeModulos {
   constructor(private readonly deps: DependenciasModulosDaEmpresa) {}
 
   async ativosDa(ator: AtorDoTenant): Promise<ModulosAtivos> {
-    const { banco, assinaturas } = this.deps;
-    const cobertura = await banco.comTenant(ator, async (tx) =>
-      assinaturas.lerCobertura(tx, ator.organizacaoId),
-    );
-    return this.resolver(cobertura);
+    return this.deps.banco.comTenant(ator, async (tx) => this.contratadosNa(tx, ator.organizacaoId));
+  }
+
+  /** Os mesmos módulos, relidos dentro da transação de quem grava (S5.4: a alçada do título). */
+  async contratadosNa(tx: Tx, organizacaoId: string): Promise<ModulosAtivos> {
+    return this.resolver(await this.deps.assinaturas.lerCobertura(tx, organizacaoId));
   }
 
   /** A assinatura que cobre a empresa hoje (RN-23), ou null (S2.6: `GET /organizacao/assinatura`). */

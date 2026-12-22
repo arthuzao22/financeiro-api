@@ -143,7 +143,7 @@ export function cancelamentoQueFalha(): CancelamentoDeTituloService {
     titulos: new TitulosRepository(),
     parcelas: new ParcelasRepository(),
     executor,
-    solicitacoes: new SolicitacoesService(new SolicitacoesRepository(), executor),
+    solicitacoes: new SolicitacoesService(new SolicitacoesRepository(), executor, new Auditor()),
     fuso: new FusoDaEmpresaRepository(),
     mapper: new TituloMapper(),
     agora: () => new Date(),

@@ -109,8 +109,7 @@ export class RegrasDeAprovacaoRepository {
 
   /**
    * Trava a regra (`FOR NO KEY UPDATE`) e só então a lê, em outro comando: num comando só, quem
-   * esperou a trava veria os níveis de antes da espera. A S5.4 vai ler com `FOR SHARE`, do mesmo jeito
-   * (trava, depois lê): espera a edição em curso e segura a próxima até abrir a solicitação.
+   * esperou a trava veria os níveis de antes da espera.
    */
   async travar(tx: Tx, chave: ChaveDaRegra): Promise<RegraGravada | null> {
     const travadas = await tx.$queryRaw<unknown[]>`
@@ -118,6 +117,24 @@ export class RegrasDeAprovacaoRepository {
        WHERE organizacao_id = ${chave.organizacaoId}::uuid AND id = ${chave.id}::uuid
          FOR NO KEY UPDATE`;
     return LinhasTravadas.parse(travadas).length === 0 ? null : this.obter(tx, chave);
+  }
+
+  /**
+   * Trava todas as ativas (`FOR SHARE`, por id) e só então as lê, em outro comando, como `travar`:
+   * espera a edição em curso e segura a próxima até o fim da transação (S5.4). Só devolve as travadas.
+   */
+  async travarAtivas(tx: Tx, organizacaoId: string): Promise<RegraGravada[]> {
+    const travadas = await tx.$queryRaw<unknown[]>`
+      SELECT id FROM regras_aprovacao
+       WHERE organizacao_id = ${organizacaoId}::uuid AND ativo
+       ORDER BY id
+         FOR SHARE`;
+    const ids = LinhasTravadas.parse(travadas).map((linha) => linha.id);
+    if (ids.length === 0) return [];
+    const linhas = await tx.$queryRaw<unknown[]>`${SELECT_REGRA}
+      WHERE r.organizacao_id = ${organizacaoId}::uuid AND r.id = ANY(${ids}::uuid[])
+      ORDER BY r.id`;
+    return LinhasDaRegra.parse(linhas).map(deLinha);
   }
 
   /** Põe em fila, até o fim da transação, as criações da empresa: a contagem não corre. */

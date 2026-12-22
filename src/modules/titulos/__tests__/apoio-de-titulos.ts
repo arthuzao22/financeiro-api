@@ -1,5 +1,7 @@
 import type { Express } from 'express';
 import request, { type Response } from 'supertest';
+import { montarAlcada } from '../../../composicao/aprovacoes.js';
+import { montarExecutorDeTransicao } from '../../../composicao/transicoes.js';
 import { Ator } from '../../../domain/permissoes/ator.js';
 import type { Papel } from '../../../domain/permissoes/catalogo.js';
 import { ModulosAtivos } from '../../../domain/permissoes/modulos-ativos.js';
@@ -14,6 +16,8 @@ import {
 } from '../../../infra/db/__tests__/cenario-de-cadastros.js';
 import { inserirParcela, inserirTitulo } from '../../../infra/db/__tests__/cenario-de-titulos.js';
 import { ConjuntoDeRegras } from '../../../shared/validators/conjunto-de-regras.js';
+import { SolicitacoesRepository } from '../../aprovacoes/repositories/solicitacoes.repository.js';
+import { SolicitacoesService } from '../../aprovacoes/services/solicitacoes.service.js';
 import { banco, type SessaoWeb } from '../../auth/__tests__/cenario-de-auth.js';
 import { novaChave } from '../../auth/__tests__/cenario-de-senha.js';
 import { FusoDaEmpresaRepository } from '../../organizacoes/repositories/fuso-da-empresa.repository.js';
@@ -159,6 +163,8 @@ export interface OpcoesDoService {
   readonly agora?: () => Date;
   /** Sem a conferência prévia da RN-07a: só o índice único do banco barra a linha repetida. */
   readonly semConferirLinha?: boolean;
+  /** Auditor do título e da solicitação (ex.: um que falha no meio, S5.4). */
+  readonly auditor?: Auditor;
 }
 
 function regras(): ConjuntoDeRegras<ContextoDasReferencias> {
@@ -176,6 +182,7 @@ export function serviceDeTitulos(opcoes: OpcoesDoService = {}): TitulosService {
   const titulos = new TitulosRepository();
   if (opcoes.semConferirLinha === true) titulos.linhaEmUso = async () => Promise.resolve(false);
   const parcelas = new ParcelasRepository();
+  const auditor = opcoes.auditor ?? new Auditor();
   return new TitulosService({
     banco,
     titulos,
@@ -183,9 +190,11 @@ export function serviceDeTitulos(opcoes: OpcoesDoService = {}): TitulosService {
     rateios: new RateiosRepository(),
     regras: regras(),
     duplicidade: new DuplicidadeDeTituloService(titulos, parcelas),
+    alcada: montarAlcada({ banco }),
+    solicitacoes: new SolicitacoesService(new SolicitacoesRepository(), montarExecutorDeTransicao(), auditor),
     fuso: new FusoDaEmpresaRepository(),
     mapper: new TituloMapper(),
-    auditor: new Auditor(),
+    auditor,
     agora: opcoes.agora ?? (() => new Date()),
   });
 }

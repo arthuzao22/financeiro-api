@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { ArquivoSchema } from '../../arquivos/openapi/arquivos.respostas.js';
 import { TIPOS_DE_ANEXO } from '../../../domain/titulos/anexos-do-titulo.js';
+import { SITUACOES_DA_APROVACAO } from '../../../domain/aprovacoes/situacao-da-aprovacao.js';
 import { ACOES_DA_PARCELA_NO_PAINEL } from '../../../domain/titulos/acoes-da-parcela.js';
 import { ACOES_DO_TITULO_NO_PAINEL } from '../../../domain/titulos/acoes-do-titulo.js';
 import { TIPOS_DE_LINHA_DIGITAVEL } from '../../../domain/titulos/dados-da-linha.js';
@@ -16,6 +17,7 @@ import type {
 } from '../mappers/resumo-do-titulo.mapper.js';
 import type {
   AnexoDoTituloDto,
+  AprovacaoDoTituloDto,
   DetalhesDaDuplicidade,
   EncargosDaParcelaDto,
   LinhaDoRateioDto,
@@ -87,6 +89,16 @@ const NotaFiscalDoTituloSchema = z.object({
   versao: z.number().int().describe('Versão da nota (mande-a no PUT para corrigir)'),
 }) satisfies z.ZodType<NotaFiscalDoTituloDto>;
 
+const AprovacaoDoTituloSchema = z.object({
+  situacao: z.enum(SITUACOES_DA_APROVACAO),
+  regra: z
+    .object({ id: z.uuid(), nome: z.string() })
+    .describe('A regra como era ao abrir a aprovação (mudá-la depois não muda aqui)'),
+  nivelAtual: z.number().int().meta({ minimum: 1 }).describe('Nível em que a aprovação está ou terminou'),
+  quantidadeDeNiveis: z.number().int().meta({ minimum: 1 }),
+  abertaEm: z.iso.datetime(),
+}) satisfies z.ZodType<AprovacaoDoTituloDto>;
+
 export const TituloSchema = z.object({
   id: z.uuid(),
   tipo: z.enum(TIPOS_DO_TITULO),
@@ -106,6 +118,10 @@ export const TituloSchema = z.object({
     .describe('Anexos ativos (desvinculados não aparecem), pela ordem do vínculo'),
   notaFiscal: NotaFiscalDoTituloSchema.nullable().describe(
     'null sem nota; visível com titulos.ver, mesmo sem o módulo fiscal',
+  ),
+  aprovacao: AprovacaoDoTituloSchema.nullable().describe(
+    'A última solicitação de aprovação enquanto vale; null se nunca houve, se foi dispensada, se o título ' +
+      'foi cancelado ou se uma alteração posterior desfez a aprovação',
   ),
   aprovadoEm: z.iso.datetime().nullable(),
   canceladoMotivo: z.string().nullable(),

@@ -277,7 +277,7 @@ function falhaAoEncerrarASolicitacao(): CancelamentoDeTituloService {
     banco,
     titulos: new TitulosRepository(),
     parcelas: new ParcelasRepository(),
-    solicitacoes: new SolicitacoesService(new SolicitacoesRepository(), executor),
+    solicitacoes: new SolicitacoesService(new SolicitacoesRepository(), executor, new Auditor()),
     executor,
     fuso: new FusoDaEmpresaRepository(),
     mapper: new TituloMapper(),

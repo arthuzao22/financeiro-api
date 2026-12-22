@@ -1,3 +1,7 @@
+import {
+  situacaoDaAprovacao,
+  type SituacaoDaAprovacao,
+} from '../../../domain/aprovacoes/situacao-da-aprovacao.js';
 import type { Ator } from '../../../domain/permissoes/ator.js';
 import { acoesDoTitulo, type AcaoDoTituloNoPainel } from '../../../domain/titulos/acoes-do-titulo.js';
 import type { StatusDaParcela } from '../../../domain/titulos/parcela.maquina.js';
@@ -69,6 +73,15 @@ export interface NotaFiscalDoTituloDto {
   readonly versao: number;
 }
 
+/** A aprovação do título enquanto vale (S5.4). Pessoas e decisões ficam na central de aprovações. */
+export interface AprovacaoDoTituloDto {
+  readonly situacao: SituacaoDaAprovacao;
+  readonly regra: { readonly id: string; readonly nome: string };
+  readonly nivelAtual: number;
+  readonly quantidadeDeNiveis: number;
+  readonly abertaEm: string;
+}
+
 /** O título completo (POST /titulos e, na S4.4, GET /titulos/:id). Dinheiro em string decimal. */
 export interface TituloDto {
   readonly id: string;
@@ -86,6 +99,7 @@ export interface TituloDto {
   readonly rateio: { readonly modo: ModoDoRateio; readonly linhas: readonly LinhaDoRateioDto[] };
   readonly anexos: readonly AnexoDoTituloDto[];
   readonly notaFiscal: NotaFiscalDoTituloDto | null;
+  readonly aprovacao: AprovacaoDoTituloDto | null;
   readonly aprovadoEm: string | null;
   readonly canceladoMotivo: string | null;
   readonly criadoPor: string;
@@ -186,6 +200,20 @@ function notaParaDto(nota: DadosDaNotaFiscal | null): NotaFiscalDoTituloDto | nu
   };
 }
 
+function aprovacaoParaDto(dados: DadosDoTitulo): AprovacaoDoTituloDto | null {
+  const { aprovacao, status, aprovadoEm } = dados;
+  if (aprovacao === null) return null;
+  const situacao = situacaoDaAprovacao({ solicitacao: aprovacao.status, titulo: status, aprovadoEm });
+  if (situacao === null) return null;
+  return {
+    situacao,
+    regra: { id: aprovacao.regra.id, nome: aprovacao.regra.nome },
+    nivelAtual: aprovacao.nivelAtual,
+    quantidadeDeNiveis: aprovacao.quantidadeDeNiveis,
+    abertaEm: aprovacao.abertaEm.toISOString(),
+  };
+}
+
 function existenteParaDto(existente: ParcelaExistente, comTexto: boolean): ExistenteDto {
   const base = {
     tituloId: existente.tituloId,
@@ -221,6 +249,7 @@ export class TituloMapper {
       rateio: rateioParaDto(dados.rateio),
       anexos: dados.anexos.map(anexoParaDto),
       notaFiscal: notaParaDto(dados.notaFiscal),
+      aprovacao: aprovacaoParaDto(dados),
       aprovadoEm: dados.aprovadoEm?.toISOString() ?? null,
       canceladoMotivo: dados.canceladoMotivo,
       criadoPor: dados.criadoPor,

@@ -8,6 +8,7 @@ import { Dinheiro } from '../../../domain/valores/dinheiro.js';
 import { Percentual } from '../../../domain/valores/percentual.js';
 import { TituloMapper } from '../mappers/titulo.mapper.js';
 import { DetalhesDaDuplicidadeSchema, TituloSchema } from '../openapi/titulos.respostas.js';
+import type { DadosDaAprovacao } from '../repositories/aprovacao-do-titulo.js';
 import type { ParcelaExistente } from '../repositories/parcelas.repository.js';
 import type { DadosDaParcela, DadosDoTitulo } from '../repositories/titulos.repository.js';
 
@@ -75,8 +76,17 @@ function dados(parcelas: readonly DadosDaParcela[]): DadosDoTitulo {
     ],
     anexos: [],
     notaFiscal: null,
+    aprovacao: null,
   };
 }
+
+const APROVACAO: DadosDaAprovacao = {
+  status: 'pendente',
+  regra: { id: '019b0000-0000-7000-8000-000000000601', nome: 'Marketing' },
+  nivelAtual: 1,
+  quantidadeDeNiveis: 2,
+  abertaEm: new Date('2027-01-10T10:00:00.000Z'),
+};
 
 describe('TituloMapper', () => {
   it('dinheiro em string, competência AAAA-MM, vencida pelo hoje da empresa; bate com o contrato', () => {
@@ -183,6 +193,33 @@ describe('TituloMapper', () => {
       registradaPor: '019b0000-0000-7000-8000-00000000000a',
       versao: 2,
     });
+  });
+
+  it('S5.4: a aprovação pendente, com a regra e os níveis do retrato; bate com o contrato', () => {
+    const emAprovacao = {
+      ...dados([parcela(1, '2027-03-01')]),
+      status: 'aguardando_aprovacao' as const,
+      aprovacao: APROVACAO,
+    };
+    const dto = mapper.paraDto(emAprovacao, atorCom('admin_empresa'), HOJE);
+    expect(TituloSchema.parse(dto)).toEqual(dto);
+    expect(dto.aprovacao).toEqual({
+      situacao: 'pendente',
+      regra: { id: '019b0000-0000-7000-8000-000000000601', nome: 'Marketing' },
+      nivelAtual: 1,
+      quantidadeDeNiveis: 2,
+      abertaEm: '2027-01-10T10:00:00.000Z',
+    });
+  });
+
+  it('S5.4: aprovada, mas o título perdeu o aprovadoEm → aprovacao null', () => {
+    const base = {
+      ...dados([parcela(1, '2027-03-01')]),
+      aprovacao: { ...APROVACAO, status: 'aprovada' as const },
+    };
+    expect(mapper.paraDto(base, atorCom('admin_empresa'), HOJE).aprovacao).toBeNull();
+    const valendo = { ...base, aprovadoEm: new Date('2027-01-11T10:00:00.000Z') };
+    expect(mapper.paraDto(valendo, atorCom('admin_empresa'), HOJE).aprovacao?.situacao).toBe('aprovada');
   });
 
   it('leitura: sem ações', () => {

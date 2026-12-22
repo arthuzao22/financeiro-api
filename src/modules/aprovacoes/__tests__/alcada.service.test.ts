@@ -1,0 +1,158 @@
+import { describe, expect, it } from 'vitest';
+import { CRITERIOS_DA_REGRA } from '../../../domain/aprovacoes/criterios-da-regra.js';
+import { GUARDS_DA_DECISAO } from '../../../domain/aprovacoes/guards-da-decisao.js';
+import { MotorDeAprovacao } from '../../../domain/aprovacoes/motor-de-aprovacao.js';
+import { OrdemPorExigencia } from '../../../domain/aprovacoes/ordem-por-exigencia.js';
+import { SelecaoDeRegra } from '../../../domain/aprovacoes/selecao-de-regra.js';
+import { ModulosAtivos } from '../../../domain/permissoes/modulos-ativos.js';
+import { Dinheiro } from '../../../domain/valores/dinheiro.js';
+import type { RegraGravada } from '../repositories/regras-de-aprovacao.repository.js';
+import { AlcadaService, type ConsultaDaAlcada, type TituloNaAlcada } from '../services/alcada.service.js';
+import { txInerte } from './tx-inerte.js';
+
+const regra = (dados: Partial<RegraGravada> = {}): RegraGravada => ({
+  id: 'regra-1',
+  nome: 'Alçada',
+  prioridade: 0,
+  ativo: true,
+  tipoTitulo: 'pagar',
+  valorMinimo: Dinheiro.deTexto('5000.00'),
+  valorMaximo: null,
+  categoriaIds: [],
+  centroDeCustoIds: [],
+  niveis: [{ ordem: 1, aprovacoesMinimas: 1, usuarioIds: ['ana'], papel: null }],
+  versao: 4,
+  ...dados,
+});
+
+/** Marketing → Ads; Loja → Loja Norte. */
+const PAIS = new Map([
+  ['aluguel', ['aluguel']],
+  ['ads', ['ads', 'marketing']],
+  ['loja-norte', ['loja-norte', 'loja']],
+]);
+
+interface Cenario {
+  readonly regras?: readonly RegraGravada[];
+  readonly modulos?: readonly string[];
+}
+
+interface Montagem {
+  readonly service: AlcadaService;
+  readonly chamadas: readonly string[];
+  /** O id da regra para o título dado (padrão: a pagar, R$ 9.000,00, em aluguel). */
+  readonly consultar: (
+    titulo?: Partial<TituloNaAlcada>,
+    dados?: Partial<ConsultaDaAlcada>,
+  ) => Promise<string | null>;
+}
+
+/** O service com os repositórios falsos e a ordem em que foram chamados. */
+function montar({ regras = [regra()], modulos = ['aprovacoes'] }: Cenario = {}): Montagem {
+  const chamadas: string[] = [];
+  const anotar = async <T>(nome: string, valor: T): Promise<T> => {
+    chamadas.push(nome);
+    return Promise.resolve(valor);
+  };
+  const service = new AlcadaService({
+    trava: { compartilhar: async () => anotar('trava', undefined) },
+    modulos: { contratadosNa: async () => anotar('modulos', ModulosAtivos.daAssinatura(modulos)) },
+    regras: { travarAtivas: async () => anotar('regras', [...regras]) },
+    ancestrais: {
+      categorias: async () => anotar('categorias', PAIS),
+      centros: async () => anotar('centros', PAIS),
+    },
+    motor: new MotorDeAprovacao(
+      new SelecaoDeRegra(CRITERIOS_DA_REGRA, new OrdemPorExigencia()),
+      GUARDS_DA_DECISAO,
+    ),
+  });
+  const consultar = async (
+    titulo: Partial<TituloNaAlcada> = {},
+    dados: Partial<ConsultaDaAlcada> = {},
+  ): Promise<string | null> => {
+    const completo: TituloNaAlcada = {
+      tipo: 'pagar',
+      valorTotal: Dinheiro.deTexto('9000.00'),
+      rateio: [{ categoriaId: 'aluguel', centroDeCustoId: null }],
+      ...titulo,
+    };
+    const consulta = { organizacaoId: 'empresa', titulo: completo, emAprovacao: false, ...dados };
+    return (await service.regraPara(txInerte(), consulta))?.id ?? null;
+  };
+  return { service, chamadas, consultar };
+}
+
+describe('AlcadaService.regraPara (RN-09)', () => {
+  it('título a receber: null, sem nenhuma consulta nem trava', async () => {
+    const { chamadas, consultar } = montar();
+    expect(await consultar({ tipo: 'receber' })).toBeNull();
+    expect(chamadas).toEqual([]);
+  });
+
+  it('a trava vem antes dos módulos, e os módulos antes das regras', async () => {
+    const { chamadas, consultar } = montar();
+    expect(await consultar()).toBe('regra-1');
+    expect(chamadas).toEqual(['trava', 'modulos', 'regras', 'categorias', 'centros']);
+  });
+
+  it('módulo não contratado: null mesmo com regra ativa, sem ler as regras', async () => {
+    const { chamadas, consultar } = montar({ modulos: [] });
+    expect(await consultar()).toBeNull();
+    expect(chamadas).toEqual(['trava', 'modulos']);
+  });
+
+  it('título já em aprovação: a regra vale mesmo com o módulo desligado', async () => {
+    const { consultar } = montar({ modulos: [] });
+    expect(await consultar({}, { emAprovacao: true })).toBe('regra-1');
+  });
+
+  it('sem regra ativa: null, sem ler as árvores', async () => {
+    const { chamadas, consultar } = montar({ regras: [] });
+    expect(await consultar()).toBeNull();
+    expect(chamadas).toEqual(['trava', 'modulos', 'regras']);
+  });
+
+  it.each([
+    ['4999.99', null],
+    ['5000.00', 'regra-1'],
+    ['5000.01', 'regra-1'],
+  ])('mínimo de R$ 5.000,00: título de %s → %s', async (valor, esperada) => {
+    expect(await montar().consultar({ valorTotal: Dinheiro.deTexto(valor) })).toBe(esperada);
+  });
+
+  it('a regra no pai cobre a categoria e o centro filhos, na mesma linha do rateio', async () => {
+    const { consultar } = montar({
+      regras: [regra({ categoriaIds: ['marketing'], centroDeCustoIds: ['loja'] })],
+    });
+    expect(await consultar({ rateio: [{ categoriaId: 'ads', centroDeCustoId: 'loja-norte' }] })).toBe(
+      'regra-1',
+    );
+    const separados = [
+      { categoriaId: 'ads', centroDeCustoId: null },
+      { categoriaId: 'aluguel', centroDeCustoId: 'loja-norte' },
+    ];
+    expect(await consultar({ rateio: separados })).toBeNull();
+  });
+
+  it.each([
+    ['categoria do rateio', { categoriaId: 'sumida', centroDeCustoId: null }],
+    ['centro do rateio', { categoriaId: 'ads', centroDeCustoId: 'sumido' }],
+  ])('falha fechada: %s ausente é erro, nunca título sem alçada', async (nome, linha) => {
+    await expect(montar().consultar({ rateio: [linha] })).rejects.toThrow(nome);
+  });
+
+  it('devolve a gravada (com a versao), a mais restritiva entre as que se aplicam', async () => {
+    const doisNiveis = regra({
+      id: 'regra-2',
+      niveis: [
+        { ordem: 1, aprovacoesMinimas: 1, usuarioIds: ['ana'], papel: null },
+        { ordem: 2, aprovacoesMinimas: 1, usuarioIds: [], papel: 'admin_empresa' },
+      ],
+    });
+    const { service } = montar({ regras: [regra(), doisNiveis] });
+    const titulo: TituloNaAlcada = { tipo: 'pagar', valorTotal: Dinheiro.deTexto('9000.00'), rateio: [] };
+    const consulta = { organizacaoId: 'empresa', titulo, emAprovacao: false };
+    expect(await service.regraPara(txInerte(), consulta)).toBe(doisNiveis);
+  });
+});

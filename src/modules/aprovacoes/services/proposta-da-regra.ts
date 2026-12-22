@@ -5,6 +5,7 @@ import type { RegraGravada } from '../repositories/regras-de-aprovacao.repositor
 import type { MudancasDaRegra } from '../validators/alterar-regra-de-aprovacao.validator.js';
 import type { EntradaDoNivel } from '../validators/campos-da-regra.js';
 import type { EntradaCriarRegra } from '../validators/criar-regra-de-aprovacao.validator.js';
+import { retratoDosNiveis } from './retrato-da-solicitacao.js';
 
 /** Antes ou depois de uma auditoria da regra. */
 export type RetratoDaRegra = Readonly<Record<string, DadoAuditado>>;
@@ -31,13 +32,7 @@ const VALOR_DO_CAMPO: Readonly<Record<CampoDaRegra, (regra: DadosDaRegra) => Dad
   valorMaximo: (regra) => regra.valorMaximo?.paraDecimal() ?? null,
   categoriaIds: (regra) => regra.categoriaIds,
   centroDeCustoIds: (regra) => regra.centroDeCustoIds,
-  niveis: (regra) =>
-    regra.niveis.map(({ ordem, aprovacoesMinimas, usuarioIds, papel }) => ({
-      ordem,
-      aprovacoesMinimas,
-      usuarioIds,
-      papel,
-    })),
+  niveis: retratoDosNiveis,
 };
 
 /** A posição na lista é a ordem. */
