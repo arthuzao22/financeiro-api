@@ -1,0 +1,35 @@
+import type { Aprovador, Nivel } from './nivel.js';
+import type { StatusDaSolicitacao } from './solicitacao-aprovacao.maquina.js';
+
+/** Uma decisão gravada (`aprovacao_decisoes`): definitiva, nunca muda. */
+export interface DecisaoRegistrada {
+  readonly nivel: number;
+  readonly usuarioId: string;
+  readonly decisao: 'aprovar' | 'rejeitar';
+}
+
+/** A solicitação como o motor a vê: tudo dela própria, nada da regra viva nem de solicitação antiga. */
+export interface SolicitacaoEmDecisao {
+  readonly status: StatusDaSolicitacao;
+  readonly nivelAtual: number;
+  /** Do retrato da regra tirado ao abrir. */
+  readonly niveis: readonly Nivel[];
+  /** Só desta solicitação: depois do reinício, quem aprovou antes pode aprovar de novo (D60 c). */
+  readonly decisoes: readonly DecisaoRegistrada[];
+  readonly criadorId: string;
+  /** Quem fez a última edição sensível (D60 d); `null` quando não houve. */
+  readonly editorSensivelId: string | null;
+}
+
+/** O que os guards de quem decide recebem. */
+export interface ContextoDaDecisao {
+  readonly solicitacao: SolicitacaoEmDecisao;
+  /** O nível atual. */
+  readonly nivel: Nivel;
+  readonly aprovador: Aprovador;
+}
+
+/** Quantas aprovações o nível já tem. */
+export function aprovacoesNoNivel(decisoes: readonly DecisaoRegistrada[], ordem: number): number {
+  return decisoes.filter((decisao) => decisao.nivel === ordem && decisao.decisao === 'aprovar').length;
+}

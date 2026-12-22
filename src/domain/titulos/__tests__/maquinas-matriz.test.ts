@@ -34,6 +34,7 @@ const TITULO: Readonly<Record<AcaoDoTitulo, { de: StatusDoTitulo[]; para: Status
     rejeitar: { de: ['aguardando_aprovacao'], para: 'rejeitado', origem: 'sistema' },
     reenviar: { de: ['rejeitado'], para: 'aguardando_aprovacao', origem: 'painel' },
     voltar_para_aprovacao: { de: ['aberto'], para: 'aguardando_aprovacao', origem: 'sistema' },
+    dispensar_aprovacao: { de: ['aguardando_aprovacao', 'rejeitado'], para: 'aberto', origem: 'sistema' },
     liquidar: { de: ['aberto'], para: 'liquidado', origem: 'sistema' },
     reabrir: { de: ['liquidado'], para: 'aberto', origem: 'sistema' },
     cancelar: { de: ['aberto', 'aguardando_aprovacao', 'rejeitado'], para: 'cancelado', origem: 'painel' },
@@ -83,9 +84,9 @@ describe('Máquina do título: matriz completa (D50 e, docs/02 §8)', () => {
     },
   );
 
-  it('são 9 transições permitidas e 26 proibidas (5 estados × 7 ações)', () => {
-    expect(paresDoTitulo.filter(([acao, estado]) => TITULO[acao].de.includes(estado))).toHaveLength(9);
-    expect(paresDoTitulo).toHaveLength(35);
+  it('são 11 transições permitidas e 29 proibidas (5 estados × 8 ações)', () => {
+    expect(paresDoTitulo.filter(([acao, estado]) => TITULO[acao].de.includes(estado))).toHaveLength(11);
+    expect(paresDoTitulo).toHaveLength(40);
   });
 
   it.each(ACOES_DO_TITULO.filter((acao) => TITULO[acao].origem === 'sistema'))(

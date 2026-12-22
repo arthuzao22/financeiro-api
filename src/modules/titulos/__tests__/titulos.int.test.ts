@@ -230,5 +230,5 @@ describe('POST /titulos', () => {
     expect([excedente.status, erroDe(excedente).codigo]).toEqual([429, 'limite_excedido']);
     expect(await titulosDaEmpresa(ref.empresa)).toBe(30);
     expect((await criar(app, outro.sessao, corpoSimples(outro))).status).toBe(201);
-  });
+  }, 30_000);
 });

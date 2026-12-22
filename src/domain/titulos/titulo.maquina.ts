@@ -20,6 +20,7 @@ export const ACOES_DO_TITULO = [
   'rejeitar',
   'reenviar',
   'voltar_para_aprovacao',
+  'dispensar_aprovacao',
   'liquidar',
   'reabrir',
   'cancelar',
@@ -33,6 +34,7 @@ export type AcaoDoTitulo = (typeof ACOES_DO_TITULO)[number];
  *   aguardando_aprovacao --aprovar--> aberto --liquidar--> liquidado --reabrir--> aberto
  *   aguardando_aprovacao --rejeitar (justificativa)--> rejeitado --reenviar--> aguardando_aprovacao
  *   aberto --voltar_para_aprovacao--> aguardando_aprovacao
+ *   aguardando_aprovacao | rejeitado --dispensar_aprovacao (saiu de toda regra, D61 f)--> aberto
  *   aberto | aguardando_aprovacao | rejeitado --cancelar (justificativa, sem baixas)--> cancelado
  */
 export const maquinaDoTitulo = new MaquinaDeEstados<StatusDoTitulo, AcaoDoTitulo, ContextoDoTitulo>({
@@ -50,6 +52,10 @@ export const maquinaDoTitulo = new MaquinaDeEstados<StatusDoTitulo, AcaoDoTitulo
       { de: ['rejeitado'], para: 'aguardando_aprovacao', origens: ['painel'], permissao: 'titulos.editar' },
     ],
     ['voltar_para_aprovacao', { de: ['aberto'], para: 'aguardando_aprovacao', origens: ['sistema'] }],
+    [
+      'dispensar_aprovacao',
+      { de: ['aguardando_aprovacao', 'rejeitado'], para: 'aberto', origens: ['sistema'] },
+    ],
     ['liquidar', { de: ['aberto'], para: 'liquidado', origens: ['sistema'] }],
     ['reabrir', { de: ['liquidado'], para: 'aberto', origens: ['sistema'] }],
     [
