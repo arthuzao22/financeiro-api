@@ -4,6 +4,7 @@ import { Vigencia } from '../../../domain/assinaturas/vigencia.js';
 import { Dinheiro } from '../../../domain/valores/dinheiro.js';
 import { Banco } from '../../../infra/db/banco.js';
 import { txInerte } from '../../aprovacoes/__tests__/tx-inerte.js';
+import { AprovacoesPendentesRepository } from '../repositories/aprovacoes-pendentes.repository.js';
 import {
   AssinaturasDaEmpresaRepository,
   type CoberturaDaEmpresa,
@@ -39,6 +40,7 @@ describe('ModulosDaEmpresaService.contratadosNa (na transação de quem chama)',
     const service = new ModulosDaEmpresaService({
       banco: new Banco('postgresql://inerte:1/nenhum'),
       assinaturas: new AssinaturasFalsas(),
+      pendentes: new AprovacoesPendentesRepository(),
       resolvedor: new ResolvedorDeAssinatura(),
       agora: () => new Date(agora),
     });

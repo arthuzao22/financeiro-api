@@ -10,6 +10,7 @@ import { AssinaturasDaPlataformaRepository } from '../modules/assinaturas/reposi
 import { AssinaturaDaOrganizacaoService } from '../modules/assinaturas/services/assinatura-da-organizacao.service.js';
 import { AssinaturasDaPlataformaService } from '../modules/assinaturas/services/assinaturas-da-plataforma.service.js';
 import { IdNaUrlValidator } from '../modules/plataforma/validators/id-na-url.validator.js';
+import { montarRetiradaDoModulo } from './aprovacoes.js';
 import type { Base } from './base.js';
 import { montarModulosDaEmpresa } from './organizacoes.js';
 
@@ -31,6 +32,7 @@ export function montarAssinaturasDaPlataforma(base: Pick<Base, 'banco'>): Assina
     novaVigencia: new NovaVigencia(),
     encerramento: new Encerramento(),
     encerramentoPorGrupo: new EncerramentoPorGrupo(),
+    retirada: montarRetiradaDoModulo(),
     mapper: new AssinaturaDaPlataformaMapper(),
     auditor: new Auditor(),
     agora: () => new Date(),

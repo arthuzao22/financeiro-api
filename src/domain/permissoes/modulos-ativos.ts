@@ -32,6 +32,11 @@ export class ModulosAtivos {
     return ModulosAtivos.daAssinatura([]);
   }
 
+  /** Os mesmos e mais este. */
+  com(modulo: Modulo): ModulosAtivos {
+    return new ModulosAtivos([...this.ativos, modulo]);
+  }
+
   tem(modulo: Modulo): boolean {
     return this.ativos.has(modulo);
   }

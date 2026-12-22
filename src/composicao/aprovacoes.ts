@@ -11,16 +11,18 @@ import { AncestraisDosDestinosRepository } from '../modules/aprovacoes/repositor
 import { DestinosDaRegraRepository } from '../modules/aprovacoes/repositories/destinos-da-regra.repository.js';
 import { RegrasDeAprovacaoRepository } from '../modules/aprovacoes/repositories/regras-de-aprovacao.repository.js';
 import { SolicitacoesRepository } from '../modules/aprovacoes/repositories/solicitacoes.repository.js';
+import { TitulosAguardandoRepository } from '../modules/aprovacoes/repositories/titulos-aguardando.repository.js';
 import { TravaDoModuloRepository } from '../modules/aprovacoes/repositories/trava-do-modulo.repository.js';
 import { AlcadaService } from '../modules/aprovacoes/services/alcada.service.js';
 import { ReferenciasDasRegrasService } from '../modules/aprovacoes/services/referencias-das-regras.service.js';
 import { RegrasDeAprovacaoService } from '../modules/aprovacoes/services/regras-de-aprovacao.service.js';
+import { RetiradaDoModuloService } from '../modules/aprovacoes/services/retirada-do-modulo.service.js';
 import { SolicitacoesService } from '../modules/aprovacoes/services/solicitacoes.service.js';
 import { IdDaRegraDeAprovacaoValidator } from '../modules/aprovacoes/validators/id-da-regra-de-aprovacao.validator.js';
 import { ListarRegrasDeAprovacaoValidator } from '../modules/aprovacoes/validators/listar-regras-de-aprovacao.validator.js';
 import type { Base } from './base.js';
 import { montarVinculosDaEmpresa } from './equipe.js';
-import { montarModulosDaEmpresa } from './organizacoes.js';
+import { montarModulosDaEmpresa, montarModulosDasEmpresas } from './organizacoes.js';
 
 /** As solicitações, para o módulo de títulos: abrir ao criar (S5.4) e encerrar ao cancelar (S5.2). */
 export function montarSolicitacoes(executor: ExecutorDeTransicao): SolicitacoesService {
@@ -36,6 +38,15 @@ export function montarAlcada(base: Pick<Base, 'banco'>): AlcadaService {
     regras: new RegrasDeAprovacaoRepository(),
     ancestrais: new AncestraisDosDestinosRepository(),
     motor: new MotorDeAprovacao(selecao, GUARDS_DA_DECISAO),
+  });
+}
+
+/** Para a plataforma (planos, grupos, assinaturas): não tirar o módulo de quem tem título aguardando (D64). */
+export function montarRetiradaDoModulo(): RetiradaDoModuloService {
+  return new RetiradaDoModuloService({
+    trava: new TravaDoModuloRepository(),
+    aguardando: new TitulosAguardandoRepository(),
+    modulos: montarModulosDasEmpresas(),
   });
 }
 

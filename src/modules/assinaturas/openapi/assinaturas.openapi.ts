@@ -1,6 +1,10 @@
 import type { TitularDaAssinatura } from '../../../domain/assinaturas/resolvedor-de-assinatura.js';
 import type { RotaDocumentada } from '../../../shared/http/documentacao.js';
 import { StatusHttp } from '../../../shared/http/status-http.js';
+import {
+  CONFLITOS_DA_RETIRADA,
+  RESUMO_DA_RETIRADA,
+} from '../../aprovacoes/openapi/retirada-do-modulo.openapi.js';
 import { EncerrarAssinaturaValidator } from '../validators/encerrar-assinatura.validator.js';
 import { NovaAssinaturaValidator } from '../validators/nova-assinatura.validator.js';
 import {
@@ -86,19 +90,35 @@ function listar(v: Variante): RotaDocumentada {
   };
 }
 
+function resumoDeCriar(v: Variante): string {
+  return (
+    'Nova vigência pela última versão do titular: começa depois de vigenteDe → 409 vigencia_retroativa; ' +
+    'no mesmo dia → troca as condições (versao + 1, plataforma.assinatura.alterada); antes e ainda ' +
+    'valendo em vigenteDe → fecha na véspera e cria (plataforma.assinatura.criada, depois.anterior). ' +
+    'vigenteDe antes de hoje: 422 vigencia_no_passado; plano inexistente: 404; plano inativo quando ' +
+    'o plano muda: 422 plano_inativo; extra já no plano: 422 modulo_ja_no_plano; corrida na ' +
+    `exclusion constraint: 409 vigencia_sobreposta. ${RESUMO_DA_RETIRADA} Com vigenteDe depois de ` +
+    `hoje, não recusa. ${v.resumoDoTitular}`
+  );
+}
+
+function conflitosDeCriar(v: Variante): readonly string[] {
+  return [
+    'vigencia_retroativa',
+    'vigencia_sobreposta',
+    ...v.conflitosDoTitular,
+    ...CONFLITOS_DA_RETIRADA,
+    ...IDEMPOTENCIA,
+  ];
+}
+
 function criar(v: Variante): RotaDocumentada {
   return {
     metodo: 'post',
     caminho: `/plataforma/${v.segmento}/:id/assinaturas`,
     operacao: `plataforma.assinaturas.criar${v.sufixo}`,
     tag: TAG,
-    resumo:
-      'Nova vigência pela última versão do titular: começa depois de vigenteDe → 409 vigencia_retroativa; ' +
-      'no mesmo dia → troca as condições (versao + 1, plataforma.assinatura.alterada); antes e ainda ' +
-      'valendo em vigenteDe → fecha na véspera e cria (plataforma.assinatura.criada, depois.anterior). ' +
-      'vigenteDe antes de hoje: 422 vigencia_no_passado; plano inexistente: 404; plano inativo quando ' +
-      'o plano muda: 422 plano_inativo; extra já no plano: 422 modulo_ja_no_plano; corrida na ' +
-      `exclusion constraint: 409 vigencia_sobreposta. ${v.resumoDoTitular}`,
+    resumo: resumoDeCriar(v),
     acesso: 'admin_plataforma',
     regras: ['RN-18', 'RN-23'],
     idempotente: true,
@@ -110,7 +130,7 @@ function criar(v: Variante): RotaDocumentada {
       [NAO_AUTENTICADO]: SEM_SESSAO,
       [PROIBIDO]: ['csrf_invalido'],
       [NAO_ENCONTRADO]: ['nao_encontrado'],
-      [CONFLITO]: ['vigencia_retroativa', 'vigencia_sobreposta', ...v.conflitosDoTitular, ...IDEMPOTENCIA],
+      [CONFLITO]: conflitosDeCriar(v),
       [REGRA_VIOLADA]: ['vigencia_no_passado', 'plano_inativo', 'modulo_ja_no_plano'],
       [LIMITE_EXCEDIDO]: LIMITE,
     },

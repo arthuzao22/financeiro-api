@@ -34,6 +34,7 @@ import {
   vincularAoGrupo,
 } from '../../auth/__tests__/cenario-de-auth.js';
 import { alterar, cenario, criarMembro } from '../../equipe/__tests__/cenario-de-equipe.js';
+import { AprovacoesPendentesRepository } from '../repositories/aprovacoes-pendentes.repository.js';
 import { AssinaturasDaEmpresaRepository } from '../repositories/assinaturas-da-empresa.repository.js';
 import { ModulosDaEmpresaService } from '../services/modulos-da-empresa.service.js';
 
@@ -288,6 +289,7 @@ function servicoComRelogio(agora: Date): ModulosDaEmpresaService {
   return new ModulosDaEmpresaService({
     banco,
     assinaturas: new AssinaturasDaEmpresaRepository(),
+    pendentes: new AprovacoesPendentesRepository(),
     resolvedor: new ResolvedorDeAssinatura(),
     agora: () => agora,
   });

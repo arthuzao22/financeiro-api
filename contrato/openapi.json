@@ -25809,7 +25809,7 @@
         "tags": [
           "Plataforma: planos e assinaturas"
         ],
-        "summary": "Altera nome, mensalidade, ativo e/ou módulos (a lista substitui o conjunto) com a versao lida. Sem mudança real: devolve o atual sem gravar. Retirar módulo de plano com assinatura vigente exige confirmarImpacto: true (senão 409 plano_com_assinaturas, detalhes.assinaturasVigentes). ativo=false não mexe nas assinaturas vigentes. Auditado em plataforma.plano.alterado e, com retirada, plataforma.plano.modulo_retirado",
+        "summary": "Altera nome, mensalidade, ativo e/ou módulos (a lista substitui o conjunto) com a versao lida. Sem mudança real: devolve o atual sem gravar. Retirar módulo de plano com assinatura vigente exige confirmarImpacto: true (senão 409 plano_com_assinaturas, detalhes.assinaturasVigentes). ativo=false não mexe nas assinaturas vigentes. Empresa com título aguardando aprovação que perderia o módulo aprovacoes hoje: 409 titulos_aguardando_aprovacao, com detalhes { titulos, quantidadeDeEmpresas, empresas: [{ organizacaoId, titulos }] (até 20), haMais }. Lançamentos em curso por mais de 2 s: 409 modulo_em_uso (tente de novo, com Idempotency-Key nova). confirmarImpacto não contorna. Auditado em plataforma.plano.alterado e, com retirada, plataforma.plano.modulo_retirado",
         "security": [
           {
             "cookieSessao": [],
@@ -26039,10 +26039,12 @@
             }
           },
           "409": {
-            "description": "Estado alterado por outra requisição ou chave de idempotência reutilizada. Códigos desta rota: estado_alterado, plano_com_assinaturas, requisicao_em_andamento, idempotencia_conflito",
+            "description": "Estado alterado por outra requisição ou chave de idempotência reutilizada. Códigos desta rota: estado_alterado, plano_com_assinaturas, titulos_aguardando_aprovacao, modulo_em_uso, requisicao_em_andamento, idempotencia_conflito",
             "x-codigos": [
               "estado_alterado",
               "plano_com_assinaturas",
+              "titulos_aguardando_aprovacao",
+              "modulo_em_uso",
               "requisicao_em_andamento",
               "idempotencia_conflito"
             ],
@@ -29904,7 +29906,7 @@
         "tags": [
           "Plataforma: empresas"
         ],
-        "summary": "Inclui no grupo uma empresa ativa e sem grupo. Grupo ou empresa inexistente: 404; grupo inativo: 409 grupo_inativo; empresa fora de ativa: 409 organizacao_nao_ativa; já num grupo (inclusive este): 409 empresa_em_outro_grupo. Grupo com assinatura vigente ou agendada (P-16): a assinatura própria da empresa fecha em max(fim do mês de hoje no fuso dela, início da do grupo − 1), auditado em plataforma.assinatura.encerrada; própria que só começa depois disso: 409 assinatura_propria_agendada. Auditado em plataforma.grupo.empresa_incluida",
+        "summary": "Inclui no grupo uma empresa ativa e sem grupo. Grupo ou empresa inexistente: 404; grupo inativo: 409 grupo_inativo; empresa fora de ativa: 409 organizacao_nao_ativa; já num grupo (inclusive este): 409 empresa_em_outro_grupo. Grupo com assinatura vigente ou agendada (P-16): a assinatura própria da empresa fecha em max(fim do mês de hoje no fuso dela, início da do grupo − 1), auditado em plataforma.assinatura.encerrada; própria que só começa depois disso: 409 assinatura_propria_agendada. Empresa com título aguardando aprovação que perderia o módulo aprovacoes hoje: 409 titulos_aguardando_aprovacao, com detalhes { titulos, quantidadeDeEmpresas, empresas: [{ organizacaoId, titulos }] (até 20), haMais }. Lançamentos em curso por mais de 2 s: 409 modulo_em_uso (tente de novo, com Idempotency-Key nova). Auditado em plataforma.grupo.empresa_incluida",
         "security": [
           {
             "cookieSessao": [],
@@ -30175,12 +30177,14 @@
             }
           },
           "409": {
-            "description": "Estado alterado por outra requisição ou chave de idempotência reutilizada. Códigos desta rota: grupo_inativo, organizacao_nao_ativa, empresa_em_outro_grupo, assinatura_propria_agendada, requisicao_em_andamento, idempotencia_conflito",
+            "description": "Estado alterado por outra requisição ou chave de idempotência reutilizada. Códigos desta rota: grupo_inativo, organizacao_nao_ativa, empresa_em_outro_grupo, assinatura_propria_agendada, titulos_aguardando_aprovacao, modulo_em_uso, requisicao_em_andamento, idempotencia_conflito",
             "x-codigos": [
               "grupo_inativo",
               "organizacao_nao_ativa",
               "empresa_em_outro_grupo",
               "assinatura_propria_agendada",
+              "titulos_aguardando_aprovacao",
+              "modulo_em_uso",
               "requisicao_em_andamento",
               "idempotencia_conflito"
             ],
@@ -30224,7 +30228,7 @@
         "tags": [
           "Plataforma: empresas"
         ],
-        "summary": "Retira a empresa do grupo (sem corpo). Empresa fora deste grupo: 404; a titular não sai: 409 titular_do_grupo. Auditado em plataforma.grupo.empresa_retirada",
+        "summary": "Retira a empresa do grupo (sem corpo). Empresa fora deste grupo: 404; a titular não sai: 409 titular_do_grupo. Empresa com título aguardando aprovação que perderia o módulo aprovacoes hoje: 409 titulos_aguardando_aprovacao, com detalhes { titulos, quantidadeDeEmpresas, empresas: [{ organizacaoId, titulos }] (até 20), haMais }. Lançamentos em curso por mais de 2 s: 409 modulo_em_uso (tente de novo, com Idempotency-Key nova). Auditado em plataforma.grupo.empresa_retirada",
         "security": [
           {
             "cookieSessao": [],
@@ -30483,9 +30487,11 @@
             }
           },
           "409": {
-            "description": "Estado alterado por outra requisição ou chave de idempotência reutilizada. Códigos desta rota: titular_do_grupo, requisicao_em_andamento, idempotencia_conflito",
+            "description": "Estado alterado por outra requisição ou chave de idempotência reutilizada. Códigos desta rota: titular_do_grupo, titulos_aguardando_aprovacao, modulo_em_uso, requisicao_em_andamento, idempotencia_conflito",
             "x-codigos": [
               "titular_do_grupo",
+              "titulos_aguardando_aprovacao",
+              "modulo_em_uso",
               "requisicao_em_andamento",
               "idempotencia_conflito"
             ],
@@ -31620,7 +31626,7 @@
         "tags": [
           "Plataforma: planos e assinaturas"
         ],
-        "summary": "Nova vigência pela última versão do titular: começa depois de vigenteDe → 409 vigencia_retroativa; no mesmo dia → troca as condições (versao + 1, plataforma.assinatura.alterada); antes e ainda valendo em vigenteDe → fecha na véspera e cria (plataforma.assinatura.criada, depois.anterior). vigenteDe antes de hoje: 422 vigencia_no_passado; plano inexistente: 404; plano inativo quando o plano muda: 422 plano_inativo; extra já no plano: 422 modulo_ja_no_plano; corrida na exclusion constraint: 409 vigencia_sobreposta. Empresa fora de ativa: 409 organizacao_nao_ativa; num grupo ativo com assinatura que alcança vigenteDe: 409 empresa_coberta_pelo_grupo (RN-23). Hoje e o padrão de vigenteDe no fuso da empresa",
+        "summary": "Nova vigência pela última versão do titular: começa depois de vigenteDe → 409 vigencia_retroativa; no mesmo dia → troca as condições (versao + 1, plataforma.assinatura.alterada); antes e ainda valendo em vigenteDe → fecha na véspera e cria (plataforma.assinatura.criada, depois.anterior). vigenteDe antes de hoje: 422 vigencia_no_passado; plano inexistente: 404; plano inativo quando o plano muda: 422 plano_inativo; extra já no plano: 422 modulo_ja_no_plano; corrida na exclusion constraint: 409 vigencia_sobreposta. Empresa com título aguardando aprovação que perderia o módulo aprovacoes hoje: 409 titulos_aguardando_aprovacao, com detalhes { titulos, quantidadeDeEmpresas, empresas: [{ organizacaoId, titulos }] (até 20), haMais }. Lançamentos em curso por mais de 2 s: 409 modulo_em_uso (tente de novo, com Idempotency-Key nova). Com vigenteDe depois de hoje, não recusa. Empresa fora de ativa: 409 organizacao_nao_ativa; num grupo ativo com assinatura que alcança vigenteDe: 409 empresa_coberta_pelo_grupo (RN-23). Hoje e o padrão de vigenteDe no fuso da empresa",
         "security": [
           {
             "cookieSessao": [],
@@ -31955,13 +31961,15 @@
             }
           },
           "409": {
-            "description": "Estado alterado por outra requisição ou chave de idempotência reutilizada. Códigos desta rota: vigencia_retroativa, vigencia_sobreposta, organizacao_nao_ativa, empresa_coberta_pelo_grupo, estado_alterado, requisicao_em_andamento, idempotencia_conflito",
+            "description": "Estado alterado por outra requisição ou chave de idempotência reutilizada. Códigos desta rota: vigencia_retroativa, vigencia_sobreposta, organizacao_nao_ativa, empresa_coberta_pelo_grupo, estado_alterado, titulos_aguardando_aprovacao, modulo_em_uso, requisicao_em_andamento, idempotencia_conflito",
             "x-codigos": [
               "vigencia_retroativa",
               "vigencia_sobreposta",
               "organizacao_nao_ativa",
               "empresa_coberta_pelo_grupo",
               "estado_alterado",
+              "titulos_aguardando_aprovacao",
+              "modulo_em_uso",
               "requisicao_em_andamento",
               "idempotencia_conflito"
             ],
@@ -32815,7 +32823,7 @@
         "tags": [
           "Plataforma: planos e assinaturas"
         ],
-        "summary": "Nova vigência pela última versão do titular: começa depois de vigenteDe → 409 vigencia_retroativa; no mesmo dia → troca as condições (versao + 1, plataforma.assinatura.alterada); antes e ainda valendo em vigenteDe → fecha na véspera e cria (plataforma.assinatura.criada, depois.anterior). vigenteDe antes de hoje: 422 vigencia_no_passado; plano inexistente: 404; plano inativo quando o plano muda: 422 plano_inativo; extra já no plano: 422 modulo_ja_no_plano; corrida na exclusion constraint: 409 vigencia_sobreposta. Grupo inativo: 409 grupo_inativo. Hoje no fuso da empresa titular. P-16: cada empresa do grupo com assinatura própria que passa do fim do mês pago (max(fim do mês de hoje no fuso dela, início da do grupo − 1)) tem a própria encerrada nesse dia (plataforma.assinatura.encerrada, motivo entrada_no_grupo); própria que só começa depois: 409 assinatura_propria_agendada e nada é gravado",
+        "summary": "Nova vigência pela última versão do titular: começa depois de vigenteDe → 409 vigencia_retroativa; no mesmo dia → troca as condições (versao + 1, plataforma.assinatura.alterada); antes e ainda valendo em vigenteDe → fecha na véspera e cria (plataforma.assinatura.criada, depois.anterior). vigenteDe antes de hoje: 422 vigencia_no_passado; plano inexistente: 404; plano inativo quando o plano muda: 422 plano_inativo; extra já no plano: 422 modulo_ja_no_plano; corrida na exclusion constraint: 409 vigencia_sobreposta. Empresa com título aguardando aprovação que perderia o módulo aprovacoes hoje: 409 titulos_aguardando_aprovacao, com detalhes { titulos, quantidadeDeEmpresas, empresas: [{ organizacaoId, titulos }] (até 20), haMais }. Lançamentos em curso por mais de 2 s: 409 modulo_em_uso (tente de novo, com Idempotency-Key nova). Com vigenteDe depois de hoje, não recusa. Grupo inativo: 409 grupo_inativo. Hoje no fuso da empresa titular. P-16: cada empresa do grupo com assinatura própria que passa do fim do mês pago (max(fim do mês de hoje no fuso dela, início da do grupo − 1)) tem a própria encerrada nesse dia (plataforma.assinatura.encerrada, motivo entrada_no_grupo); própria que só começa depois: 409 assinatura_propria_agendada e nada é gravado",
         "security": [
           {
             "cookieSessao": [],
@@ -33150,12 +33158,14 @@
             }
           },
           "409": {
-            "description": "Estado alterado por outra requisição ou chave de idempotência reutilizada. Códigos desta rota: vigencia_retroativa, vigencia_sobreposta, grupo_inativo, assinatura_propria_agendada, requisicao_em_andamento, idempotencia_conflito",
+            "description": "Estado alterado por outra requisição ou chave de idempotência reutilizada. Códigos desta rota: vigencia_retroativa, vigencia_sobreposta, grupo_inativo, assinatura_propria_agendada, titulos_aguardando_aprovacao, modulo_em_uso, requisicao_em_andamento, idempotencia_conflito",
             "x-codigos": [
               "vigencia_retroativa",
               "vigencia_sobreposta",
               "grupo_inativo",
               "assinatura_propria_agendada",
+              "titulos_aguardando_aprovacao",
+              "modulo_em_uso",
               "requisicao_em_andamento",
               "idempotencia_conflito"
             ],

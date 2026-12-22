@@ -4,6 +4,7 @@ import { novoUuidV7 } from '../../../infra/ids/uuid-v7.js';
 import { ErroConflito, ErroNaoEncontrado, ErroRegra, ErroTransicao } from '../../../shared/errors/index.js';
 import { Cursor, type Pagina } from '../../../shared/http/cursor.js';
 import type { AdminDaPlataforma } from '../../../shared/http/leitor-de-admin.js';
+import type { RetiradaDoModuloService } from '../../aprovacoes/services/retirada-do-modulo.service.js';
 import type { GrupoDetalhadoDto, GrupoDto, GrupoMapper } from '../mappers/grupo.mapper.js';
 import type {
   ContaDoGestor,
@@ -35,6 +36,7 @@ export interface DependenciasGruposDaPlataforma {
   readonly mapper: GrupoMapper;
   readonly auditor: Auditor;
   readonly assinaturas: EncerradorDeAssinaturasPorGrupo;
+  readonly retirada: Pick<RetiradaDoModuloService, 'protegendo'>;
 }
 
 /** Ação sobre um grupo (`:id`). */
@@ -79,7 +81,9 @@ function contaAtiva(conta: ContaDoGestor | null): ContaDoGestor {
  * Grupos econômicos da plataforma (`docs/03` S2.4b, D17, D36 k). Uma transação `comAdmin` por
  * ação; auditoria `plataforma.grupo.*` sem empresa (`organizacao_id` nulo) e com os ids em
  * `depois`, na mesma transação. Ordem fixa de trava: grupo, depois empresa. Ao incluir, a P-16
- * (S2.6) encerra a assinatura própria da empresa; retirar não reabre nada.
+ * (S2.6) encerra a assinatura própria da empresa; retirar não reabre nada. As duas trocam na hora a
+ * assinatura que cobre a empresa: se ela perde `aprovacoes` com título aguardando, 409
+ * `titulos_aguardando_aprovacao` (D64), com a trava do módulo antes das outras.
  */
 export class GruposDaPlataformaService {
   constructor(private readonly deps: DependenciasGruposDaPlataforma) {}
@@ -130,20 +134,26 @@ export class GruposDaPlataformaService {
   async incluirEmpresa(pedido: PedidoSobreGrupo<EntradaIncluirEmpresa>): Promise<GrupoDetalhadoDto> {
     const { admin, id, entrada } = pedido;
     return this.deps.banco.comAdmin(admin, async (tx) => {
-      const { grupos } = this.deps;
-      await this.travarGrupoAtivo(tx, id);
-      const empresa = empresaLivre(await grupos.travarEmpresa(tx, entrada.organizacaoId));
-      await grupos.definirGrupoDaEmpresa(tx, { organizacaoId: empresa.id, grupoId: id });
-      await this.deps.assinaturas.encerrarPorEntradaNoGrupo(tx, pedido, {
-        grupoId: id,
-        organizacaoIds: [empresa.id],
-      });
-      await this.auditar(tx, pedido, {
-        acao: ACAO_EMPRESA_INCLUIDA,
-        grupoId: id,
-        depois: { organizacaoId: empresa.id },
-      });
+      const incluir = async (): Promise<void> => this.incluir(tx, pedido);
+      await this.deps.retirada.protegendo(tx, { tipo: 'empresa', id: entrada.organizacaoId }, incluir);
       return this.detalhado(tx, id);
+    });
+  }
+
+  private async incluir(tx: Tx, pedido: PedidoSobreGrupo<EntradaIncluirEmpresa>): Promise<void> {
+    const { id, entrada } = pedido;
+    const { grupos } = this.deps;
+    await this.travarGrupoAtivo(tx, id);
+    const empresa = empresaLivre(await grupos.travarEmpresa(tx, entrada.organizacaoId));
+    await grupos.definirGrupoDaEmpresa(tx, { organizacaoId: empresa.id, grupoId: id });
+    await this.deps.assinaturas.encerrarPorEntradaNoGrupo(tx, pedido, {
+      grupoId: id,
+      organizacaoIds: [empresa.id],
+    });
+    await this.auditar(tx, pedido, {
+      acao: ACAO_EMPRESA_INCLUIDA,
+      grupoId: id,
+      depois: { organizacaoId: empresa.id },
     });
   }
 
@@ -153,18 +163,24 @@ export class GruposDaPlataformaService {
   ): Promise<GrupoDetalhadoDto> {
     const { admin, id, entrada } = pedido;
     return this.deps.banco.comAdmin(admin, async (tx) => {
-      const { grupos } = this.deps;
-      const grupo = grupoExistente(await grupos.travar(tx, id));
-      const empresa = await grupos.travarEmpresa(tx, entrada.organizacaoId);
-      if (empresa?.grupoId !== id) throw new ErroNaoEncontrado('Organização');
-      if (grupo.titularOrganizacaoId === empresa.id) throw new ErroConflito('titular_do_grupo');
-      await grupos.definirGrupoDaEmpresa(tx, { organizacaoId: empresa.id, grupoId: null });
-      await this.auditar(tx, pedido, {
-        acao: ACAO_EMPRESA_RETIRADA,
-        grupoId: id,
-        depois: { organizacaoId: empresa.id },
-      });
+      const retirar = async (): Promise<void> => this.retirar(tx, pedido);
+      await this.deps.retirada.protegendo(tx, { tipo: 'empresa', id: entrada.organizacaoId }, retirar);
       return this.detalhado(tx, id);
+    });
+  }
+
+  private async retirar(tx: Tx, pedido: PedidoSobreGrupo<{ readonly organizacaoId: string }>): Promise<void> {
+    const { id, entrada } = pedido;
+    const { grupos } = this.deps;
+    const grupo = grupoExistente(await grupos.travar(tx, id));
+    const empresa = await grupos.travarEmpresa(tx, entrada.organizacaoId);
+    if (empresa?.grupoId !== id) throw new ErroNaoEncontrado('Organização');
+    if (grupo.titularOrganizacaoId === empresa.id) throw new ErroConflito('titular_do_grupo');
+    await grupos.definirGrupoDaEmpresa(tx, { organizacaoId: empresa.id, grupoId: null });
+    await this.auditar(tx, pedido, {
+      acao: ACAO_EMPRESA_RETIRADA,
+      grupoId: id,
+      depois: { organizacaoId: empresa.id },
     });
   }
 

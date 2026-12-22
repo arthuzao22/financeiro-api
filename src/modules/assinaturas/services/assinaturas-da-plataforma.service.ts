@@ -9,6 +9,7 @@ import { novoUuidV7 } from '../../../infra/ids/uuid-v7.js';
 import { convertendoExclusao } from '../../../infra/sqlstate/violacao-de-exclusao.js';
 import { ErroConflito, ErroNaoEncontrado, ErroRegra } from '../../../shared/errors/index.js';
 import type { AdminDaPlataforma } from '../../../shared/http/leitor-de-admin.js';
+import type { RetiradaDoModuloService } from '../../aprovacoes/services/retirada-do-modulo.service.js';
 import type { PedidoDaPlataforma } from '../../plataforma/services/planos.service.js';
 import type {
   AssinaturaDaPlataformaDto,
@@ -32,6 +33,7 @@ export interface DependenciasAssinaturasDaPlataforma {
   readonly novaVigencia: NovaVigencia;
   readonly encerramento: Encerramento;
   readonly encerramentoPorGrupo: EncerramentoPorGrupo;
+  readonly retirada: Pick<RetiradaDoModuloService, 'protegendo'>;
   readonly mapper: AssinaturaDaPlataformaMapper;
   readonly auditor: Auditor;
   /** Relógio do servidor (trocável nos testes). */
@@ -71,6 +73,8 @@ const ACAO_ALTERADA = 'plataforma.assinatura.alterada';
 const ACAO_ENCERRADA = 'plataforma.assinatura.encerrada';
 const MOTIVO_ENTRADA_NO_GRUPO = 'entrada_no_grupo';
 const DIA_DE_VENCIMENTO_PADRAO = 10;
+/** UTC+14, o primeiro a virar o dia: data maior que o hoje dele ainda não é hoje em fuso nenhum. */
+const FUSO_MAIS_ADIANTADO = 'Pacific/Kiritimati';
 
 const sobreposta = (): ErroConflito => new ErroConflito('vigencia_sobreposta');
 
@@ -111,7 +115,8 @@ function condicoes(entrada: EntradaNovaAssinatura, plano: PlanoTravado): Condico
  * por ação; travas em ordem fixa: titular (grupo antes de empresa; membros por id) → assinaturas do
  * titular → `planos FOR SHARE` → assinaturas próprias dos membros (P-16). Auditoria
  * `plataforma.assinatura.*` na mesma transação: `organizacao_id` é a empresa titular (nulo no
- * grupo, que vai em `depois.grupoId`).
+ * grupo, que vai em `depois.grupoId`). Assinatura nova que vale hoje e tira `aprovacoes` de empresa com
+ * título aguardando: 409 `titulos_aguardando_aprovacao` (D64), com a trava do módulo antes das outras.
  */
 export class AssinaturasDaPlataformaService {
   constructor(private readonly deps: DependenciasAssinaturasDaPlataforma) {}
@@ -130,15 +135,34 @@ export class AssinaturasDaPlataformaService {
   /** Nova vigência ou troca das condições do mesmo dia (D39 1); no grupo, aplica a P-16 aos membros. */
   async criar(pedido: PedidoSobreTitular<EntradaNovaAssinatura>): Promise<AssinaturaDaPlataformaDto> {
     return this.deps.banco.comAdmin(pedido.admin, async (tx) => {
-      if (pedido.titular.tipo === 'empresa') {
-        return this.gravar(tx, pedido, await this.travarEmpresa(tx, pedido.titular.id));
-      }
-      const { travado, membros } = await this.travarGrupo(tx, pedido.titular.id);
-      const resultado = await this.gravar(tx, pedido, travado);
-      const ids = membros.map((membro) => membro.id);
-      await this.encerrarPorEntradaNoGrupo(tx, pedido, { grupoId: pedido.titular.id, organizacaoIds: ids });
-      return resultado;
+      const criar = async (): Promise<AssinaturaDaPlataformaDto> => this.criarNa(tx, pedido);
+      if (!this.podeRetirarAprovacoes(pedido.entrada)) return criar();
+      return this.deps.retirada.protegendo(tx, pedido.titular, criar);
     });
+  }
+
+  private async criarNa(
+    tx: Tx,
+    pedido: PedidoSobreTitular<EntradaNovaAssinatura>,
+  ): Promise<AssinaturaDaPlataformaDto> {
+    if (pedido.titular.tipo === 'empresa') {
+      return this.gravar(tx, pedido, await this.travarEmpresa(tx, pedido.titular.id));
+    }
+    const { travado, membros } = await this.travarGrupo(tx, pedido.titular.id);
+    const resultado = await this.gravar(tx, pedido, travado);
+    const ids = membros.map((membro) => membro.id);
+    await this.encerrarPorEntradaNoGrupo(tx, pedido, { grupoId: pedido.titular.id, organizacaoIds: ids });
+    return resultado;
+  }
+
+  /**
+   * Só a que pode começar hoje e não traz `aprovacoes` nos extras. Decidido só pela entrada, sem ler o
+   * fuso nem o plano: a trava do módulo vem antes de qualquer leitura.
+   */
+  private podeRetirarAprovacoes({ vigenteDe, modulosExtra }: EntradaNovaAssinatura): boolean {
+    if (modulosExtra.includes('aprovacoes')) return false;
+    if (vigenteDe === undefined) return true;
+    return !DataDeNegocio.deTexto(vigenteDe).maiorQue(this.hoje(FUSO_MAIS_ADIANTADO));
   }
 
   /** Encerra a assinatura que vale em `ate` (padrão: hoje). */

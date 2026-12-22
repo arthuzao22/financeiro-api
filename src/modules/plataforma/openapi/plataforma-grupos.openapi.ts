@@ -1,5 +1,9 @@
 import type { RotaDocumentada } from '../../../shared/http/documentacao.js';
 import { StatusHttp } from '../../../shared/http/status-http.js';
+import {
+  CONFLITOS_DA_RETIRADA,
+  RESUMO_DA_RETIRADA,
+} from '../../aprovacoes/openapi/retirada-do-modulo.openapi.js';
 import { CriarGrupoValidator } from '../validators/criar-grupo.validator.js';
 import { IncluirEmpresaValidator } from '../validators/incluir-empresa.validator.js';
 import { ListarGruposValidator } from '../validators/listar-grupos.validator.js';
@@ -123,10 +127,18 @@ export const ROTAS_PLATAFORMA_GRUPOS: readonly RotaDocumentada[] = [
         '(inclusive este): 409 empresa_em_outro_grupo. Grupo com assinatura vigente ou agendada (P-16): ' +
         'a assinatura própria da empresa fecha em max(fim do mês de hoje no fuso dela, início da do ' +
         'grupo − 1), auditado em plataforma.assinatura.encerrada; própria que só começa depois disso: ' +
-        '409 assinatura_propria_agendada. Auditado em plataforma.grupo.empresa_incluida',
+        '409 assinatura_propria_agendada. ' +
+        RESUMO_DA_RETIRADA +
+        ' Auditado em plataforma.grupo.empresa_incluida',
       corpo: new IncluirEmpresaValidator().paraOpenApi(),
     },
-    ['grupo_inativo', 'organizacao_nao_ativa', 'empresa_em_outro_grupo', 'assinatura_propria_agendada'],
+    [
+      'grupo_inativo',
+      'organizacao_nao_ativa',
+      'empresa_em_outro_grupo',
+      'assinatura_propria_agendada',
+      ...CONFLITOS_DA_RETIRADA,
+    ],
   ),
   escrita(
     {
@@ -135,9 +147,11 @@ export const ROTAS_PLATAFORMA_GRUPOS: readonly RotaDocumentada[] = [
       operacao: 'plataforma.grupos.retirarEmpresa',
       resumo:
         'Retira a empresa do grupo (sem corpo). Empresa fora deste grupo: 404; a titular não sai: ' +
-        '409 titular_do_grupo. Auditado em plataforma.grupo.empresa_retirada',
+        '409 titular_do_grupo. ' +
+        RESUMO_DA_RETIRADA +
+        ' Auditado em plataforma.grupo.empresa_retirada',
     },
-    ['titular_do_grupo'],
+    ['titular_do_grupo', ...CONFLITOS_DA_RETIRADA],
   ),
   {
     ...escrita(

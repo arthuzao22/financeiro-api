@@ -6,6 +6,7 @@ import { novoUuidV7 } from '../../../infra/ids/uuid-v7.js';
 import { ErroConflito, ErroNaoEncontrado } from '../../../shared/errors/index.js';
 import type { AdminDaPlataforma } from '../../../shared/http/leitor-de-admin.js';
 import type { OrigemRequisicao } from '../../../shared/http/origem.js';
+import type { RetiradaDoModuloService } from '../../aprovacoes/services/retirada-do-modulo.service.js';
 import type { PlanoDto, PlanoMapper } from '../mappers/plano.mapper.js';
 import type { DadosDoPlano, FiltroDePlanos, PlanosRepository } from '../repositories/planos.repository.js';
 import type { EntradaCriarPlano } from '../validators/criar-plano.validator.js';
@@ -14,6 +15,7 @@ import type { EntradaEditarPlano } from '../validators/editar-plano.validator.js
 export interface DependenciasPlanos {
   readonly banco: Banco;
   readonly planos: PlanosRepository;
+  readonly retirada: Pick<RetiradaDoModuloService, 'protegendo'>;
   readonly mapper: PlanoMapper;
   readonly auditor: Auditor;
 }
@@ -73,6 +75,11 @@ function estadoNovo(atual: DadosDoPlano, entrada: EntradaEditarPlano): EstadoDoP
     ativo: entrada.ativo ?? atual.ativo,
     modulos: entrada.modulos === undefined ? atual.modulos : ModulosDoPlano.de(entrada.modulos),
   };
+}
+
+/** Decidido só pela entrada: a trava do módulo vem antes de qualquer leitura do plano. */
+function podeRetirarAprovacoes({ modulos }: EntradaEditarPlano): boolean {
+  return modulos !== undefined && !modulos.includes('aprovacoes');
 }
 
 function mesmoEstado(a: EstadoDoPlano, b: EstadoDoPlano): boolean {
@@ -140,22 +147,30 @@ export class PlanosService {
   /**
    * Trava otimista pela `versao`; sem mudança real devolve o atual sem gravar nem auditar. Retirar
    * módulo de plano com assinatura vigente exige `confirmarImpacto: true` (409
-   * `plano_com_assinaturas`). Qualquer mudança soma 1 à versão.
+   * `plano_com_assinaturas`). Retirar `aprovacoes` de empresa com título aguardando aprovação: 409
+   * `titulos_aguardando_aprovacao`, mesmo confirmado (D64). Qualquer mudança soma 1 à versão.
    */
   async editar(pedido: PedidoSobrePlano<EntradaEditarPlano>): Promise<PlanoDto> {
     const { admin, id, entrada } = pedido;
     return this.deps.banco.comAdmin(admin, async (tx) => {
-      const atual = existente(await this.deps.planos.obter(tx, id));
-      if (atual.versao !== entrada.versao) throw estadoAlterado(atual.versao);
-      const novo = estadoNovo(atual, entrada);
-      if (mesmoEstado(atual, novo)) return this.deps.mapper.paraDto(atual);
-      const alteracao = { atual, novo, diferenca: atual.modulos.diferencaPara(novo.modulos) };
-      await this.travarPelaVersao(tx, alteracao);
-      const vigentes = await this.exigirConfirmacao(tx, pedido, alteracao.diferenca);
-      const depois = await this.trocarModulos(tx, alteracao);
-      await this.auditarAlteracao(tx, pedido, { alteracao, depois, vigentes });
-      return this.deps.mapper.paraDto(depois);
+      const alterar = async (): Promise<PlanoDto> => this.alterar(tx, pedido);
+      if (!podeRetirarAprovacoes(entrada)) return alterar();
+      return this.deps.retirada.protegendo(tx, { tipo: 'plano', id }, alterar);
     });
+  }
+
+  private async alterar(tx: Tx, pedido: PedidoSobrePlano<EntradaEditarPlano>): Promise<PlanoDto> {
+    const { id, entrada } = pedido;
+    const atual = existente(await this.deps.planos.obter(tx, id));
+    if (atual.versao !== entrada.versao) throw estadoAlterado(atual.versao);
+    const novo = estadoNovo(atual, entrada);
+    if (mesmoEstado(atual, novo)) return this.deps.mapper.paraDto(atual);
+    const alteracao = { atual, novo, diferenca: atual.modulos.diferencaPara(novo.modulos) };
+    await this.travarPelaVersao(tx, alteracao);
+    const vigentes = await this.exigirConfirmacao(tx, pedido, alteracao.diferenca);
+    const depois = await this.trocarModulos(tx, alteracao);
+    await this.auditarAlteracao(tx, pedido, { alteracao, depois, vigentes });
+    return this.deps.mapper.paraDto(depois);
   }
 
   /**

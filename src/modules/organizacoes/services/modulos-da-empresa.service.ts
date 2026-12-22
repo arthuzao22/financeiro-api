@@ -4,6 +4,7 @@ import { ModulosAtivos } from '../../../domain/permissoes/modulos-ativos.js';
 import { DataDeNegocio } from '../../../domain/valores/data-de-negocio.js';
 import type { Banco, Tx } from '../../../infra/db/banco.js';
 import type { LeitorDeModulos } from '../../../shared/http/leitor-de-modulos.js';
+import type { AprovacoesPendentesRepository } from '../repositories/aprovacoes-pendentes.repository.js';
 import type {
   AssinaturaComModulos,
   AssinaturasDaEmpresaRepository,
@@ -13,6 +14,7 @@ import type {
 export interface DependenciasModulosDaEmpresa {
   readonly banco: Banco;
   readonly assinaturas: AssinaturasDaEmpresaRepository;
+  readonly pendentes: AprovacoesPendentesRepository;
   readonly resolvedor: ResolvedorDeAssinatura;
   /** Relógio do servidor (trocável nos testes). */
   readonly agora: () => Date;
@@ -29,17 +31,27 @@ export interface CoberturaVigente {
  * da empresa (a do grupo ativo, se houver; senão a própria), dá os módulos do plano e os extras;
  * os sempre ativos entram sempre. Sem assinatura vigente: só os sempre ativos (D34).
  *
- * Lido do banco a cada chamada (uma transação `comTenant`, uma consulta), sem cache: desligar um
- * módulo vale na requisição seguinte.
+ * Lido do banco a cada chamada (uma transação `comTenant`), sem cache: desligar um módulo vale na
+ * requisição seguinte.
  */
 export class ModulosDaEmpresaService implements LeitorDeModulos {
   constructor(private readonly deps: DependenciasModulosDaEmpresa) {}
 
+  /**
+   * Os módulos **efetivos**, para permissões, /auth/me e `exigirModulo`: os contratados e, enquanto
+   * houver título aguardando aprovação, `aprovacoes`, mesmo com a assinatura vencida ou encerrada (D64 e).
+   */
   async ativosDa(ator: AtorDoTenant): Promise<ModulosAtivos> {
-    return this.deps.banco.comTenant(ator, async (tx) => this.contratadosNa(tx, ator.organizacaoId));
+    const { organizacaoId } = ator;
+    return this.deps.banco.comTenant(ator, async (tx) => {
+      const contratados = await this.contratadosNa(tx, organizacaoId);
+      if (contratados.tem('aprovacoes')) return contratados;
+      const pendentes = await this.deps.pendentes.existem(tx, organizacaoId);
+      return pendentes ? contratados.com('aprovacoes') : contratados;
+    });
   }
 
-  /** Os mesmos módulos, relidos dentro da transação de quem grava (S5.4: a alçada do título). */
+  /** Só os **contratados**, relidos na transação de quem grava: decidem a alçada do título novo (S5.4). */
   async contratadosNa(tx: Tx, organizacaoId: string): Promise<ModulosAtivos> {
     return this.resolver(await this.deps.assinaturas.lerCobertura(tx, organizacaoId));
   }

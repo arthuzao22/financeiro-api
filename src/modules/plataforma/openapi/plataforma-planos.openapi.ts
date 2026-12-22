@@ -1,5 +1,9 @@
 import type { RotaDocumentada } from '../../../shared/http/documentacao.js';
 import { StatusHttp } from '../../../shared/http/status-http.js';
+import {
+  CONFLITOS_DA_RETIRADA,
+  RESUMO_DA_RETIRADA,
+} from '../../aprovacoes/openapi/retirada-do-modulo.openapi.js';
 import { CriarPlanoValidator } from '../validators/criar-plano.validator.js';
 import { EditarPlanoValidator } from '../validators/editar-plano.validator.js';
 import { ListarPlanosValidator } from '../validators/listar-planos.validator.js';
@@ -81,7 +85,9 @@ export const ROTAS_PLATAFORMA_PLANOS: readonly RotaDocumentada[] = [
       'Altera nome, mensalidade, ativo e/ou módulos (a lista substitui o conjunto) com a versao lida. ' +
       'Sem mudança real: devolve o atual sem gravar. Retirar módulo de plano com assinatura vigente ' +
       'exige confirmarImpacto: true (senão 409 plano_com_assinaturas, detalhes.assinaturasVigentes). ' +
-      'ativo=false não mexe nas assinaturas vigentes. Auditado em plataforma.plano.alterado e, com ' +
+      'ativo=false não mexe nas assinaturas vigentes. ' +
+      RESUMO_DA_RETIRADA +
+      ' confirmarImpacto não contorna. Auditado em plataforma.plano.alterado e, com ' +
       'retirada, plataforma.plano.modulo_retirado',
     acesso: 'admin_plataforma',
     idempotente: true,
@@ -93,7 +99,7 @@ export const ROTAS_PLATAFORMA_PLANOS: readonly RotaDocumentada[] = [
       [NAO_AUTENTICADO]: SEM_SESSAO,
       [PROIBIDO]: ['csrf_invalido'],
       [NAO_ENCONTRADO]: ['nao_encontrado'],
-      [CONFLITO]: ['estado_alterado', 'plano_com_assinaturas', ...IDEMPOTENCIA],
+      [CONFLITO]: ['estado_alterado', 'plano_com_assinaturas', ...CONFLITOS_DA_RETIRADA, ...IDEMPOTENCIA],
       [LIMITE_EXCEDIDO]: LIMITE,
     },
   },
