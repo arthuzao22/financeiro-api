@@ -17,8 +17,8 @@ export interface SolicitacaoEmDecisao {
   /** Só desta solicitação: depois do reinício, quem aprovou antes pode aprovar de novo (D60 c). */
   readonly decisoes: readonly DecisaoRegistrada[];
   readonly criadorId: string;
-  /** Quem fez a última edição sensível (D60 d); `null` quando não houve. */
-  readonly editorSensivelId: string | null;
+  /** Todos os que fizeram edição sensível desde a última aprovação ou, sem nenhuma, desde a criação (D64 n). */
+  readonly editoresSensiveisIds: readonly string[];
 }
 
 /** O que os guards de quem decide recebem. */

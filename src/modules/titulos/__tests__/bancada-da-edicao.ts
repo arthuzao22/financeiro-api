@@ -147,14 +147,14 @@ function titulosDe(diario: Diario): TitulosRepository {
   titulos.travar = async () => Promise.resolve(diario.dados);
   titulos.obterCompleto = async () => Promise.resolve(diario.dados);
   titulos.atualizar = async (_tx, alteracao) => {
-    const { edicaoSensivelPor, valorTotal, versaoLida } = alteracao;
+    const { editorSensivel, valorTotal, versaoLida } = alteracao;
     const { aprovadoEm } = diario.dados;
     diario.alteracoes.push(alteracao);
     diario.dados = {
       ...diario.dados,
       valorTotal,
       versao: versaoLida + 1,
-      aprovadoEm: edicaoSensivelPor === null ? aprovadoEm : null,
+      aprovadoEm: editorSensivel === null ? aprovadoEm : null,
     };
     await anotar(diario, 'UPDATE titulos');
     return true;

@@ -26,7 +26,7 @@ export function avisosDaRegra(
       elegiveis: aptos.filter((pessoa) => nivel.inclui(pessoa)).map((pessoa) => pessoa.usuarioId),
     })),
     criadorId: null,
-    editorSensivelId: null,
+    editoresSensiveisIds: [],
     decisoes: [],
   });
   return bloqueado === null ? [] : [{ codigo: 'nivel_sem_aprovadores_suficientes', nivel: bloqueado }];

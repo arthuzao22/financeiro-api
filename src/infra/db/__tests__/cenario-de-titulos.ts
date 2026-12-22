@@ -299,13 +299,21 @@ export async function abrirProximaSolicitacao(tituloId: string, executor: Execut
   );
 }
 
+/**
+ * Tirar a aprovação é edição sensível do usuário da sessão (07d, D64 n): nos apoios, o criador, que já não
+ * decide. Quem usa põe o criador em app.usuario_id e passa em `$2` o aprovado_em novo.
+ */
+const EDITORES_AO_TIRAR_A_APROVACAO = `editores_sensiveis = case
+  when aprovado_em is not null and $2::timestamptz is null then array[criado_por] else editores_sensiveis end`;
+
 /** Quem ainda não está em aprovação passa por ela antes da decisão (sem subir a versão). */
 async function garantirEmAprovacao(ciclo: Ciclo, executor: Executor): Promise<void> {
   if (ciclo.status === 'aguardando_aprovacao') return;
   await abrirProximaSolicitacao(ciclo.id, executor);
   await executor.query(
-    `update titulos set status = 'aguardando_aprovacao', aprovado_em = null where id = $1`,
-    [ciclo.id],
+    `update titulos set status = 'aguardando_aprovacao', aprovado_em = $2, ${EDITORES_AO_TIRAR_A_APROVACAO}
+      where id = $1`,
+    [ciclo.id, null],
   );
 }
 
@@ -354,10 +362,16 @@ export async function levarTituloA(
 ): Promise<void> {
   const destino = status === 'aberto' && aprovadoEm !== null ? 'aberto_aprovado' : status;
   await comoDonoEmTransacao(async (conexao) => {
+    await conexao.query(
+      `select set_config('app.usuario_id', criado_por::text, true) from titulos where id = $1`,
+      [id],
+    );
     await PREPAROS[destino]?.(await cicloDo(id, conexao), conexao);
     await conexao.query(
-      `update titulos set status = $2, aprovado_em = $3, versao = versao + 1, updated_at = now() where id = $1`,
-      [id, status, aprovadoEm],
+      `update titulos set status = $3, aprovado_em = $2, ${EDITORES_AO_TIRAR_A_APROVACAO},
+                          versao = versao + 1, updated_at = now()
+        where id = $1`,
+      [id, aprovadoEm, status],
     );
   });
 }

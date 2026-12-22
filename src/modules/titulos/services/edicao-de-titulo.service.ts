@@ -231,7 +231,7 @@ export class EdicaoDeTituloService {
     await this.deps.parcelas.conferirNumeroUnico(tx);
   }
 
-  /** Toda edição sensível guarda o editor, para ele não decidir a aprovação do que mudou (RN-08). */
+  /** Toda edição sensível acrescenta o editor, para ele não decidir a aprovação do que mudou (RN-08). */
   private async atualizarTitulo({ tx, edicao, antes, plano, camposSensiveis }: EmCurso): Promise<void> {
     const { usuarioId } = edicao.pedido.ator.noBanco();
     const atualizado = await this.deps.titulos.atualizar(tx, {
@@ -239,7 +239,7 @@ export class EdicaoDeTituloService {
       versaoLida: antes.versao,
       campos: plano.campos,
       valorTotal: plano.valorTotal,
-      edicaoSensivelPor: camposSensiveis.length > 0 ? usuarioId : null,
+      editorSensivel: camposSensiveis.length > 0 ? usuarioId : null,
     });
     if (!atualizado) throw estadoAlterado();
   }

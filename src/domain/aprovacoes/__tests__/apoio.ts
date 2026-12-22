@@ -91,7 +91,7 @@ export const solicitacao = (
   niveis: montarNiveis(niveis),
   decisoes: [],
   criadorId: 'caio',
-  editorSensivelId: null,
+  editoresSensiveisIds: [],
   ...dados,
 });
 

@@ -91,8 +91,14 @@ export const ABERTO = `status = 'aberto'`;
 export const LIQUIDADO = `status = 'liquidado'`;
 export const EM_APROVACAO = `status = 'aguardando_aprovacao', aprovado_em = null`;
 export const CANCELADO = `status = 'cancelado', cancelado_motivo = 'Lançado em duplicidade'`;
-/** D60 d: o SET que registra quem fez a edição sensível (o id é do cenário). */
-export const editadoPor = (usuarioId: string): string => `edicao_sensivel_por = '${usuarioId}'`;
+/**
+ * D64 n: o SET que põe quem fez a edição sensível entre os editores, como o repository grava: recomeça na
+ * primeira depois da aprovação, senão acumula sem repetir (o id é do cenário).
+ */
+export const editadoPor = (usuarioId: string): string =>
+  `editores_sensiveis = case when aprovado_em is not null then array['${usuarioId}']::uuid[]
+                             when '${usuarioId}' = any(editores_sensiveis) then editores_sensiveis
+                             else array_append(editores_sensiveis, '${usuarioId}') end`;
 
 /** Nível 1 cumprido por Ana e Bia; solicitação no nível 2. */
 export async function irAoNivelDois(c: Cena): Promise<void> {
@@ -174,7 +180,7 @@ export const semReiniciar = (tabela: 'titulos' | 'parcelas' | 'titulo_rateios'):
 export const RECUSA = {
   naoPendente: recusado('aprovacao_decisoes: a solicitação não está pendente'),
   criador: recusado('aprovacao_decisoes: quem criou o título não decide'),
-  editor: recusado('aprovacao_decisoes: quem fez a última edição sensível não decide'),
+  editor: recusado('aprovacao_decisoes: quem fez edição sensível não decide'),
   outroNivel: recusado('aprovacao_decisoes: só se decide o nível atual'),
   foraDoNivel: recusado('aprovacao_decisoes: a pessoa não é aprovadora do nível'),
   nascePendente: recusado('solicitacoes_aprovacao: solicitação nasce pendente, no nível 1'),
@@ -191,9 +197,10 @@ export const RECUSA = {
   retratoInvalido: invalido('solicitacoes_aprovacao: retrato da regra inválido'),
   nasceComEditor: recusado('titulos: título nasce sem edição sensível'),
   editorDaSessao: recusado('titulos: a edição sensível é do usuário da sessão'),
+  tiraSemEditor: recusado('titulos: tirar a aprovação exige registrar o editor'),
   voltaSemPendente: recusado('titulos: título só volta à aprovação com uma solicitação pendente'),
   abreSemAprovacao: recusado('titulos: título só abre com a última solicitação aprovada ou dispensada'),
-  impedido: recusado('titulos: quem criou ou fez a última edição sensível está entre os aprovadores'),
+  impedido: recusado('titulos: quem criou ou fez edição sensível está entre os aprovadores'),
   aprovadoEm: recusado('titulos: aprovado_em só muda na aprovação'),
   incoerente: recusado('titulos: o status do título não combina com a última solicitação de aprovação'),
   semNiveis: invalido('regras_aprovacao: a regra precisa de níveis numerados de 1 em diante, sem buraco'),

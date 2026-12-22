@@ -476,7 +476,7 @@ describe('Justificativa e duplicidade (RN-17, RN-07b)', () => {
 });
 
 describe('Segregação (RN-08)', () => {
-  it('E30: depois da edição de Bia, Davi muda só a descrição → o editor continua Bia', async () => {
+  it('E30: depois da edição de Bia, Davi muda só a descrição → os editores continuam só Bia', async () => {
     const cena = await cenaDaEdicao();
     const t = await estadoA(cena);
     const corpo = comTexto(comTotal(t, '8500.00'));
@@ -485,7 +485,7 @@ describe('Segregação (RN-08)', () => {
 
     await editarNaAlcada(cena, { t: t2, corpo: { descricao: 'Loja nova' }, por }, NAO_SENSIVEL);
 
-    expect((await fotografar(t.id)).editor).toBe(cena.biaId);
+    expect((await fotografar(t.id)).editores).toEqual([cena.biaId]);
   });
 
   it('E31 (D61 g): o único aprovador do nível 2 edita → reinicia e aguarda, com ele como editor', async () => {

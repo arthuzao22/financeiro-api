@@ -8,7 +8,7 @@ export interface NivelComElegiveis {
   readonly elegiveis: readonly string[];
 }
 
-export interface SituacaoDosNiveis extends Pick<SolicitacaoEmDecisao, 'editorSensivelId' | 'decisoes'> {
+export interface SituacaoDosNiveis extends Pick<SolicitacaoEmDecisao, 'editoresSensiveisIds' | 'decisoes'> {
   /** `null` ao conferir a regra em si (D61 g): ainda não há título, e ninguém está impedido. */
   readonly criadorId: string | null;
   /** Todos os níveis do retrato, em ordem crescente. */
@@ -17,14 +17,14 @@ export interface SituacaoDosNiveis extends Pick<SolicitacaoEmDecisao, 'editorSen
 
 /**
  * O menor nível k em que as aprovações que faltam até k não podem ser cumpridas JUNTAS por pessoas
- * distintas (RN-08), ou `null` se a alçada ainda pode ser concluída. Fora: criador, último editor
- * sensível e quem já decidiu. Conferir nível a nível não basta: N1 {Ana, Bia} pedindo 2 e N2 {Ana,
+ * distintas (RN-08), ou `null` se a alçada ainda pode ser concluída. Fora: criador, editores
+ * sensíveis e quem já decidiu. Conferir nível a nível não basta: N1 {Ana, Bia} pedindo 2 e N2 {Ana,
  * Bia, Davi} pedindo 2 exigem 4 pessoas e só há 3. Vale para solicitação `pendente`.
  */
 export function nivelBloqueado(situacao: SituacaoDosNiveis): number | null {
   const impedidos = new Set<string | null>([
     situacao.criadorId,
-    situacao.editorSensivelId,
+    ...situacao.editoresSensiveisIds,
     ...situacao.decisoes.map((decisao) => decisao.usuarioId),
   ]);
   const casamento = new CasamentoDeVagas();

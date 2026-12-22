@@ -75,7 +75,7 @@ describe('efeito por status', () => {
     const corpo = { ...total('8500.00'), justificativa: JUSTIFICATIVA };
     const editada = await editar({ antes: APROVADO, alcada: COM_REGRA }, corpo);
     expect(acoes(editada)).toEqual(['titulo.editar', 'aprovacao.abrir', 'titulo.voltar_para_aprovacao']);
-    expect(editada.alteracoes[0]?.edicaoSensivelPor).toBe('bia');
+    expect(editada.alteracoes[0]?.editorSensivel).toBe('bia');
     expect(editada.auditorias.at(-1)?.depois).toMatchObject({ status: 'aguardando_aprovacao', versao: 5 });
     expect(editada.auditorias[0]).toMatchObject({
       antes: { aprovadoEm: T1.toISOString() },
@@ -106,7 +106,7 @@ describe('efeito por status', () => {
     );
     expect(acoes(editada)).toEqual(['titulo.editar']);
     expect(editada.consultas).toEqual([]);
-    expect(editada.alteracoes[0]?.edicaoSensivelPor).toBe('bia');
+    expect(editada.alteracoes[0]?.editorSensivel).toBe('bia');
     expect(daEdicao(editada)).not.toHaveProperty('alcada');
   });
 
@@ -117,7 +117,7 @@ describe('efeito por status', () => {
     const editada = await editar({ antes, alcada: COM_REGRA }, { descricao: 'Outra' });
     expect(editada.erro).toBeNull();
     expect(acoes(editada)).toEqual(['titulo.editar']);
-    expect([editada.consultas, editada.alteracoes[0]?.edicaoSensivelPor]).toEqual([[], null]);
+    expect([editada.consultas, editada.alteracoes[0]?.editorSensivel]).toEqual([[], null]);
   });
 
   it('E17: a regra é consultada com o rateio e o total finais (D3)', async () => {

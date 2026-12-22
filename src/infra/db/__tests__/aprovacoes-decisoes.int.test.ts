@@ -1,5 +1,5 @@
 // S5.2 · migrations 07 e 07b (docs/04 P12; RN-08, RN-11, RN-12; D60 d, D61 d): a decisão. Só em nome
-// próprio, só de quem é aprovador do nível atual, nunca do criador nem do último editor sensível, uma
+// próprio, só de quem é aprovador do nível atual, nunca do criador nem de quem fez edição sensível (D64 n), uma
 // por pessoa, imutável; e o editor sensível é sempre quem está na sessão.
 import { afterAll, describe, expect, it } from 'vitest';
 import {
@@ -55,13 +55,14 @@ describe('segregação (RN-08, D60 d)', () => {
     expect(await decisoesDa(c.solicitacaoId)).toEqual([]);
   });
 
-  it('D60 d: o último editor sensível não decide; quem editou antes dele volta a poder', async () => {
+  it('D64 n: nenhum dos que editaram decide, nem quem editou antes do último', async () => {
     const c = await cenaDeAprovacao();
     await na(c, c.ana, async (x) => mudarTitulo(c.tituloId, editadoPor(c.ana), x));
     await expect(decide(c, c.ana)).rejects.toMatchObject(RECUSA.editor);
     await na(c, c.bia, async (x) => mudarTitulo(c.tituloId, editadoPor(c.bia), x));
     await expect(decide(c, c.bia)).rejects.toMatchObject(RECUSA.editor);
-    await expect(decide(c, c.ana)).resolves.toBeUndefined();
+    await expect(decide(c, c.ana)).rejects.toMatchObject(RECUSA.editor);
+    expect(await decisoesDa(c.solicitacaoId)).toEqual([]);
   });
 
   it('D60 d: quem aprovou e depois editou sem reiniciar o ciclo barra a abertura do título', async () => {
@@ -82,20 +83,26 @@ describe('segregação (RN-08, D60 d)', () => {
       na(c, c.davi, async (x) => mudarTitulo(c.tituloId, sql, x));
     await expect(editar(editadoPor(c.ana))).rejects.toMatchObject(RECUSA.editorDaSessao);
     await editar(editadoPor(c.davi));
-    await expect(editar('edicao_sensivel_por = null')).rejects.toMatchObject(RECUSA.editorDaSessao);
+    await expect(editar(`editores_sensiveis = '{}'`)).rejects.toMatchObject(RECUSA.editorDaSessao);
     await expect(
       dono.query(
         `insert into titulos (id, organizacao_id, tipo, pessoa_id, descricao, competencia, valor_total,
-                              status, criado_por, edicao_sensivel_por)
-         values (gen_random_uuid(), $1, 'pagar', $2, 'Aluguel', '2026-12-01', 100, 'aberto', $3, $3)`,
+                              status, criado_por, editores_sensiveis)
+         values (gen_random_uuid(), $1, 'pagar', $2, 'Aluguel', '2026-12-01', 100, 'aberto', $3, array[$3::uuid])`,
         [c.organizacaoId, c.pessoaId, c.usuarioId],
       ),
     ).rejects.toMatchObject(RECUSA.nasceComEditor);
   });
 
-  it('D60 d: editor gravado pelo sistema em nome da pessoa também não decide', async () => {
+  it('D64 n: nem o sistema nem o dono gravam outra pessoa; o sistema, na sessão dela, grava', async () => {
     const c = await cenaDeAprovacao();
-    await comoApp({ sistema: true }, async (x) => mudarTitulo(c.tituloId, editadoPor(c.ana), x));
+    const comoAna = async (x: Executor): Promise<void> => mudarTitulo(c.tituloId, editadoPor(c.ana), x);
+    await expect(comoAna(dono)).rejects.toMatchObject(RECUSA.editorDaSessao);
+    for (const usuarioId of [undefined, c.davi]) {
+      const contexto = { sistema: true, ...(usuarioId === undefined ? {} : { usuarioId }) };
+      await expect(comoApp(contexto, comoAna)).rejects.toMatchObject(RECUSA.editorDaSessao);
+    }
+    await comoApp({ sistema: true, usuarioId: c.ana }, comoAna);
     await expect(decide(c, c.ana)).rejects.toMatchObject(RECUSA.editor);
   });
 });

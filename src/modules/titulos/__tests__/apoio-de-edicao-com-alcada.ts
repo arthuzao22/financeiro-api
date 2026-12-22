@@ -183,7 +183,8 @@ export interface SolicitacaoDaFoto {
 export interface Foto {
   readonly status: string;
   readonly aprovadoEm: string | null;
-  readonly editor: string | null;
+  /** Impedidos de decidir, na ordem em que editaram. */
+  readonly editores: readonly string[];
   readonly versao: number;
   readonly solicitacoes: readonly SolicitacaoDaFoto[];
 }
@@ -191,7 +192,7 @@ export interface Foto {
 /** O que a edição pode fazer com a aprovação do título, como gravado. */
 export async function fotografar(id: string): Promise<Foto> {
   const { rows } = await dono.query<Omit<Foto, 'aprovadoEm'> & { readonly aprovadoEm: Date | null }>(
-    `select t.status, t.aprovado_em as "aprovadoEm", t.edicao_sensivel_por as editor, t.versao,
+    `select t.status, t.aprovado_em as "aprovadoEm", t.editores_sensiveis as editores, t.versao,
             coalesce((select jsonb_agg(jsonb_build_object(
                 'numero', s.numero, 'status', s.status, 'motivo', s.motivo, 'nivel', s.nivel_atual,
                 'versao', s.versao, 'regra', s.regra_id,
@@ -326,8 +327,14 @@ function conferirDto(t: Titulo, foto: Foto, regra: RegraDoCenario | undefined): 
   });
 }
 
+/** D64 (n): a primeira edição sensível depois da aprovação recomeça a lista; as outras acrescentam. */
+function editoresApos(antes: Foto, editor: string): readonly string[] {
+  if (antes.aprovadoEm !== null) return [editor];
+  return antes.editores.includes(editor) ? antes.editores : [...antes.editores, editor];
+}
+
 /**
- * Edita pela rota (padrão: Bia) e confere tudo o que a edição toca: status, `aprovado_em`, editor,
+ * Edita pela rota (padrão: Bia) e confere tudo o que a edição toca: status, `aprovado_em`, editores,
  * versão, solicitações, auditoria (ações na ordem, num COMMIT só) e DTO igual ao do GET.
  */
 export async function editarNaAlcada(
@@ -348,7 +355,7 @@ export async function editarNaAlcada(
   expect(foto).toEqual({
     status: status ?? antes.status,
     aprovadoEm: sensivel ? null : antes.aprovadoEm,
-    editor: sensivel ? por.usuarioId : antes.editor,
+    editores: sensivel ? editoresApos(antes, por.usuarioId) : antes.editores,
     versao: antes.versao + versoes,
     solicitacoes: solicitacoesEsperadas(antes, esperada),
   });

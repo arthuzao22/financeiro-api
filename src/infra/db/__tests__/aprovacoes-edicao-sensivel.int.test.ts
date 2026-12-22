@@ -240,7 +240,9 @@ const encerrar = async (c: Cena, status: string, x: Executor): Promise<void> =>
 /** Só para o dono: o apoio que abre a solicitação cria regra e aprovador. */
 const comoDono = async (c: Cena, passos: Escrita): Promise<void> => {
   await comoDonoEmTransacao(async (x) => {
-    await x.query(`select set_config('app.sistema', 'on', true)`);
+    await x.query(`select set_config('app.sistema', 'on', true), set_config('app.usuario_id', $1, true)`, [
+      c.usuarioId,
+    ]);
     await passos(c, x);
   });
 };
@@ -327,7 +329,8 @@ describe('fora de ordem → recusado', () => {
     await expect(
       comoDono(c, async (_c, x) => {
         await abrirProximaSolicitacao(c.tituloId, x);
-        await mudarTitulo(c.tituloId, 'aprovado_em = null, valor_total = 900.00', x);
+        const mudanca = `aprovado_em = null, valor_total = 900.00, ${editadoPor(c.usuarioId)}`;
+        await mudarTitulo(c.tituloId, mudanca, x);
       }),
     ).rejects.toMatchObject(semReiniciar('titulos'));
   });

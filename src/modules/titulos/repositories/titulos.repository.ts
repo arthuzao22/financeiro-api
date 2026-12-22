@@ -11,6 +11,7 @@ import { DataDeNegocio } from '../../../domain/valores/data-de-negocio.js';
 import { Dinheiro } from '../../../domain/valores/dinheiro.js';
 import { Percentual } from '../../../domain/valores/percentual.js';
 import type { Tx } from '../../../infra/db/banco.js';
+import { Prisma } from '../../../infra/db/generated/client.js';
 import { aprovacaoDe, LinhaDaAprovacao, type DadosDaAprovacao } from './aprovacao-do-titulo.js';
 import {
   anexoDe,
@@ -119,7 +120,7 @@ export interface AlteracaoDoTitulo {
   /** Σ das parcelas não canceladas (D54 d). */
   readonly valorTotal: Dinheiro;
   /** Quem fez a edição sensível (o usuário da sessão), que também desfaz a aprovação; `null` = não sensível. */
-  readonly edicaoSensivelPor: string | null;
+  readonly editorSensivel: string | null;
 }
 
 /** O título não cancelado que já usa uma linha digitável (S4.9, D59 b). */
@@ -238,6 +239,17 @@ function cabecalhoDe(linha: z.infer<typeof LinhaDoTitulo>): Cabecalho {
 }
 
 /**
+ * D64 (n): todos os editores sensíveis desde a última aprovação ou, sem nenhuma, desde a criação. O
+ * `aprovado_em` lido no SET é o de antes do UPDATE: preenchido, é a primeira edição depois dela, e a
+ * lista recomeça.
+ */
+const editoresApos = (editor: string | null): Prisma.Sql => Prisma.sql`
+  CASE WHEN ${editor}::uuid IS NULL THEN editores_sensiveis
+       WHEN aprovado_em IS NOT NULL THEN ARRAY[${editor}::uuid]
+       WHEN ${editor}::uuid = ANY(editores_sensiveis) THEN editores_sensiveis
+       ELSE array_append(editores_sensiveis, ${editor}::uuid) END`;
+
+/**
  * Títulos da empresa ativa, sempre em `comTenant` (RLS) e com `organizacao_id` em toda consulta.
  * Sem DELETE (RN-05). A linha digitável repetida entre os não cancelados estoura `23505`
  * `titulos_linha_digitavel_uk` (RN-07a): quem chama traduz para 409.
@@ -294,19 +306,19 @@ export class TitulosRepository {
 
   /**
    * Grava os campos e o total, subindo a `versao`; `false` se a versão mudou desde a leitura. A edição
-   * sensível zera `aprovado_em` e guarda o editor no mesmo comando (RN-08, RN-10): separados, o banco
+   * sensível zera `aprovado_em` e acrescenta o editor no mesmo comando (RN-08, RN-10): separados, o banco
    * recusa.
    */
   async atualizar(tx: Tx, alteracao: AlteracaoDoTitulo): Promise<boolean> {
-    const { chave, campos: c, edicaoSensivelPor } = alteracao;
+    const { chave, campos: c, editorSensivel } = alteracao;
     const alteradas = await tx.$executeRaw`
       UPDATE titulos
          SET pessoa_id = ${c.pessoaId}::uuid, descricao = ${c.descricao},
              documento_numero = ${c.documentoNumero}, linha_digitavel = ${c.linhaDigitavel},
              competencia = ${c.competencia.primeiroDia().paraTexto()}::date,
              valor_total = ${alteracao.valorTotal.paraDecimal()}::numeric,
-             aprovado_em = CASE WHEN ${edicaoSensivelPor}::uuid IS NULL THEN aprovado_em END,
-             edicao_sensivel_por = coalesce(${edicaoSensivelPor}::uuid, edicao_sensivel_por),
+             aprovado_em = CASE WHEN ${editorSensivel}::uuid IS NULL THEN aprovado_em END,
+             editores_sensiveis = ${editoresApos(editorSensivel)},
              versao = versao + 1, updated_at = now()
        WHERE organizacao_id = ${chave.organizacaoId}::uuid AND id = ${chave.id}::uuid
          AND versao = ${alteracao.versaoLida}`;

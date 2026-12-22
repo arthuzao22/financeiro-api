@@ -15,7 +15,7 @@ const situacao = (
     elegiveis: elegiveis[indice] ?? nivel.usuarioIds,
   })),
   criadorId: 'caio',
-  editorSensivelId: null,
+  editoresSensiveisIds: [],
   decisoes: [],
   ...outros,
 });
@@ -25,8 +25,18 @@ const AB = ['ana', 'bia'];
 describe('nivelBloqueado (RN-08, D60 d)', () => {
   it.each<[string, SituacaoDosNiveis, number | null]>([
     ['C27: a única aprovadora criou o título', situacao([nivelDe(1, ['ana'])], { criadorId: 'ana' }), 1],
-    ['C28: Bia editou, mas Ana basta', situacao([nivelDe(1, AB)], { editorSensivelId: 'bia' }), null],
-    ['C29: mínimo 2 e Bia editou', situacao([nivelDe(1, AB, 2)], { editorSensivelId: 'bia' }), 1],
+    ['C28: Bia editou, mas Ana basta', situacao([nivelDe(1, AB)], { editoresSensiveisIds: ['bia'] }), null],
+    ['C29: mínimo 2 e Bia editou', situacao([nivelDe(1, AB, 2)], { editoresSensiveisIds: ['bia'] }), 1],
+    [
+      'D64 n: Ana e Bia editaram e resta Davi',
+      situacao([nivelDe(1, [...AB, 'davi'])], { editoresSensiveisIds: AB }),
+      null,
+    ],
+    [
+      'D64 n: Ana e Bia editaram e não resta ninguém',
+      situacao([nivelDe(1, AB)], { editoresSensiveisIds: AB }),
+      1,
+    ],
     ['C30: Ana sozinha nos dois níveis', situacao([nivelDe(1, ['ana']), nivelDe(2, ['ana'])]), 2],
     ['C31: Ana e Bia nos dois níveis', situacao([nivelDe(1, AB), nivelDe(2, AB)]), null],
     [
@@ -71,7 +81,7 @@ describe('nivelBloqueado (RN-08, D60 d)', () => {
       'N1 pela metade e Davi editor: só Bia para duas vagas',
       situacao([nivelDe(1, [...AB, 'davi'], 2), nivelDe(2, ['bia', 'davi'])], {
         decisoes: [aprovou('ana')],
-        editorSensivelId: 'davi',
+        editoresSensiveisIds: ['davi'],
       }),
       2,
     ],

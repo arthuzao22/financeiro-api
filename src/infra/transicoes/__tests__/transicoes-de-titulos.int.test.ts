@@ -552,27 +552,45 @@ describe('títulos: aprovado_em (titulos_aprovado_em_ck, P-07, RN-08)', () => {
     expect(await auditoriasDe(tituloId)).toEqual([]);
   });
 
-  it('voltar_para_aprovacao com aprovado_em: null passa e zera a aprovação', async () => {
+  it('D64 n: voltar_para_aprovacao com aprovado_em: null, sem registrar o editor → 42501, sem efeito', async () => {
     const empresa = await criarEmpresaDeTitulos();
     const tituloId = await inserirTituloDa(empresa);
     await levarTituloA(tituloId, 'aberto', APROVADO_EM.toISOString());
 
-    const resultado = await voltarParaAprovacao(
-      { empresa, id: tituloId },
-      {
-        campos: { aprovado_em: null },
-        versao: 2,
-      },
+    await comSqlstate(
+      voltarParaAprovacao({ empresa, id: tituloId }, { campos: { aprovado_em: null } }),
+      '42501',
+      /tirar a aprovação exige registrar o editor/,
     );
 
-    expect(resultado).toEqual({ de: 'aberto', para: 'aguardando_aprovacao', versao: 3 });
+    const linha = await titulo(tituloId);
+    expect(linha).toMatchObject({ status: 'aberto', versao: 2 });
+    expect(linha.aprovado_em?.toISOString()).toBe(APROVADO_EM.toISOString());
+    expect(await auditoriasDe(tituloId)).toEqual([]);
+  });
+
+  it('D64 n: a edição zera a aprovação com o editor; depois, voltar_para_aprovacao passa', async () => {
+    const empresa = await criarEmpresaDeTitulos();
+    const tituloId = await inserirTituloDa(empresa);
+    await levarTituloA(tituloId, 'aberto', APROVADO_EM.toISOString());
+    await banco.comTenant(
+      atorDa(empresa),
+      async (tx) => tx.$executeRaw`
+        update titulos set aprovado_em = null, editores_sensiveis = array[${empresa.usuarioId}::uuid],
+                           versao = versao + 1
+         where id = ${tituloId}::uuid`,
+    );
+
+    const resultado = await voltarParaAprovacao({ empresa, id: tituloId }, { versao: 3 });
+
+    expect(resultado).toEqual({ de: 'aberto', para: 'aguardando_aprovacao', versao: 4 });
     expect(await titulo(tituloId)).toMatchObject({
       status: 'aguardando_aprovacao',
       aprovado_em: null,
-      versao: 3,
+      versao: 4,
     });
     expect(await auditoriasDe(tituloId)).toMatchObject([
-      { acao: 'titulo.voltar_para_aprovacao', depois: { status: 'aguardando_aprovacao', aprovado_em: null } },
+      { acao: 'titulo.voltar_para_aprovacao', depois: { status: 'aguardando_aprovacao' } },
     ]);
   });
 });

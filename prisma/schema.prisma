@@ -107,8 +107,7 @@ model Usuario {
   notificacoes          Notificacao[]
   arquivosEnviados      Arquivo[]
   segundoFator          UsuarioSegundoFator?
-  titulosCriados        Titulo[]               @relation("titulos_criado_por")
-  edicoesSensiveis      Titulo[]               @relation("titulos_edicao_sensivel_por")
+  titulosCriados        Titulo[]
   anexosVinculados      TituloAnexo[]          @relation("titulo_anexos_vinculado_por")
   anexosDesvinculados   TituloAnexo[]          @relation("titulo_anexos_desvinculado_por")
   notasFiscais          NotaFiscal[]
@@ -676,38 +675,37 @@ model ContaFinanceira {
 /// (conferidas na transação do service).
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model Titulo {
-  id                       String                 @id @db.Uuid
-  organizacaoId            String                 @map("organizacao_id") @db.Uuid
+  id                    String                 @id @db.Uuid
+  organizacaoId         String                 @map("organizacao_id") @db.Uuid
   /// `pagar` ou `receber`; não muda depois de criado (fora do GRANT de UPDATE).
-  tipo                     String
-  pessoaId                 String                 @map("pessoa_id") @db.Uuid
-  descricao                String
-  documentoNumero          String?                @map("documento_numero")
+  tipo                  String
+  pessoaId              String                 @map("pessoa_id") @db.Uuid
+  descricao             String
+  documentoNumero       String?                @map("documento_numero")
   /// Forma canônica (só dígitos, 47 ou 48). Única entre os não cancelados da empresa (RN-07a).
-  linhaDigitavel           String?                @map("linha_digitavel")
+  linhaDigitavel        String?                @map("linha_digitavel")
   /// 1º dia do mês.
-  competencia              DateTime               @db.Date
-  valorTotal               Decimal                @map("valor_total") @db.Decimal(15, 2)
-  status                   String
-  criadoPor                String                 @map("criado_por") @db.Uuid
+  competencia           DateTime               @db.Date
+  valorTotal            Decimal                @map("valor_total") @db.Decimal(15, 2)
+  status                String
+  criadoPor             String                 @map("criado_por") @db.Uuid
   /// Só em aberto, liquidado ou cancelado (a volta para aprovação zera).
-  aprovadoEm               DateTime?              @map("aprovado_em") @db.Timestamptz(6)
-  /// Quem fez a última edição sensível (D60 d): não decide a aprovação. Nulo ao nascer; nunca volta a nulo.
-  edicaoSensivelPor        String?                @map("edicao_sensivel_por") @db.Uuid
+  aprovadoEm            DateTime?              @map("aprovado_em") @db.Timestamptz(6)
+  /// Quem fez edição sensível desde a última aprovação, ou desde a criação (D64 n): não decide a aprovação.
+  editoresSensiveis     String[]               @default([]) @map("editores_sensiveis") @db.Uuid
   /// Preenchido se e só se `cancelado`.
-  canceladoMotivo          String?                @map("cancelado_motivo")
-  versao                   Int                    @default(1)
-  createdAt                DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt                DateTime               @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
-  organizacao              Organizacao            @relation(fields: [organizacaoId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "titulos_organizacao_fk")
-  pessoa                   Pessoa                 @relation(fields: [organizacaoId, pessoaId], references: [organizacaoId, id], onDelete: NoAction, onUpdate: NoAction, map: "titulos_pessoa_fk")
-  criadoPorUsuario         Usuario                @relation("titulos_criado_por", fields: [criadoPor], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "titulos_criado_por_fk")
-  edicaoSensivelPorUsuario Usuario?               @relation("titulos_edicao_sensivel_por", fields: [edicaoSensivelPor], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "titulos_edicao_sensivel_por_fk")
-  parcelas                 Parcela[]
-  rateios                  TituloRateio[]
-  solicitacoesAprovacao    SolicitacaoAprovacao[]
-  anexos                   TituloAnexo[]
-  notaFiscal               NotaFiscal?
+  canceladoMotivo       String?                @map("cancelado_motivo")
+  versao                Int                    @default(1)
+  createdAt             DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime               @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  organizacao           Organizacao            @relation(fields: [organizacaoId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "titulos_organizacao_fk")
+  pessoa                Pessoa                 @relation(fields: [organizacaoId, pessoaId], references: [organizacaoId, id], onDelete: NoAction, onUpdate: NoAction, map: "titulos_pessoa_fk")
+  criadoPorUsuario      Usuario                @relation(fields: [criadoPor], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "titulos_criado_por_fk")
+  parcelas              Parcela[]
+  rateios               TituloRateio[]
+  solicitacoesAprovacao SolicitacaoAprovacao[]
+  anexos                TituloAnexo[]
+  notaFiscal            NotaFiscal?
 
   /// Alvo das FKs compostas (organizacao_id, titulo_id) de parcelas, rateios e das próximas migrations.
   @@unique([organizacaoId, id], map: "titulos_organizacao_id_uk")

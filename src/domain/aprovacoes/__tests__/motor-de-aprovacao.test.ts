@@ -25,16 +25,28 @@ describe('MotorDeAprovacao: quem não pode decidir (RN-08, D60 d)', () => {
       caio,
     ],
     [
-      'C28: Bia fez a última edição sensível',
+      'C28: Bia fez edição sensível',
       'aprovador_e_editor',
-      solicitacao([nivelDe(1, ANA_E_BIA)], { editorSensivelId: 'bia' }),
+      solicitacao([nivelDe(1, ANA_E_BIA)], { editoresSensiveisIds: ['bia'] }),
       bia,
     ],
     [
       'C28: Bia também não decide no 2º nível',
       'aprovador_e_editor',
-      solicitacao(DOIS_NIVEIS_COM_AS_DUAS, { ...NO_N2_POR_ANA, editorSensivelId: 'bia' }),
+      solicitacao(DOIS_NIVEIS_COM_AS_DUAS, { ...NO_N2_POR_ANA, editoresSensiveisIds: ['bia'] }),
       bia,
+    ],
+    [
+      'D64 n: Bia editou e Davi editou depois: ela continua impedida',
+      'aprovador_e_editor',
+      solicitacao([nivelDe(1, ANA_E_BIA)], { editoresSensiveisIds: ['bia', 'davi'] }),
+      bia,
+    ],
+    [
+      'D64 n: e Davi, o último, também',
+      'aprovador_e_editor',
+      solicitacao([nivelDe(1, ['ana', 'davi'])], { editoresSensiveisIds: ['bia', 'davi'] }),
+      davi,
     ],
     [
       'C32: Ana aprovou o N1 e tenta o N2',
@@ -77,20 +89,20 @@ describe('MotorDeAprovacao: quem não pode decidir (RN-08, D60 d)', () => {
     const base = solicitacao([nivelDe(1, ['bia']), nivelDe(2, ['bia'])], NO_N2_POR_ANA);
     const codigo = (dados: Partial<SolicitacaoEmDecisao>): string =>
       recusaDe(() => motor.aprovar({ ...base, ...dados }, ana))[1];
-    expect(codigo({ criadorId: 'ana', editorSensivelId: 'ana' })).toBe('aprovador_e_criador');
-    expect(codigo({ editorSensivelId: 'ana' })).toBe('aprovador_e_editor');
+    expect(codigo({ criadorId: 'ana', editoresSensiveisIds: ['ana'] })).toBe('aprovador_e_criador');
+    expect(codigo({ editoresSensiveisIds: ['ana'] })).toBe('aprovador_e_editor');
     expect(codigo({})).toBe('aprovador_fora_do_nivel');
     expect(codigo({ niveis: solicitacao(DOIS_NIVEIS_COM_AS_DUAS).niveis })).toBe('aprovador_ja_decidiu');
   });
 
   it('C28: Ana, que não editou, aprova normalmente', () => {
-    const pedido = solicitacao([nivelDe(1, ANA_E_BIA)], { editorSensivelId: 'bia' });
+    const pedido = solicitacao([nivelDe(1, ANA_E_BIA)], { editoresSensiveisIds: ['bia'] });
     expect(motor.aprovar(pedido, ana).acao).toBe('aprovar');
   });
 
   it('D60 c: a solicitação nova não herda decisões; quem aprovou a antiga aprova de novo', () => {
     const antiga = solicitacao(DOIS_NIVEIS_COM_AS_DUAS, NO_N2_POR_ANA);
-    const nova = { ...antiga, nivelAtual: 1, decisoes: [], editorSensivelId: 'bia' };
+    const nova = { ...antiga, nivelAtual: 1, decisoes: [], editoresSensiveisIds: ['bia'] };
     expect(motor.podeDecidir(antiga, ana)).toBe(false);
     expect(motor.aprovar(nova, ana)).toMatchObject({ acao: 'avancar_nivel', nivelDecidido: 1 });
     expect(motor.podeDecidir(nova, bia)).toBe(false);
@@ -217,19 +229,19 @@ describe('podeDecidir concorda com aprovar e rejeitar', () => {
     }
   };
   const pessoas = [ana, bia, caio, davi];
-  const editores = [null, 'ana', 'bia'];
+  const editores = [[], ['ana'], ['bia'], ['ana', 'bia']];
   const andamentos: Partial<SolicitacaoEmDecisao>[] = [{}, { decisoes: [aprovou('ana')] }, NO_N2_POR_ANA];
-  const comEditor = editores.flatMap((editorSensivelId) =>
-    andamentos.map((andamento) => ({ ...andamento, editorSensivelId })),
+  const comEditor = editores.flatMap((editoresSensiveisIds) =>
+    andamentos.map((andamento) => ({ ...andamento, editoresSensiveisIds })),
   );
   const combinacoes = STATUS_DA_SOLICITACAO.flatMap((status) =>
     comEditor.map((dados) => solicitacao([nivelDe(1, ANA_E_BIA), nivelDoPapel(2)], { ...dados, status })),
   );
 
   it.each(pessoas.map((aprovador) => [aprovador.usuarioId, aprovador] as const))(
-    '%s em 54 situações',
+    '%s em 72 situações',
     (_nome, aprovador) => {
-      expect(combinacoes).toHaveLength(54);
+      expect(combinacoes).toHaveLength(72);
       for (const pedido of combinacoes) {
         const pode = motor.podeDecidir(pedido, aprovador);
         expect(recusou(() => motor.aprovar(pedido, aprovador))).toBe(!pode);

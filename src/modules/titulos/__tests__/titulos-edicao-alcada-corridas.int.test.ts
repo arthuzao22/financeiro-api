@@ -182,7 +182,7 @@ describe('Edição × decisão (RN-08, RN-10)', () => {
     );
 
     expect(recusaDe(resposta)).toMatchObject({ status: 409, codigo: 'estado_alterado' });
-    expect(await fotografar(t.id)).toMatchObject({ status: 'aberto', aprovadoEm: T1, editor: null });
+    expect(await fotografar(t.id)).toMatchObject({ status: 'aberto', aprovadoEm: T1, editores: [] });
     expect(await statusDas(t.id)).toEqual(['aprovada']);
   });
 
