@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { EnfileiradorEmMemoria } from '../../../infra/jobs/__tests__/enfileirador-em-memoria.js';
+import { ErroPermanenteDoEvento } from '../../../infra/outbox/erro-permanente-do-evento.js';
 import type { EventoDoOutbox } from '../../../infra/outbox/evento-do-outbox.js';
 import { EnfileirarEmail } from '../eventos/enfileirar-email.destino.js';
 
@@ -43,9 +44,11 @@ describe('EnfileirarEmail (destino do outbox: só enfileira auth.enviar-email)',
     ['vazio', {}],
     ['usuarioId inválido', { usuarioId: 'nao-e-uuid' }],
     ['nulo', null],
-  ])('payload %s lança erro e não enfileira (o outbox conta a tentativa)', async (_caso, payload) => {
+  ])('payload %s é erro permanente e não enfileira', async (_caso, payload) => {
     const fila = new EnfileiradorEmMemoria();
-    await expect(new EnfileirarEmail('redefinicao', fila).entregar(evento(payload))).rejects.toThrow();
+    await expect(new EnfileirarEmail('redefinicao', fila).entregar(evento(payload))).rejects.toThrow(
+      ErroPermanenteDoEvento,
+    );
     expect(fila.pedidos).toEqual([]);
   });
 

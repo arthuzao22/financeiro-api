@@ -1,12 +1,9 @@
 import type { Banco, Tx } from '../../../infra/db/banco.js';
 import type { Logger } from '../../../infra/logger.js';
 import type { DestinoDeEventos, EventoDoOutbox } from '../../../infra/outbox/evento-do-outbox.js';
+import { lerPayload } from '../../../infra/outbox/ler-payload.js';
 import type { Aviso, NotificacoesService } from '../services/notificacoes.service.js';
-import {
-  CAMPO_DE_DEDUPLICACAO,
-  EmpresaDaNotificacaoDivergente,
-  PayloadDeNotificacao,
-} from './eventos-de-notificacoes.js';
+import { EmpresaDaNotificacaoDivergente, PayloadDeNotificacao } from './eventos-de-notificacoes.js';
 
 export interface DependenciasDaGravacao {
   readonly banco: Banco;
@@ -26,7 +23,7 @@ interface Pedido {
  * Destino do outbox para `notificacao.criar` (S2.8): grava, em `comSistema`, uma notificação por
  * usuário com vínculo `ativo` na empresa do evento.
  * - A empresa é sempre a do evento (a política de INSERT do outbox só aceita a empresa do contexto
- *   de quem publicou); `organizacaoId` diferente no payload é erro (o evento volta e desiste).
+ *   de quem publicou); `organizacaoId` diferente no payload é erro permanente (o evento sai da fila).
  * - Evento sem empresa é descartado com log, sem nova tentativa: aviso sem empresa só sai pelo
  *   worker (`avisarSemEmpresa`), nunca por evento.
  * - Usuário sem vínculo ativo é descartado com log (só a contagem e os ids); o lote não falha.
@@ -44,7 +41,7 @@ export class GravarNotificacao implements DestinoDeEventos {
 
   /** null: evento sem empresa (descartado com log). */
   private pedidoDo(evento: EventoDoOutbox): Pedido | null {
-    const payload = PayloadDeNotificacao.parse(evento.payload);
+    const payload = lerPayload(PayloadDeNotificacao, evento);
     const eventoId = evento.id.toString();
     const { organizacaoId } = evento;
     if (organizacaoId === null) {
@@ -55,10 +52,8 @@ export class GravarNotificacao implements DestinoDeEventos {
       throw new EmpresaDaNotificacaoDivergente();
     }
     const chave = payload.chaveDeDeduplicacao ?? `outbox:${eventoId}`;
-    const { tipo, titulo, corpo } = payload;
-    const dados = { ...payload.dados, [CAMPO_DE_DEDUPLICACAO]: chave };
-    const aviso = { tipo, titulo, corpo, dados, chave: CAMPO_DE_DEDUPLICACAO };
-    return { eventoId, organizacaoId, usuarioIds: payload.usuarioIds, aviso };
+    const { tipo, titulo, corpo, dados, usuarioIds } = payload;
+    return { eventoId, organizacaoId, usuarioIds, aviso: { tipo, titulo, corpo, dados, chave } };
   }
 
   private async gravar(tx: Tx, pedido: Pedido): Promise<void> {

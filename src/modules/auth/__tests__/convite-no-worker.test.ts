@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { EnviadorDeEmailEmMemoria } from '../../../infra/email/__tests__/enviador-de-email-em-memoria.js';
 import type { Email } from '../../../infra/email/enviador-de-email.js';
 import { EnfileiradorEmMemoria } from '../../../infra/jobs/__tests__/enfileirador-em-memoria.js';
+import { ErroPermanenteDoEvento } from '../../../infra/outbox/erro-permanente-do-evento.js';
 import type { EventoDoOutbox } from '../../../infra/outbox/evento-do-outbox.js';
 import { EnfileirarConvite } from '../eventos/enfileirar-convite.destino.js';
 import {
@@ -102,9 +103,11 @@ describe('EnfileirarConvite (destino do outbox)', () => {
     ['sem organizacaoId', { usuarioId: USUARIO }],
     ['sem usuarioId', { organizacaoId: EMPRESA }],
     ['nulo', null],
-  ])('payload %s → erro, nada enfileirado', async (_caso, payload) => {
+  ])('payload %s → erro permanente, nada enfileirado', async (_caso, payload) => {
     const fila = new EnfileiradorEmMemoria();
-    await expect(new EnfileirarConvite(fila).entregar(evento(payload))).rejects.toThrow();
+    await expect(new EnfileirarConvite(fila).entregar(evento(payload))).rejects.toThrow(
+      ErroPermanenteDoEvento,
+    );
     expect(fila.pedidos).toEqual([]);
   });
 });

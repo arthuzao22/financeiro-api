@@ -10,7 +10,8 @@ export interface EventoDoOutbox {
 
 /**
  * Para onde o worker entrega cada evento (tempo real, notificações, e-mail...). Lançar erro
- * conta uma tentativa; o evento volta no próximo lote até o limite de tentativas.
+ * conta uma tentativa; o evento volta no próximo lote até o limite de tentativas. Com
+ * `ErroPermanenteDoEvento`, sai da fila na hora. O payload se lê com `lerPayload`.
  */
 export interface DestinoDeEventos {
   /**

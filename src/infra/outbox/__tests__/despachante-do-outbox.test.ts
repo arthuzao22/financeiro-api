@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
 import { ErroRegra } from '../../../shared/errors/index.js';
 import { BancoSemConexao } from '../../db/__tests__/banco-sem-conexao.js';
 import { criarLogger } from '../../logger.js';
 import { RastreadorEmMemoria } from '../../observabilidade/__tests__/rastreador-em-memoria.js';
 import { DespachanteDoOutbox } from '../despachante-do-outbox.js';
+import { ErroPermanenteDoEvento } from '../erro-permanente-do-evento.js';
 import type { DestinoDeEventos, EventoDoOutbox } from '../evento-do-outbox.js';
 import { MAXIMO_DE_TENTATIVAS } from '../outbox.repository.js';
 import { OutboxEmMemoria } from './outbox-em-memoria.js';
@@ -133,6 +135,42 @@ describe('DespachanteDoOutbox.publicarLote (unidade)', () => {
     await expect(despachante.publicarLote()).resolves.toEqual({ entregues: 0, falhas: 0 });
     expect(outbox.linha(quebra.id)).toMatchObject({ processado: false, tentativas: MAXIMO_DE_TENTATIVAS });
     expect(rastreador.alertas).toHaveLength(1);
+  });
+
+  it('erro permanente: sai na 1ª falha, com um alerta só, e o resto do lote segue', async () => {
+    const erro = new ErroPermanenteDoEvento('PayloadInvalido', 'payload inválido');
+    const { despachante, outbox, rastreador } = montar(destinoQueFalha(falhaCom(erro)));
+    const antes = outbox.adicionar('ok.criado');
+    const quebra = outbox.adicionar('quebra.criado');
+    const depois = outbox.adicionar('ok.criado');
+
+    await expect(despachante.publicarLote()).resolves.toEqual({ entregues: 2, falhas: 1 });
+    await expect(despachante.publicarLote()).resolves.toEqual({ entregues: 0, falhas: 0 });
+
+    const ultimoErro = 'permanente:PayloadInvalido';
+    expect(outbox.linha(quebra.id)).toMatchObject({
+      processado: false,
+      tentativas: MAXIMO_DE_TENTATIVAS,
+      ultimoErro,
+    });
+    expect([antes, depois].map(({ id }) => outbox.linha(id)?.processado)).toEqual([true, true]);
+    expect(rastreador.alertas).toEqual([
+      {
+        mensagem: 'evento do outbox desistido',
+        contexto: { eventoId: quebra.id.toString(), tipo: 'quebra.criado', codigo: ultimoErro },
+      },
+    ]);
+  });
+
+  it('ZodError que não veio do payload é transitório: volta no próximo lote', async () => {
+    const { error } = z.string().safeParse(1);
+    const { despachante, outbox, rastreador } = montar(destinoQueFalha(falhaCom(error)));
+    const quebra = outbox.adicionar('quebra.criado');
+
+    await despachante.publicarLote();
+
+    expect(outbox.linha(quebra.id)).toMatchObject({ tentativas: 1, ultimoErro: 'ZodError' });
+    expect(rastreador.alertas).toEqual([]);
   });
 
   it('desistência de erro sem código alerta com codigo null', async () => {

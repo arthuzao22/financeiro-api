@@ -52,7 +52,7 @@ export class NotificarPlataformaCadastro implements TarefaDaFila {
       titulo: 'Novo cadastro aguardando aprovação',
       corpo: `${nome.slice(0, TAMANHO_MAXIMO_NOME)} confirmou o e-mail e aguarda a análise da Zanart.`,
       dados: { organizacaoId: confirmado.organizacaoId, usuarioId: confirmado.usuarioId },
-      chave: 'organizacaoId',
+      chave: confirmado.organizacaoId,
     });
   }
 }

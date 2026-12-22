@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ErroPermanenteDoEvento } from '../../../infra/outbox/erro-permanente-do-evento.js';
 
 /**
  * Evento do outbox que pede a gravação de uma notificação (S2.8; primeiros usos na S5). O módulo
@@ -12,8 +13,8 @@ export const EVENTO_NOTIFICAR = 'notificacao.criar';
 export const AGREGADO_DA_NOTIFICACAO = 'notificacao';
 
 /**
- * Campo de `dados` que guarda a chave de deduplicação. É do sistema: o payload não o manda em
- * `dados` e o DTO não o mostra.
+ * Campo de `dados` que guarda a chave de deduplicação (a coluna gerada `deduplicacao` sai dele). É do
+ * sistema: o payload não o manda em `dados` e o DTO não o mostra.
  */
 export const CAMPO_DE_DEDUPLICACAO = 'deduplicacao';
 
@@ -58,9 +59,11 @@ export const PayloadDeNotificacao = z
 export type PayloadDeNotificacao = z.input<typeof PayloadDeNotificacao>;
 
 /** O payload de `notificacao.criar` pede a notificação numa empresa diferente da do evento: nunca é entregue. */
-export class EmpresaDaNotificacaoDivergente extends Error {
+export class EmpresaDaNotificacaoDivergente extends ErroPermanenteDoEvento {
   constructor() {
-    super('notificacao.criar: organizacaoId do payload diferente da empresa do evento');
-    this.name = 'EmpresaDaNotificacaoDivergente';
+    super(
+      'EmpresaDaNotificacaoDivergente',
+      'notificacao.criar: organizacaoId do payload diferente da empresa do evento',
+    );
   }
 }

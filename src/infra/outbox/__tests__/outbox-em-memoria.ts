@@ -45,6 +45,12 @@ export class OutboxEmMemoria implements Pick<OutboxRepository, keyof OutboxRepos
     await Promise.resolve();
   }
 
+  async desistir(_tx: Tx, id: bigint, erro: string): Promise<void> {
+    const linha = this.linha(id);
+    if (linha !== undefined) Object.assign(linha, { tentativas: MAXIMO_DE_TENTATIVAS, ultimoErro: erro });
+    await Promise.resolve();
+  }
+
   async registrarFalha(_tx: Tx, id: bigint, erro: string): Promise<{ desistido: boolean }> {
     const linha = this.linha(id);
     if (linha === undefined) return { desistido: false };

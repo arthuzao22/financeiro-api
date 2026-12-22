@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { EnviadorDeEmailEmMemoria } from '../../../infra/email/__tests__/enviador-de-email-em-memoria.js';
 import { EnfileiradorEmMemoria } from '../../../infra/jobs/__tests__/enfileirador-em-memoria.js';
+import { ErroPermanenteDoEvento } from '../../../infra/outbox/erro-permanente-do-evento.js';
 import type { EventoDoOutbox } from '../../../infra/outbox/evento-do-outbox.js';
 import { cartas } from '../../equipe/__tests__/cenario-de-equipe.js';
 import { EnfileirarEmailPorEndereco } from '../../auth/eventos/enfileirar-email-por-endereco.destino.js';
@@ -83,6 +84,15 @@ describe('Filas do autocadastro (S2.5)', () => {
         chaveUnica: 'outbox:7',
       },
     ]);
+  });
+
+  it('payload inválido: erro permanente nos dois destinos, sem enfileirar', async () => {
+    const fila = new EnfileiradorEmMemoria();
+    const porEndereco = new EnfileirarEmailPorEndereco('cadastro_documento_existente', fila);
+    const deCadastro = new EnfileirarNotificacaoDeCadastro(fila);
+    await expect(porEndereco.entregar(evento({ email: 'x' }))).rejects.toThrow(ErroPermanenteDoEvento);
+    await expect(deCadastro.entregar(evento({}))).rejects.toThrow(ErroPermanenteDoEvento);
+    expect(fila.pedidos).toEqual([]);
   });
 
   it('o job por endereço envia a carta do tipo e recusa dados fora do formato', async () => {

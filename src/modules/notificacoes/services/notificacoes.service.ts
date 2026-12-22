@@ -2,6 +2,7 @@ import type { Banco, Tx } from '../../../infra/db/banco.js';
 import { novoUuidV7 } from '../../../infra/ids/uuid-v7.js';
 import { ErroNaoEncontrado } from '../../../shared/errors/index.js';
 import { Cursor, type Pagina } from '../../../shared/http/cursor.js';
+import { CAMPO_DE_DEDUPLICACAO } from '../eventos/eventos-de-notificacoes.js';
 import type { NotificacaoDto, NotificacaoMapper } from '../mappers/notificacao.mapper.js';
 import type {
   EscopoDoUsuario,
@@ -23,17 +24,13 @@ export interface Aviso {
   readonly titulo: string;
   readonly corpo: string | null;
   readonly dados: Readonly<Record<string, string>>;
-  /**
-   * Campo de `dados` que identifica o aviso: se já houver um do mesmo tipo e empresa com ele,
-   * não grava de novo. Ausente (ou o campo sem valor): grava sempre.
-   */
-  readonly chave?: string;
+  /** Identifica o aviso (vai em `dados.deduplicacao`): com um do mesmo tipo, empresa e chave, não grava. */
+  readonly chave: string;
 }
 
 /** O mesmo aviso para vários usuários, sem empresa (S2.5: admins da plataforma). */
 export interface AvisoSemEmpresa extends Aviso {
   readonly usuarioIds: readonly string[];
-  readonly chave: string;
 }
 
 export interface DependenciasNotificacoes {
@@ -53,16 +50,13 @@ export class NotificacoesService {
 
   /**
    * Uma linha por usuário (sem repetir); devolve quantas gravou (0 se o aviso já existia). O
-   * `existe` + `criar` roda sob trava de transação da chave (empresa, tipo, campo, valor): sem
+   * `existe` + `criar` roda sob trava de transação da chave (empresa, tipo, valor): sem
    * corrida entre duas entregas do mesmo evento.
    */
   async notificar(tx: Tx, destino: DestinoDoAviso, aviso: Aviso): Promise<number> {
-    const valor = aviso.chave === undefined ? undefined : aviso.dados[aviso.chave];
-    if (aviso.chave !== undefined && valor !== undefined) {
-      const consulta = { organizacaoId: destino.organizacaoId, tipo: aviso.tipo, campo: aviso.chave, valor };
-      await this.deps.notificacoes.travar(tx, consulta);
-      if (await this.deps.notificacoes.existe(tx, consulta)) return 0;
-    }
+    const chave = { organizacaoId: destino.organizacaoId, tipo: aviso.tipo, valor: aviso.chave };
+    await this.deps.notificacoes.travar(tx, chave);
+    if (await this.deps.notificacoes.existe(tx, chave)) return 0;
     return this.deps.notificacoes.criar(tx, this.linhas(destino, aviso));
   }
 
@@ -130,7 +124,8 @@ export class NotificacoesService {
   }
 
   private linhas(destino: DestinoDoAviso, aviso: Aviso): NovaNotificacao[] {
-    const { tipo, titulo, corpo, dados } = aviso;
+    const { tipo, titulo, corpo } = aviso;
+    const dados = { ...aviso.dados, [CAMPO_DE_DEDUPLICACAO]: aviso.chave };
     return [...new Set(destino.usuarioIds)].map((usuarioId) => ({
       id: novoUuidV7(),
       organizacaoId: destino.organizacaoId,

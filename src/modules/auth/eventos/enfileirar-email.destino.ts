@@ -1,5 +1,6 @@
 import type { EnfileiradorDeJobs } from '../../../infra/jobs/tarefa-da-fila.js';
 import type { DestinoDeEventos, EventoDoOutbox } from '../../../infra/outbox/evento-do-outbox.js';
+import { lerPayload } from '../../../infra/outbox/ler-payload.js';
 import { FILA_DE_EMAIL_DE_AUTH, PayloadDeUsuario, type TipoDeEmailDeAuth } from './eventos-de-auth.js';
 
 /**
@@ -14,7 +15,7 @@ export class EnfileirarEmail implements DestinoDeEventos {
   ) {}
 
   async entregar(evento: EventoDoOutbox): Promise<void> {
-    const { usuarioId } = PayloadDeUsuario.parse(evento.payload);
+    const { usuarioId } = lerPayload(PayloadDeUsuario, evento);
     await this.fila.enfileirar({
       fila: FILA_DE_EMAIL_DE_AUTH,
       dados: { tipo: this.tipo, usuarioId },

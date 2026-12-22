@@ -53,6 +53,14 @@ export class OutboxRepository {
     await tx.eventoOutbox.updateMany({ where: { id: { in: [...ids] } }, data: { processadoEm: new Date() } });
   }
 
+  /** Tira da fila já na 1ª falha (`ErroPermanenteDoEvento`); `erro` já resumido, sem mensagem. */
+  async desistir(tx: Tx, id: bigint, erro: string): Promise<void> {
+    await tx.$executeRaw`
+      update eventos_outbox
+         set tentativas = ${MAXIMO_DE_TENTATIVAS}::int, ultimo_erro = ${erro}
+       where id = ${id}`;
+  }
+
   /** `erro` já resumido (nome e código, sem mensagem). Devolve se o evento chegou ao máximo. */
   async registrarFalha(tx: Tx, id: bigint, erro: string): Promise<{ desistido: boolean }> {
     const linhas = await tx.$queryRaw<unknown[]>`

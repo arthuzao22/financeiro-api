@@ -126,6 +126,26 @@ describe('OutboxRepository.marcarProcessados', () => {
   });
 });
 
+describe('OutboxRepository.desistir (S5.6a)', () => {
+  it('leva ao máximo de tentativas com o motivo; o evento sai do lote', async () => {
+    const id = await eventoPendente();
+    await banco.comSistema(async (tx) => repositorio.desistir(tx, id, 'permanente:PayloadInvalido'));
+    expect(await estado(id)).toEqual({
+      processado: false,
+      tentativas: MAXIMO_DE_TENTATIVAS,
+      ultimo_erro: 'permanente:PayloadInvalido',
+    });
+    expect(await idsDoLote()).not.toContain(id);
+  });
+
+  it('sob comTenant não altera (RLS)', async () => {
+    const id = await eventoPendente();
+    const ator = { organizacaoId: randomUUID(), usuarioId: randomUUID() };
+    await banco.comTenant(ator, async (tx) => repositorio.desistir(tx, id, 'x'));
+    expect(await estado(id)).toMatchObject({ tentativas: 0, ultimo_erro: null });
+  });
+});
+
 describe('OutboxRepository.registrarFalha', () => {
   it(`soma tentativas e guarda ultimo_erro; desistido só na ${String(MAXIMO_DE_TENTATIVAS)}ª, e aí sai do lote`, async () => {
     const id = await eventoPendente();

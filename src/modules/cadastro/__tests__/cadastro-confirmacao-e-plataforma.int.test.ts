@@ -7,6 +7,7 @@ import request, { type Response } from 'supertest';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { novoUuidV7 } from '../../../infra/ids/uuid-v7.js';
 import {
+  banco,
   encerrarTudo,
   erroDe,
   MeResposta,
@@ -268,6 +269,17 @@ describe('Notificação de cadastro confirmado (S2.5)', () => {
     await worker.notificar.executar(dados);
     expect(await porAdmin(cadastro.organizacaoId, ativos)).toEqual([1, 1]);
     expect(await porAdmin(cadastro.organizacaoId, [inativo])).toEqual([0]);
+  });
+
+  it('grava a empresa cadastrada como chave de deduplicação, sem prefixo, e mantém organizacaoId', async () => {
+    const { ativos } = await admins();
+    const { cadastro } = await cadastroConfirmado();
+    const dados = { organizacaoId: cadastro.organizacaoId, usuarioId: cadastro.usuarioId };
+    await worker.notificar.executar(dados);
+    const gravada = await banco.comSistema(async (tx) =>
+      tx.notificacao.findFirst({ where: { usuarioId: { in: [...ativos] } }, select: { dados: true } }),
+    );
+    expect(gravada?.dados).toEqual({ ...dados, deduplicacao: cadastro.organizacaoId });
   });
 
   it('duas entregas simultâneas do mesmo evento não duplicam', async () => {

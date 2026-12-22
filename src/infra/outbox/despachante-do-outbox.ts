@@ -2,6 +2,7 @@ import type { Banco, Tx } from '../db/banco.js';
 import type { Logger } from '../logger.js';
 import { assinaturaDoErro, resumoDoErro } from '../observabilidade/assinatura-do-erro.js';
 import type { RastreadorDeErros } from '../observabilidade/rastreador-de-erros.js';
+import { ErroPermanenteDoEvento } from './erro-permanente-do-evento.js';
 import type { DestinoDeEventos, EventoDoOutbox } from './evento-do-outbox.js';
 import type { OutboxRepository } from './outbox.repository.js';
 
@@ -9,6 +10,8 @@ import type { OutboxRepository } from './outbox.repository.js';
 const TIMEOUT_DO_LOTE_MS = 15_000;
 /** Tamanho da coluna `ultimo_erro` que interessa: nome e código do erro. */
 const LIMITE_DO_ULTIMO_ERRO = 300;
+/** Em `ultimo_erro`, distingue o que saiu na 1ª falha do que esgotou as tentativas. */
+const PERMANENTE = 'permanente:';
 
 export interface DependenciasDoDespachante {
   readonly banco: Banco;
@@ -48,12 +51,23 @@ export class DespachanteDoOutbox {
     return banco.comSistema(publicar, { timeoutMs: TIMEOUT_DO_LOTE_MS });
   }
 
-  /** No limite de tentativas o evento sai da fila: alguém precisa olhar o `ultimo_erro`. */
+  /**
+   * No limite de tentativas, ou na 1ª falha se o erro é permanente, o evento sai da fila: alguém precisa
+   * olhar o `ultimo_erro`.
+   */
   private async falhou(tx: Tx, evento: EventoDoOutbox, erro: unknown): Promise<void> {
+    if (erro instanceof ErroPermanenteDoEvento) {
+      const motivo = `${PERMANENTE}${erro.name}`.slice(0, LIMITE_DO_ULTIMO_ERRO);
+      await this.deps.outbox.desistir(tx, evento.id, motivo);
+      this.alertar(evento, motivo);
+      return;
+    }
     const resumo = resumoDoErro(erro, LIMITE_DO_ULTIMO_ERRO);
     const { desistido } = await this.deps.outbox.registrarFalha(tx, evento.id, resumo);
-    if (!desistido) return;
-    const { codigo } = assinaturaDoErro(erro);
+    if (desistido) this.alertar(evento, assinaturaDoErro(erro).codigo);
+  }
+
+  private alertar(evento: EventoDoOutbox, codigo: string | null): void {
     this.deps.rastreador.alertar('evento do outbox desistido', {
       eventoId: evento.id.toString(),
       tipo: evento.tipo,

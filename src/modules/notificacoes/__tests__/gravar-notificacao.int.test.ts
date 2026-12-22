@@ -4,6 +4,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { montarDestinoDeNotificacoes } from '../../../composicao/notificacoes.js';
 import { novoUuidV7 } from '../../../infra/ids/uuid-v7.js';
 import { criarLogger } from '../../../infra/logger.js';
+import { ErroPermanenteDoEvento } from '../../../infra/outbox/erro-permanente-do-evento.js';
 import type { EventoDoOutbox } from '../../../infra/outbox/evento-do-outbox.js';
 import {
   banco,
@@ -100,7 +101,19 @@ describe('S2.8 · destino do outbox notificacao.criar', () => {
     await destino.entregar(evento(empresa, payload));
     await destino.entregar(evento(empresa, payload));
 
-    expect(await gravadasPara(usuarioIds)).toHaveLength(1);
+    const gravadas = await gravadasPara(usuarioIds);
+    expect(gravadas.map((linha) => linha.dados)).toEqual([{ deduplicacao: 'titulo:1:nivel:1' }]);
+
+    await destino.entregar(evento(empresa, { ...payload, tipo: 'outro_aviso' }));
+    expect(await gravadasPara(usuarioIds)).toHaveLength(2);
+  });
+
+  it('a mesma chave em outra empresa é outro aviso', async () => {
+    const [a, b] = [await membros(1), await membros(1)];
+    const comum = { tipo: 'aviso', titulo: 'Igual', chaveDeDeduplicacao: novoUuidV7() };
+    await destino.entregar(evento(a.empresa, { ...comum, usuarioIds: a.usuarioIds }));
+    await destino.entregar(evento(b.empresa, { ...comum, usuarioIds: b.usuarioIds }));
+    expect(await gravadasPara([...a.usuarioIds, ...b.usuarioIds])).toHaveLength(2);
   });
 
   it('sem chave, o mesmo evento entregue duas vezes grava uma vez; outro evento grava', async () => {
@@ -135,7 +148,9 @@ describe('S2.8 · destino do outbox notificacao.criar', () => {
     const outra = await criarEmpresa();
     const payload = { organizacaoId: outra, usuarioIds, tipo: 'aviso', titulo: 'Errado' };
 
-    await expect(destino.entregar(evento(empresa, payload))).rejects.toThrow(/empresa do evento/);
+    const entrega = destino.entregar(evento(empresa, payload));
+    await expect(entrega).rejects.toThrow(ErroPermanenteDoEvento);
+    await expect(entrega).rejects.toMatchObject({ name: 'EmpresaDaNotificacaoDivergente' });
     expect(await gravadasPara(usuarioIds)).toEqual([]);
   });
 
@@ -152,7 +167,7 @@ describe('S2.8 · destino do outbox notificacao.criar', () => {
     const { empresa, usuarioIds } = await membros(1);
     const payload = { usuarioIds, tipo: 'aviso', titulo: 'x', dados: { deduplicacao: 'y' } };
 
-    await expect(destino.entregar(evento(empresa, payload))).rejects.toThrow();
+    await expect(destino.entregar(evento(empresa, payload))).rejects.toThrow(ErroPermanenteDoEvento);
     expect(await gravadasPara(usuarioIds)).toEqual([]);
   });
 });

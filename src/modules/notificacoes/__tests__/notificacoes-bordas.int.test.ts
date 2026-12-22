@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { montarDestinoDeNotificacoes } from '../../../composicao/notificacoes.js';
 import { novoUuidV7 } from '../../../infra/ids/uuid-v7.js';
 import { criarLogger } from '../../../infra/logger.js';
+import { ErroPermanenteDoEvento } from '../../../infra/outbox/erro-permanente-do-evento.js';
 import type { EventoDoOutbox } from '../../../infra/outbox/evento-do-outbox.js';
 import {
   banco,
@@ -364,7 +365,7 @@ describe('S2.8 · consumidor notificacao.criar: lista de usuários', () => {
 
     await expect(
       destino.entregar(eventoDe(empresa, { usuarioIds: [], tipo: 'aviso', titulo: 'Vazio' })),
-    ).rejects.toThrow(/usuarioIds|too_small|>=1/i);
+    ).rejects.toThrow(ErroPermanenteDoEvento);
   });
 
   it('todos sem vínculo ativo: nada é gravado e a entrega não falha (o evento não volta)', async () => {

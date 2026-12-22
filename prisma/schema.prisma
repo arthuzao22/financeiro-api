@@ -424,12 +424,15 @@ model Notificacao {
   dados         Json                @default("{}")
   lidaEm        DateTime?           @map("lida_em") @db.Timestamptz(6)
   createdAt     DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  /// Coluna gerada pelo banco (`dados ->> 'deduplicacao'`): fora do Client, só se lê em SQL.
+  deduplicacao  String?             @default(dbgenerated("(dados ->> 'deduplicacao'::text)")) @ignore
   organizacao   Organizacao?        @relation(fields: [organizacaoId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "notificacoes_organizacao_fk")
   usuario       Usuario             @relation(fields: [usuarioId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "notificacoes_usuario_fk")
   vinculo       OrganizacaoUsuario? @relation(fields: [organizacaoId, usuarioId], references: [organizacaoId, usuarioId], onDelete: NoAction, onUpdate: NoAction, map: "notificacoes_vinculo_fk")
 
   @@index([usuarioId, createdAt(sort: Desc)], map: "notificacoes_usuario_ix")
   @@index([usuarioId, createdAt(sort: Desc)], map: "notificacoes_nao_lidas_ix", where: raw("(lida_em IS NULL)"))
+  @@index([organizacaoId, tipo, deduplicacao], map: "notificacoes_deduplicacao_ix", where: raw("(deduplicacao IS NOT NULL)"))
   @@map("notificacoes")
 }
 

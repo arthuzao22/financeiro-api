@@ -17,13 +17,12 @@ export interface NovaNotificacao {
 }
 
 /**
- * Procura uma notificação já gravada do tipo, na mesma empresa (ou sem empresa), pela chave
- * `dados.<campo> = valor` (contra repetição).
+ * Identifica um aviso já gravado: o tipo, a empresa (ou sem empresa) e o valor de `dados.deduplicacao`.
+ * A trava e a busca usam os mesmos três.
  */
 export interface ChaveDeNotificacao {
   readonly organizacaoId: string | null;
   readonly tipo: string;
-  readonly campo: string;
   readonly valor: string;
 }
 
@@ -72,6 +71,7 @@ const LinhaDaNotificacao = z.object({
 });
 
 const LinhasDaNotificacao = z.array(LinhaDaNotificacao);
+const LinhasDaExistencia = z.array(z.object({ existe: z.boolean() }));
 const LinhasContagem = z.array(z.object({ total: z.number().int() }));
 const LinhasUsuario = z.array(z.object({ usuario_id: z.uuid() }));
 
@@ -131,24 +131,27 @@ export class NotificacoesRepository {
   /**
    * Serializa, até o fim da transação, quem grava a mesma notificação (`pg_advisory_xact_lock`):
    * dois jobs do mesmo evento não passam juntos pelo `existe` + `criar`. A chave de 64 bits é o
-   * `hashtextextended` de `empresa|tipo|campo|valor` (colisão só faz esperar, nunca grava errado).
+   * `hashtextextended` de `empresa|tipo|valor` (colisão só faz esperar, nunca grava errado).
    */
   async travar(tx: Tx, chave: ChaveDeNotificacao): Promise<void> {
     const empresa = chave.organizacaoId ?? '-';
-    const texto = `notificacao|${empresa}|${chave.tipo}|${chave.campo}|${chave.valor}`;
+    const texto = `notificacao|${empresa}|${chave.tipo}|${chave.valor}`;
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${texto}, 0))`;
   }
 
-  /** Já existe notificação do tipo, na mesma empresa, com `dados.<campo> = valor`. */
-  async existe(tx: Tx, chave: ChaveDeNotificacao): Promise<boolean> {
-    const quantas = await tx.notificacao.count({
-      where: {
-        organizacaoId: chave.organizacaoId,
-        tipo: chave.tipo,
-        dados: { path: [chave.campo], equals: chave.valor },
-      },
-    });
-    return quantas > 0;
+  /**
+   * Já existe o aviso (`comSistema`), pela coluna gerada `deduplicacao`. Um ramo para cada caso da
+   * empresa: juntos num OR, ou com `IS NOT DISTINCT FROM`, o índice não seria usado.
+   */
+  async existe(tx: Tx, { organizacaoId, tipo, valor }: ChaveDeNotificacao): Promise<boolean> {
+    const daEmpresa =
+      organizacaoId === null
+        ? Prisma.sql`organizacao_id IS NULL`
+        : Prisma.sql`organizacao_id = ${organizacaoId}::uuid`;
+    const linhas = await tx.$queryRaw<unknown[]>`
+      SELECT EXISTS (SELECT 1 FROM notificacoes
+                      WHERE ${daEmpresa} AND tipo = ${tipo} AND deduplicacao = ${valor}) AS existe`;
+    return LinhasDaExistencia.parse(linhas).some((linha) => linha.existe);
   }
 
   /** Dos usuários dados, os que têm vínculo `ativo` com a empresa (leitura do worker, `comSistema`). */
