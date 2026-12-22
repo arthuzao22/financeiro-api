@@ -118,6 +118,8 @@ export interface AlteracaoDoTitulo {
   readonly campos: CamposEditadosDoTitulo;
   /** Σ das parcelas não canceladas (D54 d). */
   readonly valorTotal: Dinheiro;
+  /** Quem fez a edição sensível (o usuário da sessão), que também desfaz a aprovação; `null` = não sensível. */
+  readonly edicaoSensivelPor: string | null;
 }
 
 /** O título não cancelado que já usa uma linha digitável (S4.9, D59 b). */
@@ -290,15 +292,21 @@ export class TitulosRepository {
     return alteradas === 1;
   }
 
-  /** Grava os campos e o total, subindo a `versao`; `false` se a versão mudou desde a leitura. */
+  /**
+   * Grava os campos e o total, subindo a `versao`; `false` se a versão mudou desde a leitura. A edição
+   * sensível zera `aprovado_em` e guarda o editor no mesmo comando (RN-08, RN-10): separados, o banco
+   * recusa.
+   */
   async atualizar(tx: Tx, alteracao: AlteracaoDoTitulo): Promise<boolean> {
-    const { chave, campos: c } = alteracao;
+    const { chave, campos: c, edicaoSensivelPor } = alteracao;
     const alteradas = await tx.$executeRaw`
       UPDATE titulos
          SET pessoa_id = ${c.pessoaId}::uuid, descricao = ${c.descricao},
              documento_numero = ${c.documentoNumero}, linha_digitavel = ${c.linhaDigitavel},
              competencia = ${c.competencia.primeiroDia().paraTexto()}::date,
              valor_total = ${alteracao.valorTotal.paraDecimal()}::numeric,
+             aprovado_em = CASE WHEN ${edicaoSensivelPor}::uuid IS NULL THEN aprovado_em END,
+             edicao_sensivel_por = coalesce(${edicaoSensivelPor}::uuid, edicao_sensivel_por),
              versao = versao + 1, updated_at = now()
        WHERE organizacao_id = ${chave.organizacaoId}::uuid AND id = ${chave.id}::uuid
          AND versao = ${alteracao.versaoLida}`;

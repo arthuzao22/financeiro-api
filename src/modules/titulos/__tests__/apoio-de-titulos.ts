@@ -14,7 +14,11 @@ import {
   inserirConta,
   inserirPessoa,
 } from '../../../infra/db/__tests__/cenario-de-cadastros.js';
-import { inserirParcela, inserirTitulo } from '../../../infra/db/__tests__/cenario-de-titulos.js';
+import {
+  inserirParcela,
+  inserirTitulo,
+  levarTituloA,
+} from '../../../infra/db/__tests__/cenario-de-titulos.js';
 import { ConjuntoDeRegras } from '../../../shared/validators/conjunto-de-regras.js';
 import { SolicitacoesRepository } from '../../aprovacoes/repositories/solicitacoes.repository.js';
 import { SolicitacoesService } from '../../aprovacoes/services/solicitacoes.service.js';
@@ -92,7 +96,7 @@ export interface OpcoesDoExistente {
   readonly pessoaId?: string;
   readonly valor?: string;
   readonly vencimento?: string;
-  /** Nasce assim (o gatilho só aceita aberto ou aguardando_aprovacao). */
+  /** Estado final: em aprovação só depois de gravada a parcela (o banco protege o que está em aprovação). */
   readonly status?: 'aberto' | 'aguardando_aprovacao';
   readonly linhaDigitavel?: string | null;
   readonly descricao?: string;
@@ -116,7 +120,6 @@ export async function existente(ref: Referencias, opcoes: OpcoesDoExistente = {}
     criadoPor: ref.usuarioId,
     tipo: o.tipo,
     valorTotal: o.valor,
-    status: o.status,
     linhaDigitavel: o.linhaDigitavel,
     descricao: o.descricao,
   });
@@ -126,6 +129,7 @@ export async function existente(ref: Referencias, opcoes: OpcoesDoExistente = {}
     valor: o.valor,
     vencimento: o.vencimento,
   });
+  if (o.status !== 'aberto') await levarTituloA(tituloId, o.status);
   return { tituloId, parcelaId };
 }
 

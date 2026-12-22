@@ -532,6 +532,7 @@ describe('Parcelamento, rateio e encargos pela rota (RN-06, D52 b, i): DTO com a
       valorTotal: '100.00',
       versao: 1,
       confirmouDuplicidade: false,
+      alcada: 'modulo_desligado',
       parcelas: titulo.parcelas.map((p) => ({
         id: p.id,
         numero: p.numero,

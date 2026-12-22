@@ -75,7 +75,7 @@ export interface TituloDoCenario {
   readonly documentoNumero?: string | null;
   /** Primeiro dia do mês (a coluna é `date`). */
   readonly competencia?: string;
-  /** Estado final; aberto ou aguardando_aprovacao nascem assim, os outros por UPDATE. */
+  /** Estado final: nasce aberto, recebe parcelas e rateio e só então muda (como o banco exige). */
   readonly status?: 'aberto' | 'aguardando_aprovacao' | 'liquidado' | 'cancelado' | 'rejeitado';
   readonly parcelas: readonly ParcelaDoCenario[];
   readonly rateio?: readonly LinhaDoRateio[];
@@ -105,13 +105,12 @@ async function inserirCabecalho(e: EmpresaDeConsulta, t: TituloDoCenario, id: st
     documentoNumero: t.documentoNumero ?? null,
     competencia: t.competencia ?? '2027-03-01',
     valorTotal: somaDe(t.parcelas),
-    status: t.status === 'aguardando_aprovacao' ? 'aguardando_aprovacao' : 'aberto',
   });
 }
 
 async function levarAoEstado(id: string, status: TituloDoCenario['status']): Promise<void> {
   if (status === 'cancelado') return cancelarTitulo(id);
-  if (status === 'liquidado' || status === 'rejeitado') return levarTituloA(id, status);
+  if (status !== undefined && status !== 'aberto') return levarTituloA(id, status);
 }
 
 /** Cabeçalho, parcelas (1..n), rateio, baixas e, por fim, o estado do título. */

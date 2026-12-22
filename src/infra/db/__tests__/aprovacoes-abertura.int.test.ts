@@ -176,12 +176,14 @@ describe('o retrato é o da regra viva e ativa (A1, D60 b)', () => {
     await expect(criarComNiveis(p, niveis)).rejects.toMatchObject(RECUSA.retratoInvalido);
   });
 
-  // Bug aberto na 07b (retrato_da_regra_valido compara jsonb, 1.0 = 1): `fails` acusa a correção.
-  it.fails('A1: ordem escrita como 1.0 → recusada na abertura (não trava a decisão depois)', async () => {
-    const p = await pessoasDaAprovacao();
-    const niveis = JSON.stringify(p.regra.niveis).replace('"ordem":1', '"ordem":1.0');
-    await expect(criarComNiveis(p, niveis)).rejects.toMatchObject(RECUSA.retratoInvalido);
-  });
+  it.each(['1.0', '"1"', 'null'])(
+    'A1: ordem escrita como %s → recusada na abertura (não trava a decisão depois; 07c)',
+    async (ordem) => {
+      const p = await pessoasDaAprovacao();
+      const niveis = JSON.stringify(p.regra.niveis).replace('"ordem":1', `"ordem":${ordem}`);
+      await expect(criarComNiveis(p, niveis)).rejects.toMatchObject(RECUSA.retratoInvalido);
+    },
+  );
 
   it('A1: regra inativa não abre solicitação', async () => {
     const p = await pessoasDaAprovacao();

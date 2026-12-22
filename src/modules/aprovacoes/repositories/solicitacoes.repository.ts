@@ -1,6 +1,6 @@
 import { z } from 'zod';
+import type { DadoAuditado } from '../../../infra/auditoria/auditor.js';
 import type { Tx } from '../../../infra/db/banco.js';
-import type { RetratoDaSolicitacao } from '../services/retrato-da-solicitacao.js';
 
 /** O título dono da solicitação, na empresa ativa. */
 export interface TituloDaSolicitacao {
@@ -16,6 +16,9 @@ export interface SolicitacaoTravada {
 
 /** Por que a solicitação abre (`solicitacoes_aprovacao_motivo_ck`); o banco confere com o histórico. */
 export type MotivoDaAbertura = 'criacao' | 'alteracao' | 'reenvio' | 'reaplicacao';
+
+/** O `regra_snapshot` (jsonb). */
+export type RetratoDaSolicitacao = Readonly<Record<string, DadoAuditado>>;
 
 export interface NovaSolicitacao extends TituloDaSolicitacao {
   readonly id: string;

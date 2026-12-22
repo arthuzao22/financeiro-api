@@ -167,6 +167,10 @@ const recusado = (message: string): object => ({ code: '42501', message });
 const invalido = (message: string): object => ({ code: '23514', message });
 const deFora = (message: string): object => ({ code: '23503', message });
 
+/** 07c (S5.4b, RN-10): título aprovado ou com solicitação pendente não muda sem reiniciar a aprovação. */
+export const semReiniciar = (tabela: 'titulos' | 'parcelas' | 'titulo_rateios'): object =>
+  recusado(`${tabela}: edição sensível exige reiniciar a aprovação`);
+
 export const RECUSA = {
   naoPendente: recusado('aprovacao_decisoes: a solicitação não está pendente'),
   criador: recusado('aprovacao_decisoes: quem criou o título não decide'),

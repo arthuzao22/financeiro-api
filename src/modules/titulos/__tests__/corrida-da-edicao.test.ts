@@ -32,6 +32,7 @@ describe('gravandoSemCorrida (D54: a gravação da edição)', () => {
     ['RLS', 'new row violates row-level security policy for table "parcelas"'],
     ['GRANT', 'permission denied for table parcelas'],
     ['gatilho que não é corrida', 'parcelas: parcela nasce aberta e sem baixa'],
+    ['edição sensível sem reiniciar (defeito nosso)', 'titulos: edição sensível exige reiniciar a aprovação'],
     ['sem mensagem', undefined],
   ])('42501 de %s passa como veio (erro interno, não 409)', async (_nome, mensagem) => {
     const original = doAdapter('42501', mensagem);

@@ -486,10 +486,9 @@ async function parcelaDireta(
     pessoaId: dados.pessoaId ?? cena.ref.pessoaId,
     criadoPor: cena.ref.usuarioId,
     tipo: dados.tipo ?? 'pagar',
-    status: dados.status === 'aguardando_aprovacao' ? 'aguardando_aprovacao' : 'aberto',
   });
   const id = await inserirParcela({ organizacaoId, tituloId, vencimento: '2027-03-15' });
-  if (dados.status === 'rejeitado') await levarTituloA(tituloId, 'rejeitado');
+  if (dados.status !== undefined) await levarTituloA(tituloId, dados.status);
   return { tituloId, id };
 }
 

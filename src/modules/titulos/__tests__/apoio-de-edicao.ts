@@ -120,7 +120,8 @@ const soma = (valores: readonly string[]): number =>
 
 export const ativas = (t: Titulo): Parcela[] => t.parcelas.filter((p) => p.status !== 'cancelada');
 
-function conferirInvariantes(t: Titulo): void {
+/** Total = Σ ativas = Σ rateio; ativas numeradas 1..n pelo vencimento. */
+export function conferirInvariantes(t: Titulo): void {
   const vivas = ativas(t);
   expect(soma(vivas.map((p) => p.valor))).toBe(centavos(t.valorTotal));
   expect(soma(t.rateio.linhas.map((linha) => linha.valor))).toBe(centavos(t.valorTotal));

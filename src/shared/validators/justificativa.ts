@@ -1,4 +1,4 @@
-import { ErroRegra } from '../errors/index.js';
+import { ErroRegra, type DetalhesErro } from '../errors/index.js';
 
 /**
  * Justificativa das operações críticas (RN-17; mínimo de RN-07b). Decisão do usuário em
@@ -20,11 +20,12 @@ const PROIBIDOS = /[\p{Cc}\p{Zl}\p{Zp}]/u;
  * menos de 10 caracteres (code points, depois de normalizar em NFC e tirar os invisíveis `\p{Cf}`)
  * recusa com 422 `justificativa_obrigatoria` (é regra, não formato: o teto de 500 e os caracteres
  * de controle já foram conferidos pelo `JustificativaSchema`, 400). O service chama antes de gravar.
+ * `detalhes` acompanha o `minimo` no 422 (ex.: os campos que a tornaram obrigatória).
  */
-export function exigirJustificativa(texto: string | undefined): string {
+export function exigirJustificativa(texto: string | undefined, detalhes: DetalhesErro = {}): string {
   const aparado = apararJustificativa(texto);
   if (contarCaracteres(aparado) < TAMANHO_MINIMO_JUSTIFICATIVA) {
-    throw new ErroRegra('justificativa_obrigatoria', { minimo: TAMANHO_MINIMO_JUSTIFICATIVA });
+    throw new ErroRegra('justificativa_obrigatoria', { minimo: TAMANHO_MINIMO_JUSTIFICATIVA, ...detalhes });
   }
   return aparado;
 }

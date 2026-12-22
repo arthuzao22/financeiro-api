@@ -7,7 +7,12 @@ import { SelecaoDeRegra } from '../../../domain/aprovacoes/selecao-de-regra.js';
 import { ModulosAtivos } from '../../../domain/permissoes/modulos-ativos.js';
 import { Dinheiro } from '../../../domain/valores/dinheiro.js';
 import type { RegraGravada } from '../repositories/regras-de-aprovacao.repository.js';
-import { AlcadaService, type ConsultaDaAlcada, type TituloNaAlcada } from '../services/alcada.service.js';
+import {
+  AlcadaService,
+  type ConsultaDaAlcada,
+  type SituacaoNaAlcada,
+  type TituloNaAlcada,
+} from '../services/alcada.service.js';
 import { txInerte } from './tx-inerte.js';
 
 const regra = (dados: Partial<RegraGravada> = {}): RegraGravada => ({
@@ -45,11 +50,14 @@ interface Montagem {
     titulo?: Partial<TituloNaAlcada>,
     dados?: Partial<ConsultaDaAlcada>,
   ) => Promise<string | null>;
+  /** Como a última consulta foi resolvida. */
+  readonly situacao: () => SituacaoNaAlcada | null;
 }
 
 /** O service com os repositórios falsos e a ordem em que foram chamados. */
 function montar({ regras = [regra()], modulos = ['aprovacoes'] }: Cenario = {}): Montagem {
   const chamadas: string[] = [];
+  let ultima: SituacaoNaAlcada | null = null;
   const anotar = async <T>(nome: string, valor: T): Promise<T> => {
     chamadas.push(nome);
     return Promise.resolve(valor);
@@ -78,27 +86,32 @@ function montar({ regras = [regra()], modulos = ['aprovacoes'] }: Cenario = {}):
       ...titulo,
     };
     const consulta = { organizacaoId: 'empresa', titulo: completo, emAprovacao: false, ...dados };
-    return (await service.regraPara(txInerte(), consulta))?.id ?? null;
+    const { situacao, regra: escolhida } = await service.regraPara(txInerte(), consulta);
+    ultima = situacao;
+    return escolhida?.id ?? null;
   };
-  return { service, chamadas, consultar };
+  return { service, chamadas, consultar, situacao: () => ultima };
 }
 
 describe('AlcadaService.regraPara (RN-09)', () => {
   it('título a receber: null, sem nenhuma consulta nem trava', async () => {
-    const { chamadas, consultar } = montar();
+    const { chamadas, consultar, situacao } = montar();
     expect(await consultar({ tipo: 'receber' })).toBeNull();
+    expect(situacao()).toBeNull();
     expect(chamadas).toEqual([]);
   });
 
   it('a trava vem antes dos módulos, e os módulos antes das regras', async () => {
-    const { chamadas, consultar } = montar();
+    const { chamadas, consultar, situacao } = montar();
     expect(await consultar()).toBe('regra-1');
+    expect(situacao()).toBe('com_regra');
     expect(chamadas).toEqual(['trava', 'modulos', 'regras', 'categorias', 'centros']);
   });
 
   it('módulo não contratado: null mesmo com regra ativa, sem ler as regras', async () => {
-    const { chamadas, consultar } = montar({ modulos: [] });
+    const { chamadas, consultar, situacao } = montar({ modulos: [] });
     expect(await consultar()).toBeNull();
+    expect(situacao()).toBe('modulo_desligado');
     expect(chamadas).toEqual(['trava', 'modulos']);
   });
 
@@ -108,8 +121,9 @@ describe('AlcadaService.regraPara (RN-09)', () => {
   });
 
   it('sem regra ativa: null, sem ler as árvores', async () => {
-    const { chamadas, consultar } = montar({ regras: [] });
+    const { chamadas, consultar, situacao } = montar({ regras: [] });
     expect(await consultar()).toBeNull();
+    expect(situacao()).toBe('sem_regra');
     expect(chamadas).toEqual(['trava', 'modulos', 'regras']);
   });
 
@@ -153,6 +167,6 @@ describe('AlcadaService.regraPara (RN-09)', () => {
     const { service } = montar({ regras: [regra(), doisNiveis] });
     const titulo: TituloNaAlcada = { tipo: 'pagar', valorTotal: Dinheiro.deTexto('9000.00'), rateio: [] };
     const consulta = { organizacaoId: 'empresa', titulo, emAprovacao: false };
-    expect(await service.regraPara(txInerte(), consulta)).toBe(doisNiveis);
+    expect((await service.regraPara(txInerte(), consulta)).regra).toBe(doisNiveis);
   });
 });

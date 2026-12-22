@@ -1,79 +1,39 @@
 // S5.4a · corridas do POST /titulos com alçada (RN-09, D60 f, D62 c): regra que muda no meio, nos dois
 // sentidos, módulo que sai ou entra no meio e lançamentos simultâneos. Nenhuma pode virar 500 nem deixar
 // título e solicitação contando histórias diferentes. As esperas são por trava (sem sleep fixo).
-import type { Response } from 'supertest';
 import { afterAll, describe, expect, it } from 'vitest';
-import { porPapel, type RegraDoCenario } from '../../../infra/db/__tests__/cenario-de-aprovacoes.js';
+import { porPapel } from '../../../infra/db/__tests__/cenario-de-aprovacoes.js';
 import {
   dono,
   encerrarPools,
   esperarQuemEspera,
   inserirAnalitica,
 } from '../../../infra/db/__tests__/cenario-de-cadastros.js';
-import { alterar } from '../../aprovacoes/__tests__/apoio-de-regras.js';
 import { encerrarTudo } from '../../auth/__tests__/cenario-de-auth.js';
 import {
   cenaDaAlcada,
-  type CenaDaAlcada,
   conferirAlcada,
   lancar,
   lancarOk,
   regraNa,
   solicitacoesNa,
 } from './apoio-de-alcada.js';
+import {
+  type Comando,
+  comPausa,
+  EXCLUSIVA,
+  NA_ABERTURA,
+  patch,
+  quemEspera,
+  statusDe,
+  vigenteAte,
+} from './apoio-de-corridas.js';
 import { tituloDe } from './cenario-de-titulos.js';
 
 afterAll(async () => {
   await encerrarTudo();
   await encerrarPools();
 });
-
-/** Uma transação do dono aberta pelo teste: segura o que `travar` pegou até o `soltar`. */
-interface Pausa {
-  readonly pid: number;
-  readonly soltar: (fim?: 'commit' | 'rollback') => Promise<void>;
-}
-
-type Comando = readonly [sql: string, valores?: unknown[]];
-
-async function comPausa<T>(comandos: readonly Comando[], corrida: (pausa: Pausa) => Promise<T>): Promise<T> {
-  const conexao = await dono.connect();
-  try {
-    await conexao.query('begin');
-    for (const [sql, valores] of comandos) await conexao.query(sql, valores);
-    const { rows } = await conexao.query<{ pid: number }>('select pg_backend_pid() as pid');
-    return await corrida({
-      pid: rows[0]?.pid ?? 0,
-      soltar: async (fim = 'commit') => {
-        await conexao.query(fim);
-      },
-    });
-  } finally {
-    conexao.release(true);
-  }
-}
-
-/** A conexão da rota que está parada numa trava de `pid`. */
-async function quemEspera(pid: number): Promise<number> {
-  await esperarQuemEspera(pid);
-  const { rows } = await dono.query<{ pid: number }>(
-    'select pid from pg_stat_activity where $1::int = any(pg_blocking_pids(pid)) limit 1',
-    [pid],
-  );
-  return rows[0]?.pid ?? 0;
-}
-
-const statusDe = (resposta: Response, status: number): Response => {
-  expect(resposta.status, JSON.stringify(resposta.body)).toBe(status);
-  return resposta;
-};
-
-/** PATCH da regra pela rota, na versão 1, pelo administrador da cena. */
-async function patch(cena: CenaDaAlcada, regra: RegraDoCenario, mudancas: object): Promise<Response> {
-  const { empresa, usuarioId, sessao } = cena.ref;
-  const daRegra = { app: cena.app, empresa, usuarioId, sessao };
-  return alterar(daRegra, { id: regra.id, corpo: { versao: 1, ...mudancas } });
-}
 
 const DOIS_NIVEIS = [porPapel(1, 1, 'aprovador'), porPapel(2, 1, 'admin_empresa')];
 /** Os mesmos dois níveis como vão no corpo (a ordem é a posição). */
@@ -132,9 +92,6 @@ describe('A regra muda antes: o lançamento espera e relê', () => {
     ]);
   });
 });
-
-/** Para o lançamento ao abrir a solicitação, com as regras já travadas (leituras seguem livres). */
-const NA_ABERTURA: Comando = ['lock table solicitacoes_aprovacao in share mode'];
 
 describe('O lançamento vem antes: a mudança da regra espera o título', () => {
   it.each<[string, object]>([
@@ -204,14 +161,6 @@ describe('Lançamentos simultâneos pela mesma regra', () => {
     expect(await solicitacoesNa(cena.ref.empresa)).toHaveLength(2);
   });
 });
-
-const EXCLUSIVA: Comando = [`select pg_advisory_xact_lock(hashtext('modulo_aprovacoes'), 0)`];
-
-/** Muda o fim da assinatura, como a plataforma (S5.4c) fará sob a trava exclusiva. */
-const vigenteAte = (cena: CenaDaAlcada, ate: string): Comando => [
-  `update assinaturas_plataforma set vigente_ate = ${ate} where id = $1`,
-  [cena.assinaturaId],
-];
 
 describe('Módulo que muda no meio (trava consultiva)', () => {
   it('a plataforma tira o módulo → o lançamento espera, relê os módulos e nasce aberto', async () => {

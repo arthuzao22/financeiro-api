@@ -31,6 +31,17 @@ export interface ConsultaDaAlcada {
   readonly emAprovacao: boolean;
 }
 
+/** Para quem consulta a alçada de outro módulo não importar o repository. */
+export type { RegraGravada } from '../repositories/regras-de-aprovacao.repository.js';
+
+/** Como a alçada foi resolvida (auditada em `titulo.criar` e `titulo.editar`, RN-18). */
+export type SituacaoNaAlcada = 'modulo_desligado' | 'sem_regra' | 'com_regra';
+
+/** A regra vem travada até o fim da transação; `situacao` nula = as regras não foram consultadas. */
+export type ResultadoDaAlcada =
+  | { readonly situacao: 'com_regra'; readonly regra: RegraGravada }
+  | { readonly situacao: Exclude<SituacaoNaAlcada, 'com_regra'> | null; readonly regra: null };
+
 export interface DependenciasDaAlcada {
   readonly trava: Pick<TravaDoModuloRepository, 'compartilhar'>;
   readonly modulos: Pick<ModulosDaEmpresaService, 'contratadosNa'>;
@@ -38,6 +49,10 @@ export interface DependenciasDaAlcada {
   readonly ancestrais: Pick<AncestraisDosDestinosRepository, 'categorias' | 'centros'>;
   readonly motor: MotorDeAprovacao;
 }
+
+const NAO_CONSULTADA: ResultadoDaAlcada = { situacao: null, regra: null };
+const MODULO_DESLIGADO: ResultadoDaAlcada = { situacao: 'modulo_desligado', regra: null };
+const SEM_REGRA: ResultadoDaAlcada = { situacao: 'sem_regra', regra: null };
 
 const semRepetir = (ids: readonly (string | null)[]): string[] =>
   [...new Set(ids)].filter((id): id is string => id !== null);
@@ -58,22 +73,20 @@ function exigida<T>(valor: T | undefined, nome: string): T {
 export class AlcadaService {
   constructor(private readonly deps: DependenciasDaAlcada) {}
 
-  /** A regra, travada até o fim da transação, ou `null` (o título não precisa de aprovação). */
-  async regraPara(tx: Tx, consulta: ConsultaDaAlcada): Promise<RegraGravada | null> {
+  /** Só o título a pagar consulta as regras (RN-09); sem regra, o título não precisa de aprovação. */
+  async regraPara(tx: Tx, consulta: ConsultaDaAlcada): Promise<ResultadoDaAlcada> {
     const { organizacaoId, titulo } = consulta;
-    if (titulo.tipo !== 'pagar') return null;
+    if (titulo.tipo !== 'pagar') return NAO_CONSULTADA;
     await this.deps.trava.compartilhar(tx);
-    if (!(await this.sobAsRegras(tx, consulta))) return null;
+    if (!(await this.sobAsRegras(tx, consulta))) return MODULO_DESLIGADO;
     const regras = await this.deps.regras.travarAtivas(tx, organizacaoId);
-    if (regras.length === 0) return null;
+    if (regras.length === 0) return SEM_REGRA;
     const { tipo, valorTotal } = titulo;
     const rateio = await this.comAncestrais(tx, consulta);
     const escolhida = this.deps.motor.regraPara({ tipo, valorTotal, rateio }, regras.map(montarRegra));
-    if (escolhida === null) return null;
-    return exigida(
-      regras.find((regra) => regra.id === escolhida.id),
-      'regra escolhida',
-    );
+    if (escolhida === null) return SEM_REGRA;
+    const gravada = regras.find((regra) => regra.id === escolhida.id);
+    return { situacao: 'com_regra', regra: exigida(gravada, 'regra escolhida') };
   }
 
   private async sobAsRegras(tx: Tx, { organizacaoId, emAprovacao }: ConsultaDaAlcada): Promise<boolean> {

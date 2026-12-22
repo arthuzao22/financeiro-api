@@ -1,5 +1,6 @@
 import type { Ator } from '../../../domain/permissoes/ator.js';
 import { statusAceitaEdicao } from '../../../domain/titulos/acoes-do-titulo.js';
+import { camposSensiveisAlterados, type CampoSensivel } from '../../../domain/titulos/campos-sensiveis.js';
 import { exigirLinhaCoerente } from '../../../domain/titulos/coerencia-da-linha.js';
 import { planejarEdicao, type PlanoDeEdicao } from '../../../domain/titulos/edicao-do-titulo.js';
 import { LinhaDigitavel } from '../../../domain/titulos/linha-digitavel.js';
@@ -11,6 +12,7 @@ import type { ExecutorDeTransicao } from '../../../infra/transicoes/executor-de-
 import { ErroConflito, ErroNaoEncontrado, ErroRegra } from '../../../shared/errors/index.js';
 import type { OrigemRequisicao } from '../../../shared/http/origem.js';
 import type { ConjuntoDeRegras } from '../../../shared/validators/conjunto-de-regras.js';
+import { apararJustificativa, exigirJustificativa } from '../../../shared/validators/justificativa.js';
 import type { FusoDaEmpresaRepository } from '../../organizacoes/repositories/fuso-da-empresa.repository.js';
 import type { PossiveisDuplicidades, TituloDto, TituloMapper } from '../mappers/titulo.mapper.js';
 import type { ParcelasRepository } from '../repositories/parcelas.repository.js';
@@ -18,6 +20,7 @@ import type { RateiosRepository } from '../repositories/rateios.repository.js';
 import type { ChaveDoTitulo, DadosDoTitulo, TitulosRepository } from '../repositories/titulos.repository.js';
 import type { ContextoDasReferencias } from '../regras/contexto-das-referencias.js';
 import type { EntradaEditarTitulo } from '../validators/editar-titulo.validator.js';
+import type { AlcadaDaEdicaoService, DecisaoDaAlcada, EdicaoNaAlcada } from './alcada-da-edicao.service.js';
 import { existentesConfirmadas, justificativaDaConfirmacao } from './confirmacao-de-duplicidade.js';
 import { gravandoSemCorrida, traduzindoConflitosDoTitulo } from './conflitos-do-titulo.js';
 import type { DuplicidadeDeTituloService } from './duplicidade-de-titulo.service.js';
@@ -32,6 +35,8 @@ export interface DependenciasDaEdicao {
   /** Pessoa → categorias → centros → conta: a ordem das travas (depois do título e das parcelas). */
   readonly regras: ConjuntoDeRegras<ContextoDasReferencias>;
   readonly duplicidade: DuplicidadeDeTituloService;
+  /** O que a edição sensível faz com a aprovação (S5.4b, RN-10). */
+  readonly alcada: AlcadaDaEdicaoService;
   /** Cancela as parcelas que saem (o único caminho para mudar status). */
   readonly executor: ExecutorDeTransicao;
   readonly fuso: FusoDaEmpresaRepository;
@@ -51,8 +56,11 @@ export interface PedidoDeEdicaoDoTitulo {
 interface Edicao {
   readonly pedido: PedidoDeEdicaoDoTitulo;
   readonly chave: ChaveDoTitulo;
-  /** Aparada; nula sem `confirmarDuplicidade`. */
-  readonly justificativa: string | null;
+  /**
+   * A justificativa de quem confirmou a duplicidade (RN-07b); nula sem `confirmarDuplicidade`, mesmo que
+   * a edição traga justificativa.
+   */
+  readonly confirmacao: string | null;
 }
 
 /** A edição dentro da transação, com o título travado e o plano. */
@@ -61,6 +69,15 @@ interface EmCurso {
   readonly edicao: Edicao;
   readonly antes: DadosDoTitulo;
   readonly plano: PlanoDeEdicao;
+  readonly camposSensiveis: readonly CampoSensivel[];
+  /** A da edição (RN-17), separada da confirmação de duplicidade; nula se não veio nem era exigida. */
+  readonly justificativa: string | null;
+}
+
+/** O que as conferências devolvem para a gravação. */
+interface Conferida {
+  readonly possiveis: PossiveisDuplicidades | null;
+  readonly decisao: DecisaoDaAlcada;
 }
 
 const ENTIDADE = 'titulo';
@@ -77,12 +94,35 @@ function conferirLinha(plano: PlanoDeEdicao, hoje: DataDeNegocio): void {
 }
 
 /**
- * Edição do título (`docs/03` S4.5, D54). Uma transação `comTenant`: título travado (404, 409
+ * RN-17, D64 (b): mudar campo sensível de título aprovado exige justificativa (422, com os campos).
+ * Enviada sem ser exigida, vai para a auditoria do mesmo jeito.
+ */
+function justificativaDaEdicao(
+  antes: DadosDoTitulo,
+  camposSensiveis: readonly CampoSensivel[],
+  texto: string | undefined,
+): string | null {
+  if (antes.aprovadoEm !== null && camposSensiveis.length > 0) {
+    return exigirJustificativa(texto, { camposSensiveis });
+  }
+  const aparada = apararJustificativa(texto);
+  return aparada === '' ? null : aparada;
+}
+
+function naAlcada({ tx, edicao, antes, plano, camposSensiveis }: EmCurso): EdicaoNaAlcada {
+  const { ator, origem } = edicao.pedido;
+  return { tx, ator, requisicao: origem, antes, plano, sensivel: camposSensiveis.length > 0 };
+}
+
+/**
+ * Edição do título (`docs/03` S4.5, D54; S5.4b, D64). Uma transação `comTenant`: título travado (404, 409
  * versão, 422 não editável) → parcelas travadas (422 com baixa) → plano puro (422 do domínio; sem
- * mudança devolve o atual sem gravar) → linha (422) → referências novas (422) → RN-07a (409) →
- * RN-07b (422 sem confirmação) → título, parcelas que saem (executor, `parcela.cancelar`),
- * mantidas, novas e rateio → número único das ativas → auditoria `titulo.editar` (e
- * `titulo.confirmar_duplicidade` quando confirmou) na mesma transação (RN-18).
+ * mudança devolve o atual sem gravar) → justificativa (422, título aprovado) → linha (422) →
+ * referências novas (422) → RN-07a (409) → RN-07b (422 sem confirmação) → alçada do título como fica →
+ * solicitação pendente encerrada → título, parcelas que saem (executor, `parcela.cancelar`), mantidas,
+ * novas e rateio → número único das ativas → auditoria `titulo.editar` (e `titulo.confirmar_duplicidade`
+ * quando confirmou) → solicitação nova e status do título, tudo na mesma transação (RN-10, RN-18). Fora
+ * desta ordem os gatilhos da aprovação recusam.
  */
 export class EdicaoDeTituloService {
   constructor(private readonly deps: DependenciasDaEdicao) {}
@@ -92,7 +132,7 @@ export class EdicaoDeTituloService {
     const edicao: Edicao = {
       pedido,
       chave: { organizacaoId: ator.organizacaoId, id: pedido.id },
-      justificativa: justificativaDaConfirmacao(ator, pedido.entrada),
+      confirmacao: justificativaDaConfirmacao(ator, pedido.entrada),
     };
     return traduzindoConflitosDoTitulo(async () =>
       this.deps.banco.comTenant(ator.noBanco(), async (tx) => this.editarNa(tx, edicao)),
@@ -105,13 +145,14 @@ export class EdicaoDeTituloService {
     const antes = await this.travar(tx, edicao);
     const plano = planejarEdicao(antes, edicao.pedido.entrada);
     if (plano === null) return this.deps.mapper.paraDto(antes, ator, hoje);
-    const emCurso: EmCurso = { tx, edicao, antes, plano };
+    const camposSensiveis = camposSensiveisAlterados(antes, plano);
+    const justificativa = justificativaDaEdicao(antes, camposSensiveis, edicao.pedido.entrada.justificativa);
+    const emCurso: EmCurso = { tx, edicao, antes, plano, camposSensiveis, justificativa };
     conferirLinha(plano, hoje);
     await this.conferirReferencias(emCurso);
     const possiveis = await this.possiveisDuplicidades(emCurso);
-    await gravandoSemCorrida(async () => this.gravar(emCurso));
-    const depois = await this.reler(tx, edicao.chave);
-    await this.auditar(emCurso, depois, possiveis);
+    const decisao = await this.deps.alcada.decidir(naAlcada(emCurso));
+    const depois = await gravandoSemCorrida(async () => this.aplicar(emCurso, { possiveis, decisao }));
     return this.deps.mapper.paraDto(depois, ator, hoje);
   }
 
@@ -154,15 +195,27 @@ export class EdicaoDeTituloService {
             excetoTituloId: antes.id,
           });
     const { ator } = edicao.pedido;
-    return existentesConfirmadas(possiveis, edicao.justificativa, { ator, mapper: this.deps.mapper });
+    return existentesConfirmadas(possiveis, edicao.confirmacao, { ator, mapper: this.deps.mapper });
+  }
+
+  /** Encerra a aprovação em curso → grava → relê e audita → abre a nova e muda o status do título. */
+  private async aplicar(emCurso: EmCurso, conferida: Conferida): Promise<DadosDoTitulo> {
+    const { tx, edicao } = emCurso;
+    const { decisao } = conferida;
+    const edicaoNaAlcada = naAlcada(emCurso);
+    await this.deps.alcada.encerrarPendente(edicaoNaAlcada, decisao);
+    await this.gravar(emCurso);
+    const depois = await this.reler(tx, edicao.chave);
+    await this.auditar(emCurso, depois, conferida);
+    const mudouAprovacao = await this.deps.alcada.concluir(edicaoNaAlcada, decisao);
+    return mudouAprovacao ? this.reler(tx, edicao.chave) : depois;
   }
 
   /** Título → parcelas que saem → mantidas → novas → rateio → número único das ativas. */
   private async gravar(emCurso: EmCurso): Promise<void> {
-    const { tx, edicao, antes, plano } = emCurso;
+    const { tx, edicao, plano } = emCurso;
     const { chave } = edicao;
-    const alteracao = { chave, versaoLida: antes.versao, campos: plano.campos, valorTotal: plano.valorTotal };
-    if (!(await this.deps.titulos.atualizar(tx, alteracao))) throw estadoAlterado();
+    await this.atualizarTitulo(emCurso);
     await this.cancelarAsQueSaem(emCurso);
     await this.atualizarMantidas(emCurso);
     if (plano.novas.length > 0) {
@@ -176,6 +229,19 @@ export class EdicaoDeTituloService {
     }
     await this.trocarRateio(emCurso);
     await this.deps.parcelas.conferirNumeroUnico(tx);
+  }
+
+  /** Toda edição sensível guarda o editor, para ele não decidir a aprovação do que mudou (RN-08). */
+  private async atualizarTitulo({ tx, edicao, antes, plano, camposSensiveis }: EmCurso): Promise<void> {
+    const { usuarioId } = edicao.pedido.ator.noBanco();
+    const atualizado = await this.deps.titulos.atualizar(tx, {
+      chave: edicao.chave,
+      versaoLida: antes.versao,
+      campos: plano.campos,
+      valorTotal: plano.valorTotal,
+      edicaoSensivelPor: camposSensiveis.length > 0 ? usuarioId : null,
+    });
+    if (!atualizado) throw estadoAlterado();
   }
 
   /**
@@ -228,17 +294,23 @@ export class EdicaoDeTituloService {
   private async auditar(
     emCurso: EmCurso,
     depois: DadosDoTitulo,
-    possiveis: PossiveisDuplicidades | null,
+    { possiveis, decisao }: Conferida,
   ): Promise<void> {
-    const { edicao, antes, plano } = emCurso;
-    const { justificativa } = edicao;
-    const parcelasCanceladas = plano.canceladas.map((parcela) => parcela.id);
-    const confirmouDuplicidade = justificativa !== null;
-    const retrato = retratoDaEdicao({ antes, depois, parcelasCanceladas, confirmouDuplicidade });
+    const { edicao, antes, plano, camposSensiveis, justificativa } = emCurso;
+    const { confirmacao } = edicao;
+    const retrato = retratoDaEdicao({
+      antes,
+      depois,
+      parcelasCanceladas: plano.canceladas.map((parcela) => parcela.id),
+      confirmouDuplicidade: confirmacao !== null,
+      camposSensiveis,
+      justificativa,
+      alcada: decisao.alcada.situacao,
+    });
     await this.registrar(emCurso, { acao: 'titulo.editar', ...retrato });
-    if (justificativa === null || possiveis === null) return;
-    const confirmacao = retratoDaConfirmacao(justificativa, possiveis);
-    await this.registrar(emCurso, { acao: 'titulo.confirmar_duplicidade', depois: confirmacao });
+    if (confirmacao === null || possiveis === null) return;
+    const confirmada = retratoDaConfirmacao(confirmacao, possiveis);
+    await this.registrar(emCurso, { acao: 'titulo.confirmar_duplicidade', depois: confirmada });
   }
 
   private async registrar(

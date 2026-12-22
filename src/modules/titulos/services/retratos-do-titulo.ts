@@ -1,5 +1,7 @@
+import type { CampoSensivel } from '../../../domain/titulos/campos-sensiveis.js';
 import { modoDoRateio } from '../../../domain/titulos/rateio.js';
 import type { DadoAuditado } from '../../../infra/auditoria/auditor.js';
+import type { SituacaoNaAlcada } from '../../aprovacoes/services/alcada.service.js';
 import type { PossiveisDuplicidades } from '../mappers/titulo.mapper.js';
 import type { DadosDaParcela, DadosDoTitulo } from '../repositories/titulos.repository.js';
 
@@ -32,8 +34,19 @@ function retratoDoRateio(dados: DadosDoTitulo): Retrato {
   };
 }
 
+/** Como a alçada foi resolvida; nula = regras não consultadas, e a auditoria não afirma nada. */
+const retratoDaAlcada = (alcada: SituacaoNaAlcada | null): Retrato => (alcada === null ? {} : { alcada });
+
+export interface ConferenciasDaCriacao {
+  readonly confirmouDuplicidade: boolean;
+  readonly alcada: SituacaoNaAlcada | null;
+}
+
 /** `titulo.criar` (D52): o título inteiro como gravado, com a natureza de cada categoria (D52 c). */
-export function retratoDaCriacao(dados: DadosDoTitulo, confirmouDuplicidade: boolean): Retrato {
+export function retratoDaCriacao(
+  dados: DadosDoTitulo,
+  { confirmouDuplicidade, alcada }: ConferenciasDaCriacao,
+): Retrato {
   return {
     tipo: dados.tipo,
     status: dados.status,
@@ -45,6 +58,7 @@ export function retratoDaCriacao(dados: DadosDoTitulo, confirmouDuplicidade: boo
     valorTotal: dados.valorTotal.paraDecimal(),
     versao: dados.versao,
     confirmouDuplicidade,
+    ...retratoDaAlcada(alcada),
     parcelas: dados.parcelas.map(retratoDaParcela),
     rateio: retratoDoRateio(dados),
   };
@@ -73,6 +87,8 @@ const GRUPOS_DA_EDICAO: Readonly<Record<string, (dados: DadosDoTitulo) => DadoAu
   linhaDigitavel: (dados) => dados.linhaDigitavel,
   competencia: (dados) => dados.competencia.paraTexto(),
   valorTotal: (dados) => dados.valorTotal.paraDecimal(),
+  // Some quando a edição desfaz a aprovação (RN-10).
+  aprovadoEm: (dados) => dados.aprovadoEm?.toISOString() ?? null,
   // A lista completa das não canceladas sempre que alguma mudou, entrou ou saiu.
   parcelas: (dados) =>
     dados.parcelas.filter((parcela) => parcela.status !== 'cancelada').map(retratoDaParcela),
@@ -86,6 +102,20 @@ export interface EdicaoGravada {
   readonly depois: DadosDoTitulo;
   readonly parcelasCanceladas: readonly string[];
   readonly confirmouDuplicidade: boolean;
+  /** Vazia = edição não sensível. */
+  readonly camposSensiveis: readonly CampoSensivel[];
+  /** A da edição (RN-17), exigida ou não; nula se não veio. */
+  readonly justificativa: string | null;
+  readonly alcada: SituacaoNaAlcada | null;
+}
+
+/** Só o que se aplica: a edição não sensível continua com o retrato curto. */
+function retratoDaAprovacao({ camposSensiveis, justificativa, alcada }: EdicaoGravada): Retrato {
+  return {
+    ...(camposSensiveis.length === 0 ? {} : { camposSensiveis }),
+    ...(justificativa === null ? {} : { justificativa }),
+    ...retratoDaAlcada(alcada),
+  };
 }
 
 type Grupo = readonly [string, (dados: DadosDoTitulo) => DadoAuditado];
@@ -96,7 +126,8 @@ function retratoDosGrupos(grupos: readonly Grupo[], dados: DadosDoTitulo): Retra
 
 /**
  * `titulo.editar` (D54): só os grupos que mudaram, antes e depois, e a `versao` sempre; o `depois`
- * leva também `parcelasCanceladas` (ids) e `confirmouDuplicidade`.
+ * leva também `parcelasCanceladas` (ids), `confirmouDuplicidade` e, quando há, `camposSensiveis`,
+ * `justificativa` e `alcada` (só se as regras foram consultadas).
  */
 export function retratoDaEdicao(edicao: EdicaoGravada): {
   readonly antes: Retrato;
@@ -113,6 +144,7 @@ export function retratoDaEdicao(edicao: EdicaoGravada): {
       versao: depois.versao,
       parcelasCanceladas: [...edicao.parcelasCanceladas],
       confirmouDuplicidade: edicao.confirmouDuplicidade,
+      ...retratoDaAprovacao(edicao),
     },
   };
 }

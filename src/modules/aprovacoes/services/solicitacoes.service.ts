@@ -6,7 +6,11 @@ import { novoUuidV7 } from '../../../infra/ids/uuid-v7.js';
 import type { ExecutorDeTransicao } from '../../../infra/transicoes/executor-de-transicao.js';
 import type { OrigemRequisicao } from '../../../shared/http/origem.js';
 import type { RegraGravada } from '../repositories/regras-de-aprovacao.repository.js';
-import type { MotivoDaAbertura, SolicitacoesRepository } from '../repositories/solicitacoes.repository.js';
+import type {
+  MotivoDaAbertura,
+  SolicitacaoTravada,
+  SolicitacoesRepository,
+} from '../repositories/solicitacoes.repository.js';
 import { retratoDaSolicitacao } from './retrato-da-solicitacao.js';
 
 export interface AberturaDaSolicitacao {
@@ -26,9 +30,14 @@ export interface EncerramentoDaSolicitacao {
   readonly requisicao: OrigemRequisicao;
 }
 
+interface Encerramento {
+  readonly pendente: SolicitacaoTravada;
+  readonly acao: 'cancelar' | 'substituir' | 'dispensar';
+}
+
 /**
  * A solicitação de aprovação do título, na transação de quem chama: a fronteira do módulo de
- * aprovações com o de títulos (P12). Substituir e dispensar entram com a edição (S5.4b).
+ * aprovações com o de títulos (P12).
  */
 export class SolicitacoesService {
   constructor(
@@ -70,17 +79,47 @@ export class SolicitacoesService {
    * chama já travou o título e as parcelas, nessa ordem.
    */
   async cancelar(tx: Tx, pedido: EncerramentoDaSolicitacao): Promise<void> {
-    const { ator, tituloId, requisicao } = pedido;
-    const pendente = await this.solicitacoes.travarPendente(tx, {
-      organizacaoId: ator.organizacaoId,
-      tituloId,
-    });
-    if (pendente === null) return;
+    const pendente = await this.travarPendente(tx, pedido);
+    if (pendente !== null) await this.encerrar(tx, pedido, { pendente, acao: 'cancelar' });
+  }
+
+  /**
+   * Edição sensível de título em aprovação que ainda cai numa regra (D60 c): a pendente vira
+   * `substituida` (`aprovacao.substituir`). Antes de o título mudar; a nova vem depois, com `abrir`.
+   */
+  async substituir(tx: Tx, pedido: EncerramentoDaSolicitacao): Promise<void> {
+    await this.encerrar(tx, pedido, { pendente: await this.exigirPendente(tx, pedido), acao: 'substituir' });
+  }
+
+  /** Edição sensível que tira o título de toda regra (D60 d): vira `dispensada` (`aprovacao.dispensar`). */
+  async dispensar(tx: Tx, pedido: EncerramentoDaSolicitacao): Promise<void> {
+    await this.encerrar(tx, pedido, { pendente: await this.exigirPendente(tx, pedido), acao: 'dispensar' });
+  }
+
+  private async travarPendente(
+    tx: Tx,
+    { ator, tituloId }: EncerramentoDaSolicitacao,
+  ): Promise<SolicitacaoTravada | null> {
+    return this.solicitacoes.travarPendente(tx, { organizacaoId: ator.organizacaoId, tituloId });
+  }
+
+  /** Com o título travado em `aguardando_aprovacao`, o banco garante a pendente: sem ela é defeito nosso. */
+  private async exigirPendente(tx: Tx, pedido: EncerramentoDaSolicitacao): Promise<SolicitacaoTravada> {
+    const pendente = await this.travarPendente(tx, pedido);
+    if (pendente === null) throw new Error('Título em aprovação sem solicitação pendente.');
+    return pendente;
+  }
+
+  private async encerrar(
+    tx: Tx,
+    { ator, requisicao }: EncerramentoDaSolicitacao,
+    { pendente, acao }: Encerramento,
+  ): Promise<void> {
     await this.executor.executar(tx, {
       maquina: maquinaDaSolicitacaoDeAprovacao,
       alvo: { tabela: 'solicitacoes_aprovacao', id: pendente.id },
       versao: pendente.versao,
-      acao: 'cancelar',
+      acao,
       contexto: null,
       ator,
       origem: 'sistema',

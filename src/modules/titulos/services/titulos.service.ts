@@ -9,8 +9,11 @@ import type { Banco, Tx } from '../../../infra/db/banco.js';
 import { novoUuidV7 } from '../../../infra/ids/uuid-v7.js';
 import type { OrigemRequisicao } from '../../../shared/http/origem.js';
 import type { ConjuntoDeRegras } from '../../../shared/validators/conjunto-de-regras.js';
-import type { RegraGravada } from '../../aprovacoes/repositories/regras-de-aprovacao.repository.js';
-import type { AlcadaService } from '../../aprovacoes/services/alcada.service.js';
+import type {
+  AlcadaService,
+  RegraGravada,
+  ResultadoDaAlcada,
+} from '../../aprovacoes/services/alcada.service.js';
 import type { SolicitacoesService } from '../../aprovacoes/services/solicitacoes.service.js';
 import type { FusoDaEmpresaRepository } from '../../organizacoes/repositories/fuso-da-empresa.repository.js';
 import type { PossiveisDuplicidades, TituloDto, TituloMapper } from '../mappers/titulo.mapper.js';
@@ -58,8 +61,8 @@ interface Criacao {
 /** O que sai das conferências para a gravação. */
 interface Conferida {
   readonly linha: LinhaDigitavel | null;
-  /** A regra de aprovação que o título precisa cumprir (RN-09), travada; `null` = nasce aberto. */
-  readonly regra: RegraGravada | null;
+  /** Com regra (RN-09), travada, o título nasce aguardando aprovação; sem, nasce aberto. */
+  readonly alcada: ResultadoDaAlcada;
 }
 
 const ENTIDADE = 'titulo';
@@ -115,13 +118,16 @@ export class TitulosService {
     await this.deps.regras.verificar(contextoDasRegras(tx, criacao));
     if (linha !== null) await this.deps.duplicidade.conferirLinha(tx, ator.organizacaoId, linha.digitos);
     const possiveis = await this.possiveisDuplicidades(tx, criacao);
-    const regra = await this.regraDaAlcada(tx, criacao);
-    const id = await this.gravar(tx, criacao, { linha, regra });
+    const alcada = await this.regraDaAlcada(tx, criacao);
+    const id = await this.gravar(tx, criacao, { linha, alcada });
     const dados = await this.reler(tx, ator, id);
     await this.auditar(tx, criacao, {
       acao: 'titulo.criar',
       id,
-      depois: retratoDaCriacao(dados, criacao.justificativa !== null),
+      depois: retratoDaCriacao(dados, {
+        confirmouDuplicidade: criacao.justificativa !== null,
+        alcada: alcada.situacao,
+      }),
     });
     if (criacao.justificativa !== null && possiveis !== null) {
       const depois = retratoDaConfirmacao(criacao.justificativa, possiveis);
@@ -147,7 +153,7 @@ export class TitulosService {
   }
 
   /** RN-09: compara a soma das parcelas, sem encargos; título novo segue o módulo contratado agora. */
-  private async regraDaAlcada(tx: Tx, criacao: Criacao): Promise<RegraGravada | null> {
+  private async regraDaAlcada(tx: Tx, criacao: Criacao): Promise<ResultadoDaAlcada> {
     const { ator, entrada } = criacao.pedido;
     const { parcelamento, rateio } = criacao.novo;
     return this.deps.alcada.regraPara(tx, {
@@ -158,10 +164,11 @@ export class TitulosService {
   }
 
   /** Título → parcelas → rateio → solicitação: fora desta ordem o banco recusa (`docs/02` §5.10). */
-  private async gravar(tx: Tx, criacao: Criacao, { linha, regra }: Conferida): Promise<string> {
+  private async gravar(tx: Tx, criacao: Criacao, { linha, alcada }: Conferida): Promise<string> {
     const { ator, entrada } = criacao.pedido;
     const { parcelamento, rateio, encargos } = criacao.novo;
     const { organizacaoId } = ator;
+    const { regra } = alcada;
     const tituloId = novoUuidV7();
     const status: StatusDoTitulo = regra === null ? 'aberto' : 'aguardando_aprovacao';
     await this.deps.titulos.inserir(tx, {

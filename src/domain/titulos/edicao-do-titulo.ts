@@ -95,7 +95,9 @@ export interface ParcelaMantida {
   readonly versao: number;
   /** Algo da parcela muda (número, valor, vencimento, conta ou encargos): grava e sobe a versão. */
   readonly mudou: boolean;
-  /** Valor ou vencimento mudam: vira par da RN-07b (D54 j). */
+  readonly mudouValor: boolean;
+  readonly mudouVencimento: boolean;
+  /** `mudouValor` ou `mudouVencimento`: vira par da RN-07b (D54 j). */
   readonly mudouOPar: boolean;
 }
 
@@ -131,6 +133,8 @@ export interface PlanoDeEdicao {
   readonly canceladas: readonly ParcelaCancelada[];
   /** Os encargos finais, iguais em todas as parcelas (D54 f). */
   readonly encargos: RegraDeEncargos;
+  /** Diferentes dos gravados. */
+  readonly encargosMudaram: boolean;
   /** Rateio novo; `null` = o gravado fica (D54 e). */
   readonly rateio: Rateio | null;
   /** Pares (valor, vencimento) da RN-07b (D54 j). */
@@ -244,7 +248,9 @@ function mantidaDe(
   ajustes: AjustesDasMantidas,
 ): ParcelaMantida {
   const conta = ajustes.conta === undefined ? atual.contaPrevistaId : ajustes.conta;
-  const mudouOPar = !prevista.valor.igual(atual.valor) || !prevista.vencimento.igual(atual.vencimento);
+  const mudouValor = !prevista.valor.igual(atual.valor);
+  const mudouVencimento = !prevista.vencimento.igual(atual.vencimento);
+  const mudouOPar = mudouValor || mudouVencimento;
   const mudou =
     mudouOPar ||
     prevista.numero !== atual.numero ||
@@ -252,7 +258,8 @@ function mantidaDe(
     ajustes.encargosMudaram;
   const { id, versao } = atual;
   const { numero, valor, vencimento } = prevista;
-  return { id, numero, valor, vencimento, contaPrevistaId: conta, versao, mudou, mudouOPar };
+  const mudancas = { mudou, mudouValor, mudouVencimento, mudouOPar };
+  return { id, numero, valor, vencimento, contaPrevistaId: conta, versao, ...mudancas };
 }
 
 function separar(
@@ -420,6 +427,7 @@ export function planejarEdicao(atual: TituloEmEdicao, pedido: PedidoDeEdicao): P
     valorTotal: finais.total,
     contaDasNovas: contaDasNovas(pedido.contaPrevistaId, ativas),
     encargos,
+    encargosMudaram,
     rateio,
     pares: paresDa(separadas, pessoaTrocada),
     linha,

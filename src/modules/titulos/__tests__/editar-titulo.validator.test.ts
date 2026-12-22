@@ -100,8 +100,12 @@ describe('EditarTituloValidator (D54 a)', () => {
     expect(caminhos({ versao: 1, linhaDigitavel: null, parcelamento: manual({}, {}) })).toEqual([]);
   });
 
-  it('D52 h: justificativa sem confirmarDuplicidade → 400', () => {
-    expect(caminhos({ versao: 1, descricao: 'X', justificativa: 'x'.repeat(12) })).toEqual(['justificativa']);
+  it('RN-17: justificativa sem confirmarDuplicidade é aceita (E29) e não vira confirmação; 501 → 400', () => {
+    const entrada = validador.validar({ versao: 1, descricao: 'X', justificativa: 'x'.repeat(12) });
+    expect([entrada.justificativa, entrada.confirmarDuplicidade]).toEqual(['x'.repeat(12), false]);
+    expect(caminhos({ versao: 1, descricao: 'X', justificativa: 'x'.repeat(501) })).toEqual([
+      'justificativa',
+    ]);
   });
 
   it('linha vazia → 400', () => {

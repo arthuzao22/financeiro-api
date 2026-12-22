@@ -12,7 +12,6 @@ import {
   DescricaoSchema,
   DocumentoNumeroSchema,
   EncargosSchema,
-  justificativaSoComConfirmacao,
   LinhaDigitavelSchema,
   linhaComParcelaUnica,
   ParcelamentoDaEdicaoSchema,
@@ -26,7 +25,10 @@ import {
 export interface EntradaEditarTitulo extends PedidoDeEdicao {
   readonly versao: number;
   readonly confirmarDuplicidade: boolean;
-  /** Aparada; exigida (≥ 10) só com `confirmarDuplicidade` (422 no service). */
+  /**
+   * Aparada; exigida (≥ 10, 422 no service) com `confirmarDuplicidade` e ao mudar campo sensível de
+   * título aprovado (RN-17). Sozinha não confirma duplicidade.
+   */
   readonly justificativa?: string | undefined;
 }
 
@@ -75,12 +77,13 @@ export class EditarTituloValidator extends ValidadorEntrada<EntradaEditarTitulo>
         .boolean()
         .default(false)
         .describe('Segue apesar da possível duplicidade (RN-07b); exige titulos.confirmar_duplicidade'),
-      justificativa: JustificativaSchema.describe('Obrigatória (10 a 500) com confirmarDuplicidade'),
+      justificativa: JustificativaSchema.describe(
+        'Obrigatória (10 a 500) com confirmarDuplicidade e ao mudar campo sensível de título aprovado (RN-17)',
+      ),
     })
     .strict()
     .superRefine(algumCampo)
     .superRefine(linhaComParcelaUnica)
-    .superRefine(justificativaSoComConfirmacao)
     .superRefine(idsSemRepetir)
     .meta({ minProperties: 2 });
 }

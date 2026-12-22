@@ -26,6 +26,7 @@ import type { ArquivosService } from '../modules/arquivos/services/arquivos.serv
 import { AnexosDoTituloService } from '../modules/titulos/services/anexos-do-titulo.service.js';
 import { TransacaoDeDocumentos } from '../modules/titulos/services/documentos-do-titulo.js';
 import { NotaFiscalDoTituloService } from '../modules/titulos/services/nota-fiscal-do-titulo.service.js';
+import { AlcadaDaEdicaoService } from '../modules/titulos/services/alcada-da-edicao.service.js';
 import { AgendamentoDeParcelaService } from '../modules/titulos/services/agendamento-de-parcela.service.js';
 import { CancelamentoDeTituloService } from '../modules/titulos/services/cancelamento-de-titulo.service.js';
 import { ConsultaDeTitulosService } from '../modules/titulos/services/consulta-de-titulos.service.js';
@@ -117,10 +118,15 @@ export function montarTitulos(base: Pick<Base, 'banco'>, arquivos: ArquivosServi
   const escrita = escritaDeTitulos(base, titulos);
   const executor = montarExecutorDeTransicao();
   const solicitacoes = montarSolicitacoes(executor);
+  const alcada = montarAlcada(base);
   const servicos = {
-    criacao: new TitulosService({ ...escrita, alcada: montarAlcada(base), solicitacoes }),
+    criacao: new TitulosService({ ...escrita, alcada, solicitacoes }),
     consulta: montarConsulta(base, titulos),
-    edicao: new EdicaoDeTituloService({ ...escrita, executor }),
+    edicao: new EdicaoDeTituloService({
+      ...escrita,
+      executor,
+      alcada: new AlcadaDaEdicaoService({ alcada, solicitacoes, executor }),
+    }),
     cancelamento: new CancelamentoDeTituloService({
       ...escrita,
       executor,

@@ -4,7 +4,7 @@ import { DataDeNegocio } from '../../../domain/valores/data-de-negocio.js';
 import { Dinheiro } from '../../../domain/valores/dinheiro.js';
 import { Percentual } from '../../../domain/valores/percentual.js';
 import type { DadosDaParcela, DadosDoTitulo } from '../repositories/titulos.repository.js';
-import { retratoDaEdicao } from '../services/retratos-do-titulo.js';
+import { retratoDaCriacao, retratoDaEdicao } from '../services/retratos-do-titulo.js';
 
 const CAT = '019b0000-0000-7000-8000-000000000101';
 
@@ -56,6 +56,17 @@ const ANTES: DadosDoTitulo = {
   aprovacao: null,
 };
 
+const SEM_ALCADA = { camposSensiveis: [], justificativa: null, alcada: null } as const;
+
+describe('retratoDaCriacao: alcada (RN-18)', () => {
+  it('ausente quando as regras não foram consultadas; senão, como foi resolvida', () => {
+    const comum = { confirmouDuplicidade: false };
+    expect(retratoDaCriacao(ANTES, { ...comum, alcada: null })).not.toHaveProperty('alcada');
+    const consultada = retratoDaCriacao(ANTES, { ...comum, alcada: 'modulo_desligado' });
+    expect(consultada).toMatchObject({ alcada: 'modulo_desligado' });
+  });
+});
+
 describe('retratoDaEdicao (D54: auditoria titulo.editar)', () => {
   it('só a descrição: antes/depois só com ela e a versão', () => {
     const depois = { ...ANTES, descricao: 'Aluguel de janeiro', versao: 3 };
@@ -64,6 +75,7 @@ describe('retratoDaEdicao (D54: auditoria titulo.editar)', () => {
       depois,
       parcelasCanceladas: [],
       confirmouDuplicidade: false,
+      ...SEM_ALCADA,
     });
     expect(retrato).toEqual({
       antes: { descricao: 'Aluguel', versao: 2 },
@@ -101,6 +113,7 @@ describe('retratoDaEdicao (D54: auditoria titulo.editar)', () => {
       depois,
       parcelasCanceladas: ['019b0000-0000-7000-8000-00000000000a'],
       confirmouDuplicidade: true,
+      ...SEM_ALCADA,
     });
     expect(Object.keys(retrato.antes)).toEqual(['valorTotal', 'parcelas', 'rateio', 'versao']);
     expect(retrato.depois).toMatchObject({

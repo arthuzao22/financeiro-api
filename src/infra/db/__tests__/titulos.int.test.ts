@@ -7,6 +7,7 @@
 // usuário do contexto) e GRANT sem DELETE (só o rateio apaga) nem UPDATE das colunas fixas.
 import { randomUUID } from 'node:crypto';
 import { afterAll, describe, expect, it } from 'vitest';
+import { semReiniciar } from './cena-de-aprovacao.js';
 import {
   comoApp,
   comoDonoEmTransacao,
@@ -606,12 +607,11 @@ describe('parcelas e títulos: campos protegidos depois da baixa (S4.5, D54 n)',
     ).rejects.toMatchObject(SEM_PERMISSAO);
   });
 
-  it('em título editável (aberto, aguardando_aprovacao, rejeitado sem baixa) tudo passa', async () => {
-    for (const status of ['aberto', 'aguardando_aprovacao', 'rejeitado']) {
+  it('em título editável fora da aprovação (aberto, rejeitado sem baixa) tudo passa', async () => {
+    for (const status of ['aberto', 'rejeitado']) {
       const base = await empresaComTitulo();
-      if (status !== 'aberto') await levarTituloA(base.tituloId, 'aguardando_aprovacao');
-      if (status === 'rejeitado') await levarTituloA(base.tituloId, 'rejeitado');
       const parcela = await parcelaDe(base, { numero: 2 });
+      if (status === 'rejeitado') await levarTituloA(base.tituloId, 'rejeitado');
       for (const sql of CAMPOS_PROTEGIDOS_DA_PARCELA) {
         await expect(dono.query(sql, [parcela])).resolves.toMatchObject({ rowCount: 1 });
       }
@@ -620,6 +620,24 @@ describe('parcelas e títulos: campos protegidos depois da baixa (S4.5, D54 n)',
         expect(t.rowCount).toBe(1);
       });
     }
+  });
+
+  it('RN-10: em aguardando_aprovacao só o número muda; valor, vencimento, encargos e total não (07c)', async () => {
+    const base = await empresaComTitulo();
+    const parcela = await parcelaDe(base, { numero: 2 });
+    await levarTituloA(base.tituloId, 'aguardando_aprovacao');
+    const numero = `update parcelas set numero = 3 where id = $1`;
+    await expect(dono.query(numero, [parcela])).resolves.toMatchObject({ rowCount: 1 });
+    const sensiveis = CAMPOS_PROTEGIDOS_DA_PARCELA.filter((sql) => sql !== numero);
+    expect(sensiveis).toHaveLength(5);
+    for (const sql of sensiveis) {
+      await expect(dono.query(sql, [parcela])).rejects.toMatchObject(semReiniciar('parcelas'));
+    }
+    await expect(
+      comoApp(daEmpresa(base), async (c) =>
+        c.query(`update titulos set valor_total = 90.00 where id = $1`, [base.tituloId]),
+      ),
+    ).rejects.toMatchObject(semReiniciar('titulos'));
   });
 });
 

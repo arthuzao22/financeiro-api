@@ -966,7 +966,7 @@ describe('RN-07b na edição (D54 j)', () => {
     });
   });
 
-  it('RN-17: confirmar com justificativa curta ou ausente → 422; justificativa sem confirmar → 400', async () => {
+  it('RN-17, RN-07b: confirmar com justificativa curta ou ausente → 422; justificativa sozinha não confirma → 422', async () => {
     const cena = await cenaT1();
     await existente(cena.ref, PAR_DO_P1);
     const p1 = corpoP1(cena.t);
@@ -976,7 +976,8 @@ describe('RN-07b na edição (D54 j)', () => {
     const sozinha = await recusada(cena, { ...p1, justificativa: 'Nota fiscal 2' });
 
     expect([curta.codigo, ausente.codigo]).toEqual(Array(2).fill('justificativa_obrigatoria'));
-    expect([curta.status, ausente.status, sozinha.status]).toEqual([422, 422, 400]);
+    expect([curta.status, ausente.status]).toEqual([422, 422]);
+    expect([sozinha.status, sozinha.codigo]).toEqual([422, 'possivel_duplicidade']);
   });
 
   it('D3: a parcela passa a ser igual a outra do próprio título → 200 (o próprio não conta)', async () => {
@@ -1085,16 +1086,16 @@ describe('Quando o título aceita edição (D54 b; RN-05, RN-13)', () => {
     ]);
   });
 
-  it('D54 m: rejeitado e aguardando_aprovacao editam sem mudar o status', async () => {
+  it('D54 m: rejeitado e aguardando_aprovacao: edição não sensível não muda o status', async () => {
     const cena = await cenaT1();
     for (const status of ['aguardando_aprovacao', 'rejeitado'] as const) {
-      const { tituloId } = await existente(cena.ref, { status: 'aguardando_aprovacao', valor: '10.00' });
+      const { tituloId } = await existente(cena.ref, { valor: '10.00' });
       await dono.query(
         `insert into titulo_rateios (id, organizacao_id, titulo_id, categoria_id, valor)
          values (gen_random_uuid(), $1, $2, $3, 10.00)`,
         [cena.ref.empresa, tituloId, cena.ref.categorias[0]],
       );
-      if (status === 'rejeitado') await levarTituloA(tituloId, status);
+      await levarTituloA(tituloId, status);
       const t = tituloDe(await ler(cena, tituloId));
 
       const depois = await editarOk(cena, { descricao: `Editado ${status}` }, t);

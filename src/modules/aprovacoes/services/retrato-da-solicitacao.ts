@@ -1,13 +1,11 @@
 import type { DadosDaRegra } from '../../../domain/aprovacoes/regra-de-aprovacao.js';
 import type { DadoAuditado } from '../../../infra/auditoria/auditor.js';
+import type { RetratoDaSolicitacao } from '../repositories/solicitacoes.repository.js';
 
 /** Exatamente as 4 chaves que o banco compara com a regra viva (`docs/02` §5.10); pessoas só por id. */
 export type NivelDoRetrato = Readonly<
   Record<'ordem' | 'aprovacoesMinimas' | 'usuarioIds' | 'papel', DadoAuditado>
 >;
-
-/** O `regra_snapshot` (jsonb). */
-export type RetratoDaSolicitacao = Readonly<Record<string, DadoAuditado>>;
 
 export function retratoDosNiveis(regra: DadosDaRegra): NivelDoRetrato[] {
   return regra.niveis.map(({ ordem, aprovacoesMinimas, usuarioIds, papel }) => ({

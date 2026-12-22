@@ -6,6 +6,8 @@
 // como o ExecutorDeTransicao faz (baixarParcela, levarTituloA, cancelarTitulo). Desde a 07b
 // aprovacoes_protecoes (S5.2), o título em aprovação tem sempre a solicitação que conta a mesma
 // história: estes apoios gravam o ciclo real (regra, solicitação, decisão de outra pessoa, título).
+// Desde a 07c aprovacoes_edicao_sensivel (S5.4b), título aprovado ou em aprovação não recebe parcela nem
+// rateio: o cenário nasce aberto, é completado e só então vai a aguardando_aprovacao (levarTituloA).
 import { randomUUID } from 'node:crypto';
 import {
   comoDonoEmTransacao,
@@ -360,17 +362,20 @@ export async function levarTituloA(
   });
 }
 
-/** Cancela o título, as parcelas abertas e a solicitação pendente dele, num COMMIT só (S4.7, S5.2). */
+/**
+ * Cancela o título, as parcelas abertas e a solicitação pendente dele, num COMMIT só (S4.7, S5.2). O
+ * título vem antes: parcela de título sob aprovação não é cancelada sozinha (07c, S5.4b).
+ */
 export async function cancelarTitulo(id: string, motivo = 'Lançado em duplicidade'): Promise<void> {
   await comoDonoEmTransacao(async (conexao) => {
-    await conexao.query(
-      `update parcelas set status = 'cancelada' where titulo_id = $1 and status = 'aberta'`,
-      [id],
-    );
     await conexao.query(`update titulos set status = 'cancelado', cancelado_motivo = $2 where id = $1`, [
       id,
       motivo,
     ]);
+    await conexao.query(
+      `update parcelas set status = 'cancelada' where titulo_id = $1 and status = 'aberta'`,
+      [id],
+    );
     await conexao.query(
       `update solicitacoes_aprovacao set status = 'cancelada', versao = versao + 1, updated_at = now()
         where titulo_id = $1 and status = 'pendente'`,
