@@ -23,6 +23,8 @@ import { SolicitacoesRepository } from '../modules/aprovacoes/repositories/solic
 import { TituloEmAprovacaoRepository } from '../modules/aprovacoes/repositories/titulo-em-aprovacao.repository.js';
 import { TitulosAguardandoRepository } from '../modules/aprovacoes/repositories/titulos-aguardando.repository.js';
 import { TravaDoModuloRepository } from '../modules/aprovacoes/repositories/trava-do-modulo.repository.js';
+import { TitulosNoDestinoRepository } from '../modules/aprovacoes/repositories/titulos-no-destino.repository.js';
+import { AlcanceDasRegrasService } from '../modules/aprovacoes/services/alcance-das-regras.service.js';
 import { AlcadaService } from '../modules/aprovacoes/services/alcada.service.js';
 import { CondicoesDaRejeitadaRepository } from '../modules/aprovacoes/repositories/condicoes-da-rejeitada.repository.js';
 import { DispensaNoReenvioService } from '../modules/aprovacoes/services/dispensa-no-reenvio.service.js';
@@ -79,6 +81,15 @@ export function montarAlcada(base: Pick<Base, 'banco'>): AlcadaService {
 /** S5.7: o rejeitado que é reenviado volta à aprovação ou é dispensado dela. */
 export function montarDispensaNoReenvio(alcada: AlcadaService): DispensaNoReenvioService {
   return new DispensaNoReenvioService({ alcada, rejeitadas: new CondicoesDaRejeitadaRepository() });
+}
+
+/** P-49: para o plano de contas e os centros de custo, ao mover. */
+export function montarAlcanceDasRegras(): AlcanceDasRegrasService {
+  return new AlcanceDasRegrasService({
+    regras: new RegrasDeAprovacaoRepository(),
+    titulos: new TitulosNoDestinoRepository(),
+    outbox: new OutboxPublisher(),
+  });
 }
 
 /** Para a plataforma (planos, grupos, assinaturas): não tirar o módulo de quem tem título aguardando (D64). */

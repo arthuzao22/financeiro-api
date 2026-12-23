@@ -56,7 +56,8 @@ function codigosDaEscrita(proprios: ErrosProprios): Readonly<Partial<Record<numb
 
 /** Escrita com corpo, idempotente, com `cadastros.gerenciar`, auditada (RN-18). */
 function escrita(
-  rota: Pick<RotaDocumentada, 'metodo' | 'caminho' | 'operacao' | 'resumo' | 'corpo' | 'sucesso'>,
+  rota: Pick<RotaDocumentada, 'metodo' | 'caminho' | 'operacao' | 'resumo' | 'corpo' | 'sucesso'> &
+    Pick<Partial<RotaDocumentada>, 'regras'>,
   proprios: ErrosProprios,
 ): RotaDocumentada {
   return {
@@ -65,7 +66,7 @@ function escrita(
     acesso: 'sessao',
     modulo: 'nucleo',
     permissao: GERENCIAR,
-    regras: ['RN-18'],
+    regras: ['RN-18', ...(rota.regras ?? [])],
     idempotente: true,
     resposta: CentroCustoSchema,
     erros: errosDaEscrita(proprios),
@@ -143,8 +144,13 @@ const MOVER = escrita(
     resumo:
       'Move o centro (com os descendentes) para outro pai da empresa, ou para a raiz (paiId null). ' +
       'Recusa ciclo (o novo pai é o próprio centro ou um descendente). Centro ativo exige pai ativo. ' +
-      'Sem mudança real: devolve o atual sem gravar. Auditado em centro_custo.mover',
+      'Sem mudança real: devolve o atual sem gravar. Auditado em centro_custo.mover. ' +
+      'Se o centro sai do alcance de uma regra de aprovação ativa, os outros administradores são avisados; ' +
+      'com título aguardando aprovação ou rejeitado no que saiu (também pela regra como era ao abrir a ' +
+      'solicitação), só administrador ou quem tem aprovacoes.configurar pode mover (422 ' +
+      'titulo_em_aprovacao_no_destino), e os outros administradores são avisados',
     corpo: new MoverCentroDeCustoValidator().paraOpenApi(),
+    regras: ['RN-09'],
   },
   {
     comId: true,
@@ -154,6 +160,7 @@ const MOVER = escrita(
       'centro_custo_ciclo',
       'centro_custo_profundidade_excedida',
       'centro_custo_pai_inativo',
+      'titulo_em_aprovacao_no_destino',
     ],
   },
 );

@@ -136,12 +136,17 @@ export const ROTAS_CATEGORIAS: readonly RotaDocumentada[] = [
     operacao: 'categorias.mover',
     resumo:
       'Move a categoria (com as descendentes) para outro pai sintético da mesma natureza, ou para a raiz ' +
-      '(paiId null). Recusa ciclo (o novo pai dentro da própria subárvore). Auditado em categoria.mover',
+      '(paiId null). Recusa ciclo (o novo pai dentro da própria subárvore). Auditado em categoria.mover. ' +
+      'Se a categoria sai do alcance de uma regra de aprovação ativa, os outros administradores são avisados; ' +
+      'com título aguardando aprovação ou rejeitado no que saiu (também pela regra como era ao abrir a ' +
+      'solicitação), só administrador ou quem tem aprovacoes.configurar pode mover (422 ' +
+      'titulo_em_aprovacao_no_destino), e os outros administradores são avisados',
     corpo: new MoverCategoriaValidator().paraOpenApi(),
+    regras: ['RN-09'],
     erros: {
       comId: true,
       conflitos: CONFLITOS_SOBRE_CATEGORIA,
-      regras: [...REGRAS_DA_ARVORE],
+      regras: [...REGRAS_DA_ARVORE, 'titulo_em_aprovacao_no_destino'],
     },
   }),
   escrita({

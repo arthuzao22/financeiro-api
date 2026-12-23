@@ -441,27 +441,36 @@ Portão S4: aprovado em 21/12/2026. S4.1–S4.9 e S4.F1 prontas; verificação c
   - Testes: critérios "Aprovações" de `01` §9.
   - Como ficou: só a `versao` do título no corpo. Cai numa regra de hoje → outra solicitação, motivo `reenvio`, do 1º nível, com os avisos da S5.6c. Fora de toda regra → solicitação que já nasce `dispensada` e título `aberto`, sem aviso.
   - Como ficou (recusas): 422 `aprovacoes_desligadas` (cai numa regra, módulo não contratado) e 422 `sem_regra_aplicavel` (nenhuma regra de hoje, mas o título ainda cabe na que o rejeitou, como era). O banco não confere a dispensa: a garantia é do `DispensaNoReenvioService`.
-  - Aceito (D67): cancelar o rejeitado e lançar de novo, com a regra desativada ou o módulo desligado, nasce `aberto` (D64 a); mover a categoria ou o centro para fora da regra dispensa o rejeitado (P-49).
-  - Ficou para depois: autor do reenvio no histórico (P-47), comentário opcional (P-48) e aviso ao mover categoria ou centro (P-49).
+  - Aceito (D67): cancelar o rejeitado e lançar de novo, com a regra desativada ou o módulo desligado, nasce `aberto` (D64 a). Mover a categoria ou o centro para fora da regra foi fechado na S5.F1 (D68).
+  - Ficou para depois: autor do reenvio no histórico (P-47) e comentário opcional (P-48). O aviso ao mover categoria ou centro (P-49) entrou na S5.F1.
   - Arquivos de teste: de unidade, `reenvio-da-aprovacao.test.ts` em `src/modules/titulos/__tests__/`, `dispensa-no-reenvio.test.ts` e `condicoes-da-rejeitada.test.ts` em `src/modules/aprovacoes/__tests__/`; de integração, em `titulos`, `reenviar-aprovacao.int.test.ts` (42 testes) e `reenviar-aprovacao-corridas.int.test.ts` (18).
   - Verificação: completa verde no `main` (3969 unidade, 3988 integração). Sem migration e sem variável nova; no contrato, `titulos.reenviarAprovacao`. Decisão: D67. Rota: `docs/02` §17; estados: §8; auditoria: §9; erros: §13; peças: `docs/04` P12.
+- [x] **S5.F1 Mover categoria ou centro sob regra de aprovação.** Resolve a P-49 (D68): mudar de pai não pode tirar títulos do alcance de uma regra em silêncio.
+  - Como ficou: em `categorias.mover` e `centrosCusto.mover`, se uma regra ativa perde alcance, os outros administradores são avisados (`alcance_da_regra_reduzido`), com ou sem título.
+  - Como ficou (bloqueio): com título a pagar aguardando ou rejeitado no que saiu, só administrador (mesmo com o módulo desligado) ou quem tem `aprovacoes.configurar` move; os demais, 422 `titulo_em_aprovacao_no_destino`. Conta também a regra da última solicitação do título como era ao abrir (`regra_snapshot`), mesmo editada ou desativada depois; movido por quem pode, o aviso sai também nesse caso.
+  - Aceito (D68 d, e): o administrador pode mover e reenviar, e os outros são avisados; título criado no mesmo instante da mudança pode nascer pela árvore antiga, aguardando aprovação.
+  - Ordem do deploy: **worker antes da API** (S13.4), senão o aviso se perde.
+  - Arquivos de teste: de unidade, `alcance-perdido.test.ts` em `src/domain/aprovacoes/__tests__/`, `alcance-das-regras.service.test.ts` e `avisar-alcance-reduzido.test.ts`; de integração, `alcance-das-regras.int.test.ts` e `alcance-das-regras-corridas.int.test.ts`.
+  - Verificação: completa verde no `main` (4021 unidade, 4062 integração). Sem migration e sem variável nova; no contrato, um código 422 novo nas duas rotas. Decisão: D68. Evento: `docs/02` §10; erro: §13; rotas e aviso: §17; peças: `docs/04` P12.
 
-**Portão S5:** central de aprovações no contrato. Reavaliar o aviso de faixa com máximo e nenhuma regra acima (não entrou na S5.3). ~~Decidir P-07, P-09 e P-10 até aqui.~~ P-07 e P-10 resolvidas pela D60 em 21/12/2026; a P-09 fica para a S6.
+**Portão S5:** central de aprovações no contrato. Reavaliar o aviso de faixa com máximo e nenhuma regra acima (não entrou na S5.3). ~~Decidir P-07, P-09 e P-10 até aqui.~~ P-07 e P-10 resolvidas pela D60 em 21/12/2026; a P-09, pela D69 em 23/12/2026 (vale na S6).
 
 ### S6 — Livro de movimentações, baixas e saldos
 
 > Sprint mais crítica do produto. Cada tarefa tem teste de concorrência quando mexe em saldo.
 
-- [ ] **S6.1 Domínio.** `Baixa` (distribui o valor pago entre principal, juros, multa e desconto; RN-13; tolerância P-09), `Estorno`, `Transferencia`; regras de efeito no status da parcela.
+- [ ] **S6.1 Domínio.** `Baixa` (distribui o valor pago entre principal, juros, multa e desconto; RN-13; tolerância D69), `Estorno`, `Transferencia`; regras de efeito no status da parcela.
+  - Da D69: 0% de tolerância no principal; multa e juros por atraso até 2% ou R$ 50,00, o que for menor; acima disso, nova solicitação.
+  - **Confirmar com o usuário antes de implementar (D69):** (a) a base dos 2% (proposta: o principal que está sendo pago); (b) se o limite soma as baixas parciais (proposta: sim); (c) se vale só para título que passou por aprovação; (d) o efeito prático: multa de 2% mais juros de 1% ao mês já passa do limite em qualquer atraso.
   - Testes: unidade — baixa parcial, baixa com encargos, excesso, desconto maior que o permitido.
 - [ ] **S6.2 Migration 08 `livro_movimentacoes`.** Ver a tabela. Triggers sem UPDATE/DELETE; `estorno_de_id` único; `chave_idempotencia` única por empresa.
   - Da auditoria da S4: gatilho que recusa `valor_baixado > 0` com o título fora de `aberto` (cuidar da ordem: primeiro a baixa, depois `liquidar`); constraint adiável "soma das parcelas e do rateio = total do título", antes dos novos escritores (S6, S8 e S9).
   - Testes: integração — UPDATE e DELETE recusados pelo banco.
   - Dos testes da S5.5b: hoje o banco aceita mudar `valor_baixado` de parcela com o título em `aguardando_aprovacao`; só o domínio recusa (`exigirLiberadoParaBaixa`), e nenhum service o chama ainda. Decidir aqui se um gatilho também recusa e provar a recusa pela rota na S6.4.
 - [ ] **S6.3 Saldo.** `RepositorioDeSaldo`: lock das contas em ordem fixa (`SELECT ... FOR UPDATE` por id), atualização de `saldo_atual` na mesma transação.
-- [ ] **S6.4 Pagar.** `POST /titulos/:id/baixas` (tipo pagar): conta, data efetiva, valor, encargos, comprovante. Recusa `aprovacao_pendente` e `baixa_acima_do_saldo`; acima do aprovado além da tolerância → nova solicitação (`baixa_acima_do_aprovado`).
+- [ ] **S6.4 Pagar.** `POST /titulos/:id/baixas` (tipo pagar): conta, data efetiva, valor, encargos, comprovante. Recusa `aprovacao_pendente` e `baixa_acima_do_saldo`; acima do aprovado além da tolerância da D69 → nova solicitação (`baixa_acima_do_aprovado`; motivo `excesso_na_baixa`).
   - Da D60 (g): avisar quem vai pagar quando os dados bancários ou o Pix da pessoa mudaram depois da aprovação do título (o título segue aprovado).
-  - Da segurança da S5.4b: (a) multa e juros ficam fora da escolha da regra (D61 a) e podem levar o pago acima da alçada sem nenhuma aprovação; decidir junto da P-09 se a baixa compara principal + encargos com as regras ou tem teto; (b) incluir no aviso a troca de **nome ou documento** da pessoa, que hoje não reabre nem avisa; (c) quem paga usa a `linhaDigitavel` do título, não o PDF anexado; (d) no banco, título `liquidado`, com baixa ou no `UPDATE` que o cancela ainda aceita trocar `pessoa_id` e `linha_digitavel` (hoje só o service recusa): recusar também na migration da S6, como já é com `valor_total`.
+  - Da segurança da S5.4b: (a) multa e juros ficam fora da escolha da regra (D61 a) e podem levar o pago acima da alçada sem nenhuma aprovação; a D69 dá o teto de multa e juros sem nova aprovação (detalhes na S6.1); (b) incluir no aviso a troca de **nome ou documento** da pessoa, que hoje não reabre nem avisa; (c) quem paga usa a `linhaDigitavel` do título, não o PDF anexado; (d) no banco, título `liquidado`, com baixa ou no `UPDATE` que o cancela ainda aceita trocar `pessoa_id` e `linha_digitavel` (hoje só o service recusa): recusar também na migration da S6, como já é com `valor_total`.
   - Da segurança da S5.5b: o aviso de cadastro alterado depois da aprovação (D60 g) não pode comparar só `updated_at` da pessoa com `aprovado_em`: um pode vir do relógio do banco e o outro vem do da API. Usar retrato, versão ou o mesmo relógio.
   - Da revisão da S5.5c: o banco aceita o motivo `excesso_na_baixa` na solicitação, mas `MOTIVOS_DA_ABERTURA` (`src/modules/aprovacoes`) ainda não. Quem gravar esse motivo inclui no código junto, senão a lista de pendentes e o histórico respondem 500.
 - [ ] **S6.5 Receber.** Mesma rota (tipo receber) com encargos sugeridos pela regra do título (P-05) e ajuste auditado.
@@ -581,7 +590,9 @@ Portão S4: aprovado em 21/12/2026. S4.1–S4.9 e S4.F1 prontas; verificação c
 | ~~P-16 (assinatura própria × do grupo)~~ | Resolvida pela D39 em 15/12/2026 (S2.6) | — |
 | ~~P-19 (2FA do admin da plataforma sem tarefa; proposta: junto da S2.4)~~ | Resolvida pela D36 em 15/12/2026 (S2.4a) | — |
 | P-14 planilha Gbox (plano de contas padrão) | S3.2 (modelo provisório aplicado, D44; a planilha troca o conteúdo pelo PUT) | Você manda a planilha |
-| P-05 (encargos sugeridos), P-09 (tolerância da baixa acima do aprovado) | S6 | Você |
+| P-05 (encargos sugeridos) | S6 | Você |
+| ~~P-09 (tolerância da baixa acima do aprovado)~~ | Resolvida pela D69 em 23/12/2026 | — |
+| Detalhes da D69 (base dos 2%, soma das baixas parciais, só título aprovado, efeito prático) | S6.1 | Você |
 | ~~P-07 (campos que voltam o título aprovado para aprovação)~~ | Resolvida pela D60 (a) em 21/12/2026 | — |
 | ~~P-10 (regras de aprovação sobrepostas)~~ | Resolvida pela D60 (e) em 21/12/2026 | — |
 | Arquivos OFX/CSV reais (Sicoob e mais um banco) | S7.1 | Você manda |
@@ -617,7 +628,7 @@ Portão S4: aprovado em 21/12/2026. S4.1–S4.9 e S4.F1 prontas; verificação c
 | P-46 (resumo diário das aprovações configurável, por pessoa ou por empresa) | Depois do MVP, se houver pedido (D66 c) | Você |
 | P-47 (autor do reenvio ou da dispensa no histórico de aprovação) | Depois do MVP (opcional) | Você |
 | P-48 (comentário opcional no reenvio) | Depois do MVP, se houver pedido | Você |
-| P-49 (mover categoria ou centro muda o alcance das regras sem aviso) | Antes do deploy (S13), se for corrigir | Você |
+| ~~P-49 (mover categoria ou centro muda o alcance das regras sem aviso)~~ | Resolvida pela D68 em 23/12/2026 (S5.F1) | — |
 
 ## Definição de pronto
 
@@ -637,7 +648,7 @@ Uma tarefa só é marcada quando:
 | --- | --- | --- | --- |
 | Plano de contas padrão não servir ao 1º cliente | Retrabalho no seed e na DRE | Validar com a planilha Gbox antes da S3.2 | S3 |
 | Formatos de OFX/CSV dos bancos variam | Importação falha em produção | Testes com arquivos reais de cada banco usado | S7 |
-| Regras de aprovação ambíguas (P-09; P-07 e P-10 resolvidas pela D60) | Retrabalho na S5/S6 | P-07 e P-10 decididas no portão S4; P-09 até a S6 | S6 |
+| Regras de aprovação ambíguas (P-07 e P-10 resolvidas pela D60; P-09, pela D69) | Retrabalho na S5/S6 | P-07 e P-10 decididas no portão S4; detalhes da D69 na S6.1 | S6 |
 | Fracionar a compra em títulos menores para escapar da alçada | Pagamento sem aprovação | Sem regra hoje (D61); risco aceito, tudo auditado | A definir |
 | Regra com valor máximo e nenhuma regra acima | Valor maior nasce sem aprovação | Sem trava hoje (D61). O aviso ao salvar a regra, sugerido no parecer, **não entrou na S5.3**; reavaliar no portão | Portão S5 |
 | Livro de movimentações com bug de saldo | Perda de confiança no produto | Testes de concorrência, triggers de imutabilidade, job de conferência diária | S6 |

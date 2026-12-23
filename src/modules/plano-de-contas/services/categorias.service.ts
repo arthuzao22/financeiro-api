@@ -7,6 +7,7 @@ import type { Banco, Tx } from '../../../infra/db/banco.js';
 import { novoUuidV7 } from '../../../infra/ids/uuid-v7.js';
 import { ErroConflito, ErroNaoEncontrado, ErroRegra, ErroTransicao } from '../../../shared/errors/index.js';
 import type { OrigemRequisicao } from '../../../shared/http/origem.js';
+import type { AlcanceDasRegrasService } from '../../aprovacoes/services/alcance-das-regras.service.js';
 import type { CategoriaDto, CategoriaMapper } from '../mappers/categoria.mapper.js';
 import type {
   CamposDaCategoria,
@@ -32,6 +33,7 @@ export interface DependenciasCategorias {
   readonly categorias: CategoriasRepository;
   readonly linhas: LinhasDreRepository;
   readonly conferencia: ConferenciaDaCategoria;
+  readonly alcance: Pick<AlcanceDasRegrasService, 'conferirMudanca'>;
   readonly mapper: CategoriaMapper;
   readonly auditor: Auditor;
 }
@@ -108,6 +110,12 @@ const CAMPOS_PRESOS_AO_USO: readonly (keyof CamposDaCategoria)[] = ['natureza', 
 interface MudancaProposta {
   readonly atual: DadosDaCategoria;
   readonly proposta: CamposDaCategoria;
+}
+
+interface MudancaDePai {
+  readonly atual: DadosDaCategoria;
+  readonly antes: ArvoreDeCategorias<DadosDaCategoria>;
+  readonly depois: ArvoreDeCategorias<DadosDaCategoria>;
 }
 
 /** Nome da entidade na auditoria e da máquina no erro de transição. */
@@ -233,6 +241,7 @@ export class CategoriasService {
     if (mudados.length === 0) return this.paraDto(plano.arvore, atual, ator);
     await this.conferirUso(tx, ator, { atual, proposta });
     const arvore = this.conferir(plano, proposta);
+    await this.conferirAlcance(tx, ator, { atual, antes: plano.arvore, depois: arvore });
     const alteracao = { organizacaoId: ator.organizacaoId, id: atual.id, versao: atual.versao };
     const gravada = await this.deps.categorias.atualizar(tx, { ...alteracao, campos: proposta });
     if (gravada === null) throw estadoAlterado();
@@ -311,6 +320,15 @@ export class CategoriasService {
     const chave = { organizacaoId: ator.organizacaoId, id: atual.id };
     await this.deps.categorias.travarCategoria(tx, chave);
     if (await this.deps.categorias.emUsoEmTitulo(tx, chave)) throw new ErroRegra('categoria_em_uso');
+  }
+
+  /** P-49: mudar de pai pode tirar a categoria do alcance das regras de aprovação. */
+  private async conferirAlcance(tx: Tx, ator: Ator, mudanca: MudancaDePai): Promise<void> {
+    const { atual, antes, depois } = mudanca;
+    if (depois.no(atual.id)?.paiId === atual.paiId) return;
+    const { id, versao } = atual;
+    const destino = 'categoria';
+    await this.deps.alcance.conferirMudanca(tx, { ator, destino, id, versao: versao + 1, antes, depois });
   }
 
   /** A árvore com a proposta, se passa nas regras (422) e o código é livre (409). */

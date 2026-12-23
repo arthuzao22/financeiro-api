@@ -24,6 +24,20 @@ export const PayloadDaRegraMudou = z.object({
 export type PayloadDaRegraMudou = z.input<typeof PayloadDaRegraMudou>;
 
 /**
+ * Uma categoria ou um centro de custo mudou de lugar e saiu do alcance de regra ativa (P-49, D68).
+ * Agregado: `categoria` ou `centro_custo`; `versao` é a que ele ficou tendo e identifica o aviso.
+ */
+export const EVENTO_ALCANCE_REDUZIDO = 'regra_aprovacao.alcance_reduzido';
+
+/** Só ids. Campo desconhecido é ignorado; campo novo, só opcional (há eventos na fila). */
+export const PayloadDoAlcanceReduzido = z.object({
+  autorId: z.uuid().nullable(),
+  versao: z.int().positive(),
+});
+
+export type PayloadDoAlcanceReduzido = z.input<typeof PayloadDoAlcanceReduzido>;
+
+/**
  * Uma solicitação de aprovação foi aberta (S5.6c): abrir não é transição, então o executor não publica.
  * Agregado: a solicitação.
  */

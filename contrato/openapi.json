@@ -9119,7 +9119,7 @@
         "tags": [
           "Cadastros: plano de contas"
         ],
-        "summary": "Move a categoria (com as descendentes) para outro pai sintético da mesma natureza, ou para a raiz (paiId null). Recusa ciclo (o novo pai dentro da própria subárvore). Auditado em categoria.mover",
+        "summary": "Move a categoria (com as descendentes) para outro pai sintético da mesma natureza, ou para a raiz (paiId null). Recusa ciclo (o novo pai dentro da própria subárvore). Auditado em categoria.mover. Se a categoria sai do alcance de uma regra de aprovação ativa, os outros administradores são avisados; com título aguardando aprovação ou rejeitado no que saiu (também pela regra como era ao abrir a solicitação), só administrador ou quem tem aprovacoes.configurar pode mover (422 titulo_em_aprovacao_no_destino), e os outros administradores são avisados",
         "security": [
           {
             "cookieSessao": [],
@@ -9130,7 +9130,8 @@
         "x-modulo": "nucleo",
         "x-idempotente": true,
         "x-regras": [
-          "RN-18"
+          "RN-18",
+          "RN-09"
         ],
         "parameters": [
           {
@@ -9403,7 +9404,7 @@
             }
           },
           "422": {
-            "description": "Regra de negócio recusou (regra_violada e códigos específicos). Códigos desta rota: categoria_pai_inexistente, categoria_pai_analitica, categoria_natureza_diferente_do_pai, categoria_ciclo, categoria_profundidade_excedida, categoria_com_filhas, categoria_pai_inativo",
+            "description": "Regra de negócio recusou (regra_violada e códigos específicos). Códigos desta rota: categoria_pai_inexistente, categoria_pai_analitica, categoria_natureza_diferente_do_pai, categoria_ciclo, categoria_profundidade_excedida, categoria_com_filhas, categoria_pai_inativo, titulo_em_aprovacao_no_destino",
             "x-codigos": [
               "categoria_pai_inexistente",
               "categoria_pai_analitica",
@@ -9411,7 +9412,8 @@
               "categoria_ciclo",
               "categoria_profundidade_excedida",
               "categoria_com_filhas",
-              "categoria_pai_inativo"
+              "categoria_pai_inativo",
+              "titulo_em_aprovacao_no_destino"
             ],
             "content": {
               "application/json": {
@@ -14382,7 +14384,7 @@
         "tags": [
           "Cadastros: centros de custo"
         ],
-        "summary": "Move o centro (com os descendentes) para outro pai da empresa, ou para a raiz (paiId null). Recusa ciclo (o novo pai é o próprio centro ou um descendente). Centro ativo exige pai ativo. Sem mudança real: devolve o atual sem gravar. Auditado em centro_custo.mover",
+        "summary": "Move o centro (com os descendentes) para outro pai da empresa, ou para a raiz (paiId null). Recusa ciclo (o novo pai é o próprio centro ou um descendente). Centro ativo exige pai ativo. Sem mudança real: devolve o atual sem gravar. Auditado em centro_custo.mover. Se o centro sai do alcance de uma regra de aprovação ativa, os outros administradores são avisados; com título aguardando aprovação ou rejeitado no que saiu (também pela regra como era ao abrir a solicitação), só administrador ou quem tem aprovacoes.configurar pode mover (422 titulo_em_aprovacao_no_destino), e os outros administradores são avisados",
         "security": [
           {
             "cookieSessao": [],
@@ -14393,7 +14395,8 @@
         "x-modulo": "nucleo",
         "x-idempotente": true,
         "x-regras": [
-          "RN-18"
+          "RN-18",
+          "RN-09"
         ],
         "parameters": [
           {
@@ -14608,12 +14611,13 @@
             }
           },
           "422": {
-            "description": "Regra de negócio recusou (regra_violada e códigos específicos). Códigos desta rota: centro_custo_pai_inexistente, centro_custo_ciclo, centro_custo_profundidade_excedida, centro_custo_pai_inativo",
+            "description": "Regra de negócio recusou (regra_violada e códigos específicos). Códigos desta rota: centro_custo_pai_inexistente, centro_custo_ciclo, centro_custo_profundidade_excedida, centro_custo_pai_inativo, titulo_em_aprovacao_no_destino",
             "x-codigos": [
               "centro_custo_pai_inexistente",
               "centro_custo_ciclo",
               "centro_custo_profundidade_excedida",
-              "centro_custo_pai_inativo"
+              "centro_custo_pai_inativo",
+              "titulo_em_aprovacao_no_destino"
             ],
             "content": {
               "application/json": {

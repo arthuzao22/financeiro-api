@@ -16,6 +16,7 @@ import { ModeloDaPlataformaService } from '../modules/plano-de-contas/services/m
 import { IdNoPlanoValidator } from '../modules/plano-de-contas/validators/id-no-plano.validator.js';
 import { ListarCategoriasValidator } from '../modules/plano-de-contas/validators/listar-categorias.validator.js';
 import { ListarLinhasDreValidator } from '../modules/plano-de-contas/validators/listar-linhas-dre.validator.js';
+import { montarAlcanceDasRegras } from './aprovacoes.js';
 import type { Base } from './base.js';
 
 /** /plataforma/modelo-plano-de-contas (S3.2, D44). */
@@ -46,6 +47,7 @@ export function montarCategorias(base: Pick<Base, 'banco'>): CategoriasControlle
     categorias: new CategoriasRepository(),
     linhas: new LinhasDreRepository(),
     conferencia: new ConferenciaDaCategoria(),
+    alcance: montarAlcanceDasRegras(),
     mapper: new CategoriaMapper(),
     auditor: new Auditor(),
   });

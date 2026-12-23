@@ -6,6 +6,7 @@ import { CentrosDeCustoRepository } from '../modules/centros-de-custo/repositori
 import { CentrosDeCustoService } from '../modules/centros-de-custo/services/centros-de-custo.service.js';
 import { IdDoCentroDeCustoValidator } from '../modules/centros-de-custo/validators/id-do-centro-de-custo.validator.js';
 import { ListarCentrosDeCustoValidator } from '../modules/centros-de-custo/validators/listar-centros-de-custo.validator.js';
+import { montarAlcanceDasRegras } from './aprovacoes.js';
 import type { Base } from './base.js';
 
 /** /centros-custo (S3.7): centros de custo da empresa ativa. */
@@ -14,6 +15,7 @@ export function montarCentrosDeCusto(base: Pick<Base, 'banco'>): CentrosDeCustoC
     banco: base.banco,
     centros: new CentrosDeCustoRepository(),
     conferencia: new ConferenciaDoCentroDeCusto(),
+    alcance: montarAlcanceDasRegras(),
     mapper: new CentroDeCustoMapper(),
     auditor: new Auditor(),
   });

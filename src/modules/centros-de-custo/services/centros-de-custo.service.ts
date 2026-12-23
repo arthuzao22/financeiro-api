@@ -6,6 +6,7 @@ import type { Banco, Tx } from '../../../infra/db/banco.js';
 import { novoUuidV7 } from '../../../infra/ids/uuid-v7.js';
 import { ErroConflito, ErroNaoEncontrado, ErroRegra, ErroTransicao } from '../../../shared/errors/index.js';
 import type { OrigemRequisicao } from '../../../shared/http/origem.js';
+import type { AlcanceDasRegrasService } from '../../aprovacoes/services/alcance-das-regras.service.js';
 import type { CentroDeCustoDto, CentroDeCustoMapper } from '../mappers/centro-de-custo.mapper.js';
 import type {
   AlteracaoDoCentroDeCusto,
@@ -29,6 +30,7 @@ export interface DependenciasCentrosDeCusto {
   readonly banco: Banco;
   readonly centros: CentrosDeCustoRepository;
   readonly conferencia: ConferenciaDoCentroDeCusto;
+  readonly alcance: Pick<AlcanceDasRegrasService, 'conferirMudanca'>;
   readonly mapper: CentroDeCustoMapper;
   readonly auditor: Auditor;
 }
@@ -105,6 +107,12 @@ const ATIVAR: EscritaDoCentro<Versionada> = {
   gravar: mudarAtivo,
   propor: (atual) => ({ ...atual, ativo: true }),
 };
+
+interface MudancaDePai {
+  readonly atual: DadosDoCentroDeCusto;
+  readonly antes: ArvoreDosCentros;
+  readonly depois: ArvoreDosCentros;
+}
 
 /** Nome da entidade na auditoria e da máquina no erro de transição. */
 const ENTIDADE = 'centro_custo';
@@ -214,6 +222,7 @@ export class CentrosDeCustoService {
     const mudados = camposMudadosDoCentro(atual, proposta);
     if (mudados.length === 0) return this.paraDto(lida, atual, ator);
     const arvore = this.conferir(lida, proposta);
+    await this.conferirAlcance(tx, ator, { atual, antes: lida, depois: arvore });
     const alteracao = {
       organizacaoId: ator.organizacaoId,
       id: atual.id,
@@ -235,6 +244,15 @@ export class CentrosDeCustoService {
   private async lerSobTrava(tx: Tx, ator: Ator): Promise<ArvoreDosCentros> {
     await this.deps.centros.travarArvore(tx, ator.organizacaoId);
     return Arvore.de(await this.deps.centros.listarDaEmpresa(tx, ator.organizacaoId));
+  }
+
+  /** P-49: mudar de pai pode tirar o centro do alcance das regras de aprovação. */
+  private async conferirAlcance(tx: Tx, ator: Ator, mudanca: MudancaDePai): Promise<void> {
+    const { atual, antes, depois } = mudanca;
+    if (depois.no(atual.id)?.paiId === atual.paiId) return;
+    const { id, versao } = atual;
+    const destino = 'centro_custo';
+    await this.deps.alcance.conferirMudanca(tx, { ator, destino, id, versao: versao + 1, antes, depois });
   }
 
   /** A árvore com a proposta, se passa nas regras (422) e o código é livre (409). */
