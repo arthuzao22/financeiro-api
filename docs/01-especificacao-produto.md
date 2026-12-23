@@ -145,6 +145,7 @@ Os papéis são **pontos de partida**. A empresa ajusta com permissões extras e
 - **Rateio** do título entre categorias e centros de custo, por percentual ou valor; a soma precisa fechar 100% / o valor total.
 - **Anexos**: NF, boleto, comprovante e outros documentos (no título e na baixa).
 - **Leitura de boleto**: colar a linha digitável preenche valor, vencimento e banco (padrão FEBRABAN, boleto bancário e de arrecadação; D50 d).
+- **Boletos recebidos por DDA** *(funcionalidade nova, pedida em 11/12/2026; etapa em P-17)*: os boletos emitidos contra o CNPJ da empresa (Débito Direto Autorizado, base da CIP/Nuclea) são buscados todo dia no banco ou num provedor e entram como **sugestão de conta a pagar**, com linha digitável, valor, vencimento e fornecedor (pelo CNPJ do beneficiário) preenchidos. O usuário confere e confirma, um a um ou em lote; a categoria pode vir do padrão do fornecedor. A sugestão só vira título na confirmação, e as regras do título valem normalmente: RN-07a (o mesmo boleto nunca entra duas vezes), RN-07b e aprovação (RN-09). Boleto descartado fica registrado com quem descartou.
 - Controle de vencimentos e atrasos ("vencido" é calculado, não é um estado gravado).
 - Histórico completo de alterações (auditoria).
 - **Aprovação por alçada** antes de permitir a baixa (§5.7).
@@ -345,6 +346,7 @@ Todos filtráveis e **exportáveis em Excel (.xlsx), CSV e PDF**. Exportações 
 | P-09 | Tolerância de baixa acima do valor aprovado | Até 10% ou R$ 500 (o menor) sem nova aprovação; acima disso, nova solicitação |
 | ~~P-10~~ | ~~Sobreposição de regras de aprovação~~ | **Resolvida pela D60 (e) em 21/12/2026: a mais restritiva vale; no empate, a de maior prioridade (ordem completa na D61 b)** |
 | P-11 | Inadimplência: a partir de quantos dias? | 1 dia após o vencimento, com faixas de 30/60/90 |
+| P-17 | Boletos recebidos por DDA (§5.1): quando entra, qual banco ou provedor, em qual plano e se o boleto vira sugestão ou título direto | Logo após o MVP, junto com a integração bancária por API (mesma conexão do extrato). Banco ou agregador definido pelo banco do primeiro cliente. Entra no plano **Gestão**. Sempre **sugestão** para confirmar (protege contra boleto indevido ou fraudulento). Alternativa mais simples: ler o PDF do boleto recebido por e-mail ou upload, que cobre só os fornecedores que mandam o boleto |
 | ~~P-12~~ | ~~Uma empresa pode estar em mais de um grupo?~~ | **Decidido em 11/12/2026: não (D17)** |
 | ~~P-13~~ | ~~Moeda~~ | **Decidido em 11/12/2026: só BRL (D18)** |
 | ~~P-16~~ | ~~Empresa que entra num grupo com assinatura já tendo assinatura própria; consolidado de grupo sem assinatura de grupo~~ | **Resolvida pela D39 (S2.6) em 15/12/2026** |

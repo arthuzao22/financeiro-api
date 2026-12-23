@@ -588,6 +588,7 @@ Portão S4: aprovado em 21/12/2026. S4.1–S4.9 e S4.F1 prontas; verificação c
 | P-06 (vencidos na projeção), P-11 (inadimplência) | S10 | Você |
 | P-03 (cobrança no MVP) e conta sandbox Asaas | S12 | Você |
 | P-02 (provedor de pagamento), P-08 (fechamento de período; inclui cancelar título de mês fechado, D57 j) | Depois do MVP | Você |
+| P-17 (boletos recebidos por DDA: etapa, banco ou provedor, plano) | Antes de abrir a tarefa do DDA | Você |
 | P-18 (região dos dados e LGPD: Render e Vercel Blob fora do Brasil) | S13.4 (antes do primeiro deploy) | Você |
 | ~~P-20 (bloqueio de conta usado como ataque: progressivo, aviso por e-mail ou destravar pela redefinição)~~ | Resolvida pela D28 em 13/12/2026 (aviso por e-mail + a redefinição destrava) | — |
 | P-21 (painel e API no mesmo site registrável por causa do `SameSite=Lax`; `PROXIES_CONFIAVEIS` no Render) | S13 (antes do deploy) | Você |
@@ -645,4 +646,4 @@ Uma tarefa só é marcada quando:
 
 ## Depois do MVP (resumo)
 
-Fechamento de período (P-08) · `ProvedorDePagamento` (P-02) · emissão fiscal (`ProvedorFiscal`) · Sicoob (cobrança e extrato por API) · Open Finance · orçamento e metas · CNAB.
+Fechamento de período (P-08) · boletos recebidos por DDA virando sugestões de contas a pagar (§5.1 do 01, P-17; a etapa pode antecipar se você decidir) · `ProvedorDePagamento` (P-02) · emissão fiscal (`ProvedorFiscal`) · Sicoob (cobrança e extrato por API) · Open Finance · orçamento e metas · CNAB.
