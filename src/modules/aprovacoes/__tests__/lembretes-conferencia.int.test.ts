@@ -121,6 +121,9 @@ const bloqueadoAoNascer = async (): Promise<Elenco> => {
   return e;
 };
 
+/** O job confere todas as empresas do banco: no fim da suíte cheia, demora várias vezes mais que sozinho. */
+const PRAZO_DAS_RODADAS_MS = 180_000;
+
 describe('Evento e job com a mesma chave', () => {
   it.each<readonly [string, (e: Elenco) => Promise<unknown>]>([
     ['evento, depois job', async (e) => entregarDaSolicitacao(e.empresa).then(rodar)],
@@ -131,26 +134,34 @@ describe('Evento e job com a mesma chave', () => {
     expect(await caixas(e)).toEqual({ ana: ['PEND 1.n1'], ...SEM_N2 });
   });
 
-  it('cinco rodadas com dois jobs e dois workers ao mesmo tempo → SEM uma vez', async () => {
-    for (let rodada = 0; rodada < 5; rodada += 1) {
-      const e = await bloqueadoAoNascer();
-      const entregar = async (): Promise<void> => entregarDaSolicitacao(e.empresa);
-      await Promise.all([rodar(), entregar(), rodar(), entregar()]);
-      expect(await caixas(e)).toEqual({ ana: ['PEND 1.n1'], ...SEM_N2 });
-    }
-  }, 60_000);
+  it(
+    'cinco rodadas com dois jobs e dois workers ao mesmo tempo → SEM uma vez',
+    async () => {
+      for (let rodada = 0; rodada < 5; rodada += 1) {
+        const e = await bloqueadoAoNascer();
+        const entregar = async (): Promise<void> => entregarDaSolicitacao(e.empresa);
+        await Promise.all([rodar(), entregar(), rodar(), entregar()]);
+        expect(await caixas(e)).toEqual({ ana: ['PEND 1.n1'], ...SEM_N2 });
+      }
+    },
+    PRAZO_DAS_RODADAS_MS,
+  );
 
-  it('Ana aprova enquanto o job confere → no fim, SEM só do nível 2 e uma vez', async () => {
-    for (let rodada = 0; rodada < 5; rodada += 1) {
-      const e = await elenco([[['ana', 'bia']], [['ana']]]);
-      const { id } = await pendenteDe(e);
-      await Promise.all([rodar(), ok(aprovar(e.m, id, e.ana)), rodar()]);
-      await entregarDaSolicitacao(e.empresa);
-      await rodar();
-      const { eva, fabio } = await caixas(e);
-      expect({ eva, fabio }).toEqual(SEM_N2);
-    }
-  }, 60_000);
+  it(
+    'Ana aprova enquanto o job confere → no fim, SEM só do nível 2 e uma vez',
+    async () => {
+      for (let rodada = 0; rodada < 5; rodada += 1) {
+        const e = await elenco([[['ana', 'bia']], [['ana']]]);
+        const { id } = await pendenteDe(e);
+        await Promise.all([rodar(), ok(aprovar(e.m, id, e.ana)), rodar()]);
+        await entregarDaSolicitacao(e.empresa);
+        await rodar();
+        const { eva, fabio } = await caixas(e);
+        expect({ eva, fabio }).toEqual(SEM_N2);
+      }
+    },
+    PRAZO_DAS_RODADAS_MS,
+  );
 });
 
 describe('Empresas', () => {

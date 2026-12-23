@@ -461,21 +461,29 @@ Portão S5: aprovado em 23/12/2026. S5.1–S5.7 e S5.F1 prontas; verificação c
 
 > Sprint mais crítica do produto. Cada tarefa tem teste de concorrência quando mexe em saldo.
 
-- [ ] **S6.1 Domínio.** `Baixa` (distribui o valor pago entre principal, juros, multa e desconto; RN-13; tolerância D69), `Estorno`, `Transferencia`; regras de efeito no status da parcela.
+- [x] **S6.1 Domínio.** `Baixa` (distribui o valor pago entre principal, juros, multa e desconto; RN-13; tolerância D69), `Estorno`, `Transferencia`; regras de efeito no status da parcela.
   - Da D69: 0% de tolerância no principal; multa e juros por atraso até 2% ou R$ 50,00, o que for menor; acima disso, nova solicitação.
   - Confirmado na abertura da S6 (D69 d a g): 2% do principal pago; soma as baixas não estornadas da parcela; só título a pagar que passou por aprovação; o encargo previsto na regra do título aprovado passa, e o limite vale para o que exceder.
   - Testes: unidade — baixa parcial, baixa com encargos, excesso, desconto maior que o permitido.
+  - Como ficou: `src/domain/baixas/` com `Baixa`, `ToleranciaDeBaixa`, `Estorno`, `Transferencia`, `Movimentacao` e `exigirDataEfetiva`. A situação da parcela segue em `situacaoApos` (S4.1).
+  - Como ficou (regras): sem pagamento só de encargos; desconto menor que o principal; principal acima do saldo nunca vira nova solicitação; estorno por inteiro e uma vez; data efetiva hoje ou no passado (D70). P-32 e P-35 resolvidas pela D70.
+  - Ficou aberto: P-50 (antes da S6.2 e da S6.4) e P-05 (antes da S6.5).
+  - Arquivos de teste (unidade): `baixa.test.ts`, `tolerancia-de-baixa.test.ts` e `estorno.test.ts` (também a transferência), em `src/domain/baixas/__tests__/`.
+  - Verificação: completa verde no `main` (4088 unidade, 4062 integração). Sem migration, rota, contrato nem variável nova. Decisões: D69 e D70. Regras e ordem das recusas: `docs/02` §8; erros: §13; peças: `docs/04` P13.
 - [ ] **S6.2 Migration 08 `livro_movimentacoes`.** Ver a tabela. Triggers sem UPDATE/DELETE; `estorno_de_id` único; `chave_idempotencia` única por empresa.
+  - **Antes de começar, decidir a P-50:** o gatilho abaixo (baixa só com o título `aberto`) impede título com baixa parcial de aguardar a aprovação do excesso ou de ficar rejeitado.
   - Da auditoria da S4: gatilho que recusa `valor_baixado > 0` com o título fora de `aberto` (cuidar da ordem: primeiro a baixa, depois `liquidar`); constraint adiável "soma das parcelas e do rateio = total do título", antes dos novos escritores (S6, S8 e S9).
   - Testes: integração — UPDATE e DELETE recusados pelo banco.
   - Dos testes da S5.5b: hoje o banco aceita mudar `valor_baixado` de parcela com o título em `aguardando_aprovacao`; só o domínio recusa (`exigirLiberadoParaBaixa`), e nenhum service o chama ainda. Decidir aqui se um gatilho também recusa e provar a recusa pela rota na S6.4.
 - [ ] **S6.3 Saldo.** `RepositorioDeSaldo`: lock das contas em ordem fixa (`SELECT ... FOR UPDATE` por id), atualização de `saldo_atual` na mesma transação.
 - [ ] **S6.4 Pagar.** `POST /titulos/:id/baixas` (tipo pagar): conta, data efetiva, valor, encargos, comprovante. Recusa `aprovacao_pendente` e `baixa_acima_do_saldo`; acima do aprovado além da tolerância da D69 → nova solicitação (`baixa_acima_do_aprovado`; motivo `excesso_na_baixa`).
+  - **Depende da P-50:** o que a aprovação do excesso libera (recomendação: um teto de multa e juros para aquela parcela, gravado na solicitação) e a situação do título com baixa parcial nesse meio-tempo.
   - Da D60 (g): avisar quem vai pagar quando os dados bancários ou o Pix da pessoa mudaram depois da aprovação do título (o título segue aprovado).
-  - Da segurança da S5.4b: (a) multa e juros ficam fora da escolha da regra (D61 a) e podem levar o pago acima da alçada sem nenhuma aprovação; a D69 dá o teto de multa e juros sem nova aprovação (detalhes na S6.1); (b) incluir no aviso a troca de **nome ou documento** da pessoa, que hoje não reabre nem avisa; (c) quem paga usa a `linhaDigitavel` do título, não o PDF anexado; (d) no banco, título `liquidado`, com baixa ou no `UPDATE` que o cancela ainda aceita trocar `pessoa_id` e `linha_digitavel` (hoje só o service recusa): recusar também na migration da S6, como já é com `valor_total`.
+  - Da segurança da S5.4b: (a) multa e juros ficam fora da escolha da regra (D61 a) e podem levar o pago acima da alçada sem nenhuma aprovação; a D69 dá o teto de multa e juros sem nova aprovação (D69 e D70 e); (b) incluir no aviso a troca de **nome ou documento** da pessoa, que hoje não reabre nem avisa; (c) quem paga usa a `linhaDigitavel` do título, não o PDF anexado; (d) no banco, título `liquidado`, com baixa ou no `UPDATE` que o cancela ainda aceita trocar `pessoa_id` e `linha_digitavel` (hoje só o service recusa): recusar também na migration da S6, como já é com `valor_total`.
   - Da segurança da S5.5b: o aviso de cadastro alterado depois da aprovação (D60 g) não pode comparar só `updated_at` da pessoa com `aprovado_em`: um pode vir do relógio do banco e o outro vem do da API. Usar retrato, versão ou o mesmo relógio.
   - Da revisão da S5.5c: o banco aceita o motivo `excesso_na_baixa` na solicitação, mas `MOTIVOS_DA_ABERTURA` (`src/modules/aprovacoes`) ainda não. Quem gravar esse motivo inclui no código junto, senão a lista de pendentes e o histórico respondem 500.
 - [ ] **S6.5 Receber.** Mesma rota (tipo receber) com encargos sugeridos pela regra do título (P-05) e ajuste auditado.
+  - Antes de começar, perguntar a P-05: encargo só sugerido, e se há limite para o desconto ao receber.
 - [ ] **S6.6 Baixa múltipla.** `POST /baixas` (uma movimentação quitando várias parcelas da mesma pessoa).
 - [ ] **S6.7 Estorno.** `POST /movimentacoes/:id/estornar` (justificativa): movimentação inversa, devolve as alocações, reabre a parcela, ajusta o saldo; recusa `estorno_existente` e movimentação conciliada (precisa desconciliar antes).
 - [ ] **S6.8 Movimentações avulsas.** `POST /transferencias` (entre contas da mesma empresa, par vinculado), `POST /movimentacoes` (tarifa, rendimento, ajuste de saldo — sempre classificadas; ajuste exige justificativa).
@@ -592,9 +600,9 @@ Portão S5: aprovado em 23/12/2026. S5.1–S5.7 e S5.F1 prontas; verificação c
 | ~~P-16 (assinatura própria × do grupo)~~ | Resolvida pela D39 em 15/12/2026 (S2.6) | — |
 | ~~P-19 (2FA do admin da plataforma sem tarefa; proposta: junto da S2.4)~~ | Resolvida pela D36 em 15/12/2026 (S2.4a) | — |
 | P-14 planilha Gbox (plano de contas padrão) | S3.2 (modelo provisório aplicado, D44; a planilha troca o conteúdo pelo PUT) | Você manda a planilha |
-| P-05 (encargos sugeridos) | S6 | Você |
+| P-05 (encargos sugeridos e limite do desconto ao receber) | Antes da S6.5 | Você |
 | ~~P-09 (tolerância da baixa acima do aprovado)~~ | Resolvida pela D69 em 23/12/2026 | — |
-| Detalhes da D69 (base dos 2%, soma das baixas parciais, só título aprovado, efeito prático) | S6.1 | Você |
+| ~~Detalhes da D69 (base dos 2%, soma das baixas parciais, só título aprovado, efeito prático)~~ | Resolvidos pela D69 (d a g) em 23/12/2026 | — |
 | ~~P-07 (campos que voltam o título aprovado para aprovação)~~ | Resolvida pela D60 (a) em 21/12/2026 | — |
 | ~~P-10 (regras de aprovação sobrepostas)~~ | Resolvida pela D60 (e) em 21/12/2026 | — |
 | Arquivos OFX/CSV reais (Sicoob e mais um banco) | S7.1 | Você manda |
@@ -614,9 +622,9 @@ Portão S5: aprovado em 23/12/2026. S5.1–S5.7 e S5.F1 prontas; verificação c
 | ~~P-29 (outbox sem erro permanente: payload inválido gasta 10 tentativas; índice para a deduplicação de notificações; proposta: classificar o erro permanente no despachante)~~ | Resolvida na S5.6a (22/12/2026), como decidiu a D60 (h) | — |
 | P-30 (auditoria: índices dos filtros `usuarioId`, `acao`, `acessoExcepcional` e período; `userAgent`/`operador` gravados em `depois` aparecem na consulta) | S11.5 | Você |
 | ~~P-31 (coerência natureza da categoria × linha da DRE)~~ | Resolvida pela D47 em 16/12/2026 (livre e auditada no MVP) | — |
-| P-32 (feriados nos encargos: hoje só o fim de semana adia os encargos para a segunda) | S6 (antes de sugerir encargos na baixa) | Você |
+| ~~P-32 (feriados nos encargos: hoje só o fim de semana adia os encargos para a segunda)~~ | Resolvida pela D70 (i) em 23/12/2026: sem feriados no MVP | — |
 | ~~P-34 (alçada contornada pela edição: reavaliar a RN-09 quando a edição muda valor, categoria/rateio ou centro de custo)~~ | Resolvida pela D60 (d) em 21/12/2026 (implementar na S5.4) | — |
-| P-35 (2ª via de boleto vencido: a linha nova não bate com a parcela; encargos na baixa) | S6 | Você |
+| ~~P-35 (2ª via de boleto vencido: a linha nova não bate com a parcela; encargos na baixa)~~ | Resolvida pela D70 (j) em 23/12/2026: a diferença entra como encargo | — |
 | ~~P-36 (categoria com rateio virando sintética, patrimonial ou mudando de natureza: o valor sai da DRE)~~ | Resolvida pela D56 (S4.F1) em 18/12/2026 | — |
 | P-37 (agendar parcelas em lote, até 100, tudo ou nada) | Depois do MVP, ou S10 se a fila de pagamentos pedir | Você |
 | P-38 (agendamento no fluxo de caixa previsto: vencida agendada, sem conta, valor sem encargos) | S10 | Você |
@@ -631,6 +639,7 @@ Portão S5: aprovado em 23/12/2026. S5.1–S5.7 e S5.F1 prontas; verificação c
 | P-47 (autor do reenvio ou da dispensa no histórico de aprovação) | Depois do MVP (opcional) | Você |
 | P-48 (comentário opcional no reenvio) | Depois do MVP, se houver pedido | Você |
 | ~~P-49 (mover categoria ou centro muda o alcance das regras sem aviso)~~ | Resolvida pela D68 em 23/12/2026 (S5.F1) | — |
+| P-50 (o que a aprovação do excesso libera; título com baixa parcial aguardando ou rejeitado) | Antes da S6.2 e da S6.4 | Você |
 
 ## Definição de pronto
 
@@ -650,7 +659,7 @@ Uma tarefa só é marcada quando:
 | --- | --- | --- | --- |
 | Plano de contas padrão não servir ao 1º cliente | Retrabalho no seed e na DRE | Validar com a planilha Gbox antes da S3.2 | S3 |
 | Formatos de OFX/CSV dos bancos variam | Importação falha em produção | Testes com arquivos reais de cada banco usado | S7 |
-| Regras de aprovação ambíguas (P-07 e P-10 resolvidas pela D60; P-09, pela D69) | Retrabalho na S5/S6 | P-07 e P-10 decididas no portão S4; detalhes da D69 na S6.1 | S6 |
+| Regras de aprovação ambíguas (P-07 e P-10 resolvidas pela D60; P-09, pela D69) | Retrabalho na S5/S6 | P-07 e P-10 decididas no portão S4; P-09 na abertura da S6; falta a P-50 | S6 |
 | Fracionar a compra em títulos menores para escapar da alçada | Pagamento sem aprovação | Sem regra hoje (D61); risco aceito, tudo auditado | A definir |
 | Regra com valor máximo e nenhuma regra acima | Valor maior nasce sem aprovação | Sem trava hoje (D61). O aviso ao salvar a regra, sugerido no parecer, **não entrou na S5.3**; aceito no portão S5 em 23/12/2026: deixar a última faixa sem máximo | Aceito |
 | Livro de movimentações com bug de saldo | Perda de confiança no produto | Testes de concorrência, triggers de imutabilidade, job de conferência diária | S6 |

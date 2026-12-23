@@ -648,7 +648,7 @@ Ao fechar uma parte com rotas: `contrato/openapi.json` regenerado e commitado + 
 
 | Camada | Classes |
 | --- | --- |
-| Domínio | `Baixa` (distribui o valor entre principal, juros, multa e desconto; RN-13), `ToleranciaDeBaixa` (D69; detalhes a confirmar na S6.1), `Estorno`, `Transferencia` (par que soma zero) |
+| Domínio | `Baixa` (distribui o valor entre principal, juros, multa e desconto; RN-13), `ToleranciaDeBaixa` (D69), `Estorno`, `Transferencia` (par que soma zero) |
 | `baixas` | `BaixasController`; `BaixasService` (pagar, receber, múltipla; exige título aprovado; usa `ParcelasService.travarParaBaixa`), `EstornosService`; `MovimentacoesRepository` (só INSERT), `AlocacoesRepository`, `ClassificacoesRepository`; validators `RegistrarBaixa`, `BaixaMultipla`, `Estornar`; regras `TituloAprovado`, `ValorDentroDoSaldo`, `MovimentacaoNaoConciliada` |
 | `movimentacoes` | `MovimentacoesController`, `TransferenciasController`, `ContasExtratoController`; `MovimentacoesService` (tarifa, rendimento, ajuste com justificativa), `TransferenciasService`, `SaldosService`; `SaldosRepository` (lock das contas em ordem fixa, `saldo_atual`); `MovimentacaoMapper` |
 | Job | `ConferirSaldosJob` (diário: `saldo_atual` × livro) |
@@ -656,6 +656,8 @@ Ao fechar uma parte com rotas: `contrato/openapi.json` regenerado e commitado + 
 **Banco — migration 08 `livro_movimentacoes`** (sem UPDATE/DELETE; `estorno_de_id` único; `chave_idempotencia` única).
 **Contrato:** tags `Baixas` (`baixas.registrar`, `baixas.registrarMultipla`, `movimentacoes.estornar`) e `Movimentações` (`movimentacoes.listar`, `movimentacoes.criar`, `transferencias.criar`, `contas.extrato`, `contas.saldos`). Erros `aprovacao_pendente`, `baixa_acima_do_saldo`, `baixa_acima_do_aprovado`, `estorno_existente`.
 **Testes:** critérios de baixa e saldo; **duas baixas simultâneas na mesma parcela: uma passa, outra 409**; estorno duplo recusado; UPDATE/DELETE recusados pelo banco.
+
+**Como ficou (S6.1).** Só domínio puro em `src/domain/baixas/` (D69, D70), sem migration, rota nem composição. `baixa.ts` (`Baixa.registrar`: alocação, novo `valorBaixado` e situação); `tolerancia-de-baixa.ts` (`ToleranciaDeBaixa`: `conferir` devolve previsto, tolerância, limite, informado e excesso; `exigir` recusa; quem chama garante que o título é a pagar e tem `aprovado_em`, e manda só as baixas não estornadas); `estorno.ts` (`Estorno.de` e `Estorno.reabrir`; na transferência, quem lê o livro manda as duas pernas); `transferencia.ts` (`Transferencia.entre`; que as contas são da empresa é o service que confere); `movimentacao.ts` (`Movimentacao`, `SENTIDOS`, `TIPOS_DE_MOVIMENTACAO`, `sentidoInverso`) e `data-efetiva.ts` (`exigirDataEfetiva`). Reusa `RegraDeEncargos` e `situacaoApos` de `src/domain/titulos/`. Ordem das recusas: `docs/02` §8.
 
 ### P14 — Extratos e conciliação
 
