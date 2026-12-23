@@ -8,6 +8,7 @@ import {
 import { DataDeNegocio } from '../../../domain/valores/data-de-negocio.js';
 import type { Auditor, DadoAuditado } from '../../../infra/auditoria/auditor.js';
 import type { Banco, Tx } from '../../../infra/db/banco.js';
+import type { Logger } from '../../../infra/logger.js';
 import { ErroConflito, ErroNaoEncontrado, ErroRegra } from '../../../shared/errors/index.js';
 import type { OrigemRequisicao } from '../../../shared/http/origem.js';
 import type { Regra } from '../../../shared/validators/regra.js';
@@ -37,6 +38,7 @@ export interface DependenciasDoAgendamento {
   readonly fuso: FusoDaEmpresaRepository;
   readonly mapper: ParcelaMapper;
   readonly auditor: Auditor;
+  readonly logger: Pick<Logger, 'warn'>;
   readonly agora: () => Date;
 }
 
@@ -114,7 +116,7 @@ export class AgendamentoDeParcelaService {
       const { contaPrevistaId } = plano;
       await this.deps.conta.verificar({ tx, organizacaoId: chave.organizacaoId, contaPrevistaId });
     }
-    await gravandoSemCorrida(async () => {
+    await gravandoSemCorrida({ logger: this.deps.logger, tituloId: titulo.id }, async () => {
       const agendamento = { chave, versaoLida: parcela.versao, ...plano };
       if (!(await this.deps.parcelas.agendar(tx, agendamento))) throw estadoAlterado();
       const doTitulo = { organizacaoId: chave.organizacaoId, id: titulo.id };

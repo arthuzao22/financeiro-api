@@ -3,6 +3,7 @@ import request, { type Response } from 'supertest';
 import { z } from 'zod';
 import { Auditor } from '../../../infra/auditoria/auditor.js';
 import { dono, inserirConta } from '../../../infra/db/__tests__/cenario-de-cadastros.js';
+import { criarLogger } from '../../../infra/logger.js';
 import { banco, type SessaoWeb } from '../../auth/__tests__/cenario-de-auth.js';
 import { novaChave } from '../../auth/__tests__/cenario-de-senha.js';
 import { FusoDaEmpresaRepository } from '../../organizacoes/repositories/fuso-da-empresa.repository.js';
@@ -41,6 +42,7 @@ export function agendamentoEm(agora: string): AgendamentoDeParcelaService {
     fuso: new FusoDaEmpresaRepository(),
     mapper: new ParcelaMapper(),
     auditor: new Auditor(),
+    logger: criarLogger('silent'),
     agora: () => new Date(agora),
   });
 }

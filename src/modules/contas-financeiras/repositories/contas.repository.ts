@@ -34,6 +34,11 @@ export interface ChaveDaConta {
   readonly id: string;
 }
 
+export interface ChavesDeContas {
+  readonly organizacaoId: string;
+  readonly ids: readonly string[];
+}
+
 export interface ConsultaDeContas {
   readonly organizacaoId: string;
   readonly ativo?: boolean | undefined;
@@ -131,13 +136,27 @@ export class ContasRepository {
     );
   }
 
-  /** `SELECT ... FOR UPDATE` e a leitura: ações sobre a conta (e, na S6, o livro) entram em fila. */
+  /** `SELECT ... FOR UPDATE` e a leitura: ações sobre a conta e o livro entram em fila. */
   async travar(tx: Tx, chave: ChaveDaConta): Promise<DadosDaConta | null> {
     return primeira(
       await tx.$queryRaw<unknown[]>`${SELECT_CONTA}
         WHERE c.id = ${chave.id}::uuid AND c.organizacao_id = ${chave.organizacaoId}::uuid
         FOR UPDATE`,
     );
+  }
+
+  /**
+   * Várias contas travadas (`FOR UPDATE`) numa consulta só, em ordem de `id` e sem repetição: duas ações sobre
+   * as mesmas contas entram em fila, sem impasse. A ordem global é títulos → parcelas → contas. A que falta
+   * (ou é de outra empresa) não vem: quem chama trata.
+   */
+  async travarVarias(tx: Tx, { organizacaoId, ids }: ChavesDeContas): Promise<DadosDaConta[]> {
+    if (ids.length === 0) return [];
+    const linhas = await tx.$queryRaw<unknown[]>`${SELECT_CONTA}
+      WHERE c.organizacao_id = ${organizacaoId}::uuid AND c.id = ANY(${[...ids]}::uuid[])
+      ORDER BY c.id
+      FOR UPDATE`;
+    return LinhasDaConta.parse(linhas).map(deLinha);
   }
 
   /** O `saldo_atual` nasce igual ao saldo inicial (D48 d). */

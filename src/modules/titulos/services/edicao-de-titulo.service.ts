@@ -8,6 +8,7 @@ import { maquinaDaParcela } from '../../../domain/titulos/parcela.maquina.js';
 import { DataDeNegocio } from '../../../domain/valores/data-de-negocio.js';
 import type { Auditor } from '../../../infra/auditoria/auditor.js';
 import type { Banco, Tx } from '../../../infra/db/banco.js';
+import type { Logger } from '../../../infra/logger.js';
 import type { ExecutorDeTransicao } from '../../../infra/transicoes/executor-de-transicao.js';
 import { ErroConflito, ErroNaoEncontrado, ErroRegra } from '../../../shared/errors/index.js';
 import type { OrigemRequisicao } from '../../../shared/http/origem.js';
@@ -42,6 +43,7 @@ export interface DependenciasDaEdicao {
   readonly fuso: FusoDaEmpresaRepository;
   readonly mapper: TituloMapper;
   readonly auditor: Auditor;
+  readonly logger: Pick<Logger, 'warn'>;
   readonly agora: () => Date;
 }
 
@@ -152,7 +154,10 @@ export class EdicaoDeTituloService {
     await this.conferirReferencias(emCurso);
     const possiveis = await this.possiveisDuplicidades(emCurso);
     const decisao = await this.deps.alcada.decidir(naAlcada(emCurso));
-    const depois = await gravandoSemCorrida(async () => this.aplicar(emCurso, { possiveis, decisao }));
+    const gravacao = { logger: this.deps.logger, tituloId: antes.id };
+    const depois = await gravandoSemCorrida(gravacao, async () =>
+      this.aplicar(emCurso, { possiveis, decisao }),
+    );
     return this.deps.mapper.paraDto(depois, ator, hoje);
   }
 

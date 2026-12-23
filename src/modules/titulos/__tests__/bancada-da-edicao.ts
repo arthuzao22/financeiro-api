@@ -6,6 +6,7 @@ import { Dinheiro } from '../../../domain/valores/dinheiro.js';
 import { Percentual } from '../../../domain/valores/percentual.js';
 import { Auditor, type RegistroDeAuditoria } from '../../../infra/auditoria/auditor.js';
 import { Banco } from '../../../infra/db/banco.js';
+import { criarLogger } from '../../../infra/logger.js';
 import { OutboxPublisher } from '../../../infra/outbox/outbox-publisher.js';
 import { EstadoRepository } from '../../../infra/transicoes/estado.repository.js';
 import { ExecutorDeTransicao } from '../../../infra/transicoes/executor-de-transicao.js';
@@ -109,12 +110,16 @@ export interface Bancada {
   readonly auditorias: readonly RegistroDeAuditoria[];
   readonly alteracoes: readonly AlteracaoDoTitulo[];
   readonly consultas: readonly ConsultaDaAlcada[];
+  /** As linhas do log, como saem do pino. */
+  readonly logs: readonly string[];
 }
 
 export interface Cenario {
   readonly antes: DadosDoTitulo;
   readonly alcada: ResultadoDaAlcada;
   readonly existentes?: readonly ParcelaExistente[];
+  /** O UPDATE do título falha com este erro. */
+  readonly recusaDoBanco?: Error;
 }
 
 interface Diario {
@@ -217,7 +222,9 @@ function solicitacoesDe(diario: Diario): SolicitacoesRepository {
   return solicitacoes;
 }
 
-export function montarBancada({ antes, alcada, existentes = [] }: Cenario): Bancada {
+export function montarBancada(cenario: Cenario): Bancada {
+  const { antes, alcada, existentes = [], recusaDoBanco } = cenario;
+  const logs: string[] = [];
   const diario: Diario = { dados: antes, passos: [], auditorias: [], alteracoes: [] };
   const consultas: ConsultaDaAlcada[] = [];
   const banco = new Banco('postgresql://inerte:1/nenhum');
@@ -227,6 +234,7 @@ export function montarBancada({ antes, alcada, existentes = [] }: Cenario): Banc
   const auditor = auditorDe(diario);
   const executor = executorDe(diario, auditor);
   const titulos = titulosDe(diario);
+  if (recusaDoBanco !== undefined) titulos.atualizar = async () => Promise.reject(recusaDoBanco);
   const parcelas = parcelasDe(diario, existentes);
   const service = new EdicaoDeTituloService({
     banco,
@@ -254,11 +262,12 @@ export function montarBancada({ antes, alcada, existentes = [] }: Cenario): Banc
     fuso,
     mapper: new TituloMapper(),
     auditor,
+    logger: criarLogger('info', { write: (linha: string) => logs.push(linha) }),
     agora: () => T1,
   });
   const ator = Ator.doVinculo(
     { usuarioId: 'bia', organizacaoId: 'empresa', papel: 'admin_empresa' },
     ModulosAtivos.daAssinatura(['aprovacoes']),
   );
-  return { service, ator, consultas, ...diario };
+  return { service, ator, consultas, logs, ...diario };
 }

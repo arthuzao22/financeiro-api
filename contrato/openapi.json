@@ -12085,7 +12085,7 @@
                           "saldoAtual": {
                             "type": "string",
                             "pattern": "^-?(0|[1-9]\\d{0,12})\\.\\d{2}$",
-                            "description": "Saldo inicial + movimentações efetivas a partir do dia de corte (sem livro até a S6: igual ao inicial)"
+                            "description": "Saldo inicial + movimentações efetivas a partir do dia de corte"
                           },
                           "emUso": {
                             "type": "boolean",
@@ -12383,7 +12383,7 @@
                         "saldoAtual": {
                           "type": "string",
                           "pattern": "^-?(0|[1-9]\\d{0,12})\\.\\d{2}$",
-                          "description": "Saldo inicial + movimentações efetivas a partir do dia de corte (sem livro até a S6: igual ao inicial)"
+                          "description": "Saldo inicial + movimentações efetivas a partir do dia de corte"
                         },
                         "emUso": {
                           "type": "boolean",
@@ -12626,7 +12626,7 @@
                         "saldoAtual": {
                           "type": "string",
                           "pattern": "^-?(0|[1-9]\\d{0,12})\\.\\d{2}$",
-                          "description": "Saldo inicial + movimentações efetivas a partir do dia de corte (sem livro até a S6: igual ao inicial)"
+                          "description": "Saldo inicial + movimentações efetivas a partir do dia de corte"
                         },
                         "emUso": {
                           "type": "boolean",
@@ -12948,7 +12948,7 @@
                         "saldoAtual": {
                           "type": "string",
                           "pattern": "^-?(0|[1-9]\\d{0,12})\\.\\d{2}$",
-                          "description": "Saldo inicial + movimentações efetivas a partir do dia de corte (sem livro até a S6: igual ao inicial)"
+                          "description": "Saldo inicial + movimentações efetivas a partir do dia de corte"
                         },
                         "emUso": {
                           "type": "boolean",
@@ -13240,7 +13240,7 @@
                         "saldoAtual": {
                           "type": "string",
                           "pattern": "^-?(0|[1-9]\\d{0,12})\\.\\d{2}$",
-                          "description": "Saldo inicial + movimentações efetivas a partir do dia de corte (sem livro até a S6: igual ao inicial)"
+                          "description": "Saldo inicial + movimentações efetivas a partir do dia de corte"
                         },
                         "emUso": {
                           "type": "boolean",
@@ -13530,7 +13530,7 @@
                         "saldoAtual": {
                           "type": "string",
                           "pattern": "^-?(0|[1-9]\\d{0,12})\\.\\d{2}$",
-                          "description": "Saldo inicial + movimentações efetivas a partir do dia de corte (sem livro até a S6: igual ao inicial)"
+                          "description": "Saldo inicial + movimentações efetivas a partir do dia de corte"
                         },
                         "emUso": {
                           "type": "boolean",

@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { ErroConflito } from '../../../shared/errors/index.js';
-import { convertendoExclusao, ehViolacaoDeExclusao } from '../violacao-de-exclusao.js';
+import { convertendoExclusao, ehViolacaoDeExclusao, mensagemDaExclusao } from '../violacao-de-exclusao.js';
 
-const doAdapter = (originalCode: string): Error =>
+const doAdapter = (originalCode: string, originalMessage?: string): Error =>
   Object.assign(new Error('falha do banco'), {
     code: 'P2010',
-    meta: { driverAdapterError: { cause: { originalCode, kind: 'postgres' } } },
+    meta: { driverAdapterError: { cause: { originalCode, originalMessage, kind: 'postgres' } } },
   });
 
 describe('ehViolacaoDeExclusao', () => {
@@ -19,6 +19,14 @@ describe('ehViolacaoDeExclusao', () => {
     ['null', null],
   ])('não reconhece %s', (_caso, erro) => {
     expect(ehViolacaoDeExclusao(erro)).toBe(false);
+  });
+});
+
+describe('mensagemDaExclusao', () => {
+  it('a mensagem do 23P01, o código se ela não veio e null em outro erro', () => {
+    expect(mensagemDaExclusao(doAdapter('23P01', 'viola "x_ex"'))).toBe('viola "x_ex"');
+    expect(mensagemDaExclusao(doAdapter('23P01'))).toBe('23P01');
+    expect(mensagemDaExclusao(doAdapter('23505', 'outro'))).toBeNull();
   });
 });
 

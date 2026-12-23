@@ -20,7 +20,7 @@ export const ContaFinanceiraSchema = z.object({
   saldoInicial: DinheiroComSinalRespostaSchema.describe('Saldo na abertura do dia de corte'),
   dataSaldoInicial: z.iso.date().describe('Dia de corte (hoje ou passado no fuso da empresa)'),
   saldoAtual: DinheiroComSinalRespostaSchema.describe(
-    'Saldo inicial + movimentações efetivas a partir do dia de corte (sem livro até a S6: igual ao inicial)',
+    'Saldo inicial + movimentações efetivas a partir do dia de corte',
   ),
   emUso: z
     .boolean()

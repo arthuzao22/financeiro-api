@@ -13,10 +13,10 @@ import { banco, encerrarTudo, entrar, erroDe, novaApp } from '../../auth/__tests
 import { novaChave } from '../../auth/__tests__/cenario-de-senha.js';
 import { cenario, criarMembro } from '../../equipe/__tests__/cenario-de-equipe.js';
 import { ContaMapper } from '../mappers/conta.mapper.js';
+import { UsoDasContasRepository } from '../../movimentacoes/repositories/uso-das-contas.repository.js';
 import { FusoDaEmpresaRepository } from '../../organizacoes/repositories/fuso-da-empresa.repository.js';
 import { ContasRepository } from '../repositories/contas.repository.js';
 import { ContasService } from '../services/contas.service.js';
-import { SemUsoAteOLivro } from '../services/sem-uso-ate-o-livro.js';
 import {
   acoesAuditadasDaEmpresa,
   agir,
@@ -52,7 +52,7 @@ function serviceNoInstante(instante: string): ContasService {
     banco,
     contas: new ContasRepository(),
     fuso: new FusoDaEmpresaRepository(),
-    verificadorDeUso: new SemUsoAteOLivro(),
+    verificadorDeUso: new UsoDasContasRepository(),
     politica: new PoliticaDaConta(),
     mapper: new ContaMapper(),
     auditor: new Auditor(),

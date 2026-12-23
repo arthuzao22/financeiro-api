@@ -136,7 +136,10 @@ function montarAprovacaoDoTitulo(
  * leitura da linha digitável; S5.5d reaplicar a regra; S5.7 reenvio). O serviço de arquivos é o mesmo do
  * /arquivos (fronteira entre os módulos).
  */
-export function montarTitulos(base: Pick<Base, 'banco'>, arquivos: ArquivosService): TitulosController {
+export function montarTitulos(
+  base: Pick<Base, 'banco' | 'logger'>,
+  arquivos: ArquivosService,
+): TitulosController {
   const titulos = new TitulosRepository();
   const escrita = escritaDeTitulos(base, titulos);
   const executor = montarExecutorDeTransicao();
@@ -148,6 +151,7 @@ export function montarTitulos(base: Pick<Base, 'banco'>, arquivos: ArquivosServi
     edicao: new EdicaoDeTituloService({
       ...escrita,
       executor,
+      logger: base.logger,
       alcada: new AlcadaDaEdicaoService({ alcada, solicitacoes, executor }),
     }),
     cancelamento: new CancelamentoDeTituloService({ ...escrita, executor, solicitacoes }),
@@ -165,12 +169,13 @@ export function montarTitulos(base: Pick<Base, 'banco'>, arquivos: ArquivosServi
 
 /** D55: agendar a parcela (travas título → parcela → conta). */
 function montarAgendamento(
-  base: Pick<Base, 'banco'>,
+  base: Pick<Base, 'banco' | 'logger'>,
   comum: { agenda: AgendaDeParcelasRepository; mapper: ParcelaMapper },
 ): AgendamentoDeParcelaService {
   return new AgendamentoDeParcelaService({
     ...comum,
     banco: base.banco,
+    logger: base.logger,
     titulos: new TitulosRepository(),
     parcelas: new ParcelasRepository(),
     conta: new ContaPrevistaAtivaRegra(new ReferenciasDoTituloRepository()),
@@ -181,7 +186,7 @@ function montarAgendamento(
 }
 
 /** /parcelas: a agenda por parcela (S4.4) e o agendamento (S4.6). */
-export function montarParcelas(base: Pick<Base, 'banco'>): ParcelasController {
+export function montarParcelas(base: Pick<Base, 'banco' | 'logger'>): ParcelasController {
   const comum = { agenda: new AgendaDeParcelasRepository(), mapper: new ParcelaMapper() };
   const consulta = new ParcelasService({
     ...comum,

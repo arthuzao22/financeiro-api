@@ -5,18 +5,18 @@ import { ContaMapper } from '../modules/contas-financeiras/mappers/conta.mapper.
 import { ContasRepository } from '../modules/contas-financeiras/repositories/contas.repository.js';
 import { FusoDaEmpresaRepository } from '../modules/organizacoes/repositories/fuso-da-empresa.repository.js';
 import { ContasService } from '../modules/contas-financeiras/services/contas.service.js';
-import { SemUsoAteOLivro } from '../modules/contas-financeiras/services/sem-uso-ate-o-livro.js';
 import { IdDaContaValidator } from '../modules/contas-financeiras/validators/id-da-conta.validator.js';
 import { ListarContasValidator } from '../modules/contas-financeiras/validators/listar-contas.validator.js';
+import { UsoDasContasRepository } from '../modules/movimentacoes/repositories/uso-das-contas.repository.js';
 import type { Base } from './base.js';
 
-/** /contas (S3.6). Até o livro (S6.3), nenhuma conta tem uso (`SemUsoAteOLivro`). */
+/** /contas (S3.6). Quem diz se a conta tem uso é o livro (S6.3), pela porta `VerificadorDeUsoDaConta`. */
 export function montarContasFinanceiras(base: Pick<Base, 'banco'>): ContasController {
   const service = new ContasService({
     banco: base.banco,
     contas: new ContasRepository(),
     fuso: new FusoDaEmpresaRepository(),
-    verificadorDeUso: new SemUsoAteOLivro(),
+    verificadorDeUso: new UsoDasContasRepository(),
     politica: new PoliticaDaConta(),
     mapper: new ContaMapper(),
     auditor: new Auditor(),

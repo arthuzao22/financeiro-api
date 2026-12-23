@@ -1,8 +1,9 @@
 // S4.5 · o 42501 da gravação da edição: só a recusa dos gatilhos de proteção vira 409. Confere no
 // Postgres real os textos dos gatilhos e o erro como o driver entrega (RLS passa como veio).
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { Prisma } from '../../../infra/db/generated/client.js';
 import { novoUuidV7 } from '../../../infra/ids/uuid-v7.js';
+import { criarLogger } from '../../../infra/logger.js';
 import { mensagemDaRecusa } from '../../../infra/sqlstate/recusa-de-permissao.js';
 import { dono, encerrarPools } from '../../../infra/db/__tests__/cenario-de-cadastros.js';
 import { cancelarTitulo } from '../../../infra/db/__tests__/cenario-de-titulos.js';
@@ -17,12 +18,21 @@ afterAll(async () => {
   await encerrarTudo();
 });
 
+const logs: string[] = [];
+const logger = criarLogger('warn', { write: (linha: string) => logs.push(linha) });
+const TITULO = 'titulo-gravado';
+beforeEach(() => {
+  logs.length = 0;
+});
+
 /** Uma escrita como a aplicação (RLS da empresa do ator), com a conversão da edição. */
 async function gravarComo(
   ator: { readonly organizacaoId: string; readonly usuarioId: string },
   sql: Prisma.Sql,
 ): Promise<number> {
-  return banco.comTenant(ator, async (tx) => gravandoSemCorrida(async () => tx.$executeRaw(sql)));
+  return banco.comTenant(ator, async (tx) =>
+    gravandoSemCorrida({ logger, tituloId: TITULO }, async () => tx.$executeRaw(sql)),
+  );
 }
 
 describe('42501 na gravação da edição', () => {
@@ -46,6 +56,9 @@ describe('42501 na gravação da edição', () => {
     );
 
     await expect(gravacao).rejects.toMatchObject({ status: 409, codigo: 'estado_alterado' });
+    expect(logs).toHaveLength(1);
+    expect(logs[0]).toContain('titulos: título cancelado não muda');
+    expect(logs[0]).toContain(TITULO);
   });
 
   it('RLS: gravar parcela com a empresa de outro → passa como veio, com o texto do Postgres', async () => {
@@ -61,5 +74,6 @@ describe('42501 na gravação da edição', () => {
     const erro = await gravarComo(ator, insercao).catch((e: unknown) => e);
 
     expect(mensagemDaRecusa(erro)).toMatch(/row-level security/);
+    expect(logs).toEqual([]);
   });
 });

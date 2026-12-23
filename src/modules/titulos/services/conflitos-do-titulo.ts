@@ -1,5 +1,6 @@
+import type { Logger } from '../../../infra/logger.js';
 import { mensagemDaRecusa } from '../../../infra/sqlstate/recusa-de-permissao.js';
-import { convertendoExclusao } from '../../../infra/sqlstate/violacao-de-exclusao.js';
+import { mensagemDaExclusao } from '../../../infra/sqlstate/violacao-de-exclusao.js';
 import { restricaoDaUnicidade } from '../../../infra/sqlstate/violacao-de-unicidade.js';
 import { ErroConflito } from '../../../shared/errors/index.js';
 
@@ -49,21 +50,36 @@ export const RECUSAS_POR_CORRIDA: ReadonlySet<string> = new Set([
   'titulo_rateios: o título não aceita edição do rateio',
 ]);
 
-function ehRecusaPorCorrida(erro: unknown): boolean {
+/** O texto da recusa do banco que é corrida, ou `null` (outro erro). */
+function recusaPorCorrida(erro: unknown): string | null {
   const mensagem = mensagemDaRecusa(erro);
-  return mensagem !== null && RECUSAS_POR_CORRIDA.has(mensagem);
+  if (mensagem !== null && RECUSAS_POR_CORRIDA.has(mensagem)) return mensagem;
+  return mensagemDaExclusao(erro);
+}
+
+/** O título que se grava e onde fica o aviso da recusa. */
+export interface GravacaoDoTitulo {
+  readonly logger: Pick<Logger, 'warn'>;
+  readonly tituloId: string;
 }
 
 /**
  * A gravação da edição (D54): 23P01 (`parcelas_numero_ativo_ex`, números das ativas) e o 42501 dos
  * gatilhos de proteção (o título deixou de aceitar edição, ex.: baixa no meio) viram 409
  * `estado_alterado` sem detalhes. Os outros erros, inclusive o 42501 de RLS ou GRANT, passam como
- * vieram.
+ * vieram. A recusa traduzida deixa um aviso no log, só com o id do título e o texto do banco (sem dado
+ * pessoal): o 409 esconderia um defeito nosso que caísse na mesma mensagem.
  */
-export async function gravandoSemCorrida<T>(escrita: () => Promise<T>): Promise<T> {
+export async function gravandoSemCorrida<T>(
+  { logger, tituloId }: GravacaoDoTitulo,
+  escrita: () => Promise<T>,
+): Promise<T> {
   try {
-    return await convertendoExclusao(escrita, estadoAlterado);
+    return await escrita();
   } catch (erro) {
-    throw ehRecusaPorCorrida(erro) ? estadoAlterado() : erro;
+    const recusa = recusaPorCorrida(erro);
+    if (recusa === null) throw erro;
+    logger.warn({ tituloId, recusa }, 'gravação do título recusada pelo banco: 409 estado_alterado');
+    throw estadoAlterado();
   }
 }
