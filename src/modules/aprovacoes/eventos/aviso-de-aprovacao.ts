@@ -7,8 +7,8 @@ import type { SolicitacaoEmDecisao } from '../../../domain/aprovacoes/solicitaca
 import type { Aviso } from '../../notificacoes/services/notificacoes.service.js';
 import type { MotivoDaAbertura } from '../repositories/solicitacoes.repository.js';
 
-/** `aberta` (abrir não é transição) ou a ação da máquina. */
-export type AcaoDoGatilho = 'aberta' | AcaoDaSolicitacao;
+/** `aberta` (abrir não é transição), `conferida` (o job diário, sem evento) ou a ação da máquina. */
+export type AcaoDoGatilho = 'aberta' | 'conferida' | AcaoDaSolicitacao;
 
 /** O que o evento conta: o que houve com a solicitação e, na abertura, por quê e por quem. */
 export interface Gatilho {

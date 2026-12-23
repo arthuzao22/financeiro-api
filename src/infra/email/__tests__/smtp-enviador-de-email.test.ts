@@ -61,11 +61,17 @@ describe('SmtpEnviadorDeEmail (transporte falso do nodemailer)', () => {
     });
   });
 
-  it('erro do SMTP é propagado (o job refaz)', async () => {
-    smtp.falhas.push(new Error('530 auth'));
+  it.each([
+    [{ code: 'EENVELOPE', responseCode: 550 }, 'EENVELOPE 550'],
+    [{ code: 'EAUTH' }, 'EAUTH'],
+    [{ code: 'p@teste.local', responseCode: 200 }, 'sem código'],
+  ])('a falha é lançada (o job refaz) só com os códigos, sem o endereço: %j', async (codigos, esperado) => {
+    smtp.falhas.push(Object.assign(new Error('550 p@teste.local recusado'), codigos));
     const enviador = new SmtpEnviadorDeEmail(CONFIGURACAO);
-    await expect(enviador.enviar({ para: 'p@teste.local', assunto: 'a', texto: 't' })).rejects.toThrow(
-      '530 auth',
-    );
+    const erro: unknown = await enviador
+      .enviar({ para: 'p@teste.local', assunto: 'a', texto: 't' })
+      .catch((e: unknown) => e);
+    expect(erro).toEqual(new Error(`o e-mail não foi aceito (${esperado})`));
+    expect(erro).not.toHaveProperty('cause');
   });
 });

@@ -9,6 +9,7 @@ import {
   TITULO_APROVADO,
   TITULO_REJEITADO,
 } from '../modules/aprovacoes/eventos/aviso-ao-criador.js';
+import { GravadorDeAvisos } from '../modules/aprovacoes/eventos/gravador-de-avisos.js';
 import { AvisoDeReaplicacao } from '../modules/aprovacoes/eventos/aviso-de-reaplicacao.js';
 import { AvisoPendente } from '../modules/aprovacoes/eventos/aviso-pendente.js';
 import { AvisoSemAprovador } from '../modules/aprovacoes/eventos/aviso-sem-aprovador.js';
@@ -37,6 +38,15 @@ export function montarAvisosPorAcao(): AvisosPorAcao {
   ]);
 }
 
+/** Lê a solicitação e grava os avisos dela: o destino do outbox e a conferência diária usam o mesmo. */
+export function montarGravadorDeAvisos(base: Pick<Base, 'banco'>): GravadorDeAvisos {
+  return new GravadorDeAvisos({
+    central: new CentralDeAprovacoesRepository(),
+    vinculos: montarVinculosDaEmpresa(),
+    notificacoes: montarServicoDeNotificacoes(base),
+  });
+}
+
 /** Destinos do outbox do módulo (S5.6): entram no mapa por tipo do worker. */
 export function montarDestinosDeAprovacao(base: Pick<Base, 'banco'>): [string, DestinoDeEventos][] {
   const { banco } = base;
@@ -46,9 +56,7 @@ export function montarDestinosDeAprovacao(base: Pick<Base, 'banco'>): [string, D
   const daRegra = new AvisarRegraMudou({ banco, regras, vinculos, notificacoes });
   const daSolicitacao = new AvisarAprovacoes({
     banco,
-    central: new CentralDeAprovacoesRepository(),
-    vinculos,
-    notificacoes,
+    gravador: montarGravadorDeAvisos(base),
     avisos: montarAvisosPorAcao(),
   });
   return [

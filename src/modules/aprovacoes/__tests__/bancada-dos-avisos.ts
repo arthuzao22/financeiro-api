@@ -11,6 +11,7 @@ import {
 import { VinculosDaEmpresaService } from '../../equipe/services/vinculos-da-empresa.service.js';
 import type { Aviso } from '../../notificacoes/services/notificacoes.service.js';
 import { AvisarAprovacoes } from '../eventos/avisar-aprovacoes.destino.js';
+import { GravadorDeAvisos } from '../eventos/gravador-de-avisos.js';
 import type { SolicitacaoParaAvisos } from '../repositories/central-de-aprovacoes.repository.js';
 import type { SolicitacaoLida } from '../repositories/solicitacoes.repository.js';
 
@@ -137,18 +138,20 @@ export function montarBancadaDosAvisos(cena: CenaDosAvisos | null): BancadaDosAv
   };
   const destino = new AvisarAprovacoes({
     banco,
-    central: {
-      paraAvisos: async (_tx, chave) => {
-        leituras.push(chave);
-        return Promise.resolve(cena === null ? null : lidaDe(cena));
-      },
-    },
-    vinculos: new VinculosDaEmpresaService(repositorio),
-    notificacoes: {
-      notificar: async (_tx, { organizacaoId, usuarioIds }, aviso) =>
-        Promise.resolve(gravados.push({ ...aviso, organizacaoId, para: usuarioIds.map(nomeDe) })),
-    },
     avisos: montarAvisosPorAcao(),
+    gravador: new GravadorDeAvisos({
+      central: {
+        paraAvisos: async (_tx, chave) => {
+          leituras.push(chave);
+          return Promise.resolve(cena === null ? null : lidaDe(cena));
+        },
+      },
+      vinculos: new VinculosDaEmpresaService(repositorio),
+      notificacoes: {
+        notificar: async (_tx, { organizacaoId, usuarioIds }, aviso) =>
+          Promise.resolve(gravados.push({ ...aviso, organizacaoId, para: usuarioIds.map(nomeDe) })),
+      },
+    }),
   });
   return { destino, gravados, leituras, transacoes };
 }

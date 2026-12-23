@@ -34,10 +34,11 @@ export class AgendadorDeJobs implements EnfileiradorDeJobs {
     });
   }
 
+  /** As filas vêm antes: um job agendado pode disparar assim que se registra e enfileirar nelas. */
   async iniciar(jobs: readonly Job[], tarefas: readonly TarefaDaFila[] = []): Promise<void> {
     await this.boss.start();
-    for (const job of jobs) await this.registrar(job);
     for (const tarefa of tarefas) await this.registrarTarefa(tarefa);
+    for (const job of jobs) await this.registrar(job);
   }
 
   /**
@@ -60,8 +61,9 @@ export class AgendadorDeJobs implements EnfileiradorDeJobs {
   }
 
   private async registrar(job: Job): Promise<void> {
-    await this.boss.createQueue(job.nome);
-    await this.boss.schedule(job.nome, job.agenda, {}, { tz: FUSO_DOS_JOBS });
+    const retentativa = opcoesDeRetentativa(job.retentativa);
+    await this.boss.createQueue(job.nome, { name: job.nome, ...retentativa });
+    await this.boss.schedule(job.nome, job.agenda, {}, { tz: FUSO_DOS_JOBS, ...retentativa });
     await this.boss.work(job.nome, async () => {
       await this.executar(job);
     });

@@ -41,6 +41,10 @@ describe('worker sem Valkey (o container do worker não abre socket)', () => {
     bases.push(base);
     const pecas = montarWorker(base);
     expect(pecas.varreduras.length).toBeGreaterThan(0);
+    expect(pecas.jobs.map(({ nome, agenda }) => [nome, agenda])).toEqual([
+      ['aprovacoes.lembrar', '0 8 * * *'],
+    ]);
+    expect(pecas.tarefas.map(({ fila }) => fila)).toContain('aprovacoes.enviar-lembrete');
     expect(clientes.criados).toBe(antes);
   });
 

@@ -25,9 +25,18 @@ export interface PosicaoNaCentral {
   readonly id: string;
 }
 
-export interface ConsultaDePendentes {
+export interface LeitorNaEmpresa {
   readonly organizacaoId: string;
   readonly leitor: Aprovador;
+}
+
+/** Quantas o leitor pode decidir agora e desde quando espera a mais antiga (`null` sem nenhuma). */
+export interface ResumoDasPendentes {
+  readonly quantas: number;
+  readonly maisAntiga: Date | null;
+}
+
+export interface ConsultaDePendentes extends LeitorNaEmpresa {
   readonly filtros: FiltrosDasPendentes;
   readonly quantos: number;
   readonly apos: PosicaoNaCentral | null;
@@ -91,6 +100,10 @@ const LinhasParaAvisos = z.array(
   }),
 );
 
+const LinhasDoResumoDasPendentes = z.array(
+  z.object({ quantas: z.number().int(), mais_antiga: z.date().nullable() }),
+);
+
 const NADA = Prisma.empty;
 
 /** As decisões da solicitação `s`, em jsonb. */
@@ -111,6 +124,12 @@ function quePodeDecidir({ usuarioId, papel }: Aprovador): Prisma.Sql {
     AND NOT EXISTS (SELECT 1 FROM aprovacao_decisoes m
                      WHERE m.organizacao_id = s.organizacao_id AND m.solicitacao_id = s.id
                        AND m.usuario_id = ${usuarioId}::uuid)`;
+}
+
+/** As pendentes `s` (com o título `t`) que o leitor pode decidir agora, na empresa. */
+function pendentesDo({ organizacaoId, leitor }: LeitorNaEmpresa): Prisma.Sql {
+  return Prisma.sql`s.organizacao_id = ${organizacaoId}::uuid AND s.status = 'pendente'
+         AND t.status = 'aguardando_aprovacao' AND ${quePodeDecidir(leitor)}`;
 }
 
 function porValor({ valorMinimo: de, valorMaximo: ate }: FiltrosDasPendentes): Prisma.Sql {
@@ -137,14 +156,14 @@ function depoisDe(apos: PosicaoNaCentral | null): Prisma.Sql {
 }
 
 /**
- * Leituras da central (S5.5c), na empresa ativa (`comTenant`), e a dos avisos (S5.6c), em `comSistema`, onde
- * o RLS não separa as empresas: toda consulta filtra `organizacao_id`. Cada uma num comando só: solicitação,
- * título e decisões são do mesmo instante.
+ * Leituras da central (S5.5c), na empresa ativa (`comTenant`), e as dos avisos e do resumo (S5.6), em
+ * `comSistema`, onde o RLS não separa as empresas: toda consulta filtra `organizacao_id`. Cada uma num comando
+ * só: solicitação, título e decisões são do mesmo instante.
  */
 export class CentralDeAprovacoesRepository {
   /** Mais antiga primeiro; os índices parciais das pendentes limitam a varredura às da empresa. */
   async pendentes(tx: Tx, consulta: ConsultaDePendentes): Promise<PendenteLida[]> {
-    const { organizacaoId, leitor, filtros, quantos, apos } = consulta;
+    const { filtros, quantos, apos } = consulta;
     const linhas = await tx.$queryRaw<unknown[]>`
       SELECT s.id, s.versao, s.titulo_id, s.status, s.motivo, s.created_at, s.nivel_atual, s.regra_snapshot,
              to_char(s.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS aberta_em_texto,
@@ -157,8 +176,7 @@ export class CentralDeAprovacoesRepository {
         FROM solicitacoes_aprovacao s
         JOIN titulos t ON t.organizacao_id = s.organizacao_id AND t.id = s.titulo_id
         JOIN pessoas p ON p.organizacao_id = t.organizacao_id AND p.id = t.pessoa_id
-       WHERE s.organizacao_id = ${organizacaoId}::uuid AND s.status = 'pendente'
-         AND t.status = 'aguardando_aprovacao' AND ${quePodeDecidir(leitor)}
+       WHERE ${pendentesDo(consulta)}
          ${filtrosDe(filtros)} ${depoisDe(apos)}
        ORDER BY s.created_at, s.id
        LIMIT ${quantos}`;
@@ -169,6 +187,17 @@ export class CentralDeAprovacoesRepository {
       resumo: resumoDe(linha.titulo),
       posicao: { abertaEm: linha.aberta_em_texto, id: linha.id },
     }));
+  }
+
+  /** O total de `pendentes` sem filtro, para o resumo diário (S5.6e, em `comSistema`): a mesma condição. */
+  async resumir(tx: Tx, consulta: LeitorNaEmpresa): Promise<ResumoDasPendentes> {
+    const linhas = await tx.$queryRaw<unknown[]>`
+      SELECT count(*)::int AS quantas, min(s.created_at) AS mais_antiga
+        FROM solicitacoes_aprovacao s
+        JOIN titulos t ON t.organizacao_id = s.organizacao_id AND t.id = s.titulo_id
+       WHERE ${pendentesDo(consulta)}`;
+    const [linha] = LinhasDoResumoDasPendentes.parse(linhas);
+    return { quantas: linha?.quantas ?? 0, maisAntiga: linha?.mais_antiga ?? null };
   }
 
   /** Em qualquer status; `null` se não é desta empresa. */

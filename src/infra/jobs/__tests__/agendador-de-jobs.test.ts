@@ -65,7 +65,13 @@ afterEach(() => {
   boss.enviados.length = 0;
 });
 
-const job = (nome: string, executar: Job['executar']): Job => ({ nome, agenda: '0 5 * * *', executar });
+const RETENTATIVA = { tentativas: 3, intervaloSegundos: 150 };
+const job = (nome: string, executar: Job['executar']): Job => ({
+  nome,
+  agenda: '0 5 * * *',
+  retentativa: RETENTATIVA,
+  executar,
+});
 
 function montar(): { agendador: AgendadorDeJobs; rastreador: RastreadorEmMemoria } {
   const rastreador = new RastreadorEmMemoria();
@@ -86,7 +92,7 @@ describe('AgendadorDeJobs (pg-boss falso)', () => {
     expect(boss.chamadas).toEqual([
       'start',
       'createQueue recorrencias.gerar',
-      'schedule ["recorrencias.gerar","0 5 * * *",{},{"tz":"America/Sao_Paulo"}]',
+      'schedule ["recorrencias.gerar","0 5 * * *",{},{"tz":"America/Sao_Paulo","retryLimit":3,"retryDelay":150,"retryBackoff":true}]',
       'work recorrencias.gerar',
     ]);
   });
@@ -134,7 +140,6 @@ describe('AgendadorDeJobs (pg-boss falso)', () => {
   });
 });
 
-const RETENTATIVA = { tentativas: 3, intervaloSegundos: 150 };
 const OPCOES_DE_RETENTATIVA = { retryLimit: 3, retryDelay: 150, retryBackoff: true };
 
 /** Tarefa que guarda os dados recebidos; com `erro`, falha. */
@@ -153,7 +158,7 @@ function tarefa(fila: string, erro?: Error): TarefaDaFila & { recebidos: unknown
 }
 
 describe('AgendadorDeJobs: filas sob demanda (TarefaDaFila, S1.4)', () => {
-  it('iniciar cria a fila com a retentativa e registra o work de cada tarefa, depois dos jobs', async () => {
+  it('iniciar cria a fila com a retentativa e registra o work de cada tarefa, antes dos jobs que enfileiram nelas', async () => {
     const { agendador } = montar();
 
     await agendador.iniciar(
@@ -161,11 +166,15 @@ describe('AgendadorDeJobs: filas sob demanda (TarefaDaFila, S1.4)', () => {
       [tarefa('auth.enviar-email'), tarefa('b')],
     );
 
-    expect(boss.chamadas.slice(-4)).toEqual([
+    expect(boss.chamadas).toEqual([
+      'start',
       'createQueue auth.enviar-email',
       'work auth.enviar-email',
       'createQueue b',
       'work b',
+      'createQueue a',
+      'schedule ["a","0 5 * * *",{},{"tz":"America/Sao_Paulo","retryLimit":3,"retryDelay":150,"retryBackoff":true}]',
+      'work a',
     ]);
     expect(boss.filas.get('auth.enviar-email')).toEqual({
       name: 'auth.enviar-email',
@@ -239,9 +248,11 @@ describe('AgendadorDeJobs: filas sob demanda (TarefaDaFila, S1.4)', () => {
     expect(boss.chamadas).toEqual([
       'start',
       'createQueue recorrencias.gerar',
-      'schedule ["recorrencias.gerar","0 5 * * *",{},{"tz":"America/Sao_Paulo"}]',
+      'schedule ["recorrencias.gerar","0 5 * * *",{},{"tz":"America/Sao_Paulo","retryLimit":3,"retryDelay":150,"retryBackoff":true}]',
       'work recorrencias.gerar',
     ]);
-    expect(boss.filas.get('recorrencias.gerar')).toBeUndefined();
+    expect(boss.filas).toEqual(
+      new Map([['recorrencias.gerar', { name: 'recorrencias.gerar', ...OPCOES_DE_RETENTATIVA }]]),
+    );
   });
 });

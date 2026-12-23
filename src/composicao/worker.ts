@@ -10,6 +10,7 @@ import type { DestinoDeEventos } from '../infra/outbox/evento-do-outbox.js';
 import { montarDestinosDeAprovacao } from './avisos-de-aprovacao.js';
 import type { Base } from './base.js';
 import { montarEmails } from './emails.js';
+import { montarLembretesDeAprovacao } from './lembretes-de-aprovacao.js';
 import { montarDestinoDeNotificacoes } from './notificacoes.js';
 
 const INTERVALO_OUTBOX_MS = 1000;
@@ -17,7 +18,7 @@ const INTERVALO_OUTBOX_MS = 1000;
 /** Peças do processo `npm run worker`: jobs agendados (pg-boss) e varreduras curtas. */
 export interface PecasDoWorker {
   readonly agendador: AgendadorDeJobs;
-  /** Cada `*.job.ts` registrado aqui; vazio até a primeira sprint com job (S0.9: sem jobs). */
+  /** Cada `*.job.ts`, com a agenda dele, ex.: `aprovacoes.lembrar` (S5.6e). */
   readonly jobs: readonly Job[];
   /** Filas sob demanda (com retentativa), ex.: `auth.enviar-email` (S1.4). */
   readonly tarefas: readonly TarefaDaFila[];
@@ -58,6 +59,7 @@ export function montarWorker(container: Base): PecasDoWorker {
   const { env, logger, rastreador } = container;
   const agendador = new AgendadorDeJobs(env.urlDeMigracao(), logger, rastreador);
   const { destinos, tarefas } = montarEmails(container, agendador);
+  const lembretes = montarLembretesDeAprovacao(container, agendador);
   const todos = new Map([
     ...destinos,
     montarDestinoDeNotificacoes(container),
@@ -65,8 +67,8 @@ export function montarWorker(container: Base): PecasDoWorker {
   ]);
   return {
     agendador,
-    jobs: [],
-    tarefas,
+    jobs: [lembretes.job],
+    tarefas: [...tarefas, lembretes.tarefa],
     varreduras: [montarVarreduraDoOutbox(container, todos)],
   };
 }

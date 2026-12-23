@@ -1,9 +1,6 @@
 import { PoliticaDeAvisoDeCadastro } from '../domain/autenticacao/politica-de-aviso-de-cadastro.js';
 import { PoliticaDeBloqueio } from '../domain/autenticacao/politica-de-bloqueio.js';
 import { PoliticaDeTokenSenha } from '../domain/autenticacao/politica-de-token-senha.js';
-import type { EnviadorDeEmail } from '../infra/email/enviador-de-email.js';
-import { LogEnviadorDeEmail } from '../infra/email/log-enviador-de-email.js';
-import { SmtpEnviadorDeEmail } from '../infra/email/smtp-enviador-de-email.js';
 import type {
   EnfileiradorDeJobs,
   PoliticaDeRetentativa,
@@ -44,6 +41,7 @@ import { VinculosRepository } from '../modules/auth/repositories/vinculos.reposi
 import { EmissorDeTokenSenha } from '../modules/auth/services/emissor-de-token-senha.js';
 import type { Base } from './base.js';
 import { montarNotificacaoDeCadastro } from './cadastro.js';
+import { montarEnviador } from './enviador-de-email.js';
 
 const MINUTOS_POR_HORA = 60;
 /** 3 novas tentativas (backoff dobrando a partir do primeiro intervalo). */
@@ -58,13 +56,6 @@ const FOLGA_DA_RETENTATIVA_SEGUNDOS = 30;
 export interface PecasDeEmail {
   readonly destinos: ReadonlyMap<string, DestinoDeEventos>;
   readonly tarefas: readonly TarefaDaFila[];
-}
-
-/** SMTP com `SMTP_URL`; sem ela (só fora de produção, o `Env` garante), o log. */
-function montarEnviador({ env, logger }: Base): EnviadorDeEmail {
-  const { SMTP_URL, EMAIL_REMETENTE } = env.valores;
-  if (SMTP_URL === undefined) return new LogEnviadorDeEmail(logger);
-  return new SmtpEnviadorDeEmail({ url: SMTP_URL, remetente: EMAIL_REMETENTE });
 }
 
 function montarCartas(base: Base, tokens: PoliticaDeTokenSenha): CartasDeEmail {
