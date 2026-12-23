@@ -20,6 +20,7 @@ const vinculo = (dados: Partial<VinculoDaEmpresa> = {}): VinculoDaEmpresa => ({
   nome: 'Ana',
   papel: 'aprovador',
   ativo: true,
+  suspenso: false,
   permissoesExtra: [],
   permissoesNegadas: [],
   ...dados,
@@ -78,5 +79,24 @@ describe('VinculosDaEmpresaService.travarProprio', () => {
 
   it('sem vínculo: null', async () => {
     expect(await montar(null).service.travarProprio(txInerte(), ator, 'titulos.aprovar')).toBeNull();
+  });
+});
+
+describe('VinculosDaEmpresaService.administradoresComSuspensos', () => {
+  it('só o papel admin_empresa, ativo ou suspenso, na empresa dada', async () => {
+    const empresas: string[] = [];
+    const repositorio = new VinculosDaEmpresaRepository();
+    repositorio.listar = async (_tx, organizacaoId) => {
+      empresas.push(organizacaoId);
+      return Promise.resolve([
+        vinculo({ usuarioId: 'admin', papel: 'admin_empresa' }),
+        vinculo({ usuarioId: 'suspenso', papel: 'admin_empresa', ativo: false, suspenso: true }),
+        vinculo({ usuarioId: 'convidado', papel: 'admin_empresa', ativo: false }),
+        vinculo({ usuarioId: 'extra', papel: 'financeiro', permissoesExtra: ['aprovacoes.configurar'] }),
+      ]);
+    };
+    const service = new VinculosDaEmpresaService(repositorio);
+    expect(await service.administradoresComSuspensos(txInerte(), 'org')).toEqual(['admin', 'suspenso']);
+    expect(empresas).toEqual(['org']);
   });
 });

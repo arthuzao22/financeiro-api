@@ -14,7 +14,7 @@ import { RegraDeAprovacaoSchema } from '../openapi/regras-de-aprovacao.respostas
 /**
  * Apoio de /aprovacoes/regras (S5.3) no Postgres real. Cada teste cria a própria empresa, com plano
  * que tem o módulo `aprovacoes`, e um admin logado (o limite é de 30 escritas por minuto por usuário).
- * `recusada` prova em toda recusa que as regras, os níveis e a auditoria da empresa não mudaram.
+ * `recusada` prova em toda recusa que as regras, os níveis, a auditoria e os eventos da empresa não mudaram.
  */
 
 export const ROTA = '/api/v1/aprovacoes/regras';
@@ -177,7 +177,7 @@ export async function encherDeRegras(cena: Cena, lote: LoteDeRegras): Promise<vo
   });
 }
 
-/** Regras, níveis (com os ids das linhas) e auditoria da empresa, como gravados. */
+/** Regras, níveis (com os ids das linhas), auditoria e eventos (S5.6b) da empresa, como gravados. */
 export async function gravadoNa(empresa: string): Promise<unknown> {
   const { rows } = await dono.query<{ gravado: unknown }>(
     `select jsonb_build_object(
@@ -186,7 +186,9 @@ export async function gravadoNa(empresa: string): Promise<unknown> {
        'niveis', (select jsonb_agg(to_jsonb(n) order by n.id) from regra_niveis n
                    where n.organizacao_id = $1),
        'auditorias', (select count(*) from auditoria_logs a
-                       where a.organizacao_id = $1 and a.entidade_tipo = 'regra_aprovacao')) as gravado`,
+                       where a.organizacao_id = $1 and a.entidade_tipo = 'regra_aprovacao'),
+       'eventos', (select count(*) from eventos_outbox e
+                    where e.organizacao_id = $1 and e.tipo = 'regra_aprovacao.mudou')) as gravado`,
     [empresa],
   );
   return rows[0]?.gravado;

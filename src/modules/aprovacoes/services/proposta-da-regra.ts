@@ -1,6 +1,7 @@
 import type { DadosDoNivel } from '../../../domain/aprovacoes/nivel.js';
 import type { DadosDaRegra } from '../../../domain/aprovacoes/regra-de-aprovacao.js';
 import type { DadoAuditado } from '../../../infra/auditoria/auditor.js';
+import type { AcaoNaRegra } from '../eventos/eventos-de-aprovacoes.js';
 import type { RegraGravada } from '../repositories/regras-de-aprovacao.repository.js';
 import type { MudancasDaRegra } from '../validators/alterar-regra-de-aprovacao.validator.js';
 import type { EntradaDoNivel } from '../validators/campos-da-regra.js';
@@ -86,6 +87,12 @@ export function camposMudados(atual: RegraGravada, nova: RegraGravada): CampoDaR
     const valor = VALOR_DO_CAMPO[campo];
     return JSON.stringify(valor(antes)) !== JSON.stringify(valor(nova));
   });
+}
+
+/** O que os administradores precisam saber: ligar ou desligar a regra vale mais que o resto da mudança. */
+export function acaoNaRegra(nova: RegraGravada, mudados: readonly CampoDaRegra[]): AcaoNaRegra {
+  if (!mudados.includes('ativo')) return 'alterada';
+  return nova.ativo ? 'ativada' : 'desativada';
 }
 
 /** O nome (sempre: diz qual regra é), os campos dados (todos na criação) e a `versao`. Pessoas só por id. */

@@ -7,6 +7,8 @@ import type {
   VinculosDaEmpresaRepository,
 } from '../repositories/vinculos-da-empresa.repository.js';
 
+const PAPEL_ADMINISTRADOR: Papel = 'admin_empresa';
+
 /** Quem tem vínculo com a empresa e se a permissão perguntada vale para ele agora. */
 export interface PessoaDaEmpresa {
   readonly usuarioId: string;
@@ -39,6 +41,18 @@ export class VinculosDaEmpresaService {
   async comPermissao(tx: Tx, ator: Ator, permissao: PermissaoDaEmpresa): Promise<PessoaDaEmpresa[]> {
     const vinculos = await this.vinculos.listar(tx, ator.organizacaoId);
     return vinculos.map((vinculo) => pessoaDaEmpresa(vinculo, ator, permissao));
+  }
+
+  /**
+   * Os administradores pelo papel, com conta ativa e vínculo ativo ou suspenso. Sem `Ator`: serve ao worker
+   * (S5.6b), em `comSistema`, com a empresa do evento. O suspenso entra porque suspendê-lo por um instante
+   * esconderia dele a mudança; ele só lê se voltar.
+   */
+  async administradoresComSuspensos(tx: Tx, organizacaoId: string): Promise<string[]> {
+    const vinculos = await this.vinculos.listar(tx, organizacaoId);
+    return vinculos
+      .filter(({ papel, ativo, suspenso }) => papel === PAPEL_ADMINISTRADOR && (ativo || suspenso))
+      .map((v) => v.usuarioId);
   }
 
   /**

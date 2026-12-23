@@ -16,6 +16,8 @@ export interface VinculoDaEmpresa {
   readonly papel: Papel;
   /** Vínculo `ativo` e conta do usuário ativa. */
   readonly ativo: boolean;
+  /** Vínculo `suspenso` e conta do usuário ativa: volta se for reativado. */
+  readonly suspenso: boolean;
   readonly permissoesExtra: readonly PermissaoDaEmpresa[];
   readonly permissoesNegadas: readonly PermissaoDaEmpresa[];
 }
@@ -31,6 +33,7 @@ const LinhasDoVinculo = z.array(
     nome: z.string().nullable(),
     papel: z.enum(PAPEIS),
     ativo: z.boolean(),
+    suspenso: z.boolean(),
     permissoes_extra: z.array(z.string()),
     permissoes_negadas: z.array(z.string()),
   }),
@@ -42,6 +45,7 @@ function deLinha(linha: z.infer<typeof LinhasDoVinculo>[number]): VinculoDaEmpre
     nome: linha.nome,
     papel: linha.papel,
     ativo: linha.ativo,
+    suspenso: linha.suspenso,
     permissoesExtra: permissoesDaEmpresa(linha.permissoes_extra),
     permissoesNegadas: permissoesDaEmpresa(linha.permissoes_negadas),
   };
@@ -49,11 +53,15 @@ function deLinha(linha: z.infer<typeof LinhasDoVinculo>[number]): VinculoDaEmpre
 
 const SELECT_VINCULO = Prisma.sql`
       SELECT ou.usuario_id, u.nome, ou.papel, (ou.status = 'ativo' AND coalesce(u.ativo, false)) AS ativo,
+             (ou.status = 'suspenso' AND coalesce(u.ativo, false)) AS suspenso,
              ou.permissoes_extra, ou.permissoes_negadas
         FROM organizacao_usuarios ou
         LEFT JOIN usuarios u ON u.id = ou.usuario_id`;
 
-/** Os vínculos da empresa ativa, para os outros módulos (`comTenant`). */
+/**
+ * Os vínculos de uma empresa, para os outros módulos: em `comTenant` ou, no worker, em `comSistema`, onde
+ * o RLS não separa as empresas. Por isso toda consulta filtra `organizacao_id`.
+ */
 export class VinculosDaEmpresaRepository {
   async listar(tx: Tx, organizacaoId: string): Promise<VinculoDaEmpresa[]> {
     const linhas = await tx.$queryRaw<unknown[]>`${SELECT_VINCULO}

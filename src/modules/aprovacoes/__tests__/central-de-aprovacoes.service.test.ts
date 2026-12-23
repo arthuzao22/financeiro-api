@@ -70,7 +70,8 @@ interface Montagem {
 
 function vinculosDe(): VinculosDaEmpresaService {
   const vinculos = new VinculosDaEmpresaRepository();
-  const base = { papel: 'aprovador', ativo: true, permissoesExtra: [], permissoesNegadas: [] } as const;
+  const situacao = { ativo: true, suspenso: false } as const;
+  const base = { ...situacao, papel: 'aprovador', permissoesExtra: [], permissoesNegadas: [] } as const;
   vinculos.listar = async () =>
     Promise.resolve([
       { ...base, usuarioId: ANA, nome: 'Ana' },

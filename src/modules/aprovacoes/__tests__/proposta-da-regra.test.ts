@@ -3,7 +3,13 @@ import { Dinheiro } from '../../../domain/valores/dinheiro.js';
 import { ErroRegra } from '../../../shared/errors/index.js';
 import type { ReferenciasDasRegras } from '../mappers/regra-de-aprovacao.mapper.js';
 import type { RegraGravada } from '../repositories/regras-de-aprovacao.repository.js';
-import { camposMudados, regraAlterada, regraNova, retratoDaRegra } from '../services/proposta-da-regra.js';
+import {
+  acaoNaRegra,
+  camposMudados,
+  regraAlterada,
+  regraNova,
+  retratoDaRegra,
+} from '../services/proposta-da-regra.js';
 import { exigirReferencias } from '../services/referencias-das-regras.service.js';
 
 const ATUAL: RegraGravada = {
@@ -36,6 +42,24 @@ describe('regraNova', () => {
       { ordem: 1, aprovacoesMinimas: 2, usuarioIds: ['ana', 'bia'], papel: null },
       { ordem: 2, aprovacoesMinimas: 1, usuarioIds: [], papel: 'admin_empresa' },
     ]);
+  });
+});
+
+describe('acaoNaRegra: o que avisar', () => {
+  it.each([
+    ['alterada', { nome: 'Outra' }],
+    ['alterada', { nome: 'Outra', ativo: true }],
+    ['desativada', { ativo: false }],
+    ['desativada', { ativo: false, nome: 'Outra' }],
+  ])('%s com %j', (acao, mudancas) => {
+    const nova = regraAlterada(ATUAL, mudancas);
+    expect(acaoNaRegra(nova, camposMudados(ATUAL, nova))).toBe(acao);
+  });
+
+  it('ativada, também com outros campos', () => {
+    const inativa = { ...ATUAL, ativo: false };
+    const nova = regraAlterada(inativa, { ativo: true, prioridade: 5 });
+    expect(acaoNaRegra(nova, camposMudados(inativa, nova))).toBe('ativada');
   });
 });
 

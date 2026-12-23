@@ -3,8 +3,15 @@ import type { Ator } from '../../../domain/permissoes/ator.js';
 import type { Auditor } from '../../../infra/auditoria/auditor.js';
 import type { Banco, Tx } from '../../../infra/db/banco.js';
 import { novoUuidV7 } from '../../../infra/ids/uuid-v7.js';
+import type { PublicadorDeEventos } from '../../../infra/transicoes/portas.js';
 import { ErroConflito, ErroNaoEncontrado, ErroRegra } from '../../../shared/errors/index.js';
 import type { OrigemRequisicao } from '../../../shared/http/origem.js';
+import {
+  AGREGADO_DA_REGRA,
+  EVENTO_REGRA_MUDOU,
+  type AcaoNaRegra,
+  type PayloadDaRegraMudou,
+} from '../eventos/eventos-de-aprovacoes.js';
 import type { RegraDeAprovacaoDto, RegraDeAprovacaoMapper } from '../mappers/regra-de-aprovacao.mapper.js';
 import type {
   RegraGravada,
@@ -14,6 +21,7 @@ import type { EntradaAlterarRegra } from '../validators/alterar-regra-de-aprovac
 import type { EntradaCriarRegra } from '../validators/criar-regra-de-aprovacao.validator.js';
 import type { EntradaListarRegras } from '../validators/listar-regras-de-aprovacao.validator.js';
 import {
+  acaoNaRegra,
   camposMudados,
   regraAlterada,
   regraNova,
@@ -32,6 +40,7 @@ export interface DependenciasRegrasDeAprovacao {
   readonly referencias: ReferenciasDasRegrasService;
   readonly mapper: RegraDeAprovacaoMapper;
   readonly auditor: Auditor;
+  readonly outbox: Pick<PublicadorDeEventos<Tx>, 'publicar'>;
 }
 
 /** Quem pede e de onde (para a auditoria). */
@@ -63,6 +72,12 @@ interface Registro {
   readonly depois: RetratoDaRegra;
 }
 
+/** O que avisar aos outros administradores: a regra como ficou e o que houve com ela. */
+interface Mudanca {
+  readonly regra: RegraGravada;
+  readonly acao: AcaoNaRegra;
+}
+
 /** Nome da entidade na auditoria. */
 const ENTIDADE = 'regra_aprovacao';
 
@@ -76,8 +91,9 @@ function existente(regra: RegraGravada | null): RegraGravada {
 
 /**
  * Regras de aprovação da empresa ativa (S5.3; RN-08, RN-09, D60, D61). Uma transação `comTenant` por
- * ação, com a auditoria dentro (RN-18). Mudar, ativar ou desativar uma regra não mexe em solicitação em
- * curso (vale o retrato) nem em título já aberto (D60 f). Avisos nunca impedem salvar (D61 g).
+ * ação, com a auditoria (RN-18) e o evento que avisa os outros administradores (S5.6b) dentro. Mudar,
+ * ativar ou desativar uma regra não mexe em solicitação em curso (vale o retrato) nem em título já aberto
+ * (D60 f). Avisos nunca impedem salvar (D61 g).
  */
 export class RegrasDeAprovacaoService {
   constructor(private readonly deps: DependenciasRegrasDeAprovacao) {}
@@ -98,7 +114,7 @@ export class RegrasDeAprovacaoService {
     );
   }
 
-  /** Regra inválida (422) → teto da empresa (422) → referências (422) → grava → audita. */
+  /** Regra inválida (422) → teto da empresa (422) → referências (422) → grava → audita → publica. */
   async criar(pedido: PedidoDeCriacaoDeRegra): Promise<RegraDeAprovacaoDto> {
     const { ator } = pedido;
     const { organizacaoId } = ator;
@@ -110,6 +126,7 @@ export class RegrasDeAprovacaoService {
       exigirReferencias(regra, referencias);
       await this.deps.regras.criar(tx, { organizacaoId, regra });
       await this.auditar(tx, pedido, { acao: 'criar', regraId: regra.id, depois: retratoDaRegra(regra) });
+      await this.publicar(tx, ator, { regra, acao: 'criada' });
       return this.deps.mapper.paraDto(regra, referencias, ator);
     });
   }
@@ -128,7 +145,7 @@ export class RegrasDeAprovacaoService {
     });
   }
 
-  /** Regra final inválida (422) → referências (422) → grava → audita o que mudou, sempre com o nome. */
+  /** Regra final inválida (422) → referências (422) → grava → audita o que mudou, sempre com o nome → publica. */
   private async gravar(
     tx: Tx,
     pedido: PedidoDeAlteracaoDeRegra,
@@ -148,6 +165,7 @@ export class RegrasDeAprovacaoService {
       antes: retratoDaRegra(atual, mudados),
       depois: retratoDaRegra(gravada, mudados),
     });
+    await this.publicar(tx, ator, { regra: gravada, acao: acaoNaRegra(gravada, mudados) });
     return this.deps.mapper.paraDto(gravada, referencias, ator);
   }
 
@@ -162,6 +180,17 @@ export class RegrasDeAprovacaoService {
   private async paraDto(tx: Tx, ator: Ator, regra: RegraGravada): Promise<RegraDeAprovacaoDto> {
     const referencias = await this.deps.referencias.carregar(tx, ator, [regra]);
     return this.deps.mapper.paraDto(regra, referencias, ator);
+  }
+
+  private async publicar(tx: Tx, ator: Ator, { regra, acao }: Mudanca): Promise<void> {
+    const payload: PayloadDaRegraMudou = { acao, autorId: ator.usuarioId, versao: regra.versao };
+    await this.deps.outbox.publicar(tx, {
+      organizacaoId: ator.organizacaoId,
+      tipo: EVENTO_REGRA_MUDOU,
+      agregadoTipo: AGREGADO_DA_REGRA,
+      agregadoId: regra.id,
+      payload,
+    });
   }
 
   private async auditar(tx: Tx, pedido: Pedido, registro: Registro): Promise<void> {

@@ -94,6 +94,7 @@ function montar(cenas: Readonly<Record<string, CenaDoItem>>, ativo = true): Mont
       nome: 'Ana',
       papel: 'aprovador',
       ativo,
+      suspenso: false,
       permissoesExtra: [],
       permissoesNegadas: [],
     });

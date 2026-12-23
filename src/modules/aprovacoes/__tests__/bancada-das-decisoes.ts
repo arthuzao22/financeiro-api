@@ -161,7 +161,7 @@ function vinculosDe(diario: Diario, { vinculo = {} }: CenaDaDecisao): VinculosDa
   repositorio.obter = async () => {
     await anotar(diario, 'lê vínculo');
     if (vinculo === null) return null;
-    const base = { nome: 'Ana', papel: 'aprovador', ativo: true } as const;
+    const base = { nome: 'Ana', papel: 'aprovador', ativo: true, suspenso: false } as const;
     return { usuarioId: 'ana', ...base, permissoesExtra: [], permissoesNegadas: [], ...vinculo };
   };
   return new VinculosDaEmpresaService(repositorio);
