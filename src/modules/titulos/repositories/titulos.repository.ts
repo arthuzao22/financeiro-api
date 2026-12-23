@@ -369,6 +369,13 @@ export class TitulosRepository {
     return { ...cabecalhoDe(cabecalho), parcelas, rateio, anexos, notaFiscal, aprovacao };
   }
 
+  /** `obterCompleto` do título travado nesta transação: sumir seria defeito nosso. */
+  async relerTravado(tx: Tx, chave: ChaveDoTitulo): Promise<DadosDoTitulo> {
+    const dados = await this.obterCompleto(tx, chave);
+    if (dados === null) throw new Error('Título travado não encontrado na mesma transação.');
+    return dados;
+  }
+
   private async parcelasDo(tx: Tx, chave: ChaveDoTitulo): Promise<DadosDaParcela[]> {
     const linhas = await tx.$queryRaw<unknown[]>`
       SELECT id, numero, valor::text AS valor, valor_baixado::text AS valor_baixado,

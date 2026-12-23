@@ -34,6 +34,8 @@ export interface NovaSolicitacao extends TituloDaSolicitacao {
   readonly motivo: MotivoDaAbertura;
 }
 
+export type NovaDispensada = Pick<NovaSolicitacao, 'id' | 'organizacaoId' | 'tituloId' | 'motivo'>;
+
 export interface ChaveDaSolicitacao {
   readonly organizacaoId: string;
   readonly id: string;
@@ -129,6 +131,24 @@ export class SolicitacoesRepository {
       RETURNING numero`;
     const [inserida] = LinhasInseridas.parse(linhas);
     if (inserida === undefined) throw new Error('Solicitação de aprovação não gravada.');
+    return inserida.numero;
+  }
+
+  /**
+   * Nasce `dispensada`, sem regra, retrato nem nível (D61 f); devolve o número. O banco só aceita com o
+   * título `rejeitado`, mas **não** confere se existe regra aplicável (D64 k): isso é de quem chama.
+   */
+  async inserirDispensada(tx: Tx, nova: NovaDispensada): Promise<number> {
+    const { organizacaoId, tituloId } = nova;
+    const linhas = await tx.$queryRaw<unknown[]>`
+      INSERT INTO solicitacoes_aprovacao (id, organizacao_id, titulo_id, numero, motivo, status)
+      VALUES (${nova.id}::uuid, ${organizacaoId}::uuid, ${tituloId}::uuid,
+              (SELECT coalesce(max(s.numero), 0) + 1 FROM solicitacoes_aprovacao s
+                WHERE s.organizacao_id = ${organizacaoId}::uuid AND s.titulo_id = ${tituloId}::uuid),
+              ${nova.motivo}, 'dispensada')
+      RETURNING numero`;
+    const [inserida] = LinhasInseridas.parse(linhas);
+    if (inserida === undefined) throw new Error('Dispensa da aprovação não gravada.');
     return inserida.numero;
   }
 

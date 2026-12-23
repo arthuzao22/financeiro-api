@@ -59,7 +59,7 @@ export class ReaplicacaoDaAprovacaoService {
       const regra = await this.conferir(tx, pedido, antes);
       await this.trocarSolicitacao(tx, pedido, regra);
       await this.auditar(tx, pedido, { antes, regra });
-      return this.deps.mapper.paraDto(await this.reler(tx, chave), ator, hoje);
+      return this.deps.mapper.paraDto(await this.deps.titulos.relerTravado(tx, chave), ator, hoje);
     });
   }
 
@@ -69,7 +69,7 @@ export class ReaplicacaoDaAprovacaoService {
     if (travado.status !== 'aguardando_aprovacao') {
       throw new ErroTransicao(maquinaDoTitulo.nome, 'reaplicar_aprovacao', travado.status);
     }
-    return this.reler(tx, chave);
+    return this.deps.titulos.relerTravado(tx, chave);
   }
 
   /** Trava tudo e só depois recusa. O título em aprovação segue sob as regras com o módulo desligado. */
@@ -114,11 +114,5 @@ export class ReaplicacaoDaAprovacaoService {
       depois: { regraId: regra.id, regraNome: regra.nome, regraVersao: regra.versao },
       origem,
     });
-  }
-
-  private async reler(tx: Tx, chave: ChaveDoTitulo): Promise<DadosDoTitulo> {
-    const dados = await this.deps.titulos.obterCompleto(tx, chave);
-    if (dados === null) throw new Error('Título travado não encontrado na mesma transação.');
-    return dados;
   }
 }

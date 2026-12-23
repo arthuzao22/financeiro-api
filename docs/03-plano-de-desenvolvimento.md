@@ -434,11 +434,17 @@ Portão S4: aprovado em 21/12/2026. S4.1–S4.9 e S4.F1 prontas; verificação c
   - Antes de publicar: `SMTP_URL` e `EMAIL_REMETENTE` já estão declaradas para o worker no `render.yaml`; falta conferir os **valores** no Render. O link do e-mail usa `WEB_ORIGEM`, também declarada, e o painel precisa ter a rota `/aprovacoes` (`docs/02` §17).
   - Arquivos de teste: de unidade, `lembrar-aprovacoes.test.ts`, `enviar-lembrete.test.ts` e `carta-de-lembrete.test.ts` em `src/modules/aprovacoes/__tests__/` e `agendador-de-jobs.test.ts` em `src/infra/jobs/__tests__/`; de integração, em `src/modules/aprovacoes/__tests__/`, `lembretes.int.test.ts` (3 testes), `lembretes-envio.int.test.ts` (22), `lembretes-conferencia.int.test.ts` (16) e `lembretes-na-fila.int.test.ts` (5, com o pg-boss real). A troca do erro do SMTP: `smtp-enviador-de-email.test.ts` em `src/infra/email/__tests__/`.
   - Verificação: completa verde no `main` (3940 unidade, 3918 integração). Sem migration, rota nem variável nova; contrato sem mudança. Decisões: D66 (b, c, m, p). Job e fila: `docs/02` §10; e-mail e painel: §17; peças: `docs/04` P12.
-- [ ] **S5.7 Reenvio.** Título rejeitado: corrigir e `POST /titulos/:id/reenviar-aprovacao`. Se a correção tirou o título de toda regra, ele vira `aberto` por `dispensar_aprovacao` (D61 f). O reenvio lê os módulos **contratados**, não os efetivos, e recusa com o módulo desligado se o título ainda cai numa regra (D64 g; segurança da S5.4c).
-  - Da D64 (g): com o módulo desligado, o reenvio de título que ainda cai numa regra é recusado (o código do erro é definido aqui). Do desenho da S5.4: o service fica em `titulos`, com `AlcadaService` e `SolicitacoesService`.
+- [x] **S5.7 Reenvio.** Título rejeitado: corrigir e `POST /titulos/:id/reenviar-aprovacao`. Se a correção tirou o título de toda regra, ele vira `aberto` por `dispensar_aprovacao` (D61 f). O reenvio lê os módulos **contratados**, não os efetivos, e recusa com o módulo desligado se o título ainda cai numa regra (D64 g; segurança da S5.4c).
+  - Da D64 (g): com o módulo desligado, o reenvio de título que ainda cai numa regra é recusado (422 `aprovacoes_desligadas`). Do desenho da S5.4: o service fica em `titulos`, com `AlcadaService` e `SolicitacoesService`.
   - **Condição de aceite (segurança da S5.2):** o reenvio não dispensa título com regra aplicável, com teste. A dispensa grava a solicitação que já nasce `dispensada` antes de abrir o título (D62 a).
   - Da S5.6c: a solicitação que já nasce `dispensada` **não** publica `aprovacao.aberta`: não há o que aprovar. O reenvio que abre a pendente avisa pelo `SolicitacoesService.abrir`, com o motivo `reenvio`, sem código novo de aviso.
   - Testes: critérios "Aprovações" de `01` §9.
+  - Como ficou: só a `versao` do título no corpo. Cai numa regra de hoje → outra solicitação, motivo `reenvio`, do 1º nível, com os avisos da S5.6c. Fora de toda regra → solicitação que já nasce `dispensada` e título `aberto`, sem aviso.
+  - Como ficou (recusas): 422 `aprovacoes_desligadas` (cai numa regra, módulo não contratado) e 422 `sem_regra_aplicavel` (nenhuma regra de hoje, mas o título ainda cabe na que o rejeitou, como era). O banco não confere a dispensa: a garantia é do `DispensaNoReenvioService`.
+  - Aceito (D67): cancelar o rejeitado e lançar de novo, com a regra desativada ou o módulo desligado, nasce `aberto` (D64 a); mover a categoria ou o centro para fora da regra dispensa o rejeitado (P-49).
+  - Ficou para depois: autor do reenvio no histórico (P-47), comentário opcional (P-48) e aviso ao mover categoria ou centro (P-49).
+  - Arquivos de teste: de unidade, `reenvio-da-aprovacao.test.ts` em `src/modules/titulos/__tests__/`, `dispensa-no-reenvio.test.ts` e `condicoes-da-rejeitada.test.ts` em `src/modules/aprovacoes/__tests__/`; de integração, em `titulos`, `reenviar-aprovacao.int.test.ts` (42 testes) e `reenviar-aprovacao-corridas.int.test.ts` (18).
+  - Verificação: completa verde no `main` (3969 unidade, 3988 integração). Sem migration e sem variável nova; no contrato, `titulos.reenviarAprovacao`. Decisão: D67. Rota: `docs/02` §17; estados: §8; auditoria: §9; erros: §13; peças: `docs/04` P12.
 
 **Portão S5:** central de aprovações no contrato. Reavaliar o aviso de faixa com máximo e nenhuma regra acima (não entrou na S5.3). ~~Decidir P-07, P-09 e P-10 até aqui.~~ P-07 e P-10 resolvidas pela D60 em 21/12/2026; a P-09 fica para a S6.
 
@@ -608,6 +614,9 @@ Portão S4: aprovado em 21/12/2026. S4.1–S4.9 e S4.F1 prontas; verificação c
 | ~~P-44 (regra de aprovação desativada e reativada sem ninguém ser avisado)~~ | Resolvida pela D64 (d) em 22/12/2026: avisar os outros administradores (pronta na S5.6b) | — |
 | ~~P-45 (editor sensível impedido de aprovar: só o último ou todos)~~ | Resolvida pela D64 (n) em 22/12/2026: todos (pronta na S5.5a) | — |
 | P-46 (resumo diário das aprovações configurável, por pessoa ou por empresa) | Depois do MVP, se houver pedido (D66 c) | Você |
+| P-47 (autor do reenvio ou da dispensa no histórico de aprovação) | Depois do MVP (opcional) | Você |
+| P-48 (comentário opcional no reenvio) | Depois do MVP, se houver pedido | Você |
+| P-49 (mover categoria ou centro muda o alcance das regras sem aviso) | Antes do deploy (S13), se for corrigir | Você |
 
 ## Definição de pronto
 

@@ -82,6 +82,32 @@ export class SolicitacoesService {
     });
   }
 
+  /**
+   * Reenvio do rejeitado que saiu de toda regra (D61 f): grava a solicitação que já nasce `dispensada` e
+   * audita `aprovacao.dispensar`. Sem evento: não há o que aprovar nem houve transição. Antes de o título
+   * abrir, e só com o `null` de `DispensaNoReenvioService.regraACumprir`; feche com `conferirCoerencia`.
+   */
+  async registrarDispensa(tx: Tx, { ator, tituloId, requisicao }: EncerramentoDaSolicitacao): Promise<void> {
+    const { organizacaoId, usuarioId } = ator;
+    const id = novoUuidV7();
+    const motivo = 'reenvio';
+    const numero = await this.deps.solicitacoes.inserirDispensada(tx, {
+      id,
+      organizacaoId,
+      tituloId,
+      motivo,
+    });
+    await this.deps.auditor.registrar(tx, {
+      organizacaoId,
+      usuarioId,
+      acao: 'aprovacao.dispensar',
+      entidadeTipo: maquinaDaSolicitacaoDeAprovacao.nome,
+      entidadeId: id,
+      depois: { tituloId, numero, motivo, status: 'dispensada' },
+      origem: requisicao,
+    });
+  }
+
   /** Depois de gravar título e solicitação: o banco confere já que os dois contam a mesma história. */
   async conferirCoerencia(tx: Tx): Promise<void> {
     await this.deps.solicitacoes.conferirCoerencia(tx);

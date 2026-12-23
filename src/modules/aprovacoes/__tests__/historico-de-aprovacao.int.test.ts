@@ -3,12 +3,7 @@
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { afterAll, describe, expect, it } from 'vitest';
-import {
-  inserirDispensa,
-  inserirSolicitacao,
-  porPapel,
-  porPessoas,
-} from '../../../infra/db/__tests__/cenario-de-aprovacoes.js';
+import { porPapel, porPessoas } from '../../../infra/db/__tests__/cenario-de-aprovacoes.js';
 import { comoDonoEmTransacao, encerrarPools } from '../../../infra/db/__tests__/cenario-de-cadastros.js';
 import {
   criarEmpresa,
@@ -20,6 +15,8 @@ import { suspender } from '../../equipe/__tests__/cenario-de-equipe.js';
 import { lancarOk } from '../../titulos/__tests__/apoio-de-alcada.js';
 import { cancelarOk } from '../../titulos/__tests__/apoio-de-cancelamento.js';
 import { comTotal } from '../../titulos/__tests__/apoio-de-edicao-com-alcada.js';
+import { corrigirValor, reenviar, tituloRejeitado } from '../../titulos/__tests__/apoio-de-reenvio.js';
+import { statusDe } from '../../titulos/__tests__/apoio-de-corridas.js';
 import { editar, percentual, recusaDe } from '../../titulos/__tests__/apoio-de-edicao.js';
 import { type Titulo, tituloDe } from '../../titulos/__tests__/cenario-de-titulos.js';
 import { comNiveis, historicoDe, idsNaCentral, type NoHistorico, pedir } from './apoio-da-central.js';
@@ -42,25 +39,8 @@ afterAll(async () => {
   await encerrarPools();
 });
 
-/** O reenvio do rejeitado ainda não tem rota: a solicitação 2 e o título em aprovação, num COMMIT só. */
-async function reenviar(m: Mesa, t: Titulo): Promise<Titulo> {
-  const niveis = [porPessoas(1, 1, [m.ana.usuarioId, m.bia.usuarioId, m.davi.usuarioId])];
-  const dados = { organizacaoId: m.ref.empresa, tituloId: t.id, numero: 2, motivo: 'reenvio' };
-  await comoDonoEmTransacao(async (c) => {
-    await inserirSolicitacao({ ...dados, regra: { ...m.regra, niveis } }, c);
-    await c.query(`update titulos set status = 'aguardando_aprovacao', versao = versao + 1 where id = $1`, [
-      t.id,
-    ]);
-  });
-  return tituloAgora(m, t.id);
-}
-
-/** D61 f: o reenvio que saiu de toda regra; a dispensa e o título aberto, num COMMIT só. */
-async function reenviarDispensado(m: Mesa, t: Titulo): Promise<void> {
-  await comoDonoEmTransacao(async (c) => {
-    await inserirDispensa({ organizacaoId: m.ref.empresa, tituloId: t.id, numero: 2 }, c);
-    await c.query(`update titulos set status = 'aberto', versao = versao + 1 where id = $1`, [t.id]);
-  });
+async function reenviadoPorCaio(m: Mesa, t: Titulo): Promise<Titulo> {
+  return tituloDe(statusDe(await reenviar(m, t, { por: m.caio }), 200));
 }
 
 /** Nenhuma rota apaga vínculo (só suspende): apagado como dono, sem os gatilhos. */
@@ -91,7 +71,7 @@ describe('Todas as solicitações do título', () => {
     const t = await lancarOk(m, '9000.00', { rateio: percentual([m.ref.categorias[0], '100']) });
     const [primeira = ''] = await idsNaCentral(m, m.ana);
     await ok(rejeitar(m, primeira, m.ana));
-    const reenviado = await reenviar(m, await tituloAgora(m, t.id));
+    const reenviado = await reenviadoPorCaio(m, await tituloAgora(m, t.id));
     const terceira = await editado(m, reenviado, m.bia);
     await ok(aprovar(m, terceira.id, m.ana));
     await editado(m, await tituloAgora(m, t.id), m.caio);
@@ -124,11 +104,10 @@ describe('Todas as solicitações do título', () => {
 
   it('dispensada no reenvio: sem regra, nível, níveis nem decisões (D61 f)', async () => {
     const m = await mesa();
-    const p = await pendente(m);
-    await ok(rejeitar(m, p.id, m.ana));
-    await reenviarDispensado(m, p.t);
+    const barato = await corrigirValor(m, await tituloRejeitado(m), '4000.00');
+    expect((await reenviadoPorCaio(m, barato)).status).toBe('aberto');
 
-    const [dispensada, rejeitada] = await historicoDe(m, m.ana, p.t.id);
+    const [dispensada, rejeitada] = await historicoDe(m, m.ana, barato.id);
 
     expect(dispensada).toMatchObject({ numero: 2, status: 'dispensada', motivo: 'reenvio', regra: null });
     expect(dispensada).toMatchObject({ nivelAtual: null, niveis: [], decisoes: [], acoesPermitidas: [] });

@@ -402,6 +402,11 @@ export const FORNECEDORES: readonly FornecedorDeRecurso[] = [
     criar: tituloEmAprovacaoDaEmpresa,
   },
   {
+    padrao: /^POST \/titulos\/\{id\}\/reenviar-aprovacao$/,
+    corpo: { versao: 1 },
+    criar: tituloEmAprovacaoDaEmpresa,
+  },
+  {
     padrao: /^POST \/titulos\/\{id\}\/anexos$/,
     corpo: { arquivoId: novoUuidV7(), tipo: 'nf' },
     criar: tituloDaEmpresa,

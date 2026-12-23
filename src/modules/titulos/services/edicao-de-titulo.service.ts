@@ -168,7 +168,7 @@ export class EdicaoDeTituloService {
     if (!statusAceitaEdicao(status)) throw new ErroRegra('titulo_nao_editavel', { status });
     const parcelas = await this.deps.parcelas.travarDoTitulo(tx, chave);
     if (parcelas.some((parcela) => parcela.comBaixa)) throw new ErroRegra('titulo_com_baixas');
-    return this.reler(tx, chave);
+    return this.deps.titulos.relerTravado(tx, chave);
   }
 
   /** D54 (h) e RN-07a: só o que entra de novo; a linha só quando muda para outro valor. */
@@ -205,10 +205,10 @@ export class EdicaoDeTituloService {
     const edicaoNaAlcada = naAlcada(emCurso);
     await this.deps.alcada.encerrarPendente(edicaoNaAlcada, decisao);
     await this.gravar(emCurso);
-    const depois = await this.reler(tx, edicao.chave);
+    const depois = await this.deps.titulos.relerTravado(tx, edicao.chave);
     await this.auditar(emCurso, depois, conferida);
     const mudouAprovacao = await this.deps.alcada.concluir(edicaoNaAlcada, decisao);
-    return mudouAprovacao ? this.reler(tx, edicao.chave) : depois;
+    return mudouAprovacao ? this.deps.titulos.relerTravado(tx, edicao.chave) : depois;
   }
 
   /** Título → parcelas que saem → mantidas → novas → rateio → número único das ativas. */
@@ -282,12 +282,6 @@ export class EdicaoDeTituloService {
       tituloId: chave.id,
       rateio: plano.rateio,
     });
-  }
-
-  private async reler(tx: Tx, chave: ChaveDoTitulo): Promise<DadosDoTitulo> {
-    const dados = await this.deps.titulos.obterCompleto(tx, chave);
-    if (dados === null) throw new Error('Título travado não encontrado na mesma transação.');
-    return dados;
   }
 
   /** `titulo.editar` (D54) e, se confirmou, `titulo.confirmar_duplicidade` (RN-18). */

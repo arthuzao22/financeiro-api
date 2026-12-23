@@ -8,6 +8,7 @@ import { ListarTitulosValidator } from '../validators/listar-titulos.validator.j
 import { TotaisDosTitulosValidator } from '../validators/totais-dos-titulos.validator.js';
 import { ROTAS_DOCUMENTOS_DO_TITULO } from './documentos-do-titulo.openapi.js';
 import { REAPLICAR_APROVACAO } from './reaplicar-aprovacao.openapi.js';
+import { REENVIAR_APROVACAO } from './reenviar-aprovacao.openapi.js';
 import {
   LeituraDeLinhaSchema,
   ResumoDoTituloSchema,
@@ -380,6 +381,7 @@ export const ROTAS_TITULOS: readonly RotaDocumentada[] = [
   EDITAR,
   CANCELAR,
   REAPLICAR_APROVACAO,
+  REENVIAR_APROVACAO,
   LER_LINHA,
   ...ROTAS_DOCUMENTOS_DO_TITULO,
 ];

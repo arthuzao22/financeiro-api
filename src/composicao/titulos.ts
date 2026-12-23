@@ -1,3 +1,5 @@
+import type { AlcadaService } from '../modules/aprovacoes/services/alcada.service.js';
+import type { ExecutorDeTransicao } from '../infra/transicoes/executor-de-transicao.js';
 import { Auditor } from '../infra/auditoria/auditor.js';
 import { novoUuidV7 } from '../infra/ids/uuid-v7.js';
 import { FusoDaEmpresaRepository } from '../modules/organizacoes/repositories/fuso-da-empresa.repository.js';
@@ -37,6 +39,7 @@ import {
   ReaplicacaoDaAprovacaoService,
   type DependenciasDaReaplicacao,
 } from '../modules/titulos/services/reaplicacao-da-aprovacao.service.js';
+import { ReenvioDaAprovacaoService } from '../modules/titulos/services/reenvio-da-aprovacao.service.js';
 import { ParcelasService } from '../modules/titulos/services/parcelas.service.js';
 import { TitulosService, type DependenciasTitulos } from '../modules/titulos/services/titulos.service.js';
 import { IdDoAnexoValidator } from '../modules/titulos/validators/id-do-anexo.validator.js';
@@ -46,7 +49,7 @@ import { ListarParcelasValidator } from '../modules/titulos/validators/listar-pa
 import { ListarTitulosValidator } from '../modules/titulos/validators/listar-titulos.validator.js';
 import { TotaisDosTitulosValidator } from '../modules/titulos/validators/totais-dos-titulos.validator.js';
 import { ConjuntoDeRegras } from '../shared/validators/conjunto-de-regras.js';
-import { montarAlcada, montarSolicitacoes } from './aprovacoes.js';
+import { montarAlcada, montarDispensaNoReenvio, montarSolicitacoes } from './aprovacoes.js';
 import type { Base } from './base.js';
 import { montarVinculosDaEmpresa } from './equipe.js';
 import { montarExecutorDeTransicao } from './transicoes.js';
@@ -113,22 +116,25 @@ function montarDocumentos(
   };
 }
 
-/** S5.5d: a regra que vale hoje, no título que já aguarda aprovação. */
-function montarReaplicacao(
+/** Reaplicar a regra ao que aguarda (S5.5d) e reenviar o rejeitado (S5.7). */
+function montarAprovacaoDoTitulo(
   escrita: EscritaDeTitulos,
-  aprovacao: Pick<DependenciasDaReaplicacao, 'alcada' | 'solicitacoes'>,
-): ReaplicacaoDaAprovacaoService {
-  return new ReaplicacaoDaAprovacaoService({
-    ...escrita,
-    ...aprovacao,
-    vinculos: montarVinculosDaEmpresa(),
-  });
+  aprovacao: Pick<DependenciasDaReaplicacao, 'solicitacoes'> & {
+    readonly alcada: AlcadaService;
+    readonly executor: ExecutorDeTransicao;
+  },
+): Pick<ServicosDeTitulos, 'reaplicacao' | 'reenvio'> {
+  const comum = { ...escrita, ...aprovacao, vinculos: montarVinculosDaEmpresa() };
+  return {
+    reaplicacao: new ReaplicacaoDaAprovacaoService(comum),
+    reenvio: new ReenvioDaAprovacaoService({ ...comum, dispensa: montarDispensaNoReenvio(comum.alcada) }),
+  };
 }
 
 /**
  * /titulos (S4.3 criação; S4.4 consulta; S4.5 edição; S4.7 cancelamento; S4.8 anexos e NF; S4.9
- * leitura da linha digitável; S5.5d reaplicar a regra). O serviço de arquivos é o mesmo do /arquivos (fronteira entre os
- * módulos).
+ * leitura da linha digitável; S5.5d reaplicar a regra; S5.7 reenvio). O serviço de arquivos é o mesmo do
+ * /arquivos (fronteira entre os módulos).
  */
 export function montarTitulos(base: Pick<Base, 'banco'>, arquivos: ArquivosService): TitulosController {
   const titulos = new TitulosRepository();
@@ -145,7 +151,7 @@ export function montarTitulos(base: Pick<Base, 'banco'>, arquivos: ArquivosServi
       alcada: new AlcadaDaEdicaoService({ alcada, solicitacoes, executor }),
     }),
     cancelamento: new CancelamentoDeTituloService({ ...escrita, executor, solicitacoes }),
-    reaplicacao: montarReaplicacao(escrita, { alcada, solicitacoes }),
+    ...montarAprovacaoDoTitulo(escrita, { alcada, solicitacoes, executor }),
     ...montarDocumentos(escrita, arquivos),
     leitura: new LeituraDeLinhaService({ banco: base.banco, fuso: escrita.fuso, titulos, agora }),
   };

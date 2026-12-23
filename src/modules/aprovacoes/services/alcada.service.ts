@@ -1,5 +1,5 @@
 import type { MotorDeAprovacao } from '../../../domain/aprovacoes/motor-de-aprovacao.js';
-import { montarRegra } from '../../../domain/aprovacoes/regra-de-aprovacao.js';
+import { montarRegra, type RegraDeAprovacao } from '../../../domain/aprovacoes/regra-de-aprovacao.js';
 import type { LinhaParaAprovacao } from '../../../domain/aprovacoes/titulo-para-aprovacao.js';
 import type { TipoDoTitulo } from '../../../domain/titulos/titulo.maquina.js';
 import type { Dinheiro } from '../../../domain/valores/dinheiro.js';
@@ -24,9 +24,12 @@ export interface TituloNaAlcada {
   readonly rateio: readonly LinhaNaAlcada[];
 }
 
-export interface ConsultaDaAlcada {
+export interface TituloDaEmpresa {
   readonly organizacaoId: string;
   readonly titulo: TituloNaAlcada;
+}
+
+export interface ConsultaDaAlcada extends TituloDaEmpresa {
   /** O título já está em aprovação: as regras valem mesmo com o módulo desligado. */
   readonly emAprovacao: boolean;
 }
@@ -81,20 +84,41 @@ export class AlcadaService {
     if (!(await this.sobAsRegras(tx, consulta))) return MODULO_DESLIGADO;
     const regras = await this.deps.regras.travarAtivas(tx, organizacaoId);
     if (regras.length === 0) return SEM_REGRA;
-    const { tipo, valorTotal } = titulo;
-    const rateio = await this.comAncestrais(tx, consulta);
-    const escolhida = this.deps.motor.regraPara({ tipo, valorTotal, rateio }, regras.map(montarRegra));
+    const escolhida = await this.escolher(tx, consulta, regras.map(montarRegra));
     if (escolhida === null) return SEM_REGRA;
     const gravada = regras.find((regra) => regra.id === escolhida.id);
     return { situacao: 'com_regra', regra: exigida(gravada, 'regra escolhida') };
   }
 
-  private async sobAsRegras(tx: Tx, { organizacaoId, emAprovacao }: ConsultaDaAlcada): Promise<boolean> {
-    if (emAprovacao) return true;
+  /**
+   * O módulo de aprovações é **contratado** (não só efetivo por haver título aguardando). Depois de
+   * `regraPara`, que segura a trava compartilhada: ninguém desliga o módulo no meio.
+   */
+  async contratada(tx: Tx, organizacaoId: string): Promise<boolean> {
     return (await this.deps.modulos.contratadosNa(tx, organizacaoId)).tem('aprovacoes');
   }
 
-  private async comAncestrais(tx: Tx, consulta: ConsultaDaAlcada): Promise<LinhaParaAprovacao[]> {
+  /** O título cabe nas condições de `regra`, com os ancestrais de hoje, seja ela uma regra viva ou não. */
+  async cabeNa(tx: Tx, consulta: TituloDaEmpresa, regra: RegraDeAprovacao): Promise<boolean> {
+    return (await this.escolher(tx, consulta, [regra])) !== null;
+  }
+
+  private async escolher(
+    tx: Tx,
+    consulta: TituloDaEmpresa,
+    regras: readonly RegraDeAprovacao[],
+  ): Promise<RegraDeAprovacao | null> {
+    const { tipo, valorTotal } = consulta.titulo;
+    const rateio = await this.comAncestrais(tx, consulta);
+    return this.deps.motor.regraPara({ tipo, valorTotal, rateio }, regras);
+  }
+
+  private async sobAsRegras(tx: Tx, { organizacaoId, emAprovacao }: ConsultaDaAlcada): Promise<boolean> {
+    if (emAprovacao) return true;
+    return this.contratada(tx, organizacaoId);
+  }
+
+  private async comAncestrais(tx: Tx, consulta: TituloDaEmpresa): Promise<LinhaParaAprovacao[]> {
     const { organizacaoId } = consulta;
     const linhas = consulta.titulo.rateio;
     const categoriaIds = semRepetir(linhas.map((linha) => linha.categoriaId));

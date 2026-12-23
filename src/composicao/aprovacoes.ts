@@ -24,6 +24,8 @@ import { TituloEmAprovacaoRepository } from '../modules/aprovacoes/repositories/
 import { TitulosAguardandoRepository } from '../modules/aprovacoes/repositories/titulos-aguardando.repository.js';
 import { TravaDoModuloRepository } from '../modules/aprovacoes/repositories/trava-do-modulo.repository.js';
 import { AlcadaService } from '../modules/aprovacoes/services/alcada.service.js';
+import { CondicoesDaRejeitadaRepository } from '../modules/aprovacoes/repositories/condicoes-da-rejeitada.repository.js';
+import { DispensaNoReenvioService } from '../modules/aprovacoes/services/dispensa-no-reenvio.service.js';
 import {
   CentralDeAprovacoesService,
   type DependenciasDaCentral,
@@ -72,6 +74,11 @@ export function montarAlcada(base: Pick<Base, 'banco'>): AlcadaService {
     ancestrais: new AncestraisDosDestinosRepository(),
     motor: montarMotor(),
   });
+}
+
+/** S5.7: o rejeitado que é reenviado volta à aprovação ou é dispensado dela. */
+export function montarDispensaNoReenvio(alcada: AlcadaService): DispensaNoReenvioService {
+  return new DispensaNoReenvioService({ alcada, rejeitadas: new CondicoesDaRejeitadaRepository() });
 }
 
 /** Para a plataforma (planos, grupos, assinaturas): não tirar o módulo de quem tem título aguardando (D64). */

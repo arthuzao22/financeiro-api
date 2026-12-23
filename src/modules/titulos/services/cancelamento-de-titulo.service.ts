@@ -11,7 +11,7 @@ import type { SolicitacoesService } from '../../aprovacoes/services/solicitacoes
 import type { FusoDaEmpresaRepository } from '../../organizacoes/repositories/fuso-da-empresa.repository.js';
 import type { TituloDto, TituloMapper } from '../mappers/titulo.mapper.js';
 import type { ParcelasRepository, ParcelaTravada } from '../repositories/parcelas.repository.js';
-import type { ChaveDoTitulo, DadosDoTitulo, TitulosRepository } from '../repositories/titulos.repository.js';
+import type { ChaveDoTitulo, TitulosRepository } from '../repositories/titulos.repository.js';
 import type { EntradaCancelarTitulo } from '../validators/cancelar-titulo.validator.js';
 
 export interface DependenciasDoCancelamento {
@@ -66,7 +66,11 @@ export class CancelamentoDeTituloService {
       await this.cancelarTitulo(emCurso);
       await this.cancelarParcelas(emCurso);
       await this.encerrarAprovacao(emCurso);
-      return this.deps.mapper.paraDto(await this.reler(emCurso), ator, hoje);
+      return this.deps.mapper.paraDto(
+        await this.deps.titulos.relerTravado(emCurso.tx, emCurso.chave),
+        ator,
+        hoje,
+      );
     });
   }
 
@@ -119,11 +123,5 @@ export class CancelamentoDeTituloService {
   private async encerrarAprovacao({ tx, pedido, chave }: EmCurso): Promise<void> {
     const { ator, origem } = pedido;
     await this.deps.solicitacoes.cancelar(tx, { tituloId: chave.id, ator, requisicao: origem });
-  }
-
-  private async reler(emCurso: EmCurso): Promise<DadosDoTitulo> {
-    const dados = await this.deps.titulos.obterCompleto(emCurso.tx, emCurso.chave);
-    if (dados === null) throw new Error('Título travado não encontrado na mesma transação.');
-    return dados;
   }
 }
