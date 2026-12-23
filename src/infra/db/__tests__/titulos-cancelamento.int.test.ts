@@ -12,10 +12,9 @@ import {
 } from './cenario-de-cadastros.js';
 import {
   baixarParcela,
+  completoDa,
   criarEmpresaDeTitulos,
   type EmpresaDeTitulos,
-  inserirParcela,
-  inserirTituloDa,
   levarTituloA,
 } from './cenario-de-titulos.js';
 
@@ -34,13 +33,10 @@ interface Cenario extends EmpresaDeTitulos {
 /** Título aberto de R$ 100,00 em duas parcelas de R$ 50,00. */
 async function cenario(): Promise<Cenario> {
   const empresa = await criarEmpresaDeTitulos();
-  const tituloId = await inserirTituloDa(empresa);
-  const base = { organizacaoId: empresa.organizacaoId, tituloId, valor: '50.00' };
-  const parcelas = [
-    await inserirParcela({ ...base, numero: 1 }),
-    await inserirParcela({ ...base, numero: 2, vencimento: '2027-01-10' }),
-  ];
-  return { ...empresa, tituloId, parcelas };
+  const { id, parcelas } = await completoDa(empresa, {
+    parcelas: [{ valor: '50.00' }, { valor: '50.00', vencimento: '2027-01-10' }],
+  });
+  return { ...empresa, tituloId: id, parcelas };
 }
 
 const daEmpresa = (c: Cenario): ContextoApp => ({ organizacaoId: c.organizacaoId, usuarioId: c.usuarioId });
@@ -137,7 +133,10 @@ describe.each(COMO)('titulos_cancelamento como %s (RN-05, D57)', (_quem, rodar) 
 
   it('parcela cancelada antes (edição da S4.5) não atrapalha: cancela só as que restam', async () => {
     const c = await cenario();
-    await dono.query(`update parcelas set status = 'cancelada' where id = $1`, [c.parcelas[0]]);
+    await comoDonoEmTransacao(async (conexao) => {
+      await conexao.query(`update parcelas set status = 'cancelada' where id = $1`, [c.parcelas[0]]);
+      await conexao.query(`update parcelas set valor = 100.00 where id = $1`, [c.parcelas[1]]);
+    });
     await rodar(c, async (conexao) => {
       await cancelarTitulo(conexao, c.tituloId);
       await cancelarParcelas(conexao, c.tituloId);
@@ -145,15 +144,8 @@ describe.each(COMO)('titulos_cancelamento como %s (RN-05, D57)', (_quem, rodar) 
     expect(await situacao(c)).toEqual({ titulo: 'cancelado', parcelas: ['cancelada', 'cancelada'] });
   });
 
-  it('título sem parcelas cancela; outros estados do título não disparam a conferência', async () => {
-    const empresa = await criarEmpresaDeTitulos();
-    const semParcelas = await inserirTituloDa(empresa);
-    const c: Cenario = { ...empresa, tituloId: semParcelas, parcelas: [] };
-    await rodar(c, async (conexao) => cancelarTitulo(conexao, semParcelas));
-    expect(await situacao(c)).toEqual({ titulo: 'cancelado', parcelas: [] });
-
+  it('outros estados do título não disparam a conferência', async () => {
     const outro = await cenario();
-    await baixarParcela(outro.parcelas[0] ?? '', '50.00');
     await levarTituloA(outro.tituloId, 'aguardando_aprovacao');
     // RN-08: quem rejeita é o aprovador, não o criador (o contexto do app é o dele).
     const { aprovadorId } = await pendenteDe(outro.tituloId);
@@ -161,7 +153,7 @@ describe.each(COMO)('titulos_cancelamento como %s (RN-05, D57)', (_quem, rodar) 
       await decidirPendente(outro.tituloId, 'rejeitar', conexao);
       await conexao.query(`update titulos set status = 'rejeitado' where id = $1`, [outro.tituloId]);
     });
-    expect(await situacao(outro)).toEqual({ titulo: 'rejeitado', parcelas: ['liquidada', 'aberta'] });
+    expect(await situacao(outro)).toEqual({ titulo: 'rejeitado', parcelas: ['aberta', 'aberta'] });
   });
 });
 

@@ -30,11 +30,11 @@ import {
 import {
   abrirProximaSolicitacao,
   baixarParcela,
+  completoDa,
   criarEmpresaDeTitulos,
   type EmpresaDeTitulos,
   inserirParcela,
   inserirRateio,
-  inserirTituloDa,
   levarTituloA,
   linhaDeTeste,
 } from './cenario-de-titulos.js';
@@ -62,28 +62,21 @@ type Aprovacao = (typeof SOB_APROVACAO)[number];
 /** Título completo de R$ 100,00: nasce aberto, recebe parcelas e rateio e só então entra em aprovação. */
 async function cena(aprovacao: Aprovacao | 'nenhuma' | 'rejeitado'): Promise<Cena> {
   const empresa = await criarEmpresaDeTitulos();
-  const { organizacaoId, categoriaId } = empresa;
-  const tituloId = await inserirTituloDa(empresa);
-  const parcela = { organizacaoId, tituloId, valor: '50.00' };
-  const parcelas = [
-    await inserirParcela({ ...parcela, numero: 1 }),
-    await inserirParcela({
-      ...parcela,
-      numero: 2,
-      vencimento: '2027-01-10',
-      descontoValor: '1.00',
-      descontoAte: '2027-01-05',
-    }),
-  ] as const;
-  const rateioId = await inserirRateio({ organizacaoId, tituloId, categoriaId });
+  const { organizacaoId } = empresa;
+  const comDesconto = { vencimento: '2027-01-10', descontoValor: '1.00', descontoAte: '2027-01-05' };
+  const gravado = await completoDa(empresa, {
+    parcelas: [{ valor: '50.00' }, { valor: '50.00', ...comDesconto }],
+  });
+  const tituloId = gravado.id;
+  const [primeira = '', segunda = ''] = gravado.parcelas;
   if (aprovacao === 'pendente') await levarTituloA(tituloId, 'aguardando_aprovacao');
   if (aprovacao === 'aprovado') await levarTituloA(tituloId, 'aberto', APROVADO_EM);
   if (aprovacao === 'rejeitado') await levarTituloA(tituloId, 'rejeitado');
   return {
     ...empresa,
     tituloId,
-    parcelas,
-    rateioId,
+    parcelas: [primeira, segunda],
+    rateioId: gravado.rateios[0] ?? '',
     outraPessoaId: await inserirPessoa({ organizacaoId, ehFornecedor: true }),
     outraCategoriaId: await inserirAnalitica({ organizacaoId }),
   };
@@ -108,8 +101,13 @@ const noRateio =
 
 const novaParcela: Escrita = async (c, x) =>
   inserirParcela({ organizacaoId: c.organizacaoId, tituloId: c.tituloId, numero: 3 }, x);
-const novoRateio: Escrita = async (c, x) =>
-  inserirRateio({ organizacaoId: c.organizacaoId, tituloId: c.tituloId, categoriaId: c.outraCategoriaId }, x);
+const novoRateio =
+  (dados: { readonly valor?: string } = {}): Escrita =>
+  async (c, x) =>
+    inserirRateio(
+      { organizacaoId: c.organizacaoId, tituloId: c.tituloId, categoriaId: c.outraCategoriaId, ...dados },
+      x,
+    );
 
 const SENSIVEIS: readonly (readonly [string, Tabela, Escrita])[] = [
   ['valor_total', 'titulos', noTitulo(() => `valor_total = 900.00`)],
@@ -128,7 +126,7 @@ const SENSIVEIS: readonly (readonly [string, Tabela, Escrita])[] = [
   ],
   ['parcela cancelada', 'parcelas', naParcela(`status = 'cancelada'`)],
   ['parcela nova', 'parcelas', novaParcela],
-  ['linha nova no rateio', 'titulo_rateios', novoRateio],
+  ['linha nova no rateio', 'titulo_rateios', novoRateio()],
   ['rateio alterado', 'titulo_rateios', noRateio(`update titulo_rateios set valor = 90.00 where id = $1`)],
   ['linha do rateio apagada', 'titulo_rateios', noRateio(`delete from titulo_rateios where id = $1`)],
 ];
@@ -159,6 +157,10 @@ const LIVRES: readonly (readonly [string, Escrita])[] = [
         [c.parcelas[0], c.contaId],
       ),
   ],
+];
+
+/** Só o título aberto recebe baixa: em aprovação, a 08b recusa (titulos-sob-baixa.int.test.ts). */
+const BAIXAS: readonly (readonly [string, Escrita])[] = [
   ['baixa parcial', async (c, x) => baixarParcela(c.parcelas[0], '10.00', x)],
   [
     'baixa total e estorno',
@@ -200,12 +202,15 @@ describe.each(SOB_APROVACAO)('RN-10: título %s', (aprovacao) => {
     },
   );
 
-  it.each(LIVRES)('%s → passa e não mexe na aprovação', async (_n, escrever) => {
-    const c = await cena(aprovacao);
-    const antes = await situacaoDe(c.tituloId);
-    await na(c, c.usuarioId, async (x) => escrever(c, x));
-    expect(await situacaoDe(c.tituloId)).toEqual(antes);
-  });
+  it.each(aprovacao === 'aprovado' ? [...LIVRES, ...BAIXAS] : LIVRES)(
+    '%s → passa e não mexe na aprovação',
+    async (_n, escrever) => {
+      const c = await cena(aprovacao);
+      const antes = await situacaoDe(c.tituloId);
+      await na(c, c.usuarioId, async (x) => escrever(c, x));
+      expect(await situacaoDe(c.tituloId)).toEqual(antes);
+    },
+  );
 
   it('RN-05: cancelar título, parcelas e solicitação, nessa ordem → passa', async () => {
     const c = await cena(aprovacao);
@@ -231,7 +236,7 @@ const editarTudo: Escrita = async (c, x) => {
     x,
   );
   await x.query(`delete from titulo_rateios where titulo_id = $1`, [c.tituloId]);
-  await novoRateio(c, x);
+  await novoRateio({ valor: '900.00' })(c, x);
 };
 
 const encerrar = async (c: Cena, status: string, x: Executor): Promise<void> =>
@@ -271,7 +276,11 @@ describe('RN-10, D60: a edição que reinicia a aprovação passa', () => {
       await mudarTitulo(c.tituloId, ABERTO, x);
     });
     expect(await situacaoDe(c.tituloId)).toMatchObject({ titulo: 'aberto', solicitacao: 'dispensada' });
-    await na(c, c.usuarioId, async (x) => mudarTitulo(c.tituloId, 'valor_total = 800.00', x));
+    await na(c, c.usuarioId, async (x) => {
+      await mudarTitulo(c.tituloId, 'valor_total = 800.00', x);
+      await naParcela('valor = 300.00')(c, x);
+      await x.query(`update titulo_rateios set valor = 800.00 where titulo_id = $1`, [c.tituloId]);
+    });
   });
 
   it('aprovado → aprovado_em nulo no mesmo UPDATE, edita, nova pendente, em aprovação', async () => {
@@ -307,7 +316,8 @@ describe('fora de ordem → recusado', () => {
   it('entre a solicitação aprovada e o título aberto, nada sensível muda', async () => {
     const c = await cenaDeAprovacao();
     await irAoNivelDois(c);
-    const { organizacaoId, tituloId, categoriaId } = c;
+    const { organizacaoId, tituloId } = c;
+    const categoriaId = await inserirAnalitica({ organizacaoId });
     const escritas: readonly (readonly [Tabela, (x: Executor) => Promise<unknown>])[] = [
       ['titulos', async (x) => mudarTitulo(tituloId, 'valor_total = 900.00', x)],
       ['parcelas', async (x) => inserirParcela({ organizacaoId, tituloId }, x)],
@@ -347,11 +357,14 @@ describe('fora de ordem → recusado', () => {
 
   it('parcela levada de título sob aprovação para outro, ou do outro para ele → recusada (dono)', async () => {
     const c = await cena('aprovado');
-    const livre = await inserirTituloDa(c);
-    const daLivre = await inserirParcela({ organizacaoId: c.organizacaoId, tituloId: livre });
+    const livre = await completoDa(c);
     const mover = `update parcelas set titulo_id = $2, numero = 9 where id = $1`;
-    await expect(dono.query(mover, [c.parcelas[0], livre])).rejects.toMatchObject(semReiniciar('parcelas'));
-    await expect(dono.query(mover, [daLivre, c.tituloId])).rejects.toMatchObject(semReiniciar('parcelas'));
+    await expect(dono.query(mover, [c.parcelas[0], livre.id])).rejects.toMatchObject(
+      semReiniciar('parcelas'),
+    );
+    await expect(dono.query(mover, [livre.parcelas[0], c.tituloId])).rejects.toMatchObject(
+      semReiniciar('parcelas'),
+    );
   });
 });
 
@@ -359,7 +372,7 @@ describe('o que não vaza nem muda de texto', () => {
   it('parcela e rateio em título de outra empresa → RLS, não a mensagem da aprovação', async () => {
     const c = await cena('pendente');
     const intrusa = await criarEmpresaDeTitulos();
-    for (const escrever of [novaParcela, novoRateio]) {
+    for (const escrever of [novaParcela, novoRateio()]) {
       await expect(na(intrusa, intrusa.usuarioId, async (x) => escrever(c, x))).rejects.toThrow(RLS);
     }
   });
@@ -370,7 +383,7 @@ describe('o que não vaza nem muda de texto', () => {
     const casos: readonly (readonly [Escrita, string])[] = [
       [noTitulo(() => 'valor_total = 1'), 'titulos: valor_total só muda em título que aceita edição'],
       [novaParcela, 'parcelas: o título não aceita parcela nova'],
-      [novoRateio, 'titulo_rateios: o título não aceita edição do rateio'],
+      [novoRateio(), 'titulo_rateios: o título não aceita edição do rateio'],
       [
         naParcela('valor = 1'),
         'parcelas: valor, vencimento, número e encargos só mudam em título que aceita edição',

@@ -987,7 +987,8 @@ model Movimentacao {
   origem            String
   chaveIdempotencia String                      @map("chave_idempotencia")
   criadoPor         String                      @map("criado_por") @db.Uuid
-  createdAt         DateTime                    @default(now()) @map("created_at") @db.Timestamptz(6)
+  /// Só do banco: a aplicação não tem INSERT na coluna, e com dbgenerated() o Prisma não a envia.
+  createdAt         DateTime                    @default(dbgenerated()) @map("created_at") @db.Timestamptz(6)
   organizacao       Organizacao                 @relation(fields: [organizacaoId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "movimentacoes_organizacao_fk")
   conta             ContaFinanceira             @relation(fields: [organizacaoId, contaId], references: [organizacaoId, id], onDelete: NoAction, onUpdate: NoAction, map: "movimentacoes_conta_fk")
   estornoDe         Movimentacao?               @relation("movimentacoes_estorno", fields: [organizacaoId, estornoDeId], references: [organizacaoId, id], onDelete: NoAction, onUpdate: NoAction, map: "movimentacoes_estorno_de_fk")
@@ -1018,7 +1019,8 @@ model MovimentacaoAlocacao {
   juros          Decimal      @default(0) @db.Decimal(15, 2)
   multa          Decimal      @default(0) @db.Decimal(15, 2)
   desconto       Decimal      @default(0) @db.Decimal(15, 2)
-  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  /// Só do banco: a aplicação não tem INSERT na coluna, e com dbgenerated() o Prisma não a envia.
+  createdAt      DateTime     @default(dbgenerated()) @map("created_at") @db.Timestamptz(6)
   movimentacao   Movimentacao @relation(fields: [organizacaoId, movimentacaoId], references: [organizacaoId, id], onDelete: NoAction, onUpdate: NoAction, map: "movimentacao_alocacoes_movimentacao_fk")
   parcela        Parcela      @relation(fields: [organizacaoId, parcelaId], references: [organizacaoId, id], onDelete: NoAction, onUpdate: NoAction, map: "movimentacao_alocacoes_parcela_fk")
 
@@ -1039,7 +1041,8 @@ model MovimentacaoClassificacao {
   categoriaId    String       @map("categoria_id") @db.Uuid
   centroCustoId  String?      @map("centro_custo_id") @db.Uuid
   valor          Decimal      @db.Decimal(15, 2)
-  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  /// Só do banco: a aplicação não tem INSERT na coluna, e com dbgenerated() o Prisma não a envia.
+  createdAt      DateTime     @default(dbgenerated()) @map("created_at") @db.Timestamptz(6)
   movimentacao   Movimentacao @relation(fields: [organizacaoId, movimentacaoId], references: [organizacaoId, id], onDelete: NoAction, onUpdate: NoAction, map: "movimentacao_classificacoes_movimentacao_fk")
   categoria      Categoria    @relation(fields: [organizacaoId, categoriaId], references: [organizacaoId, id], onDelete: NoAction, onUpdate: NoAction, map: "movimentacao_classificacoes_categoria_fk")
   centroCusto    CentroCusto? @relation(fields: [organizacaoId, centroCustoId], references: [organizacaoId, id], onDelete: NoAction, onUpdate: NoAction, map: "movimentacao_classificacoes_centro_custo_fk")

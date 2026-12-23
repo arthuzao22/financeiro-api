@@ -24,19 +24,21 @@ import type { ContextoDoTitulo } from '../../../domain/titulos/sem-baixas.guard.
 import { ErroConflito, ErroNaoEncontrado } from '../../../shared/errors/index.js';
 import { Auditor } from '../../auditoria/auditor.js';
 import { Banco, type Tx } from '../../db/banco.js';
+import { Prisma } from '../../db/generated/client.js';
 import {
   criarMembro,
   inserirRegra,
   pendenteDe,
   porPessoas,
 } from '../../db/__tests__/cenario-de-aprovacoes.js';
-import { dono, encerrarPools } from '../../db/__tests__/cenario-de-cadastros.js';
+import { dono, encerrarPools, type Executor } from '../../db/__tests__/cenario-de-cadastros.js';
+import { lancarAte, tituloDaParcelaAcompanha } from '../../db/__tests__/cenario-de-baixas.js';
 import {
   baixarParcela,
   cancelarTitulo,
+  completoDa,
   criarEmpresaDeTitulos,
   type EmpresaDeTitulos,
-  inserirParcela,
   inserirTituloDa,
   levarTituloA,
 } from '../../db/__tests__/cenario-de-titulos.js';
@@ -101,6 +103,37 @@ interface Transicao<E extends string, A extends string, C> {
   readonly campos?: CamposExtras;
 }
 
+/** O executor dos cenários sobre a transação do Prisma. */
+function executorSobre(tx: Tx): Executor {
+  return {
+    query: async (texto, valores = []) => {
+      // Prisma.sql separa texto e valores: "$1" pode repetir, cada marcador leva o seu valor.
+      const usados = [...texto.matchAll(/\$(\d+)/g)].map(([, n]) => valores[Number(n) - 1]);
+      const rows = await tx.$queryRaw<never[]>(Prisma.sql(texto.split(/\$\d+/), ...usados));
+      return { rows, rowCount: rows.length, command: '', oid: 0, fields: [] };
+    },
+  };
+}
+
+/**
+ * A parcela com o resto da baixa, como as S6.4 e S6.7 farão: com valor_baixado entre os campos, o livro vem
+ * antes (08c: valor_baixado só cai depois do estorno) e o título acompanha no mesmo COMMIT (08b).
+ */
+async function comOLivro<T>(
+  tx: Tx,
+  { parcelaId, campos }: { readonly parcelaId: string; readonly campos: CamposExtras },
+  mudarParcela: () => Promise<T>,
+): Promise<T> {
+  const baixado = campos.valor_baixado;
+  // Parcela de outra empresa: o RLS a esconde, e quem recusa é a transição.
+  const visivel = (await tx.parcela.count({ where: { id: parcelaId } })) > 0;
+  if (typeof baixado !== 'string' || !visivel) return mudarParcela();
+  await lancarAte(parcelaId, baixado, executorSobre(tx));
+  const resultado = await mudarParcela();
+  await tituloDaParcelaAcompanha(parcelaId, executorSobre(tx));
+  return resultado;
+}
+
 /** Uma transição dentro de uma transação já aberta (para juntar várias no mesmo COMMIT). */
 async function executarEm<E extends string, A extends string, C>(
   tx: Tx,
@@ -124,7 +157,9 @@ async function transicionar<E extends string, A extends string, C>(
   empresa: EmpresaDeTitulos,
   t: Transicao<E, A, C>,
 ): Promise<{ de: E; para: E; versao: number }> {
-  return banco.comTenant(atorDa(empresa), async (tx: Tx) => executarEm(tx, empresa, t));
+  return banco.comTenant(atorDa(empresa), async (tx: Tx) =>
+    comOLivro(tx, { parcelaId: t.id, campos: t.campos ?? {} }, async () => executarEm(tx, empresa, t)),
+  );
 }
 
 /** A linha de uma empresa e, se o cliente informou, a versão que ele leu. */
@@ -205,7 +240,11 @@ async function mudarDireto(
   alvo: { readonly tabela: 'titulos' | 'parcelas'; readonly id: string },
   mudanca: MudancaDeStatus,
 ): Promise<void> {
-  await banco.comTenant(atorDa(empresa), async (tx) => estados.mudarStatus(tx, alvo, mudanca));
+  await banco.comTenant(atorDa(empresa), async (tx) => {
+    await comOLivro(tx, { parcelaId: alvo.id, campos: mudanca.campos }, async () =>
+      estados.mudarStatus(tx, alvo, mudanca),
+    );
+  });
 }
 
 async function parcela(id: string): Promise<{ status: string; valor_baixado: string; versao: number }> {
@@ -262,9 +301,8 @@ interface ComParcela {
 /** Empresa com um título aberto de R$ 100,00 e uma parcela aberta de R$ 100,00. */
 async function cenarioComParcela(): Promise<ComParcela> {
   const empresa = await criarEmpresaDeTitulos();
-  const tituloId = await inserirTituloDa(empresa);
-  const parcelaId = await inserirParcela({ organizacaoId: empresa.organizacaoId, tituloId });
-  return { empresa, tituloId, parcelaId };
+  const { id: tituloId, parcelas } = await completoDa(empresa);
+  return { empresa, tituloId, parcelaId: parcelas[0] ?? '' };
 }
 
 describe('parcelas: valor_baixado anda junto com o status (RN-13, parcelas_situacao_ck)', () => {
@@ -679,8 +717,19 @@ describe('títulos: cancelar e cancelado é final (RN-05, gatilhos 42501)', () =
   });
 
   it('parcela cancelada não muda: UPDATE do repositório → 42501 do gatilho', async () => {
-    const { empresa, parcelaId } = await cenarioComParcela();
-    await naParcela({ empresa, id: parcelaId }, 'cancelar');
+    const empresa = await criarEmpresaDeTitulos();
+    const { parcelas } = await completoDa(empresa, { parcelas: [{ valor: '40.00' }, { valor: '60.00' }] });
+    const [parcelaId = '', outra = ''] = parcelas;
+    await banco.comTenant(atorDa(empresa), async (tx) => {
+      await executarEm(tx, empresa, {
+        maquina: maquinaDaParcela,
+        tabela: 'parcelas',
+        id: parcelaId,
+        acao: 'cancelar',
+        contexto: null,
+      });
+      await tx.$executeRaw`update parcelas set valor = 100 where id = ${outra}::uuid`;
+    });
     expect(await parcela(parcelaId)).toEqual({ status: 'cancelada', valor_baixado: '0.00', versao: 2 });
 
     await comSqlstate(
@@ -788,21 +837,22 @@ describe('cenário do helper (baixarParcela) coerente com o executor', () => {
 describe('executarEmLote contra parcelas reais (S4.5)', () => {
   const requisicao = { ip: '203.0.113.9', userAgent: 'vitest', requestId: 'req-lote' };
 
+  /** Três das quatro parcelas de R$ 25,00 de um título. */
   async function tresParcelas(): Promise<{ empresa: EmpresaDeTitulos; ids: string[] }> {
     const empresa = await criarEmpresaDeTitulos();
-    const { organizacaoId } = empresa;
-    const tituloId = await inserirTituloDa(empresa);
-    const ids: string[] = [];
-    for (const numero of [1, 2, 3]) ids.push(await inserirParcela({ organizacaoId, tituloId, numero }));
-    return { empresa, ids };
+    const { parcelas } = await completoDa(empresa, {
+      parcelas: Array.from({ length: 4 }, () => ({ valor: '25.00' })),
+    });
+    return { empresa, ids: parcelas.slice(0, 3) };
   }
 
+  /** Cancela em lote e deixa o total na parcela que ficou. */
   async function cancelarEmLote(
     empresa: EmpresaDeTitulos,
     alvos: readonly { readonly id: string; readonly versao?: number }[],
   ): Promise<unknown> {
-    return banco.comTenant(atorDa(empresa), async (tx) =>
-      executor.executarEmLote(tx, {
+    return banco.comTenant(atorDa(empresa), async (tx) => {
+      const resultado = await executor.executarEmLote(tx, {
         maquina: maquinaDaParcela,
         tabela: 'parcelas',
         alvos,
@@ -811,8 +861,10 @@ describe('executarEmLote contra parcelas reais (S4.5)', () => {
         ator: { usuarioId: empresa.usuarioId, pode: () => true },
         origem: 'sistema',
         requisicao,
-      }),
-    );
+      });
+      await tx.$executeRaw`update parcelas set valor = 100 where status = 'aberta'`;
+      return resultado;
+    });
   }
 
   async function semEfeito(ids: readonly string[]): Promise<void> {

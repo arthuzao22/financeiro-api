@@ -24,7 +24,7 @@ import {
   porPessoas,
 } from './cenario-de-aprovacoes.js';
 import { comoApp, comoDonoEmTransacao, dono, encerrarPools, type Executor } from './cenario-de-cadastros.js';
-import { inserirSoOTitulo, inserirTituloDa } from './cenario-de-titulos.js';
+import { inserirSemSolicitacao, inserirTituloDa } from './cenario-de-titulos.js';
 
 afterAll(async () => {
   await encerrarPools();
@@ -39,7 +39,7 @@ const emAprovacao = (
   status: 'aguardando_aprovacao',
 });
 
-/** Título novo (só a linha) e a solicitação dele, na mesma transação, como o criador. */
+/** Título novo e a solicitação dele, na mesma transação, como o criador. */
 async function criar(
   p: Pessoas,
   solicitacao: Partial<NovaSolicitacao>,
@@ -48,7 +48,7 @@ async function criar(
   const { organizacaoId, regra } = p;
   let id = '';
   await na(p, p.usuarioId, async (c) => {
-    id = await inserirSoOTitulo({ ...emAprovacao(p), ...titulo }, c);
+    ({ id } = await inserirSemSolicitacao({ ...emAprovacao(p), ...titulo }, c));
     await inserirSolicitacao({ organizacaoId, tituloId: id, regra, ...solicitacao }, c);
   });
   return id;
@@ -57,7 +57,7 @@ async function criar(
 /** O mesmo, com o texto do JSON dos níveis escolhido (o que o tipo não deixa escrever). */
 async function criarComNiveis(p: Pessoas, niveis: string): Promise<void> {
   await na(p, p.usuarioId, async (c) => {
-    const tituloId = await inserirSoOTitulo(emAprovacao(p), c);
+    const { id: tituloId } = await inserirSemSolicitacao(emAprovacao(p), c);
     await c.query(
       `insert into solicitacoes_aprovacao (id, organizacao_id, titulo_id, numero, regra_id, regra_snapshot,
                                            motivo, nivel_atual, status)
@@ -78,7 +78,7 @@ describe('abertura da solicitação (D60 a)', () => {
     const p = await pessoasDaAprovacao();
     let inseridos = 0;
     const so = async (c: Executor): Promise<void> => {
-      await inserirSoOTitulo(emAprovacao(p), c);
+      await inserirSemSolicitacao(emAprovacao(p), c);
       inseridos += 1;
     };
     await expect(comoApp(sessaoDe(p, p.usuarioId), so)).rejects.toMatchObject(RECUSA.incoerente);

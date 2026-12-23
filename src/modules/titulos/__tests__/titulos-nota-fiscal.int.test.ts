@@ -3,11 +3,7 @@
 // categoria e empresa dos arquivos; módulo fiscal; papéis; idempotência; duas notas em corrida.
 import { afterAll, describe, expect, it } from 'vitest';
 import { encerrarPools } from '../../../infra/db/__tests__/cenario-de-cadastros.js';
-import {
-  baixarParcela,
-  cancelarTitulo,
-  levarTituloA,
-} from '../../../infra/db/__tests__/cenario-de-titulos.js';
+import { cancelarTitulo, levarTituloA } from '../../../infra/db/__tests__/cenario-de-titulos.js';
 import {
   criarEmpresa,
   encerrarAssinatura,
@@ -26,7 +22,7 @@ import {
   registrarOk,
   XML,
 } from './apoio-de-documentos.js';
-import { gravadoDo, idsDoT1, ler, recusaDe } from './apoio-de-edicao.js';
+import { gravadoDo, ler, recusaDe } from './apoio-de-edicao.js';
 import { tituloDe } from './cenario-de-titulos.js';
 
 afterAll(async () => {
@@ -217,10 +213,6 @@ describe('Nota fiscal do título (D58; RN-05, RN-18)', () => {
 
   it('RN-05 (D58 g, opção A): título liquidado aceita registrar e corrigir a nota', async () => {
     const cena = await cenaDeDocumentos();
-    const { a, b, c } = idsDoT1(cena.t);
-    await baixarParcela(a, '33.33');
-    await baixarParcela(b, '33.33');
-    await baixarParcela(c, '33.34');
     await levarTituloA(cena.t.id, 'liquidado');
 
     await registrarOk(cena, NOTA);

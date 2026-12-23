@@ -12,10 +12,9 @@ import {
   cancelarTitulo,
   criarEmpresaDeTitulos,
   type EmpresaDeTitulos,
-  inserirParcela,
-  inserirRateio,
-  inserirTitulo,
+  inserirTituloCompleto,
   levarTituloA,
+  type TituloCompleto,
 } from '../../../infra/db/__tests__/cenario-de-titulos.js';
 import { novoUuidV7 } from '../../../infra/ids/uuid-v7.js';
 import { banco } from '../../auth/__tests__/cenario-de-auth.js';
@@ -58,7 +57,7 @@ export async function empresaDeConsulta(): Promise<EmpresaDeConsulta> {
 export interface ParcelaDoCenario {
   readonly valor: string;
   readonly vencimento: string;
-  /** Principal baixado depois de gravar (parcial ou liquidada pelo valor). */
+  /** Principal baixado pelo livro depois de gravar (parcial ou liquidada pelo valor). */
   readonly baixado?: string;
 }
 
@@ -75,9 +74,10 @@ export interface TituloDoCenario {
   readonly documentoNumero?: string | null;
   /** Primeiro dia do mês (a coluna é `date`). */
   readonly competencia?: string;
-  /** Estado final: nasce aberto, recebe parcelas e rateio e só então muda (como o banco exige). */
+  /** Estado final: nasce aberto e só então muda (como o banco exige). */
   readonly status?: 'aberto' | 'aguardando_aprovacao' | 'liquidado' | 'cancelado' | 'rejeitado';
   readonly parcelas: readonly ParcelaDoCenario[];
+  /** Padrão: tudo numa categoria só dele, fora dos filtros por categoria. */
   readonly rateio?: readonly LinhaDoRateio[];
   /** UUIDv7 escolhido (ordem da lista); padrão: um novo. */
   readonly id?: string | undefined;
@@ -94,8 +94,12 @@ function somaDe(parcelas: readonly ParcelaDoCenario[]): string {
     .paraDecimal();
 }
 
-async function inserirCabecalho(e: EmpresaDeConsulta, t: TituloDoCenario, id: string): Promise<void> {
-  await inserirTitulo({
+async function inserirCompleto(
+  e: EmpresaDeConsulta,
+  t: TituloDoCenario,
+  id: string,
+): Promise<TituloCompleto> {
+  return inserirTituloCompleto({
     id,
     organizacaoId: e.organizacaoId,
     criadoPor: e.usuarioId,
@@ -105,6 +109,10 @@ async function inserirCabecalho(e: EmpresaDeConsulta, t: TituloDoCenario, id: st
     documentoNumero: t.documentoNumero ?? null,
     competencia: t.competencia ?? '2027-03-01',
     valorTotal: somaDe(t.parcelas),
+    parcelas: t.parcelas.map(({ valor, vencimento }) => ({ valor, vencimento })),
+    rateio: t.rateio ?? [
+      { categoriaId: await inserirAnalitica({ organizacaoId: e.organizacaoId }), valor: somaDe(t.parcelas) },
+    ],
   });
 }
 
@@ -113,18 +121,10 @@ async function levarAoEstado(id: string, status: TituloDoCenario['status']): Pro
   if (status !== undefined && status !== 'aberto') return levarTituloA(id, status);
 }
 
-/** Cabeçalho, parcelas (1..n), rateio, baixas e, por fim, o estado do título. */
+/** Título com parcelas (1..n) e rateio, as baixas e, por fim, o estado do título. */
 export async function gravarTitulo(e: EmpresaDeConsulta, t: TituloDoCenario): Promise<TituloGravado> {
   const id = t.id ?? novoUuidV7();
-  await inserirCabecalho(e, t, id);
-  const parcelas: string[] = [];
-  for (const [indice, parcela] of t.parcelas.entries()) {
-    const dados = { valor: parcela.valor, vencimento: parcela.vencimento, numero: indice + 1 };
-    parcelas.push(await inserirParcela({ organizacaoId: e.organizacaoId, tituloId: id, ...dados }));
-  }
-  for (const linha of t.rateio ?? []) {
-    await inserirRateio({ organizacaoId: e.organizacaoId, tituloId: id, ...linha });
-  }
+  const { parcelas } = await inserirCompleto(e, t, id);
   for (const [indice, parcela] of t.parcelas.entries()) {
     if (parcela.baixado !== undefined) await baixarParcela(parcelas[indice] ?? '', parcela.baixado);
   }

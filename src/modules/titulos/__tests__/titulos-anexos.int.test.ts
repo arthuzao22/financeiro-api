@@ -3,11 +3,7 @@
 // 422), revínculo, teto de 50, idempotência, papéis e a corrida anexar × cancelar.
 import { afterAll, describe, expect, it } from 'vitest';
 import { encerrarPools } from '../../../infra/db/__tests__/cenario-de-cadastros.js';
-import {
-  baixarParcela,
-  cancelarTitulo,
-  levarTituloA,
-} from '../../../infra/db/__tests__/cenario-de-titulos.js';
+import { cancelarTitulo, levarTituloA } from '../../../infra/db/__tests__/cenario-de-titulos.js';
 import { criarEmpresa, encerrarTudo, entrar } from '../../auth/__tests__/cenario-de-auth.js';
 import { novaChave } from '../../auth/__tests__/cenario-de-senha.js';
 import { criarMembro } from '../../equipe/__tests__/cenario-de-equipe.js';
@@ -23,7 +19,7 @@ import {
   linhasDosAnexos,
   XML,
 } from './apoio-de-documentos.js';
-import { gravadoDo, idsDoT1, ler, recusaDe } from './apoio-de-edicao.js';
+import { gravadoDo, ler, recusaDe } from './apoio-de-edicao.js';
 import { tituloDe } from './cenario-de-titulos.js';
 
 afterAll(async () => {
@@ -166,10 +162,6 @@ describe('Anexar (D58; RN-05, RN-18)', () => {
 
   it('RN-05: título liquidado aceita anexo; cancelado recusa (422 titulo_cancelado)', async () => {
     const cena = await cenaDeDocumentos();
-    const { a, b, c } = idsDoT1(cena.t);
-    await baixarParcela(a, '33.33');
-    await baixarParcela(b, '33.33');
-    await baixarParcela(c, '33.34');
     await levarTituloA(cena.t.id, 'liquidado');
 
     const liquidado = await anexarOk(cena, {

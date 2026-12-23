@@ -2,7 +2,7 @@
 // tempo. A segunda espera a trava do título (ou da regra) e decide sobre o que ficou confirmado.
 import { afterAll, describe, expect, it } from 'vitest';
 import {
-  CANCELADO,
+  cancelarNa,
   type Cena,
   cenaDeAprovacao,
   editadoPor,
@@ -29,7 +29,7 @@ import {
   type Executor,
   type LadoDaCorrida,
 } from './cenario-de-cadastros.js';
-import { inserirSoOTitulo, inserirTituloDa } from './cenario-de-titulos.js';
+import { inserirSemSolicitacao, inserirTituloDa } from './cenario-de-titulos.js';
 
 afterAll(async () => {
   await encerrarPools();
@@ -62,7 +62,7 @@ describe('decisão contra edição, cancelamento e outra decisão', () => {
   it('RN-05: título cancelado enquanto Ana decide → a decisão é recusada', async () => {
     const c = await cenaDeAprovacao();
     const cancelar = lado(c, c.usuarioId, async (x) => {
-      await mudarTitulo(c.tituloId, CANCELADO, x);
+      await cancelarNa(c.tituloId, x);
       await mudarSolicitacao(c.solicitacaoId, `status = 'cancelada'`, x);
     });
     expect(await emCorridaComoApp(cancelar, decidindo(c, c.ana))).toMatchObject(RECUSA.naoPendente);
@@ -151,7 +151,7 @@ describe('regra editada ao mesmo tempo (D60 a, b)', () => {
       await x.query(`select 1 from regras_aprovacao where id = $1 for share`, [p.regra.id]);
       const { organizacaoId, pessoaId, usuarioId: criadoPor } = p;
       const dados = { organizacaoId, pessoaId, criadoPor, status: 'aguardando_aprovacao' };
-      await inserirSolicitacao({ ...p, tituloId: await inserirSoOTitulo(dados, x) }, x);
+      await inserirSolicitacao({ ...p, tituloId: (await inserirSemSolicitacao(dados, x)).id }, x);
     });
     expect(await emCorridaComoApp(editarRegra, abrir)).toMatchObject(RECUSA.outroRetrato);
   });

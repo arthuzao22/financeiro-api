@@ -1074,7 +1074,6 @@ describe('Quando o título aceita edição (D54 b; RN-05, RN-13)', () => {
     const cena = await cenaT1();
     const outro = await criarNa(cena, corpoUnico(cena.ref, '10.00', '2027-06-10'));
     await cancelarTitulo(cena.t.id);
-    await baixarParcela(parcelaEm(outro, 0).id, '10.00');
     await levarTituloA(outro.id, 'liquidado');
 
     const cancelado = await recusada(cena, { descricao: 'Nova' });
@@ -1090,11 +1089,6 @@ describe('Quando o título aceita edição (D54 b; RN-05, RN-13)', () => {
     const cena = await cenaT1();
     for (const status of ['aguardando_aprovacao', 'rejeitado'] as const) {
       const { tituloId } = await existente(cena.ref, { valor: '10.00' });
-      await dono.query(
-        `insert into titulo_rateios (id, organizacao_id, titulo_id, categoria_id, valor)
-         values (gen_random_uuid(), $1, $2, $3, 10.00)`,
-        [cena.ref.empresa, tituloId, cena.ref.categorias[0]],
-      );
       await levarTituloA(tituloId, status);
       const t = tituloDe(await ler(cena, tituloId));
 

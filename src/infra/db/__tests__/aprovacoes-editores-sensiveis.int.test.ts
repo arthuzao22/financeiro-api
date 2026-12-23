@@ -6,7 +6,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import {
   ABERTO,
   APROVADO,
-  CANCELADO,
+  cancelarNa,
   type Cena,
   cenaAprovada,
   cenaDeAprovacao,
@@ -16,6 +16,7 @@ import {
   irAoNivelDois,
   LIQUIDADO,
   mudarTitulo,
+  mudarTotal,
   na,
   RECUSA,
   SEM_GRANT,
@@ -23,6 +24,7 @@ import {
 } from './cena-de-aprovacao.js';
 import { decidir, inserirSolicitacao, mudarSolicitacao, type NovaDecisao } from './cenario-de-aprovacoes.js';
 import { comoApp, dono, encerrarPools } from './cenario-de-cadastros.js';
+import { baixarTodas, estornarTodas } from './cenario-de-baixas.js';
 import { cancelarTitulo, inserirTituloDa } from './cenario-de-titulos.js';
 
 afterAll(async () => {
@@ -48,7 +50,8 @@ const editar = async (c: Cena, usuarioId: string): Promise<void> =>
 async function editarEReabrir(c: Cena, usuarioId: string): Promise<string> {
   let solicitacaoId = '';
   await na(c, usuarioId, async (x) => {
-    await mudarTitulo(c.tituloId, `valor_total = 900.00, aprovado_em = null, ${editadoPor(usuarioId)}`, x);
+    const extra = `aprovado_em = null, ${editadoPor(usuarioId)}`;
+    await mudarTotal(c.tituloId, { valor: '900.00', extra }, x);
     solicitacaoId = await inserirSolicitacao({ ...c, numero: 2, motivo: 'alteracao' }, x);
     await mudarTitulo(c.tituloId, `status = 'aguardando_aprovacao'`, x);
   });
@@ -135,7 +138,8 @@ describe('quando a lista recomeça', () => {
 
   it('aprovado que sai de toda regra: a edição seguinte soma, porque ninguém aprovou de novo', async () => {
     const c = await cenaAprovada();
-    await mudando(c, c.ana, `valor_total = 50.00, aprovado_em = null, ${editadoPor(c.ana)}`);
+    const extra = `aprovado_em = null, ${editadoPor(c.ana)}`;
+    await na(c, c.ana, async (x) => mudarTotal(c.tituloId, { valor: '50.00', extra }, x));
     await editar(c, c.bia);
     expect(await editoresDe(c.tituloId)).toEqual([c.ana, c.bia]);
   });
@@ -233,12 +237,18 @@ describe('o que o banco recusa', () => {
 
   it('cancelar, liquidar e estornar não pedem editor', async () => {
     const c = await cenaAprovada();
-    await mudando(c, c.ana, LIQUIDADO);
-    await mudando(c, c.ana, ABERTO);
-    await mudando(c, c.ana, `${CANCELADO}, aprovado_em = null`);
+    await na(c, c.ana, async (x) => {
+      await baixarTodas(c.tituloId, x);
+      await mudarTitulo(c.tituloId, LIQUIDADO, x);
+    });
+    await na(c, c.ana, async (x) => {
+      await estornarTodas(c.tituloId, x);
+      await mudarTitulo(c.tituloId, ABERTO, x);
+    });
+    await na(c, c.ana, async (x) => cancelarNa(c.tituloId, x, ', aprovado_em = null'));
     expect(await editoresDe(c.tituloId)).toEqual([]);
     const r = await cenaRejeitada();
-    await expect(mudando(r, r.ana, CANCELADO)).resolves.toBeUndefined();
+    await expect(na(r, r.ana, async (x) => cancelarNa(r.tituloId, x))).resolves.toBeUndefined();
   });
 
   it('GRANT só na coluna nova, e a antiga não existe mais', async () => {

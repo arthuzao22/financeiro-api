@@ -599,6 +599,8 @@ Ao fechar uma parte com rotas: `contrato/openapi.json` regenerado e commitado + 
 **Contrato:** tag `Títulos` — `titulos.criar`, `titulos.listar`, `titulos.obter`, `titulos.editar`, `titulos.cancelar`, `titulos.anexar`, `titulos.desvincularAnexo`, `titulos.registrarNotaFiscal`, `titulos.lerLinhaDigitavel`, `parcelas.listar`, `parcelas.agendar`. Erros `linha_digitavel_duplicada`, `possivel_duplicidade`, `rateio_nao_fecha`, `titulo_com_baixas`, `titulo_nao_editavel`, `parcela_inexistente`, `titulo_com_parcelas_demais`, `parcela_nao_agendavel`, `data_programada_invalida`, `estado_alterado`, `transicao_invalida`, `justificativa_obrigatoria`, `titulo_cancelado`, `anexo_ja_vinculado`, `titulo_com_anexos_demais`, `arquivo_inexistente`, `arquivo_nao_confirmado`, `arquivo_de_outra_categoria`, `arquivo_de_outro_formato`, `nota_fiscal_data_invalida`.
 **Testes:** critérios de pagar/receber sem baixa; RN-07a pelo banco; RN-07b com e sem confirmação; corrida na edição (409).
 
+**Depois da S6.2b.** O banco também confere título × parcelas × rateio × livro; peças na P13, "Como ficou (S6.2b)".
+
 ### P12 — Aprovações
 
 | Camada | Classes |
@@ -653,13 +655,15 @@ Ao fechar uma parte com rotas: `contrato/openapi.json` regenerado e commitado + 
 | `movimentacoes` | `MovimentacoesController`, `TransferenciasController`, `ContasExtratoController`; `MovimentacoesService` (tarifa, rendimento, ajuste com justificativa), `TransferenciasService`, `SaldosService`; `SaldosRepository` (lock das contas em ordem fixa, `saldo_atual`); `MovimentacaoMapper` |
 | Job | `ConferirSaldosJob` (diário: `saldo_atual` × livro) |
 
-**Banco — três migrations:** 08 `livro_movimentacoes` (S6.2a, pronta: livro só de INSERT e saldo por gatilho); 08b `titulos_sob_baixa` (S6.2b: coerência entre título, parcela e livro); 08c `aprovacoes_excesso_na_baixa` (S6.4: pedido de excesso por parcela, com teto).
+**Banco — quatro migrations:** 08 `livro_movimentacoes` (S6.2a, pronta: livro só de INSERT e saldo por gatilho); 08b `titulos_sob_baixa` (S6.2b, pronta: coerência entre título, parcela e livro); 08c `titulos_pagos_no_livro` (S6.2b, pronta: "título com baixa" olha também o livro); 08d `aprovacoes_excesso_na_baixa` (S6.4: pedido de excesso por parcela, com teto).
 **Contrato:** tags `Baixas` (`baixas.registrar`, `baixas.registrarMultipla`, `movimentacoes.estornar`) e `Movimentações` (`movimentacoes.listar`, `movimentacoes.criar`, `transferencias.criar`, `contas.extrato`, `contas.saldos`). Erros `aprovacao_pendente`, `baixa_acima_do_saldo`, `baixa_acima_do_aprovado`, `estorno_existente`.
 **Testes:** critérios de baixa e saldo; **duas baixas simultâneas na mesma parcela: uma passa, outra 409**; estorno duplo recusado; UPDATE/DELETE recusados pelo banco.
 
 **Como ficou (S6.1).** Só domínio puro em `src/domain/baixas/` (D69, D70), sem migration, rota nem composição. `baixa.ts` (`Baixa.registrar`: alocação, novo `valorBaixado` e situação); `tolerancia-de-baixa.ts` (`ToleranciaDeBaixa`: `conferir` devolve previsto, tolerância, limite, informado e excesso; `exigir` recusa; quem chama garante que o título é a pagar e tem `aprovado_em`, e manda só as baixas não estornadas); `estorno.ts` (`Estorno.de` e `Estorno.reabrir`; na transferência, quem lê o livro manda as duas pernas); `transferencia.ts` (`Transferencia.entre`; que as contas são da empresa é o service que confere); `movimentacao.ts` (`Movimentacao`, `SENTIDOS`, `TIPOS_DE_MOVIMENTACAO`, `sentidoInverso`) e `data-efetiva.ts` (`exigirDataEfetiva`). Reusa `RegraDeEncargos` e `situacaoApos` de `src/domain/titulos/`. Ordem das recusas: `docs/02` §8.
 
 **Como ficou (S6.2a).** Migration `20261223165123_livro_movimentacoes`: três tabelas, RLS, GRANT só de SELECT e INSERT e as funções de gatilho `movimentacoes_lancar`, `movimentacao_alocacoes_titulo`, `movimentacoes_par`, `movimentacao_fecha` e `contas_financeiras_saldo`; `categorias_em_uso` recriada para olhar o livro. No código, só `ContasRepository.atualizar` (deixou de gravar `saldo_atual`) e `TIPOS_DE_MOVIMENTACAO` (ganhou `rendimento`). Sem repository, service nem rota do livro ainda. O saldo é do banco: `SaldosRepository` só trava as contas por `id` e lê. Proteções: `docs/02` §5.11.
+
+**Como ficou (S6.2b).** Migration `20261223183000_titulos_sob_baixa`, sem coluna nem tabela nova: funções `parcelas_baixa`, `valor_baixado_do_livro`, `titulo_coerente` e `contas_financeiras_saldo_do_livro`; `titulos_proteger` recriada com `pessoa_id`, `linha_digitavel` e a D71; INSERT por coluna nas três tabelas do livro. A 08c `20261223190000_titulos_pagos_no_livro` cria `titulo_tem_baixa` e `titulo_aceita_parcelas` e recria as funções que perguntam se o título tem baixa. No código, só um texto novo em `RECUSAS_POR_CORRIDA` (`conflitos-do-titulo.ts`). Nos testes, `cenario-de-baixas.ts` grava a baixa pelo livro. Regras e textos: `docs/02` §5.9 e §5.11.
 
 ### P14 — Extratos e conciliação
 

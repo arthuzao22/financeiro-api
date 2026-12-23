@@ -8,6 +8,7 @@ import { Ator } from '../../../domain/permissoes/ator.js';
 import { ModulosAtivos } from '../../../domain/permissoes/modulos-ativos.js';
 import { Dinheiro } from '../../../domain/valores/dinheiro.js';
 import { Auditor } from '../../../infra/auditoria/auditor.js';
+import { encerrarPools, inserirConta } from '../../../infra/db/__tests__/cenario-de-cadastros.js';
 import { banco, encerrarTudo, entrar, erroDe, novaApp } from '../../auth/__tests__/cenario-de-auth.js';
 import { novaChave } from '../../auth/__tests__/cenario-de-senha.js';
 import { cenario, criarMembro } from '../../equipe/__tests__/cenario-de-equipe.js';
@@ -38,7 +39,10 @@ import {
   TRIO,
 } from './cenario-de-contas.js';
 
-afterAll(encerrarTudo);
+afterAll(async () => {
+  await encerrarTudo();
+  await encerrarPools();
+});
 
 const ORIGEM = { ip: null, userAgent: null, requestId: null } as const;
 
@@ -285,14 +289,12 @@ describe('desativar e ativar (D48 e)', () => {
     expect(await auditoriasDa(conta.id)).toHaveLength(1);
   });
 
-  it('ativar inativa com saldo (movido depois) é livre (L3)', async () => {
+  it('ativar inativa com saldo é livre (L3)', async () => {
     const app = novaApp();
-    const { sessao } = await cenario(app);
-    const conta = await criada(app, sessao, CAIXA);
-    await agir(app, sessao, { id: conta.id, acao: 'desativar', versao: 1 });
-    await moverSaldoAtual(conta.id, '-50.00');
+    const { sessao, empresa } = await cenario(app);
+    const id = await inserirConta({ organizacaoId: empresa, ativo: false, saldoInicial: '-50.00' });
 
-    const resposta = await agir(app, sessao, { id: conta.id, acao: 'ativar', versao: 2 });
+    const resposta = await agir(app, sessao, { id, acao: 'ativar', versao: 1 });
 
     expect(contaDe(resposta)).toMatchObject({
       ativo: true,
@@ -522,7 +524,6 @@ describe('idempotência das escritas', () => {
     const app = novaApp();
     const { sessao } = await cenario(app);
     const conta = await criada(app, sessao, { ...CAIXA, saldoInicial: '100.00' });
-    await moverSaldoAtual(conta.id, '30.00');
     const chave = novaChave('contas');
     const enviar = async (): Promise<request.Response> =>
       escrita(request(app).patch(`${ROTA}/${conta.id}`), sessao, chave).send({
@@ -538,7 +539,7 @@ describe('idempotência das escritas', () => {
     expect(await linhaDa(conta.id)).toMatchObject({
       versao: 2,
       saldo_inicial: '40.00',
-      saldo_atual: '70.00',
+      saldo_atual: '40.00',
     });
   });
 });

@@ -7,8 +7,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import {
   baixarParcela,
-  inserirParcela,
-  inserirTitulo,
+  inserirTituloCompleto,
   levarTituloA,
 } from '../../../infra/db/__tests__/cenario-de-titulos.js';
 import {
@@ -481,15 +480,15 @@ async function parcelaDireta(
   dados: { readonly tipo?: 'pagar' | 'receber'; readonly status?: string; readonly pessoaId?: string },
 ): Promise<{ readonly tituloId: string; readonly id: string }> {
   const organizacaoId = cena.ref.empresa;
-  const tituloId = await inserirTitulo({
+  const { id: tituloId, parcelas } = await inserirTituloCompleto({
     organizacaoId,
     pessoaId: dados.pessoaId ?? cena.ref.pessoaId,
     criadoPor: cena.ref.usuarioId,
     tipo: dados.tipo ?? 'pagar',
+    parcelas: [{ vencimento: '2027-03-15' }],
   });
-  const id = await inserirParcela({ organizacaoId, tituloId, vencimento: '2027-03-15' });
   if (dados.status !== undefined) await levarTituloA(tituloId, dados.status);
-  return { tituloId, id };
+  return { tituloId, id: parcelas[0] ?? '' };
 }
 
 describe('Pela rota: A19, A24 e A25 (D55 b, d, j)', () => {

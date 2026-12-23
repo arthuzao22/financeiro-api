@@ -632,10 +632,13 @@ describe('identidade: funções de autenticação (antes de existir app.usuario_
         .map((nome) => ({ nome, publico: false, app: true }))
         // migration titulos_protecoes (S4.2, D51): só os gatilhos (que rodam como o dono) a chamam.
         .concat([{ nome: 'titulo_aceita_edicao', publico: false, app: false }])
+        // migration titulos_pagos_no_livro (S6.2b): idem, a versão por parcela e o critério de baixa.
+        .concat([{ nome: 'titulo_aceita_parcelas', publico: false, app: false }])
         // migration titulos_anexos (S4.8, D58): idem, só os gatilhos de anexos e nota fiscal.
         .concat([{ nome: 'titulo_esta_cancelado', publico: false, app: false }])
         // migration aprovacoes_edicao_sensivel (S5.4b): idem, só os gatilhos da edição sensível.
-        .concat([{ nome: 'titulo_sob_aprovacao', publico: false, app: false }]),
+        .concat([{ nome: 'titulo_sob_aprovacao', publico: false, app: false }])
+        .concat([{ nome: 'titulo_tem_baixa', publico: false, app: false }]),
     );
   });
 });

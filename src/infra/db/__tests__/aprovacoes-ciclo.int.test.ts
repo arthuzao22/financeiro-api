@@ -7,6 +7,7 @@ import {
   ABERTO,
   APROVADO,
   CANCELADO,
+  cancelarNa,
   carlaAprova,
   type Cena,
   cenaAprovada,
@@ -26,7 +27,14 @@ import {
 } from './cena-de-aprovacao.js';
 import { decidir, inserirDispensa, inserirSolicitacao, mudarSolicitacao } from './cenario-de-aprovacoes.js';
 import { comoApp, comoDonoEmTransacao, dono, encerrarPools, type Executor } from './cenario-de-cadastros.js';
-import { cancelarTitulo, inserirTituloDa, levarTituloA } from './cenario-de-titulos.js';
+import { baixarTodas, estornarTodas } from './cenario-de-baixas.js';
+import {
+  baixarParcela,
+  cancelarTitulo,
+  completoDa,
+  inserirTituloDa,
+  levarTituloA,
+} from './cenario-de-titulos.js';
 
 afterAll(async () => {
   await encerrarPools();
@@ -187,16 +195,24 @@ describe('o título só abre com a última solicitação aprovada ou dispensada 
 
   it('P-07: liquidar e estornar o aprovado mantém a aprovação', async () => {
     const c = await cenaAprovada();
-    await na(c, c.usuarioId, async (x) => mudarTitulo(c.tituloId, LIQUIDADO, x));
-    await na(c, c.usuarioId, async (x) => mudarTitulo(c.tituloId, ABERTO, x));
+    await na(c, c.usuarioId, async (x) => {
+      await baixarTodas(c.tituloId, x);
+      await mudarTitulo(c.tituloId, LIQUIDADO, x);
+    });
+    await na(c, c.usuarioId, async (x) => {
+      await estornarTodas(c.tituloId, x);
+      await mudarTitulo(c.tituloId, ABERTO, x);
+    });
     expect(await situacaoDe(c.tituloId)).toMatchObject({ titulo: 'aberto', aprovado: true, numero: 1 });
   });
 
   it.each(['pagar', 'receber'])('D61 a: %s que nunca entrou em alçada segue livre', async (tipo) => {
     const p = await pessoasDaAprovacao();
-    const id = await inserirTituloDa(p, { tipo });
-    await na(p, p.usuarioId, async (x) => mudarTitulo(id, LIQUIDADO, x));
-    await na(p, p.usuarioId, async (x) => mudarTitulo(id, ABERTO, x));
+    const { id, parcelas } = await completoDa(p, { tipo });
+    const [parcelaId = ''] = parcelas;
+    await na(p, p.usuarioId, async (x) => baixarParcela(parcelaId, '100.00', x));
+    expect((await situacaoDe(id)).titulo).toBe('liquidado');
+    await na(p, p.usuarioId, async (x) => baixarParcela(parcelaId, '0', x));
     expect(await situacaoDe(id)).toMatchObject({ titulo: 'aberto', solicitacao: null });
   });
 
@@ -238,7 +254,10 @@ describe('voltar à aprovação: a aprovação antiga não serve de novo (M1, RN
 
   it('M1: liquidado não volta à aprovação, nem com pendente', async () => {
     const c = await cenaAprovada();
-    await na(c, c.usuarioId, async (x) => mudarTitulo(c.tituloId, LIQUIDADO, x));
+    await na(c, c.usuarioId, async (x) => {
+      await baixarTodas(c.tituloId, x);
+      await mudarTitulo(c.tituloId, LIQUIDADO, x);
+    });
     const voltando = na(c, c.usuarioId, async (x) => {
       await inserirSolicitacao({ ...c, numero: 2, motivo: 'alteracao' }, x);
       await mudarTitulo(c.tituloId, EM_APROVACAO, x);
@@ -344,7 +363,7 @@ describe('dispensa (D60 d, D61 f)', () => {
 describe('cancelar em aprovação (RN-05, D57)', () => {
   it('RN-05: cancelado deixando a pendente → recusado no COMMIT (app, sistema e dono)', async () => {
     const c = await cenaDeAprovacao();
-    const cancelar = async (x: Executor): Promise<void> => mudarTitulo(c.tituloId, CANCELADO, x);
+    const cancelar = async (x: Executor): Promise<void> => cancelarNa(c.tituloId, x);
     for (const contexto of [sessaoDe(c, c.usuarioId), { sistema: true }]) {
       await expect(comoApp(contexto, cancelar)).rejects.toMatchObject(RECUSA.incoerente);
     }
@@ -357,7 +376,7 @@ describe('cancelar em aprovação (RN-05, D57)', () => {
     async (primeiro) => {
       const c = await cenaDeAprovacao();
       const passos = [
-        async (x: Executor): Promise<void> => mudarTitulo(c.tituloId, CANCELADO, x),
+        async (x: Executor): Promise<void> => cancelarNa(c.tituloId, x),
         async (x: Executor): Promise<void> => mudarSolicitacao(c.solicitacaoId, `status = 'cancelada'`, x),
       ];
       if (primeiro === 'solicitação') passos.reverse();

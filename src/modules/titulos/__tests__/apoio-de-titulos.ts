@@ -15,11 +15,7 @@ import {
   inserirConta,
   inserirPessoa,
 } from '../../../infra/db/__tests__/cenario-de-cadastros.js';
-import {
-  inserirParcela,
-  inserirTitulo,
-  levarTituloA,
-} from '../../../infra/db/__tests__/cenario-de-titulos.js';
+import { inserirTituloCompleto, levarTituloA } from '../../../infra/db/__tests__/cenario-de-titulos.js';
 import { ConjuntoDeRegras } from '../../../shared/validators/conjunto-de-regras.js';
 import { SolicitacoesRepository } from '../../aprovacoes/repositories/solicitacoes.repository.js';
 import { SolicitacoesService } from '../../aprovacoes/services/solicitacoes.service.js';
@@ -115,7 +111,7 @@ const PADRAO_DO_EXISTENTE = {
 /** Título existente com uma parcela, gravado como dono (RN-07b: padrão pagar, 1000.00 em 10/03/2027). */
 export async function existente(ref: Referencias, opcoes: OpcoesDoExistente = {}): Promise<Existente> {
   const o = { ...PADRAO_DO_EXISTENTE, pessoaId: ref.pessoaId, ...opcoes };
-  const tituloId = await inserirTitulo({
+  const { id: tituloId, parcelas } = await inserirTituloCompleto({
     organizacaoId: ref.empresa,
     pessoaId: o.pessoaId,
     criadoPor: ref.usuarioId,
@@ -123,15 +119,11 @@ export async function existente(ref: Referencias, opcoes: OpcoesDoExistente = {}
     valorTotal: o.valor,
     linhaDigitavel: o.linhaDigitavel,
     descricao: o.descricao,
-  });
-  const parcelaId = await inserirParcela({
-    organizacaoId: ref.empresa,
-    tituloId,
-    valor: o.valor,
-    vencimento: o.vencimento,
+    categoriaId: ref.categorias[0],
+    parcelas: [{ valor: o.valor, vencimento: o.vencimento }],
   });
   if (o.status !== 'aberto') await levarTituloA(tituloId, o.status);
-  return { tituloId, parcelaId };
+  return { tituloId, parcelaId: parcelas[0] ?? '' };
 }
 
 /** Uma parcela de `valor` em `vencimento`, uma categoria. */

@@ -1,16 +1,12 @@
 // Cenário dos testes de banco da migration 08 livro_movimentacoes (S6.2, docs/04 P13): empresa com duas
-// contas (corte em 01/01/2026), um título a pagar e um a receber de R$ 100,00, e lançamentos gravados como a
+// contas (corte em 01/01/2026), um título a pagar e um a receber de R$ 100.000,00, e lançamentos gravados como a
 // aplicação grava: movimentação, alocações e classificações numa transação, com o usuário da sessão.
 import { randomUUID } from 'node:crypto';
 import type pg from 'pg';
 import { expect } from 'vitest';
 import { comoApp, comoDonoEmTransacao, dono, type Executor, inserirConta } from './cenario-de-cadastros.js';
-import {
-  criarEmpresaDeTitulos,
-  type EmpresaDeTitulos,
-  inserirParcela,
-  inserirTituloDa,
-} from './cenario-de-titulos.js';
+import { parcelaAcompanhaOLivro, tituloDaParcelaAcompanha } from './cenario-de-baixas.js';
+import { completoDa, criarEmpresaDeTitulos, type EmpresaDeTitulos } from './cenario-de-titulos.js';
 
 export interface EmpresaDoLivro extends EmpresaDeTitulos {
   readonly outraContaId: string;
@@ -20,8 +16,8 @@ export interface EmpresaDoLivro extends EmpresaDeTitulos {
 
 /** Id da parcela única de um título novo. */
 export async function novaParcela(empresa: EmpresaDeTitulos, tipo: string): Promise<string> {
-  const tituloId = await inserirTituloDa(empresa, { tipo });
-  return inserirParcela({ organizacaoId: empresa.organizacaoId, tituloId });
+  const { parcelas } = await completoDa(empresa, { tipo, valorTotal: '100000.00' });
+  return parcelas[0] ?? '';
 }
 
 export async function criarEmpresaDoLivro(): Promise<EmpresaDoLivro> {
@@ -154,8 +150,35 @@ export async function inserirMovimentacao(
   return id;
 }
 
-/** Movimentações com os detalhes, na transação de quem chama. */
+/** Depois do livro, as parcelas alcançadas (no estorno, pela original) e os títulos delas acompanham. */
+async function acompanhar(movimentacoes: readonly string[], executor: Executor): Promise<void> {
+  const { rows } = await executor.query<{ id: string }>(
+    `select distinct a.parcela_id as id
+       from movimentacoes m
+       join movimentacao_alocacoes a
+         on a.organizacao_id = m.organizacao_id and a.movimentacao_id in (m.id, m.estorno_de_id)
+      where m.id = any($1::uuid[]) order by 1`,
+    [movimentacoes],
+  );
+  for (const { id } of rows) {
+    await parcelaAcompanhaOLivro(id, executor);
+    await tituloDaParcelaAcompanha(id, executor);
+  }
+}
+
+/** Movimentações com os detalhes, na transação de quem chama; parcelas e títulos acompanham o livro. */
 export async function gravar(
+  empresa: EmpresaDeTitulos,
+  lancamentos: readonly NovoLancamento[],
+  executor: Executor,
+): Promise<string[]> {
+  const ids = await gravarSoOLivro(empresa, lancamentos, executor);
+  await acompanhar(ids, executor);
+  return ids;
+}
+
+/** Só o livro, sem as parcelas: com alocação ou estorno de baixa, o COMMIT recusa. */
+export async function gravarSoOLivro(
   empresa: EmpresaDeTitulos,
   lancamentos: readonly NovoLancamento[],
   executor: Executor,

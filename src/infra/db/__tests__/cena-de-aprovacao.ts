@@ -86,6 +86,23 @@ export async function mudarTitulo(id: string, mudanca: string, executor: Executo
   await executor.query(`update titulos set ${mudanca}, versao = versao + 1 where id = $1`, [id]);
 }
 
+/** Cancela o título e as parcelas dele, nessa ordem; `extra` são outras colunas do SET. */
+export async function cancelarNa(tituloId: string, executor: Executor, extra = ''): Promise<void> {
+  await mudarTitulo(tituloId, `${CANCELADO}${extra}`, executor);
+  await executor.query(`update parcelas set status = 'cancelada' where titulo_id = $1`, [tituloId]);
+}
+
+/** Muda o total de um título de uma parcela e uma linha de rateio; `extra` são outras colunas do SET. */
+export async function mudarTotal(
+  tituloId: string,
+  novo: { readonly valor: string; readonly extra: string },
+  executor: Executor,
+): Promise<void> {
+  await mudarTitulo(tituloId, `valor_total = ${novo.valor}, ${novo.extra}`, executor);
+  await executor.query(`update parcelas set valor = $2 where titulo_id = $1`, [tituloId, novo.valor]);
+  await executor.query(`update titulo_rateios set valor = $2 where titulo_id = $1`, [tituloId, novo.valor]);
+}
+
 export const APROVADO = `status = 'aberto', aprovado_em = now()`;
 export const ABERTO = `status = 'aberto'`;
 export const LIQUIDADO = `status = 'liquidado'`;

@@ -5,12 +5,7 @@ import type { Express } from 'express';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { dono, encerrarPools } from '../../../infra/db/__tests__/cenario-de-cadastros.js';
 import type { Executor } from '../../../infra/db/__tests__/cenario-de-cadastros.js';
-import {
-  cancelarTitulo,
-  inserirParcela,
-  inserirRateio,
-  inserirTitulo,
-} from '../../../infra/db/__tests__/cenario-de-titulos.js';
+import { cancelarTitulo, inserirTitulo } from '../../../infra/db/__tests__/cenario-de-titulos.js';
 import { Prisma } from '../../../infra/db/generated/client.js';
 import { banco, encerrarTudo, erroDe, novaApp } from '../../auth/__tests__/cenario-de-auth.js';
 import { editarDurante } from '../../titulos/__tests__/apoio-de-edicao.js';
@@ -47,12 +42,6 @@ beforeEach(() => {
 async function categoriaNoRateio(opcoes: { cancelado: boolean }): Promise<Referencias> {
   const ref = await referencias(app);
   const { tituloId } = await existente(ref);
-  await inserirRateio({
-    organizacaoId: ref.empresa,
-    tituloId,
-    categoriaId: ref.categorias[0],
-    valor: '1000.00',
-  });
   if (opcoes.cancelado) await cancelarTitulo(tituloId);
   return ref;
 }
@@ -217,13 +206,16 @@ describe('D56 (P-36): gatilho categorias_em_uso (rede de segurança) pelo tradut
 /** Outra transação trava a categoria FOR SHARE (como a criação de título) e grava um título com ela no rateio. */
 async function tituloEmParalelo(ref: Referencias, conexao: Executor): Promise<void> {
   await conexao.query(`select id from categorias where id = $1 for share`, [ref.categorias[0]]);
-  const base = { organizacaoId: ref.empresa, valor: '1000.00' };
-  const tituloId = await inserirTitulo(
-    { organizacaoId: ref.empresa, pessoaId: ref.pessoaId, criadoPor: ref.usuarioId, valorTotal: base.valor },
+  await inserirTitulo(
+    {
+      organizacaoId: ref.empresa,
+      pessoaId: ref.pessoaId,
+      criadoPor: ref.usuarioId,
+      valorTotal: '1000.00',
+      categoriaId: ref.categorias[0],
+    },
     conexao,
   );
-  await inserirParcela({ ...base, tituloId, vencimento: '2027-03-10' }, conexao);
-  await inserirRateio({ ...base, tituloId, categoriaId: ref.categorias[0] }, conexao);
 }
 
 /** Outra transação vira a categoria sintética e segura a linha até o COMMIT. */

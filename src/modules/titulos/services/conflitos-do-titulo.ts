@@ -35,13 +35,14 @@ const estadoAlterado = (): ErroConflito => new ErroConflito('estado_alterado');
 /**
  * Os textos dos gatilhos de proteção que só recusam a edição quando o título ou a parcela mudou
  * entre a leitura e a gravação (funções `titulos_proteger`, `parcelas_proteger` e
- * `titulo_rateios_proteger`, migrations `titulos_protecoes` e `titulos_campos_protegidos`). Todo
- * outro 42501 (RLS, GRANT, parcela que nasce errada) é defeito nosso e sobe como erro interno. Um
- * teste de integração confere que cada texto existe nas funções do banco.
+ * `titulo_rateios_proteger`, migrations `titulos_protecoes`, `titulos_campos_protegidos` e
+ * `titulos_sob_baixa`). Todo outro 42501 (RLS, GRANT, parcela que nasce errada) é defeito nosso e
+ * sobe como erro interno. Um teste de integração confere que cada texto existe nas funções do banco.
  */
 export const RECUSAS_POR_CORRIDA: ReadonlySet<string> = new Set([
   'titulos: título cancelado não muda',
   'titulos: valor_total só muda em título que aceita edição',
+  'titulos: pessoa_id e linha_digitavel só mudam em título que aceita edição',
   'parcelas: o título não aceita parcela nova',
   'parcelas: parcela cancelada não muda',
   'parcelas: valor, vencimento, número e encargos só mudam em título que aceita edição',

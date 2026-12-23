@@ -22,6 +22,7 @@ import {
 import {
   baixarParcela,
   cancelarTitulo,
+  completoDa,
   criarEmpresaDeTitulos,
   criarUsuario,
   type EmpresaDeTitulos,
@@ -31,6 +32,8 @@ import {
   levarTituloA,
   linhaDeTeste,
   type NovaParcela,
+  type NovoTitulo,
+  type ParcelaDoTitulo,
 } from './cenario-de-titulos.js';
 
 afterAll(async () => {
@@ -59,24 +62,32 @@ const APROVADO_EM = '2026-12-16T12:00:00Z';
 
 interface ComTitulo extends EmpresaDeTitulos {
   readonly tituloId: string;
+  /** A primeira. */
+  readonly parcelaId: string;
+  readonly rateioId: string;
 }
 
-/** Empresa com um título aberto de R$ 100,00 (sem parcelas). */
-async function empresaComTitulo(): Promise<ComTitulo> {
-  const empresa = await criarEmpresaDeTitulos();
-  return { ...empresa, tituloId: await inserirTituloDa(empresa) };
+async function comTitulo(empresa: EmpresaDeTitulos, dados: Partial<NovoTitulo> = {}): Promise<ComTitulo> {
+  const { id, parcelas, rateios } = await completoDa(empresa, dados);
+  return { ...empresa, tituloId: id, parcelaId: parcelas[0] ?? '', rateioId: rateios[0] ?? '' };
 }
 
+/** Empresa com um título aberto de R$ 100,00, uma parcela e uma linha de rateio. */
+async function empresaComTitulo(dados: Partial<NovoTitulo> = {}): Promise<ComTitulo> {
+  return comTitulo(await criarEmpresaDeTitulos(), dados);
+}
+
+/** Id da parcela única de um título novo: para provar que o banco aceita `dados`. */
+async function parcelaAceita(empresa: EmpresaDeTitulos, dados: ParcelaDoTitulo): Promise<string> {
+  return (await comTitulo(empresa, { parcelas: [dados] })).parcelaId;
+}
+
+/** Só a linha, a mais no título: para as recusas. */
 async function parcelaDe(
   base: { readonly organizacaoId: string; readonly tituloId: string },
   dados: Partial<NovaParcela> = {},
 ): Promise<string> {
   return inserirParcela({ organizacaoId: base.organizacaoId, tituloId: base.tituloId, ...dados });
-}
-
-async function rateioDe(base: ComTitulo, executor?: Parameters<typeof inserirRateio>[1]): Promise<string> {
-  const linha = { organizacaoId: base.organizacaoId, tituloId: base.tituloId, categoriaId: base.categoriaId };
-  return inserirRateio(linha, executor);
 }
 
 async function contarComo(contexto: ContextoApp, tabela: string, organizacaoId: string): Promise<number> {
@@ -267,7 +278,7 @@ describe('titulos: proteções (D51)', () => {
 describe('parcelas: CHECKs', () => {
   it('status só os da maquinaDaParcela; número de 1 a 360', async () => {
     const base = await empresaComTitulo();
-    const id = await parcelaDe(base, { numero: 1 });
+    const id = base.parcelaId;
     for (const status of ['aberto', 'vencida', 'paga', '']) {
       await recusadaPorUmDe(
         dono.query(`update parcelas set status = $2 where id = $1`, [id, status]),
@@ -278,7 +289,7 @@ describe('parcelas: CHECKs', () => {
     for (const numero of [0, -1, 361]) {
       await expect(parcelaDe(base, { numero })).rejects.toMatchObject(recusa('parcelas_numero_ck'));
     }
-    await expect(parcelaDe(base, { numero: 360 })).resolves.toBeTypeOf('string');
+    await expect(parcelaAceita(base, { numero: 360 })).resolves.toBeTypeOf('string');
   });
 
   it('RN-06: valor > 0; versão >= 1', async () => {
@@ -291,14 +302,23 @@ describe('parcelas: CHECKs', () => {
 
   it('RN-13: principal baixado de 0 ao valor da parcela', async () => {
     const base = await empresaComTitulo();
-    const id = await parcelaDe(base, { valor: '100.00' });
-    await recusadaPorUmDe(baixarParcela(id, '-0.01'), 'parcelas_valor_baixado_ck', 'parcelas_situacao_ck');
-    await recusadaPorUmDe(baixarParcela(id, '100.01'), 'parcelas_valor_baixado_ck', 'parcelas_situacao_ck');
+    const mudar = async (sets: string): Promise<unknown> =>
+      dono.query(`update parcelas set ${sets} where id = $1`, [base.parcelaId]);
+    await recusadaPorUmDe(
+      mudar(`status = 'liquidada', valor_baixado = 100.01`),
+      'parcelas_valor_baixado_ck',
+      'parcelas_situacao_ck',
+    );
+    // Abaixo de zero, o gatilho chega antes do CHECK: menos do que o livro tem (08c).
+    await expect(mudar('valor_baixado = -0.01')).rejects.toMatchObject({
+      code: '23514',
+      message: 'parcelas: valor_baixado diferente do principal das baixas não estornadas',
+    });
   });
 
   it('RN-13: o status segue o principal baixado (situacaoApos), em centavos exatos', async () => {
     const base = await empresaComTitulo();
-    const id = await parcelaDe(base, { valor: '100.00' });
+    const id = base.parcelaId;
     const recusadas: [string, string][] = [
       ['aberta', '0.01'],
       ['parcial', '0.00'],
@@ -328,7 +348,7 @@ describe('parcelas: CHECKs', () => {
 
   it('RN-13: a baixa muda principal e status no mesmo UPDATE; status sem o principal é recusado', async () => {
     const base = await empresaComTitulo();
-    const id = await parcelaDe(base, { valor: '100.00' });
+    const id = base.parcelaId;
     await expect(
       dono.query(`update parcelas set status = 'liquidada' where id = $1`, [id]),
     ).rejects.toMatchObject(recusa('parcelas_situacao_ck'));
@@ -351,7 +371,7 @@ describe('parcelas: CHECKs', () => {
         recusa('parcelas_juros_mes_pct_ck'),
       );
     }
-    const id = await parcelaDe(base, { multaPct: '100', jurosMesPct: '0.0333' });
+    const id = await parcelaAceita(base, { multaPct: '100', jurosMesPct: '0.0333' });
     const { rows } = await dono.query<{ m: string; j: string }>(
       `select multa_pct::text as m, juros_mes_pct::text as j from parcelas where id = $1`,
       [id],
@@ -367,7 +387,7 @@ describe('parcelas: CHECKs', () => {
       ).rejects.toMatchObject(recusa('parcelas_desconto_valor_ck'));
     }
     await expect(
-      parcelaDe(base, { valor: '100.00', descontoValor: '99.99', descontoAte: '2026-12-10' }),
+      parcelaAceita(base, { valor: '100.00', descontoValor: '99.99', descontoAte: '2026-12-10' }),
     ).resolves.toBeTypeOf('string');
   });
 
@@ -383,16 +403,11 @@ describe('parcelas: CHECKs', () => {
       parcelaDe(base, { vencimento: '2026-12-10', descontoValor: '5.00', descontoAte: '2026-12-11' }),
     ).rejects.toMatchObject(recusa('parcelas_desconto_ate_vencimento_ck'));
     await expect(
-      parcelaDe(base, {
-        numero: 1,
-        vencimento: '2026-12-10',
-        descontoValor: '5.00',
-        descontoAte: '2026-12-10',
-      }),
+      parcelaAceita(base, { vencimento: '2026-12-10', descontoValor: '5.00', descontoAte: '2026-12-10' }),
     ).resolves.toBeTypeOf('string');
-    await expect(
-      parcelaDe(base, { numero: 2, descontoValor: '0.00', descontoAte: null }),
-    ).resolves.toBeTypeOf('string');
+    await expect(parcelaAceita(base, { descontoValor: '0.00', descontoAte: null })).resolves.toBeTypeOf(
+      'string',
+    );
   });
 });
 
@@ -427,19 +442,29 @@ describe('parcelas: proteções (D51)', () => {
     await expect(parcelaDe(liquidado)).rejects.toMatchObject(SEM_PERMISSAO);
 
     const comBaixa = await empresaComTitulo();
-    await baixarParcela(await parcelaDe(comBaixa, { numero: 1 }), '0.01');
+    await baixarParcela(comBaixa.parcelaId, '0.01');
     await expect(parcelaDe(comBaixa, { numero: 2 })).rejects.toMatchObject(SEM_PERMISSAO);
 
     const rejeitado = await empresaComTitulo();
     await levarTituloA(rejeitado.tituloId, 'aguardando_aprovacao');
     await levarTituloA(rejeitado.tituloId, 'rejeitado');
-    await expect(parcelaDe(rejeitado)).resolves.toBeTypeOf('string');
+    await comoDonoEmTransacao(async (c) => {
+      const { organizacaoId, tituloId } = rejeitado;
+      await inserirParcela({ organizacaoId, tituloId, numero: 2, valor: '40.00' }, c);
+      await c.query(`update parcelas set valor = 60.00 where id = $1`, [rejeitado.parcelaId]);
+    });
   });
 
   it('RN-05: parcela cancelada não muda mais (42501)', async () => {
-    const base = await empresaComTitulo();
-    const id = await parcelaDe(base);
-    await dono.query(`update parcelas set status = 'cancelada' where id = $1`, [id]);
+    const base = await empresaComTitulo({ parcelas: [{ valor: '40.00' }, { valor: '60.00' }] });
+    const id = base.parcelaId;
+    await comoDonoEmTransacao(async (c) => {
+      await c.query(`update parcelas set status = 'cancelada' where id = $1`, [id]);
+      await c.query(`update parcelas set valor = 100.00 where titulo_id = $1 and id <> $2`, [
+        base.tituloId,
+        id,
+      ]);
+    });
     for (const sql of [
       `update parcelas set status = 'aberta' where id = $1`,
       `update parcelas set vencimento = date '2027-01-10' where id = $1`,
@@ -451,26 +476,29 @@ describe('parcelas: proteções (D51)', () => {
 
   it('D51: número único entre as ativas, conferido no COMMIT (23P01); a cancelada libera o número', async () => {
     const base = await empresaComTitulo();
-    await parcelaDe(base, { numero: 1 });
     await expect(parcelaDe(base, { numero: 1 })).rejects.toMatchObject(NUMERO_REPETIDO);
     await expect(
-      comoDonoEmTransacao(async (c) => {
-        await inserirParcela({ organizacaoId: base.organizacaoId, tituloId: base.tituloId, numero: 2 }, c);
-        await inserirParcela({ organizacaoId: base.organizacaoId, tituloId: base.tituloId, numero: 2 }, c);
+      completoDa(base, {
+        parcelas: [
+          { numero: 2, valor: '50.00' },
+          { numero: 2, valor: '50.00' },
+        ],
       }),
     ).rejects.toMatchObject(NUMERO_REPETIDO);
-    const outro = await inserirTituloDa(base);
-    await expect(
-      parcelaDe({ organizacaoId: base.organizacaoId, tituloId: outro }, { numero: 1 }),
-    ).resolves.toBeTypeOf('string');
+    await expect(parcelaAceita(base, { numero: 1 })).resolves.toBeTypeOf('string');
   });
 
   it('D51: edição sem baixa 3 → 2 → 3 parcelas, cancelando e renumerando na mesma transação', async () => {
-    const base = await empresaComTitulo();
-    const linha = { organizacaoId: base.organizacaoId, tituloId: base.tituloId };
-    const p1 = await parcelaDe(base, { numero: 1, valor: '33.33', vencimento: '2026-12-10' });
-    const p2 = await parcelaDe(base, { numero: 2, valor: '33.33', vencimento: '2027-01-10' });
-    const p3 = await parcelaDe(base, { numero: 3, valor: '33.34', vencimento: '2027-02-10' });
+    const empresa = await criarEmpresaDeTitulos();
+    const { id: tituloId, parcelas } = await completoDa(empresa, {
+      parcelas: [
+        { valor: '33.33', vencimento: '2026-12-10' },
+        { valor: '33.33', vencimento: '2027-01-10' },
+        { valor: '33.34', vencimento: '2027-02-10' },
+      ],
+    });
+    const linha = { organizacaoId: empresa.organizacaoId, tituloId };
+    const [p1, p2, p3] = parcelas;
 
     await comoDonoEmTransacao(async (c) => {
       await c.query(`update parcelas set status = 'cancelada' where id = $1`, [p2]);
@@ -488,7 +516,7 @@ describe('parcelas: proteções (D51)', () => {
     const { rows } = await dono.query<{ id: string; numero: number; valor: string; status: string }>(
       `select id, numero, valor::text as valor, status from parcelas where titulo_id = $1
         order by status, numero`,
-      [base.tituloId],
+      [tituloId],
     );
     expect(rows).toEqual([
       { id: p4, numero: 1, valor: '30.00', status: 'aberta' },
@@ -518,11 +546,13 @@ interface TituloComBaixa extends ComTitulo {
 /** Título de R$ 200,00 em duas parcelas; a 2ª com R$ 10,00 de principal baixado. */
 async function tituloComBaixa(): Promise<TituloComBaixa> {
   const empresa = await criarEmpresaDeTitulos();
-  const base = { ...empresa, tituloId: await inserirTituloDa(empresa, { valorTotal: '200.00' }) };
-  const semBaixa = await parcelaDe(base, { numero: 1 });
-  const comBaixa = await parcelaDe(base, { numero: 2, vencimento: '2027-02-10' });
+  const { id, parcelas, rateios } = await completoDa(empresa, {
+    valorTotal: '200.00',
+    parcelas: [{}, { vencimento: '2027-02-10' }],
+  });
+  const [semBaixa = '', comBaixa = ''] = parcelas;
   await baixarParcela(comBaixa, '10.00');
-  return { ...base, semBaixa, comBaixa };
+  return { ...empresa, tituloId: id, parcelaId: semBaixa, rateioId: rateios[0] ?? '', semBaixa, comBaixa };
 }
 
 describe('parcelas e títulos: campos protegidos depois da baixa (S4.5, D54 n)', () => {
@@ -546,8 +576,7 @@ describe('parcelas e títulos: campos protegidos depois da baixa (S4.5, D54 n)',
 
   it('RN-05: em título liquidado, os campos protegidos da parcela são recusados (42501)', async () => {
     const base = await empresaComTitulo();
-    const parcela = await parcelaDe(base);
-    await baixarParcela(parcela, '100.00');
+    const parcela = base.parcelaId;
     await levarTituloA(base.tituloId, 'liquidado');
     for (const sql of CAMPOS_PROTEGIDOS_DA_PARCELA) {
       await expect(dono.query(sql, [parcela])).rejects.toMatchObject(SEM_PERMISSAO);
@@ -556,7 +585,7 @@ describe('parcelas e títulos: campos protegidos depois da baixa (S4.5, D54 n)',
 
   it('a baixa no mesmo UPDATE que muda o valor é recusada (42501)', async () => {
     const base = await empresaComTitulo();
-    const parcela = await parcelaDe(base);
+    const parcela = base.parcelaId;
     await expect(
       dono.query(
         `update parcelas set valor_baixado = 10.00, status = 'parcial', valor = 90.00 where id = $1`,
@@ -610,21 +639,21 @@ describe('parcelas e títulos: campos protegidos depois da baixa (S4.5, D54 n)',
   it('em título editável fora da aprovação (aberto, rejeitado sem baixa) tudo passa', async () => {
     for (const status of ['aberto', 'rejeitado']) {
       const base = await empresaComTitulo();
-      const parcela = await parcelaDe(base, { numero: 2 });
       if (status === 'rejeitado') await levarTituloA(base.tituloId, 'rejeitado');
-      for (const sql of CAMPOS_PROTEGIDOS_DA_PARCELA) {
-        await expect(dono.query(sql, [parcela])).resolves.toMatchObject({ rowCount: 1 });
-      }
       await comoApp(daEmpresa(base), async (c) => {
+        for (const sql of CAMPOS_PROTEGIDOS_DA_PARCELA) {
+          expect((await c.query(sql, [base.parcelaId])).rowCount).toBe(1);
+        }
         const t = await c.query(`update titulos set valor_total = 90.00 where id = $1`, [base.tituloId]);
         expect(t.rowCount).toBe(1);
+        await c.query(`update titulo_rateios set valor = 90.00 where id = $1`, [base.rateioId]);
       });
     }
   });
 
   it('RN-10: em aguardando_aprovacao só o número muda; valor, vencimento, encargos e total não (07c)', async () => {
     const base = await empresaComTitulo();
-    const parcela = await parcelaDe(base, { numero: 2 });
+    const parcela = base.parcelaId;
     await levarTituloA(base.tituloId, 'aguardando_aprovacao');
     const numero = `update parcelas set numero = 3 where id = $1`;
     await expect(dono.query(numero, [parcela])).resolves.toMatchObject({ rowCount: 1 });
@@ -655,27 +684,20 @@ describe('titulo_rateios: CHECKs', () => {
         inserirRateio({ ...linha, categoriaId: base.categoriaId, percentual }),
       ).rejects.toMatchObject(recusa('titulo_rateios_percentual_ck'));
     }
-    await expect(
-      inserirRateio({ ...linha, categoriaId: base.categoriaId, percentual: '100' }),
-    ).resolves.toBeTypeOf('string');
-    const outra = await inserirAnalitica({ organizacaoId: base.organizacaoId });
-    await expect(inserirRateio({ ...linha, categoriaId: outra, percentual: null })).resolves.toBeTypeOf(
-      'string',
-    );
+    for (const percentual of ['100', null]) {
+      await expect(inserirTituloDa(base, { rateio: [{ percentual }] })).resolves.toBeTypeOf('string');
+    }
   });
 
   it('D23: percentual com 4 casas volta exato (33,3333%)', async () => {
-    const base = await empresaComTitulo();
-    const id = await inserirRateio({
-      organizacaoId: base.organizacaoId,
-      tituloId: base.tituloId,
-      categoriaId: base.categoriaId,
-      valor: '33.33',
-      percentual: '33.3333',
+    const { rateioId } = await empresaComTitulo({
+      valorTotal: '33.33',
+      parcelas: [{ valor: '33.33' }],
+      rateio: [{ valor: '33.33', percentual: '33.3333' }],
     });
     const { rows } = await dono.query<{ p: string; v: string }>(
       `select percentual::text as p, valor::text as v from titulo_rateios where id = $1`,
-      [id],
+      [rateioId],
     );
     expect(rows[0]).toEqual({ p: '33.3333', v: '33.33' });
   });
@@ -683,20 +705,26 @@ describe('titulo_rateios: CHECKs', () => {
 
 describe('titulo_rateios: edição só enquanto o título aceita (D51)', () => {
   it('a empresa apaga linha do rateio de título aberto sem baixa', async () => {
-    const base = await empresaComTitulo();
-    await parcelaDe(base);
-    const rateio = await rateioDe(base);
-    const apagados = await comoApp(daEmpresa(base), async (c) =>
-      c.query(`delete from titulo_rateios where id = $1`, [rateio]),
-    );
+    const empresa = await criarEmpresaDeTitulos();
+    const outra = await inserirAnalitica({ organizacaoId: empresa.organizacaoId });
+    const linhas = [{ valor: '30.00' }, { valor: '70.00', categoriaId: outra }];
+    const base = await comTitulo(empresa, { rateio: linhas });
+    const rateio = base.rateioId;
+    const apagados = await comoApp(daEmpresa(base), async (c) => {
+      await c.query(`update titulo_rateios set valor = 100.00 where titulo_id = $1 and id <> $2`, [
+        base.tituloId,
+        rateio,
+      ]);
+      return c.query(`delete from titulo_rateios where id = $1`, [rateio]);
+    });
     expect(apagados.rowCount).toBe(1);
     expect(await existe('titulo_rateios', rateio)).toBe(false);
   });
 
   it('com parcela com principal baixado, DELETE, INSERT e UPDATE do rateio são recusados (42501)', async () => {
     const base = await empresaComTitulo();
-    const rateio = await rateioDe(base);
-    await baixarParcela(await parcelaDe(base), '0.01');
+    const rateio = base.rateioId;
+    await baixarParcela(base.parcelaId, '0.01');
     const contexto = daEmpresa(base);
     await expect(
       comoApp(contexto, async (c) => c.query(`delete from titulo_rateios where id = $1`, [rateio])),
@@ -719,10 +747,10 @@ describe('titulo_rateios: edição só enquanto o título aceita (D51)', () => {
 
   it('em título liquidado ou cancelado, DELETE do rateio é recusado (42501), inclusive para o sistema', async () => {
     const liquidado = await empresaComTitulo();
-    const rateioLiquidado = await rateioDe(liquidado);
+    const rateioLiquidado = liquidado.rateioId;
     await levarTituloA(liquidado.tituloId, 'liquidado');
     const cancelado = await empresaComTitulo();
-    const rateioCancelado = await rateioDe(cancelado);
+    const rateioCancelado = cancelado.rateioId;
     await cancelarTitulo(cancelado.tituloId);
     for (const [empresa, rateio] of [
       [liquidado, rateioLiquidado],
@@ -740,7 +768,7 @@ describe('titulo_rateios: edição só enquanto o título aceita (D51)', () => {
   it('somente leitura, admin e outra empresa não apagam linha do rateio (0 linhas)', async () => {
     const base = await empresaComTitulo();
     const outra = await criarEmpresaDeTitulos();
-    const rateio = await rateioDe(base);
+    const rateio = base.rateioId;
     const contextos: ContextoApp[] = [
       daEmpresa(base, { somenteLeitura: true }),
       { sistema: true, somenteLeitura: true },
@@ -807,15 +835,13 @@ describe('índices únicos', () => {
       tituloId: base.tituloId,
       categoriaId: base.categoriaId,
     };
-    const centro = await inserirCentro({ organizacaoId: base.organizacaoId });
-    await inserirRateio(linha);
+    const centroCustoId = await inserirCentro({ organizacaoId: base.organizacaoId });
     await expect(inserirRateio(linha)).rejects.toMatchObject(UNICO('titulo_rateios_destino_uk'));
-    await inserirRateio({ ...linha, centroCustoId: centro });
-    await expect(inserirRateio({ ...linha, centroCustoId: centro })).rejects.toMatchObject(
+    const rateio = [{ valor: '40.00' }, { valor: '60.00', centroCustoId }];
+    const { tituloId } = await comTitulo(base, { rateio });
+    await expect(inserirRateio({ ...linha, tituloId, centroCustoId })).rejects.toMatchObject(
       UNICO('titulo_rateios_destino_uk'),
     );
-    const outroTitulo = await inserirTituloDa(base);
-    await expect(inserirRateio({ ...linha, tituloId: outroTitulo })).resolves.toBeTypeOf('string');
   });
 });
 
@@ -848,7 +874,7 @@ describe('FKs compostas: nada de outra empresa', () => {
     await expect(parcelaDe(base, { contaPrevistaId: outra.contaId })).rejects.toMatchObject(
       FK('parcelas_conta_prevista_fk'),
     );
-    const id = await parcelaDe(base, { contaPrevistaId: base.contaId, dataProgramada: '2026-12-09' });
+    const id = await parcelaAceita(base, { contaPrevistaId: base.contaId, dataProgramada: '2026-12-09' });
     await expect(
       dono.query(`update parcelas set conta_prevista_id = $2 where id = $1`, [id, outra.contaId]),
     ).rejects.toMatchObject(FK('parcelas_conta_prevista_fk'));
@@ -877,20 +903,9 @@ describe('FKs compostas: nada de outra empresa', () => {
   });
 });
 
-interface Completa extends ComTitulo {
-  readonly parcelaId: string;
-  readonly rateioId: string;
-}
-
-/** Empresa com título, parcela e rateio, para os testes de RLS. */
-async function empresaCompleta(): Promise<Completa> {
-  const base = await empresaComTitulo();
-  return { ...base, parcelaId: await parcelaDe(base), rateioId: await rateioDe(base) };
-}
-
 const TABELAS = ['titulos', 'parcelas', 'titulo_rateios'] as const;
 
-const alvosDe = (e: Completa): readonly (readonly [string, string])[] => [
+const alvosDe = (e: ComTitulo): readonly (readonly [string, string])[] => [
   ['titulos', e.tituloId],
   ['parcelas', e.parcelaId],
   ['titulo_rateios', e.rateioId],
@@ -898,8 +913,8 @@ const alvosDe = (e: Completa): readonly (readonly [string, string])[] => [
 
 describe('RLS e GRANTs (zflow_app)', () => {
   it('Núcleo: usuário da empresa A não lê, não grava nem altera título, parcela ou rateio de B', async () => {
-    const a = await empresaCompleta();
-    const b = await empresaCompleta();
+    const a = await empresaComTitulo();
+    const b = await empresaComTitulo();
     const comoA = daEmpresa(a);
     for (const tabela of TABELAS) {
       expect(await contarComo(comoA, tabela, b.organizacaoId)).toBe(0);
@@ -927,15 +942,10 @@ describe('RLS e GRANTs (zflow_app)', () => {
   });
 
   it('a própria empresa grava e altera as três tabelas', async () => {
-    const a = await empresaCompleta();
+    const a = await empresaComTitulo();
     const comoA = daEmpresa(a);
     await comoApp(comoA, async (c) => {
       const titulo = await inserirTituloDa(a, {}, c);
-      await inserirParcela({ organizacaoId: a.organizacaoId, tituloId: titulo }, c);
-      await inserirRateio(
-        { organizacaoId: a.organizacaoId, tituloId: titulo, categoriaId: a.categoriaId },
-        c,
-      );
       const t = await c.query(
         `update titulos set descricao = 'Nova', versao = versao + 1, updated_at = now() where id = $1`,
         [titulo],
@@ -950,7 +960,7 @@ describe('RLS e GRANTs (zflow_app)', () => {
   });
 
   it('sem empresa no contexto devolve 0 linhas e recusa INSERT', async () => {
-    const a = await empresaCompleta();
+    const a = await empresaComTitulo();
     for (const tabela of TABELAS) {
       expect(await contarComo({}, tabela, a.organizacaoId)).toBe(0);
     }
@@ -960,7 +970,7 @@ describe('RLS e GRANTs (zflow_app)', () => {
   });
 
   it('admin (suporte) lê as três tabelas da empresa, mas não grava nem altera', async () => {
-    const a = await empresaCompleta();
+    const a = await empresaComTitulo();
     const admin = { admin: true, usuarioId: a.usuarioId };
     for (const tabela of TABELAS) {
       expect(await contarComo(admin, tabela, a.organizacaoId)).toBe(1);
@@ -978,15 +988,10 @@ describe('RLS e GRANTs (zflow_app)', () => {
   });
 
   it('sistema lê, grava e altera em qualquer empresa', async () => {
-    const a = await empresaCompleta();
+    const a = await empresaComTitulo();
     const sistema = { sistema: true };
     await comoApp(sistema, async (c) => {
-      const titulo = await inserirTituloDa(a, {}, c);
-      await inserirParcela({ organizacaoId: a.organizacaoId, tituloId: titulo }, c);
-      await inserirRateio(
-        { organizacaoId: a.organizacaoId, tituloId: titulo, categoriaId: a.categoriaId },
-        c,
-      );
+      await inserirTituloDa(a, {}, c);
     });
     for (const tabela of TABELAS) {
       expect(await contarComo(sistema, tabela, a.organizacaoId)).toBe(2);
@@ -1000,7 +1005,7 @@ describe('RLS e GRANTs (zflow_app)', () => {
   it.each<ContextoApp>([{ somenteLeitura: true }, { sistema: true, somenteLeitura: true }])(
     'somente leitura (%o, com a empresa) lê, mas não grava nem altera',
     async (extra) => {
-      const a = await empresaCompleta();
+      const a = await empresaComTitulo();
       const leitura = daEmpresa(a, extra);
       for (const tabela of TABELAS) {
         expect(await contarComo(leitura, tabela, a.organizacaoId)).toBe(1);
@@ -1027,7 +1032,7 @@ describe('RLS e GRANTs (zflow_app)', () => {
   );
 
   it('RN-05: DELETE de título e parcela como zflow_app é recusado (42501) em todos os contextos', async () => {
-    const a = await empresaCompleta();
+    const a = await empresaComTitulo();
     const contextos: ContextoApp[] = [
       daEmpresa(a),
       { admin: true },
@@ -1064,7 +1069,7 @@ describe('RLS e GRANTs (zflow_app)', () => {
     ['titulo_rateios', 'titulo_id = titulo_id'],
     ['titulo_rateios', 'created_at = now()'],
   ])('sem GRANT de UPDATE em %s: %s (42501), nem para o sistema', async (tabela, atribuicao) => {
-    const a = await empresaCompleta();
+    const a = await empresaComTitulo();
     const ids = new Map(alvosDe(a));
     for (const contexto of [daEmpresa(a), { sistema: true }]) {
       await expect(

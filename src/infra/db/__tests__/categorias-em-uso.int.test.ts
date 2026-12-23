@@ -8,8 +8,6 @@ import {
   cancelarTitulo,
   criarEmpresaDeTitulos,
   type EmpresaDeTitulos,
-  inserirParcela,
-  inserirRateio,
   inserirTituloDa,
 } from './cenario-de-titulos.js';
 
@@ -21,10 +19,7 @@ const EM_USO = { code: '23514', constraint: 'categorias_em_uso' };
 
 /** Título aberto (R$ 100,00) com uma parcela e um rateio na categoria do cenário. */
 async function tituloComRateio(empresa: EmpresaDeTitulos): Promise<string> {
-  const tituloId = await inserirTituloDa(empresa);
-  await inserirParcela({ organizacaoId: empresa.organizacaoId, tituloId });
-  await inserirRateio({ organizacaoId: empresa.organizacaoId, tituloId, categoriaId: empresa.categoriaId });
-  return tituloId;
+  return inserirTituloDa(empresa);
 }
 
 async function alterarCategoria(

@@ -182,10 +182,6 @@ describe('Recusas (RN-05, RN-17)', () => {
 
   it('C17: título liquidado → 409 transicao_invalida (o estado vem antes das baixas)', async () => {
     const cena = await cenaDoCancelamento();
-    const { a, b, c } = idsDoT1(cena.t);
-    await baixarParcela(a, '333.33');
-    await baixarParcela(b, '333.33');
-    await baixarParcela(c, '333.34');
     await levarTituloA(cena.t.id, 'liquidado');
 
     const erro = await cancelamentoRecusado(cena, { justificativa: MOTIVO }, await atual(cena, cena.t.id));

@@ -27,7 +27,6 @@ import {
   linhaDa,
   ListaResposta,
   listar,
-  moverSaldoAtual,
   obter,
   TRIO,
 } from './cenario-de-contas.js';
@@ -161,18 +160,6 @@ describe('PATCH /contas/:id', () => {
       antes: { saldoInicial: '-1500.00', dataSaldoInicial: '2026-12-01', saldoAtual: '-1500.00', versao: 1 },
       depois: { saldoInicial: '250.00', dataSaldoInicial: '2026-12-01', saldoAtual: '250.00', versao: 2 },
     });
-  });
-
-  it('D48 d: o que o livro já somou fica (saldoAtual 100.00 + 30.00 movidos; inicial 100.00 → 40.00 = 70.00)', async () => {
-    const app = novaApp();
-    const { sessao } = await cenario(app);
-    const conta = await criada(app, sessao, { ...CAIXA, saldoInicial: '100.00' });
-    await moverSaldoAtual(conta.id, '30.00');
-
-    const resposta = await alterar(app, sessao, conta.id).send({ versao: 1, saldoInicial: '40.00' });
-
-    expect(contaDe(resposta)).toMatchObject({ saldoInicial: '40.00', saldoAtual: '70.00' });
-    expect(await linhaDa(conta.id)).toMatchObject({ saldo_inicial: '40.00', saldo_atual: '70.00' });
   });
 
   it('data de corte 2026-12-01 → 2026-11-01 e tipo caixa → banco com o trio; sem mudança não grava', async () => {

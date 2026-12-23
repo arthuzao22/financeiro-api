@@ -5,10 +5,15 @@
 // rejeitado) são gravadas como dono e levadas ao estado por UPDATE, como os gatilhos exigem.
 import { afterAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { dono, encerrarPools } from '../../../infra/db/__tests__/cenario-de-cadastros.js';
+import {
+  comoDonoEmTransacao,
+  dono,
+  encerrarPools,
+} from '../../../infra/db/__tests__/cenario-de-cadastros.js';
 import {
   baixarParcela,
   cancelarTitulo,
+  inserirParcela,
   levarTituloA,
 } from '../../../infra/db/__tests__/cenario-de-titulos.js';
 import { linhaBancaria } from '../../../domain/titulos/__tests__/montar-linha.js';
@@ -63,7 +68,7 @@ describe('RN-07b: possível duplicidade (pessoa + valor + vencimento)', () => {
         ],
       },
     });
-    expect(antes).toEqual({ titulos: 1, parcelas: 1, rateios: 0, auditorias: 0 });
+    expect(antes).toEqual({ titulos: 1, parcelas: 1, rateios: 1, auditorias: 0 });
     expect(await contagensDa(ref.empresa)).toEqual(antes);
   });
 
@@ -101,9 +106,12 @@ describe('RN-07b: possível duplicidade (pessoa + valor + vencimento)', () => {
     const app = novaApp();
     const ref = await referencias(app);
     const comParcelaCancelada = await existente(ref);
-    await dono.query(`update parcelas set status = 'cancelada' where id = $1`, [
-      comParcelaCancelada.parcelaId,
-    ]);
+    const { tituloId, parcelaId } = comParcelaCancelada;
+    await comoDonoEmTransacao(async (c) => {
+      await c.query(`update parcelas set status = 'cancelada' where id = $1`, [parcelaId]);
+      const nova = { organizacaoId: ref.empresa, tituloId, valor: VALOR, vencimento: '2027-12-10' };
+      await inserirParcela(nova, c);
+    });
     const cancelado = await existente(ref, { vencimento: '2027-04-10' });
     await cancelarTitulo(cancelado.tituloId);
 
