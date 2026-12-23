@@ -36,7 +36,15 @@ import {
   tituloAgora,
 } from './apoio-de-decisoes.js';
 import { loteOk, reaplicar, tituloDoReaplicar } from './apoio-de-lote.js';
-import { caixas, type Elenco, elenco, lidos, type NivelDoElenco, pendenteDe } from './apoio-do-elenco.js';
+import {
+  caixas,
+  type Elenco,
+  elenco,
+  lidos,
+  type NivelDoElenco,
+  pendenteDe,
+  vinculoDe,
+} from './apoio-do-elenco.js';
 
 afterAll(async () => {
   await encerrarTudo();
@@ -163,14 +171,6 @@ describe('Avisado = aceito pela rota de aprovar (A16 a A22)', () => {
   });
 });
 
-async function vinculoDe(empresa: string, usuarioId: string): Promise<string> {
-  const { rows } = await dono.query<{ id: string }>(
-    'select id from organizacao_usuarios where organizacao_id = $1 and usuario_id = $2',
-    [empresa, usuarioId],
-  );
-  return rows[0]?.id ?? '';
-}
-
 type Caixas = Awaited<ReturnType<typeof caixas>>;
 const SEM_N2 = { eva: ['SEM 1.n2'], fabio: ['SEM 1.n2'] };
 
@@ -275,8 +275,8 @@ describe('A40: a solicitação se resolveu antes da entrega', () => {
   it.each<
     readonly [string, readonly NivelDoElenco[], (e: Elenco, p: EmDecisao) => Promise<unknown>, string, Caixas]
   >([
-    ['aprovada', [[['ana']]], async (e, p) => ok(aprovar(e.m, p.id, e.ana)), 'aberto', {}],
-    ['rejeitada', TRAVADA, async (e, p) => ok(rejeitar(e.m, p.id, e.ana)), 'rejeitado', {}],
+    ['aprovada', [[['ana']]], async (e, p) => ok(aprovar(e.m, p.id, e.ana)), 'aberto', { caio: ['APROV 2'] }],
+    ['rejeitada', TRAVADA, async (e, p) => ok(rejeitar(e.m, p.id, e.ana)), 'rejeitado', { caio: ['REJ 2'] }],
     ['cancelada com o título', TRAVADA, cancelarAgora, 'cancelado', {}],
     ['dispensada, fora de toda regra', TRAVADA, sairDaAlcada, 'aberto', {}],
     [

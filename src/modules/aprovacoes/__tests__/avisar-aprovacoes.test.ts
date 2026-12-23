@@ -33,6 +33,8 @@ const SIGLA: Readonly<Record<string, string>> = {
   aprovacao_pendente: 'PEND',
   aprovacao_sem_aprovador: 'SEM',
   aprovacao_reaplicada: 'REAP',
+  titulo_aprovado: 'APROV',
+  titulo_rejeitado: 'REJ',
 };
 
 /** "PEND n1: ana, bia" de cada aviso, na ordem gravada. */
@@ -70,14 +72,16 @@ function cenasDoMotor(): CenaDosAvisos[] {
 }
 
 describe('a tabela de avisos por ação', () => {
-  it('só abrir, registrar e avançar avisam; as outras ações nem abrem transação', async () => {
+  it('cancelar, substituir e dispensar não avisam nem abrem transação', async () => {
     expect([...montarAvisosPorAcao()].map(([acao, avisos]) => [acao, avisos.length])).toEqual([
       ['aberta', 3],
       ['registrar_aprovacao', 1],
       ['avancar_nivel', 2],
+      ['aprovar', 1],
+      ['rejeitar', 1],
     ]);
     const mudas = ACOES_DA_SOLICITACAO.filter((acao) => !montarAvisosPorAcao().has(acao));
-    expect(mudas).toEqual(['aprovar', 'rejeitar', 'cancelar', 'substituir', 'dispensar']);
+    expect(mudas).toEqual(['cancelar', 'substituir', 'dispensar']);
     for (const acao of mudas) {
       const { destino, gravados, transacoes } = montarBancadaDosAvisos({ niveis: DOIS });
       await destino.entregar(mudou(acao));
@@ -283,6 +287,54 @@ describe('aprovacao_reaplicada: os outros administradores', () => {
       expect(await resumo(cena, mudou('avancar_nivel'))).toEqual([]);
     },
   );
+});
+
+describe('titulo_aprovado e titulo_rejeitado: quem criou', () => {
+  const aprovada = { niveis: DOIS, nivelAtual: 2, status: 'aprovada' } satisfies CenaDosAvisos;
+  const rejeitada = { niveis: DOIS, status: 'rejeitada' } satisfies CenaDosAvisos;
+
+  it.each<[string, CenaDosAvisos, EventoDoOutbox, string[]]>([
+    ['aprovado', aprovada, mudou('aprovar'), ['APROV: caio']],
+    ['rejeitado', rejeitada, mudou('rejeitar'), ['REJ: caio']],
+    ['não quem editou', { ...aprovada, editores: ['eva'] }, mudou('aprovar'), ['APROV: caio']],
+    ['criador administrador', { ...rejeitada, criador: 'eva' }, mudou('rejeitar'), ['REJ: eva']],
+    ['criador suspenso', { ...aprovada, vinculos: { caio: SUSPENSO } }, mudou('aprovar'), []],
+    ['criador que saiu da empresa', { ...aprovada, vinculos: { caio: null } }, mudou('aprovar'), []],
+    [
+      'criador que não vê mais títulos',
+      { ...rejeitada, vinculos: { caio: { permissoesNegadas: ['titulos.ver'] } } },
+      mudou('rejeitar'),
+      [],
+    ],
+  ])('%s', async (...caso) => {
+    const [, cena, evento, esperado] = caso;
+    expect(await resumo(cena, evento)).toEqual(esperado);
+  });
+
+  it('o que diz: descrição e ids; a rejeição manda ao histórico, sem a justificativa', async () => {
+    const comum = {
+      organizacaoId: EMPRESA,
+      para: ['caio'],
+      dados: { tituloId: TITULO, solicitacaoId: SOLICITACAO },
+      chave: SOLICITACAO,
+    };
+    expect(await avisosDe(aprovada, mudou('aprovar'))).toEqual([
+      {
+        ...comum,
+        tipo: 'titulo_aprovado',
+        titulo: 'Título "Campanha" foi aprovado',
+        corpo: 'Todos os níveis de aprovação foram cumpridos.',
+      },
+    ]);
+    expect(await avisosDe(rejeitada, mudou('rejeitar'))).toEqual([
+      {
+        ...comum,
+        tipo: 'titulo_rejeitado',
+        titulo: 'Título "Campanha" foi rejeitado',
+        corpo: 'O motivo está no histórico de aprovação do título.',
+      },
+    ]);
+  });
 });
 
 describe('conteúdo', () => {

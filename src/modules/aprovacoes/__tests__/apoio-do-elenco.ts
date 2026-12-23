@@ -66,6 +66,8 @@ const CURTO: Readonly<Record<string, string>> = {
   aprovacao_pendente: 'PEND',
   aprovacao_sem_aprovador: 'SEM',
   aprovacao_reaplicada: 'REAP',
+  titulo_aprovado: 'APROV',
+  titulo_rejeitado: 'REJ',
 };
 
 /** "<solicitação>:nK" → "<número da solicitação>.nK". */
@@ -138,4 +140,12 @@ export async function drenar(d: DespachanteDoOutbox): Promise<Drenagem> {
     total.entregues += entregues;
     total.falhas += falhas;
   }
+}
+
+export async function vinculoDe(empresa: string, usuarioId: string): Promise<string> {
+  const { rows } = await dono.query<{ id: string }>(
+    'select id from organizacao_usuarios where organizacao_id = $1 and usuario_id = $2',
+    [empresa, usuarioId],
+  );
+  return rows[0]?.id ?? '';
 }

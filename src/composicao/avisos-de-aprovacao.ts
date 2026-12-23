@@ -4,6 +4,11 @@ import {
   type AvisosPorAcao,
 } from '../modules/aprovacoes/eventos/avisar-aprovacoes.destino.js';
 import { AvisarRegraMudou } from '../modules/aprovacoes/eventos/avisar-regra-mudou.destino.js';
+import {
+  AvisoAoCriador,
+  TITULO_APROVADO,
+  TITULO_REJEITADO,
+} from '../modules/aprovacoes/eventos/aviso-ao-criador.js';
 import { AvisoDeReaplicacao } from '../modules/aprovacoes/eventos/aviso-de-reaplicacao.js';
 import { AvisoPendente } from '../modules/aprovacoes/eventos/aviso-pendente.js';
 import { AvisoSemAprovador } from '../modules/aprovacoes/eventos/aviso-sem-aprovador.js';
@@ -19,7 +24,7 @@ import type { Base } from './base.js';
 import { montarVinculosDaEmpresa } from './equipe.js';
 import { montarServicoDeNotificacoes } from './notificacoes.js';
 
-/** Quem é avisado em cada ação da solicitação (S5.6c). */
+/** Quem é avisado em cada ação da solicitação (S5.6c, S5.6d). */
 export function montarAvisosPorAcao(): AvisosPorAcao {
   const pendente = new AvisoPendente(montarMotor());
   const semAprovador = new AvisoSemAprovador();
@@ -27,6 +32,8 @@ export function montarAvisosPorAcao(): AvisosPorAcao {
     ['aberta', [pendente, semAprovador, new AvisoDeReaplicacao()]],
     ['registrar_aprovacao', [semAprovador]],
     ['avancar_nivel', [pendente, semAprovador]],
+    ['aprovar', [new AvisoAoCriador(TITULO_APROVADO)]],
+    ['rejeitar', [new AvisoAoCriador(TITULO_REJEITADO)]],
   ]);
 }
 

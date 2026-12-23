@@ -17,10 +17,14 @@ export interface Gatilho {
   readonly autorId: string | null;
 }
 
-/** Quem é administrador da empresa e se vê o título agora ou veria ao ter o vínculo reativado. */
-export interface AdministradorDoAviso {
+/** Alguém com vínculo na empresa e se vê títulos agora. */
+export interface PessoaDoAviso {
   readonly usuarioId: string;
   readonly podeVer: boolean;
+}
+
+/** Quem é administrador da empresa e se veria títulos ao ter o vínculo reativado. */
+export interface AdministradorDoAviso extends PessoaDoAviso {
   readonly veriaSeReativado: boolean;
 }
 
@@ -34,6 +38,8 @@ export interface ContextoDoAviso {
   /** Vínculo e conta ativos e `titulos.aprovar`. O motor não confere isso: só estes podem chegar a ele. */
   readonly aprovadores: readonly Aprovador[];
   readonly administradores: readonly AdministradorDoAviso[];
+  /** Quem criou o título; `null` se não tem mais vínculo com a empresa. */
+  readonly criador: PessoaDoAviso | null;
 }
 
 export type PendenteEmDecisao = SolicitacaoEmDecisao & {

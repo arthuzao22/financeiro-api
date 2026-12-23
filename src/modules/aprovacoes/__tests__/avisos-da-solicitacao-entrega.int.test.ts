@@ -207,7 +207,7 @@ describe('Volume', () => {
     expect([ana?.length, eva]).toEqual([50, undefined]);
   }, 60_000);
 
-  it('A42e: 20 avançam, 20 abrem e 10 contam 1 de 2 → só os 20 avisam, e só a Davi', async () => {
+  it('A42e: 20 avançam, 20 abrem e 10 contam 1 de 2 → os 20 do N2 avisam a Davi, e os 20 aprovados, o criador', async () => {
     const e = await elenco([[['ana']]]);
     const [ana, bia, davi] = [e.ana.usuarioId, e.bia.usuarioId, e.davi.usuarioId];
     const faixas = [
@@ -233,6 +233,7 @@ describe('Volume', () => {
     await loteOk(e.m, e.ana, ...ps.map((p): Item => [p]));
     expect((await drenar(d)).falhas).toBe(0);
 
-    expect(await caixas(e)).toEqual({ ...antes, davi: Array(20).fill('PEND 1.n2') });
+    const [davi20, caio] = [Array(20).fill('PEND 1.n2'), Array(20).fill('APROV 1')];
+    expect(await caixas(e)).toEqual({ ...antes, davi: davi20, caio });
   }, 60_000);
 });

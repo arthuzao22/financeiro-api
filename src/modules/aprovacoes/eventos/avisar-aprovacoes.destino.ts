@@ -2,7 +2,10 @@ import { ModulosAtivos } from '../../../domain/permissoes/modulos-ativos.js';
 import type { Banco, Tx } from '../../../infra/db/banco.js';
 import { ErroPermanenteDoEvento } from '../../../infra/outbox/erro-permanente-do-evento.js';
 import type { DestinoDeEventos, EventoDoOutbox } from '../../../infra/outbox/evento-do-outbox.js';
-import type { VinculosDaEmpresaService } from '../../equipe/services/vinculos-da-empresa.service.js';
+import type {
+  PessoaNaEmpresa,
+  VinculosDaEmpresaService,
+} from '../../equipe/services/vinculos-da-empresa.service.js';
 import type { NotificacoesService } from '../../notificacoes/services/notificacoes.service.js';
 import type {
   CentralDeAprovacoesRepository,
@@ -16,6 +19,7 @@ import type {
   ContextoDoAviso,
   Gatilho,
   PendenteEmDecisao,
+  PessoaDoAviso,
 } from './aviso-de-aprovacao.js';
 import { gatilhoDo } from './gatilho-do-evento.js';
 
@@ -40,9 +44,13 @@ function pendenteDe(lida: SolicitacaoParaAvisos): PendenteEmDecisao | null {
   return status === 'pendente' ? { ...emDecisao(lida), status } : null;
 }
 
+function pessoaDe(pessoa: PessoaNaEmpresa): PessoaDoAviso {
+  return { usuarioId: pessoa.usuarioId, podeVer: pessoa.pode(PERMISSAO_DE_VER) };
+}
+
 /**
- * Destino do outbox para `aprovacao.aberta` e `aprovacao.status_alterado` (S5.6c; D61 g, D65 f, D66): avisa
- * quem precisa agir na solicitação como ela está na hora da entrega.
+ * Destino do outbox para `aprovacao.aberta` e `aprovacao.status_alterado` (S5.6c, S5.6d; D61 g, D65 f, D66):
+ * avisa quem precisa agir na solicitação, como ela está na hora da entrega, e quem criou o título, no fim.
  * - `comSistema` enxerga todas as empresas: a empresa é sempre a do evento, e a solicitação e os vínculos são
  *   lidos filtrando por ela. Sem empresa, ou com solicitação de outra: erro permanente, que alerta.
  * - Evento atrasado: avisa o nível atual, não o que ele tinha; o evento seguinte cai na mesma chave.
@@ -71,20 +79,21 @@ export class AvisarAprovacoes implements DestinoDeEventos {
     if (lida === null) {
       throw new ErroPermanenteDoEvento('SolicitacaoForaDaEmpresa', 'aprovacao: solicitação de outra empresa');
     }
+    const { descricao, criadorId } = lida.titulo;
     const pessoas = await this.deps.vinculos.naEmpresa(tx, { organizacaoId, modulos: MODULOS });
     return {
       gatilho,
       solicitacaoId: chave.id,
-      titulo: { id: lida.solicitacao.tituloId, descricao: lida.titulo.descricao },
+      titulo: { id: lida.solicitacao.tituloId, descricao },
       emDecisao: pendenteDe(lida),
       aprovadores: pessoas.filter((pessoa) => pessoa.pode(PERMISSAO_DE_APROVAR)),
       administradores: pessoas
         .filter(({ administrador }) => administrador)
         .map((pessoa) => ({
-          usuarioId: pessoa.usuarioId,
-          podeVer: pessoa.pode(PERMISSAO_DE_VER),
+          ...pessoaDe(pessoa),
           veriaSeReativado: pessoa.poderiaSeReativado(PERMISSAO_DE_VER),
         })),
+      criador: pessoas.filter(({ usuarioId }) => usuarioId === criadorId).map(pessoaDe)[0] ?? null,
     };
   }
 
