@@ -496,7 +496,7 @@ Portão S5: aprovado em 23/12/2026. S5.1–S5.7 e S5.F1 prontas; verificação c
 - [ ] **S6.4 Pagar.** `POST /titulos/:id/baixas` (tipo pagar): conta, data efetiva, valor, encargos, comprovante. Recusa `aprovacao_pendente` e `baixa_acima_do_saldo`; acima do aprovado além da tolerância da D69 → nova solicitação (`baixa_acima_do_aprovado`; motivo `excesso_na_baixa`).
   - Da S6.2a: o banco não confere data efetiva futura nem categoria sintética ou inativa: é do service. Traduzir as recusas do livro, inclusive as que só saem no COMMIT (`docs/02` §7): `conta_inativa` e `movimentacao_antes_do_corte`.
   - Da D71: a aprovação do excesso libera um teto de multa e juros para aquela parcela; acima do teto, pede de novo. Com o excesso aguardando ou rejeitado, o título segue `aberto` e aceita baixa dentro do limite.
-  - **Perguntar ao usuário antes de começar:** quem pede o excesso pode aprová-lo? (Recomendação: não, somado a quem criou e a quem editou.)
+  - Da D73: quem pede o excesso não o aprova nem o rejeita, somado a quem criou e a quem fez edição sensível. Testar no service e no banco, inclusive quando não sobra ninguém para aprovar.
   - Desenho do excesso (D72): fica em `solicitacoes_aprovacao`, com a migration própria 08c `aprovacoes_excesso_na_baixa` (`parcela_id`, `teto_encargos`). Uma pendente por título fora do excesso e uma por parcela no excesso.
     - "A última solicitação do título" passa a ignorar o excesso: nos gatilhos, no reenvio, em `titulos-no-destino` e em `Titulo.aprovacao`. A decisão do excesso não move o título.
     - Central e aprovação em lote mostram o excesso.
@@ -674,7 +674,7 @@ Portão S5: aprovado em 23/12/2026. S5.1–S5.7 e S5.F1 prontas; verificação c
 | P-48 (comentário opcional no reenvio) | Depois do MVP, se houver pedido | Você |
 | ~~P-49 (mover categoria ou centro muda o alcance das regras sem aviso)~~ | Resolvida pela D68 em 23/12/2026 (S5.F1) | — |
 | ~~P-50 (o que a aprovação do excesso libera; título com baixa parcial aguardando ou rejeitado)~~ | Resolvida pela D71 em 23/12/2026 | — |
-| Quem pede o excesso de multa e juros pode aprová-lo? (D72; recomendação: não) | Antes da S6.4 | Você |
+| ~~Quem pede o excesso de multa e juros pode aprová-lo?~~ Não pode (D73, 23/12/2026) | Antes da S6.4 | Resolvida |
 
 ## Definição de pronto
 
