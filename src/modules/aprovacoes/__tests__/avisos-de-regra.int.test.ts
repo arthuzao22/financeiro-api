@@ -1,15 +1,13 @@
 // S5.6b · mudar uma regra avisa os outros administradores (D64 d, P-44): a rota publica
 // `regra_aprovacao.mudou` na transação da mudança e o destino do worker grava, no Postgres real.
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
-import { z } from 'zod';
-import { montarDestinoDaRegraMudou } from '../../../composicao/aprovacoes.js';
-import { dono, encerrarPools } from '../../../infra/db/__tests__/cenario-de-cadastros.js';
-import { criarLogger } from '../../../infra/logger.js';
+import { encerrarPools } from '../../../infra/db/__tests__/cenario-de-cadastros.js';
 import type { EventoDoOutbox } from '../../../infra/outbox/evento-do-outbox.js';
 import { OutboxPublisher } from '../../../infra/outbox/outbox-publisher.js';
-import { banco, encerrarTudo, entrar } from '../../auth/__tests__/cenario-de-auth.js';
+import { encerrarTudo, entrar } from '../../auth/__tests__/cenario-de-auth.js';
 import { criarMembro } from '../../equipe/__tests__/cenario-de-equipe.js';
 import { ACOES_NA_REGRA } from '../eventos/eventos-de-aprovacoes.js';
+import { destinoDe, eventosPara, recebidasPor } from './apoio-de-avisos.js';
 import {
   alterar,
   alterarOk,
@@ -24,7 +22,7 @@ import {
   type Regra,
 } from './apoio-de-regras.js';
 
-const [tipoDoEvento, destino] = montarDestinoDaRegraMudou({ banco, logger: criarLogger('silent') });
+const destino = destinoDe('regra_aprovacao.mudou');
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -34,48 +32,12 @@ afterAll(async () => {
   await encerrarPools();
 });
 
-const Eventos = z.array(
-  z.object({
-    id: z.string().transform(BigInt),
-    organizacaoId: z.string(),
-    tipo: z.string(),
-    agregadoTipo: z.string(),
-    agregadoId: z.string(),
-    payload: z.unknown(),
-  }),
-);
-
-/** Eventos da empresa, na ordem do worker. */
-async function eventosDa(empresa: string): Promise<EventoDoOutbox[]> {
-  const { rows } = await dono.query(
-    `select id::text, organizacao_id as "organizacaoId", tipo, agregado_tipo as "agregadoTipo",
-            agregado_id as "agregadoId", payload
-       from eventos_outbox where organizacao_id = $1 and tipo = 'regra_aprovacao.mudou' order by id`,
-    [empresa],
-  );
-  return Eventos.parse(rows);
-}
+/** Eventos de regra da empresa, na ordem do worker. */
+const eventosDa = async (empresa: string): Promise<EventoDoOutbox[]> =>
+  eventosPara(empresa, ['regra_aprovacao.mudou']);
 
 async function entregarTodos(empresa: string): Promise<void> {
   for (const evento of await eventosDa(empresa)) await destino.entregar(evento);
-}
-
-interface Recebida {
-  readonly usuarioId: string;
-  readonly organizacaoId: string | null;
-  readonly tipo: string;
-  readonly titulo: string;
-  readonly dados: unknown;
-}
-
-async function recebidasPor(usuarioIds: readonly string[]): Promise<Recebida[]> {
-  return banco.comSistema(async (tx) =>
-    tx.notificacao.findMany({
-      where: { usuarioId: { in: [...usuarioIds] } },
-      select: { usuarioId: true, organizacaoId: true, tipo: true, titulo: true, dados: true },
-      orderBy: { id: 'asc' },
-    }),
-  );
 }
 
 const outroAdmin = async (cena: Cena): Promise<string> => pessoa(cena, { papel: 'admin_empresa' });
@@ -102,7 +64,7 @@ describe('S5.6b · regra_aprovacao.mudou', () => {
         versao: i + 1,
       })),
     );
-    expect(eventos.every((e) => e.agregadoId === criada.id && e.tipo === tipoDoEvento)).toBe(true);
+    expect(eventos.every((e) => e.agregadoId === criada.id)).toBe(true);
 
     await entregarTodos(cena.empresa);
 

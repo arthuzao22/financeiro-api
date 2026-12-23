@@ -1,4 +1,5 @@
 import type { Email } from '../../../infra/email/enviador-de-email.js';
+import { cortarTexto, numaLinhaSo } from '../../../shared/texto/nome-no-texto.js';
 
 export interface DadosConvite {
   readonly email: string;
@@ -8,11 +9,7 @@ export interface DadosConvite {
 
 /** Teto do nome da empresa no assunto e no texto do convite. */
 const TAMANHO_MAXIMO_NOME_NO_EMAIL = 80;
-const RETICENCIAS = '…';
 const EMPRESA_SEM_NOME = 'Uma empresa';
-/** Controle (Cc), formatação invisível (Cf) e separadores de linha/parágrafo: viram espaço. */
-const CONTROLE_OU_INVISIVEL = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu;
-const ESPACOS = /\s+/g;
 /** Ponto (comum, largo ou ideográfico) entre letras ou dígitos: o "." de `exemplo.com`. */
 const PONTO_DE_DOMINIO = /(?<=[\p{L}\p{N}])[.．。｡](?=[\p{L}\p{N}])/gu;
 /** U+2024 (one dot leader): parece um ponto, mas nenhum cliente de e-mail o lê como domínio. */
@@ -20,20 +17,6 @@ const PONTO_NEUTRO = '\u2024';
 /** Barras viram U+2215 (division slash): `https://x/y` deixa de ser link. */
 const BARRAS = /[/\\]/g;
 const BARRA_NEUTRA = '\u2215';
-/** Aspas duplas viram simples: o nome vai entre aspas duplas no texto. */
-const ASPAS_DUPLAS = /["“”]/g;
-const ASPA_SIMPLES = "'";
-/** Corta por grafema (emoji e acento combinado não se partem). */
-const GRAFEMAS = new Intl.Segmenter('pt-BR', { granularity: 'grapheme' });
-
-function cortar(texto: string): string {
-  const letras = Array.from(GRAFEMAS.segment(texto), (pedaco) => pedaco.segment);
-  if (letras.length <= TAMANHO_MAXIMO_NOME_NO_EMAIL) return texto;
-  return `${letras
-    .slice(0, TAMANHO_MAXIMO_NOME_NO_EMAIL - 1)
-    .join('')
-    .trimEnd()}${RETICENCIAS}`;
-}
 
 /**
  * Nome da empresa como entra no e-mail (pendência S1.4 (c), D32): sem quebra de linha nem
@@ -42,14 +25,8 @@ function cortar(texto: string): string {
  * grafemas, entre aspas duplas. O e-mail é texto puro: não há HTML a escapar.
  */
 function nomeDaEmpresaNoEmail(nome: string): string {
-  const limpo = nome
-    .replace(CONTROLE_OU_INVISIVEL, ' ')
-    .replace(ESPACOS, ' ')
-    .replace(PONTO_DE_DOMINIO, PONTO_NEUTRO)
-    .replace(BARRAS, BARRA_NEUTRA)
-    .replace(ASPAS_DUPLAS, ASPA_SIMPLES)
-    .trim();
-  return limpo === '' ? EMPRESA_SEM_NOME : `"${cortar(limpo)}"`;
+  const limpo = numaLinhaSo(nome).replace(PONTO_DE_DOMINIO, PONTO_NEUTRO).replace(BARRAS, BARRA_NEUTRA);
+  return limpo === '' ? EMPRESA_SEM_NOME : `"${cortarTexto(limpo, TAMANHO_MAXIMO_NOME_NO_EMAIL)}"`;
 }
 
 /** Fecho dos dois convites: quem não conhece a empresa sabe que pode ignorar. */

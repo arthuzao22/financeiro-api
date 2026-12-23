@@ -7,7 +7,7 @@ import { DestinoNoLog } from '../infra/outbox/destino-no-log.js';
 import { DestinoPorTipo } from '../infra/outbox/destino-por-tipo.js';
 import { OutboxRepository } from '../infra/outbox/outbox.repository.js';
 import type { DestinoDeEventos } from '../infra/outbox/evento-do-outbox.js';
-import { montarDestinoDaRegraMudou } from './aprovacoes.js';
+import { montarDestinosDeAprovacao } from './avisos-de-aprovacao.js';
 import type { Base } from './base.js';
 import { montarEmails } from './emails.js';
 import { montarDestinoDeNotificacoes } from './notificacoes.js';
@@ -61,7 +61,7 @@ export function montarWorker(container: Base): PecasDoWorker {
   const todos = new Map([
     ...destinos,
     montarDestinoDeNotificacoes(container),
-    montarDestinoDaRegraMudou(container),
+    ...montarDestinosDeAprovacao(container),
   ]);
   return {
     agendador,

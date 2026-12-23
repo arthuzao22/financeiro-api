@@ -6,6 +6,7 @@ import { Ator } from '../../../domain/permissoes/ator.js';
 import type { Papel } from '../../../domain/permissoes/catalogo.js';
 import { ModulosAtivos } from '../../../domain/permissoes/modulos-ativos.js';
 import { Auditor } from '../../../infra/auditoria/auditor.js';
+import { OutboxPublisher } from '../../../infra/outbox/outbox-publisher.js';
 import {
   dono,
   inserirAnalitica,
@@ -195,7 +196,12 @@ export function serviceDeTitulos(opcoes: OpcoesDoService = {}): TitulosService {
     regras: regras(),
     duplicidade: new DuplicidadeDeTituloService(titulos, parcelas),
     alcada: montarAlcada({ banco }),
-    solicitacoes: new SolicitacoesService(new SolicitacoesRepository(), montarExecutorDeTransicao(), auditor),
+    solicitacoes: new SolicitacoesService({
+      solicitacoes: new SolicitacoesRepository(),
+      executor: montarExecutorDeTransicao(),
+      auditor,
+      outbox: new OutboxPublisher(),
+    }),
     fuso: new FusoDaEmpresaRepository(),
     mapper: new TituloMapper(),
     auditor,

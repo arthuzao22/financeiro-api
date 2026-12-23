@@ -23,6 +23,7 @@ import {
   iniciarComo,
 } from '../../../infra/db/__tests__/cenario-de-cadastros.js';
 import { levarTituloA } from '../../../infra/db/__tests__/cenario-de-titulos.js';
+import { montarSolicitacoes } from '../../../composicao/aprovacoes.js';
 import { Auditor } from '../../../infra/auditoria/auditor.js';
 import type { Tx } from '../../../infra/db/banco.js';
 import { OutboxPublisher } from '../../../infra/outbox/outbox-publisher.js';
@@ -30,8 +31,6 @@ import { EstadoRepository } from '../../../infra/transicoes/estado.repository.js
 import { ExecutorDeTransicao } from '../../../infra/transicoes/executor-de-transicao.js';
 import type { EventoDeDominio, PublicadorDeEventos } from '../../../infra/transicoes/portas.js';
 import { TABELAS_COM_ESTADO } from '../../../infra/transicoes/tabelas-com-estado.js';
-import { SolicitacoesRepository } from '../../aprovacoes/repositories/solicitacoes.repository.js';
-import { SolicitacoesService } from '../../aprovacoes/services/solicitacoes.service.js';
 import { banco, encerrarTudo, entrar } from '../../auth/__tests__/cenario-de-auth.js';
 import { novaChave } from '../../auth/__tests__/cenario-de-senha.js';
 import { criarMembro } from '../../equipe/__tests__/cenario-de-equipe.js';
@@ -277,7 +276,7 @@ function falhaAoEncerrarASolicitacao(): CancelamentoDeTituloService {
     banco,
     titulos: new TitulosRepository(),
     parcelas: new ParcelasRepository(),
-    solicitacoes: new SolicitacoesService(new SolicitacoesRepository(), executor, new Auditor()),
+    solicitacoes: montarSolicitacoes(executor),
     executor,
     fuso: new FusoDaEmpresaRepository(),
     mapper: new TituloMapper(),

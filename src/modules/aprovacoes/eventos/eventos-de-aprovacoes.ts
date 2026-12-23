@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { ACOES_DA_SOLICITACAO } from '../../../domain/aprovacoes/solicitacao-aprovacao.maquina.js';
+import { MOTIVOS_DA_ABERTURA } from '../repositories/solicitacoes.repository.js';
 
 /** Uma regra de aprovação foi gravada (S5.6b). Agregado: a regra. Só sai quando algo mudou de fato. */
 export const EVENTO_REGRA_MUDOU = 'regra_aprovacao.mudou';
@@ -20,3 +22,23 @@ export const PayloadDaRegraMudou = z.object({
 });
 
 export type PayloadDaRegraMudou = z.input<typeof PayloadDaRegraMudou>;
+
+/**
+ * Uma solicitação de aprovação foi aberta (S5.6c): abrir não é transição, então o executor não publica.
+ * Agregado: a solicitação.
+ */
+export const EVENTO_APROVACAO_ABERTA = 'aprovacao.aberta';
+
+/** Só ids. Campo desconhecido é ignorado; campo novo, só opcional (há eventos na fila). */
+export const PayloadDaAprovacaoAberta = z.object({
+  motivo: z.enum(MOTIVOS_DA_ABERTURA),
+  autorId: z.uuid().nullable(),
+});
+
+export type PayloadDaAprovacaoAberta = z.input<typeof PayloadDaAprovacaoAberta>;
+
+/** Publicado pelo `ExecutorDeTransicao` a cada ação da máquina, com `{ acao, de, para }`. */
+export const EVENTO_STATUS_DA_APROVACAO = 'aprovacao.status_alterado';
+
+/** Do payload do executor, só o que os avisos usam. */
+export const PayloadDoStatusDaAprovacao = z.object({ acao: z.enum(ACOES_DA_SOLICITACAO) });

@@ -4,7 +4,6 @@ import { MotorDeAprovacao } from '../domain/aprovacoes/motor-de-aprovacao.js';
 import { OrdemPorExigencia } from '../domain/aprovacoes/ordem-por-exigencia.js';
 import { SelecaoDeRegra } from '../domain/aprovacoes/selecao-de-regra.js';
 import { Auditor } from '../infra/auditoria/auditor.js';
-import type { DestinoDeEventos } from '../infra/outbox/evento-do-outbox.js';
 import { OutboxPublisher } from '../infra/outbox/outbox-publisher.js';
 import type { ExecutorDeTransicao } from '../infra/transicoes/executor-de-transicao.js';
 import {
@@ -12,8 +11,6 @@ import {
   type ServicosDaCentral,
 } from '../modules/aprovacoes/controllers/central-de-aprovacoes.controller.js';
 import { RegrasDeAprovacaoController } from '../modules/aprovacoes/controllers/regras-de-aprovacao.controller.js';
-import { AvisarRegraMudou } from '../modules/aprovacoes/eventos/avisar-regra-mudou.destino.js';
-import { EVENTO_REGRA_MUDOU } from '../modules/aprovacoes/eventos/eventos-de-aprovacoes.js';
 import { RegraDeAprovacaoMapper } from '../modules/aprovacoes/mappers/regra-de-aprovacao.mapper.js';
 import { HistoricoDeAprovacaoMapper } from '../modules/aprovacoes/mappers/historico-de-aprovacao.mapper.js';
 import { SolicitacaoDeAprovacaoMapper } from '../modules/aprovacoes/mappers/solicitacao-de-aprovacao.mapper.js';
@@ -45,12 +42,11 @@ import { ListarAprovacoesValidator } from '../modules/aprovacoes/validators/list
 import { ListarRegrasDeAprovacaoValidator } from '../modules/aprovacoes/validators/listar-regras-de-aprovacao.validator.js';
 import type { Base } from './base.js';
 import { montarVinculosDaEmpresa } from './equipe.js';
-import { montarServicoDeNotificacoes } from './notificacoes.js';
 import { montarModulosDaEmpresa, montarModulosDasEmpresas } from './organizacoes.js';
 import { montarExecutorDeTransicao } from './transicoes.js';
 
-/** Escolhe a regra (títulos) e confere quem decide (central). */
-function montarMotor(): MotorDeAprovacao {
+/** Escolhe a regra (títulos) e confere quem decide (central) e quem é avisado (worker). */
+export function montarMotor(): MotorDeAprovacao {
   return new MotorDeAprovacao(
     new SelecaoDeRegra(CRITERIOS_DA_REGRA, new OrdemPorExigencia()),
     GUARDS_DA_DECISAO,
@@ -59,7 +55,12 @@ function montarMotor(): MotorDeAprovacao {
 
 /** As solicitações, para o módulo de títulos: abrir ao criar (S5.4) e encerrar ao cancelar (S5.2). */
 export function montarSolicitacoes(executor: ExecutorDeTransicao): SolicitacoesService {
-  return new SolicitacoesService(new SolicitacoesRepository(), executor, new Auditor());
+  return new SolicitacoesService({
+    solicitacoes: new SolicitacoesRepository(),
+    executor,
+    auditor: new Auditor(),
+    outbox: new OutboxPublisher(),
+  });
 }
 
 /** A alçada, para o módulo de títulos (S5.4): qual regra o título precisa cumprir. */
@@ -96,17 +97,6 @@ export function montarRegrasDeAprovacao(base: Pick<Base, 'banco'>): RegrasDeApro
     id: new IdDaRegraDeAprovacaoValidator(),
     listar: new ListarRegrasDeAprovacaoValidator(),
   });
-}
-
-/** Destino do outbox para `regra_aprovacao.mudou` (S5.6b): entra no mapa por tipo do worker. */
-export function montarDestinoDaRegraMudou(base: Pick<Base, 'banco' | 'logger'>): [string, DestinoDeEventos] {
-  const destino = new AvisarRegraMudou({
-    banco: base.banco,
-    regras: new RegrasDeAprovacaoRepository(),
-    vinculos: montarVinculosDaEmpresa(),
-    notificacoes: montarServicoDeNotificacoes(base),
-  });
-  return [EVENTO_REGRA_MUDOU, destino];
 }
 
 type PecasDaCentral = Omit<DependenciasDaCentral, 'central' | 'historico'>;

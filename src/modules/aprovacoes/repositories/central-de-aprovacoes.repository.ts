@@ -5,6 +5,7 @@ import type { Tx } from '../../../infra/db/banco.js';
 import { Prisma } from '../../../infra/db/generated/client.js';
 import type { FiltrosDasPendentes } from '../validators/listar-aprovacoes.validator.js';
 import {
+  type ChaveDaSolicitacao,
   LinhaDaSolicitacao,
   solicitacaoDe,
   type SolicitacaoLida,
@@ -38,6 +39,13 @@ export interface PendenteLida {
   readonly titulo: Pick<TituloEmAprovacao, 'criadorId' | 'editoresSensiveisIds'>;
   readonly resumo: ResumoDoTituloEmAprovacao;
   readonly posicao: PosicaoNaCentral;
+}
+
+/** O que os avisos usam (S5.6c); a descrição é do título. */
+export interface SolicitacaoParaAvisos {
+  readonly solicitacao: SolicitacaoLida;
+  readonly decisoes: readonly DecisaoRegistrada[];
+  readonly titulo: PendenteLida['titulo'] & { readonly descricao: string };
 }
 
 export interface DecisaoDoHistorico extends DecisaoRegistrada {
@@ -74,7 +82,22 @@ const LinhasDoHistorico = z.array(
   }),
 );
 
+const LinhasParaAvisos = z.array(
+  LinhaDaSolicitacao.extend({
+    descricao: z.string(),
+    criado_por: z.uuid(),
+    editores_sensiveis: z.array(z.uuid()),
+    decisoes: z.array(LinhaDaDecisao),
+  }),
+);
+
 const NADA = Prisma.empty;
+
+/** As decisões da solicitação `s`, em jsonb. */
+const DECISOES = Prisma.sql`(SELECT coalesce(jsonb_agg(jsonb_build_object('nivel', d.nivel, 'usuarioId', d.usuario_id,
+                                                  'decisao', d.decisao)), '[]'::jsonb)
+       FROM aprovacao_decisoes d
+      WHERE d.organizacao_id = s.organizacao_id AND d.solicitacao_id = s.id) AS decisoes`;
 
 /**
  * As mesmas recusas do `MotorDeAprovacao` (RN-08, D61 d, D64 n), em SQL para a paginação não furar:
@@ -114,7 +137,8 @@ function depoisDe(apos: PosicaoNaCentral | null): Prisma.Sql {
 }
 
 /**
- * Leituras da central (S5.5c), na empresa ativa (`comTenant`). Cada uma num comando só: solicitação,
+ * Leituras da central (S5.5c), na empresa ativa (`comTenant`), e a dos avisos (S5.6c), em `comSistema`, onde
+ * o RLS não separa as empresas: toda consulta filtra `organizacao_id`. Cada uma num comando só: solicitação,
  * título e decisões são do mesmo instante.
  */
 export class CentralDeAprovacoesRepository {
@@ -125,10 +149,7 @@ export class CentralDeAprovacoesRepository {
       SELECT s.id, s.versao, s.titulo_id, s.status, s.motivo, s.created_at, s.nivel_atual, s.regra_snapshot,
              to_char(s.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS aberta_em_texto,
              t.criado_por, t.editores_sensiveis,
-             (SELECT coalesce(jsonb_agg(jsonb_build_object('nivel', d.nivel, 'usuarioId', d.usuario_id,
-                                                           'decisao', d.decisao)), '[]'::jsonb)
-                FROM aprovacao_decisoes d
-               WHERE d.organizacao_id = s.organizacao_id AND d.solicitacao_id = s.id) AS decisoes,
+             ${DECISOES},
              jsonb_build_object('id', t.id, 'descricao', t.descricao, 'status', t.status,
                                 'pessoa_id', p.id, 'pessoa_nome', p.nome,
                                 'valor_total', t.valor_total::text,
@@ -148,6 +169,24 @@ export class CentralDeAprovacoesRepository {
       resumo: resumoDe(linha.titulo),
       posicao: { abertaEm: linha.aberta_em_texto, id: linha.id },
     }));
+  }
+
+  /** Em qualquer status; `null` se não é desta empresa. */
+  async paraAvisos(tx: Tx, chave: ChaveDaSolicitacao): Promise<SolicitacaoParaAvisos | null> {
+    const linhas = await tx.$queryRaw<unknown[]>`
+      SELECT s.id, s.versao, s.titulo_id, s.status, s.motivo, s.created_at, s.nivel_atual, s.regra_snapshot,
+             t.descricao, t.criado_por, t.editores_sensiveis, ${DECISOES}
+        FROM solicitacoes_aprovacao s
+        JOIN titulos t ON t.organizacao_id = s.organizacao_id AND t.id = s.titulo_id
+       WHERE s.organizacao_id = ${chave.organizacaoId}::uuid AND s.id = ${chave.id}::uuid`;
+    const [linha] = LinhasParaAvisos.parse(linhas);
+    if (linha === undefined) return null;
+    const { descricao, criado_por: criadorId, editores_sensiveis: editoresSensiveisIds, decisoes } = linha;
+    return {
+      solicitacao: solicitacaoDe(linha),
+      decisoes,
+      titulo: { descricao, criadorId, editoresSensiveisIds },
+    };
   }
 
   /** Todas as solicitações do título, da última para a primeira, com as decisões na ordem em que saíram. */

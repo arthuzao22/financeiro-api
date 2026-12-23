@@ -100,3 +100,51 @@ describe('VinculosDaEmpresaService.administradoresComSuspensos', () => {
     expect(empresas).toEqual(['org']);
   });
 });
+
+describe('VinculosDaEmpresaService.naEmpresa (sem Ator)', () => {
+  const pessoas = [
+    vinculo({ usuarioId: 'ana' }),
+    vinculo({ usuarioId: 'extra', papel: 'operador', permissoesExtra: ['titulos.aprovar'] }),
+    vinculo({ usuarioId: 'negada', permissoesNegadas: ['titulos.aprovar'] }),
+    vinculo({ usuarioId: 'suspensa', ativo: false, suspenso: true }),
+    vinculo({ usuarioId: 'suspensa e negada', ativo: false, suspenso: true, papel: 'operador' }),
+    vinculo({ usuarioId: 'convidada', ativo: false }),
+  ];
+  const repositorio = new VinculosDaEmpresaRepository();
+  repositorio.listar = async () => Promise.resolve(pessoas);
+  const service = new VinculosDaEmpresaService(repositorio);
+  const quem = (lista: readonly { readonly usuarioId: string }[]): string[] => lista.map((p) => p.usuarioId);
+
+  it('o mesmo `pode` de quem pergunta com Ator; o suspenso só poderia se voltasse', async () => {
+    const modulos = ModulosAtivos.semAssinatura().com('aprovacoes');
+    const daEmpresa = await service.naEmpresa(txInerte(), { organizacaoId: 'org', modulos });
+    const comAtor = await service.comPermissao(txInerte(), ator, 'titulos.aprovar');
+    expect(daEmpresa.map((p) => [p.usuarioId, p.pode('titulos.aprovar')])).toEqual(
+      comAtor.map(({ usuarioId, pode }) => [usuarioId, pode]),
+    );
+    expect(quem(daEmpresa.filter((p) => p.pode('titulos.aprovar')))).toEqual(['ana', 'extra']);
+    expect(quem(daEmpresa.filter((p) => p.poderiaSeReativado('titulos.aprovar')))).toEqual([
+      'ana',
+      'extra',
+      'suspensa',
+    ]);
+  });
+
+  it('sem o módulo, ninguém', async () => {
+    const escopo = { organizacaoId: 'org', modulos: ModulosAtivos.semAssinatura() };
+    const lidas = await service.naEmpresa(txInerte(), escopo);
+    expect(lidas.some((p) => p.poderiaSeReativado('titulos.aprovar'))).toBe(false);
+  });
+
+  it('administrador é o papel, e não a permissão', async () => {
+    const outro = new VinculosDaEmpresaRepository();
+    outro.listar = async () =>
+      Promise.resolve([
+        vinculo({ usuarioId: 'admin', papel: 'admin_empresa' }),
+        vinculo({ usuarioId: 'extra', papel: 'financeiro', permissoesExtra: ['aprovacoes.configurar'] }),
+      ]);
+    const escopo = { organizacaoId: 'org', modulos: ModulosAtivos.semAssinatura() };
+    const lidas = await new VinculosDaEmpresaService(outro).naEmpresa(txInerte(), escopo);
+    expect(quem(lidas.filter((p) => p.administrador))).toEqual(['admin']);
+  });
+});

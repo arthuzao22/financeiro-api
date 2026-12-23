@@ -17,6 +17,7 @@ import {
 import { ROTA, type Titulo, tituloDe } from './cenario-de-titulos.js';
 import { Ator } from '../../../domain/permissoes/ator.js';
 import { ModulosAtivos } from '../../../domain/permissoes/modulos-ativos.js';
+import { montarSolicitacoes } from '../../../composicao/aprovacoes.js';
 import { Auditor } from '../../../infra/auditoria/auditor.js';
 import type { Tx } from '../../../infra/db/banco.js';
 import { OutboxPublisher } from '../../../infra/outbox/outbox-publisher.js';
@@ -24,8 +25,6 @@ import { EstadoRepository } from '../../../infra/transicoes/estado.repository.js
 import { ExecutorDeTransicao } from '../../../infra/transicoes/executor-de-transicao.js';
 import type { EventoDeDominio, PublicadorDeEventos } from '../../../infra/transicoes/portas.js';
 import { TABELAS_COM_ESTADO } from '../../../infra/transicoes/tabelas-com-estado.js';
-import { SolicitacoesRepository } from '../../aprovacoes/repositories/solicitacoes.repository.js';
-import { SolicitacoesService } from '../../aprovacoes/services/solicitacoes.service.js';
 import { FusoDaEmpresaRepository } from '../../organizacoes/repositories/fuso-da-empresa.repository.js';
 import { TituloMapper } from '../mappers/titulo.mapper.js';
 import { ParcelasRepository } from '../repositories/parcelas.repository.js';
@@ -143,7 +142,7 @@ export function cancelamentoQueFalha(): CancelamentoDeTituloService {
     titulos: new TitulosRepository(),
     parcelas: new ParcelasRepository(),
     executor,
-    solicitacoes: new SolicitacoesService(new SolicitacoesRepository(), executor, new Auditor()),
+    solicitacoes: montarSolicitacoes(executor),
     fuso: new FusoDaEmpresaRepository(),
     mapper: new TituloMapper(),
     agora: () => new Date(),

@@ -4,7 +4,9 @@ import type { Auditor } from '../../../infra/auditoria/auditor.js';
 import type { Tx } from '../../../infra/db/banco.js';
 import { novoUuidV7 } from '../../../infra/ids/uuid-v7.js';
 import type { ExecutorDeTransicao } from '../../../infra/transicoes/executor-de-transicao.js';
+import type { PublicadorDeEventos } from '../../../infra/transicoes/portas.js';
 import type { OrigemRequisicao } from '../../../shared/http/origem.js';
+import { EVENTO_APROVACAO_ABERTA, type PayloadDaAprovacaoAberta } from '../eventos/eventos-de-aprovacoes.js';
 import type { RegraGravada } from '../repositories/regras-de-aprovacao.repository.js';
 import type {
   MotivoDaAbertura,
@@ -12,6 +14,13 @@ import type {
   SolicitacoesRepository,
 } from '../repositories/solicitacoes.repository.js';
 import { retratoDaSolicitacao } from './retrato-da-solicitacao.js';
+
+export interface DependenciasDasSolicitacoes {
+  readonly solicitacoes: SolicitacoesRepository;
+  readonly executor: ExecutorDeTransicao;
+  readonly auditor: Auditor;
+  readonly outbox: Pick<PublicadorDeEventos<Tx>, 'publicar'>;
+}
 
 export interface AberturaDaSolicitacao {
   readonly tituloId: string;
@@ -40,15 +49,12 @@ interface Encerramento {
  * aprovações com o de títulos (P12).
  */
 export class SolicitacoesService {
-  constructor(
-    private readonly solicitacoes: SolicitacoesRepository,
-    private readonly executor: ExecutorDeTransicao,
-    private readonly auditor: Auditor,
-  ) {}
+  constructor(private readonly deps: DependenciasDasSolicitacoes) {}
 
   /**
-   * Abre a solicitação do título com o retrato da regra e audita `aprovacao.abrir` (abrir não é
-   * transição). Vem depois do título, das parcelas e do rateio; feche com `conferirCoerencia`.
+   * Abre a solicitação do título com o retrato da regra, audita `aprovacao.abrir` e publica
+   * `aprovacao.aberta`, que avisa quem aprova (S5.6c): abrir não é transição, o executor não faz isso. Vem
+   * depois do título, das parcelas e do rateio; feche com `conferirCoerencia`.
    */
   async abrir(tx: Tx, pedido: AberturaDaSolicitacao): Promise<void> {
     const { ator, tituloId, regra, motivo } = pedido;
@@ -56,8 +62,8 @@ export class SolicitacoesService {
     const id = novoUuidV7();
     const retrato = retratoDaSolicitacao(regra);
     const nova = { id, organizacaoId, tituloId, regraId: regra.id, retrato, motivo };
-    const numero = await this.solicitacoes.inserir(tx, nova);
-    await this.auditor.registrar(tx, {
+    const numero = await this.deps.solicitacoes.inserir(tx, nova);
+    await this.deps.auditor.registrar(tx, {
       organizacaoId,
       usuarioId,
       acao: 'aprovacao.abrir',
@@ -66,11 +72,19 @@ export class SolicitacoesService {
       depois: { tituloId, numero, motivo, regraId: regra.id, regraNome: regra.nome },
       origem: pedido.requisicao,
     });
+    const payload: PayloadDaAprovacaoAberta = { motivo, autorId: usuarioId };
+    await this.deps.outbox.publicar(tx, {
+      organizacaoId,
+      tipo: EVENTO_APROVACAO_ABERTA,
+      agregadoTipo: maquinaDaSolicitacaoDeAprovacao.nome,
+      agregadoId: id,
+      payload,
+    });
   }
 
   /** Depois de gravar título e solicitação: o banco confere já que os dois contam a mesma história. */
   async conferirCoerencia(tx: Tx): Promise<void> {
-    await this.solicitacoes.conferirCoerencia(tx);
+    await this.deps.solicitacoes.conferirCoerencia(tx);
   }
 
   /**
@@ -111,7 +125,7 @@ export class SolicitacoesService {
     tx: Tx,
     { ator, tituloId }: EncerramentoDaSolicitacao,
   ): Promise<SolicitacaoTravada | null> {
-    return this.solicitacoes.travarPendente(tx, { organizacaoId: ator.organizacaoId, tituloId });
+    return this.deps.solicitacoes.travarPendente(tx, { organizacaoId: ator.organizacaoId, tituloId });
   }
 
   private async encerrar(
@@ -119,7 +133,7 @@ export class SolicitacoesService {
     { ator, requisicao }: EncerramentoDaSolicitacao,
     { pendente, acao }: Encerramento,
   ): Promise<void> {
-    await this.executor.executar(tx, {
+    await this.deps.executor.executar(tx, {
       maquina: maquinaDaSolicitacaoDeAprovacao,
       alvo: { tabela: 'solicitacoes_aprovacao', id: pendente.id },
       versao: pendente.versao,

@@ -4,6 +4,7 @@ import { Ator } from '../../../domain/permissoes/ator.js';
 import { ModulosAtivos } from '../../../domain/permissoes/modulos-ativos.js';
 import { Dinheiro } from '../../../domain/valores/dinheiro.js';
 import { Auditor, type RegistroDeAuditoria } from '../../../infra/auditoria/auditor.js';
+import type { EventoDeDominio } from '../../../infra/transicoes/portas.js';
 import type { RegraGravada } from '../repositories/regras-de-aprovacao.repository.js';
 import { SolicitacoesRepository, type NovaSolicitacao } from '../repositories/solicitacoes.repository.js';
 import { retratoDaSolicitacao } from '../services/retrato-da-solicitacao.js';
@@ -47,17 +48,23 @@ describe('retratoDaSolicitacao (D62 c)', () => {
 });
 
 describe('SolicitacoesService.abrir', () => {
-  it('grava o retrato da regra e audita aprovacao.abrir com o número gravado', async () => {
+  it('grava o retrato da regra, audita aprovacao.abrir com o número gravado e publica aprovacao.aberta', async () => {
     const gravadas: NovaSolicitacao[] = [];
     const solicitacoes = new SolicitacoesRepository();
     solicitacoes.inserir = async (_tx, nova) => Promise.resolve(gravadas.push(nova));
+    const eventos: EventoDeDominio[] = [];
     const registros: RegistroDeAuditoria[] = [];
     const auditor = new Auditor();
     auditor.registrar = async (_tx, registro) => {
       registros.push(registro);
       return Promise.resolve();
     };
-    const service = new SolicitacoesService(solicitacoes, montarExecutorDeTransicao(), auditor);
+    const service = new SolicitacoesService({
+      solicitacoes,
+      executor: montarExecutorDeTransicao(),
+      auditor,
+      outbox: { publicar: async (_tx, evento) => Promise.resolve(void eventos.push(evento)) },
+    });
     const ator = Ator.doVinculo(
       { usuarioId: 'caio', organizacaoId: 'empresa', papel: 'financeiro' },
       ModulosAtivos.daAssinatura(['aprovacoes']),
@@ -95,6 +102,15 @@ describe('SolicitacoesService.abrir', () => {
           regraNome: 'Marketing',
         },
         origem: requisicao,
+      },
+    ]);
+    expect(eventos).toEqual([
+      {
+        organizacaoId: 'empresa',
+        tipo: 'aprovacao.aberta',
+        agregadoTipo: 'aprovacao',
+        agregadoId: gravada?.id,
+        payload: { motivo: 'criacao', autorId: 'caio' },
       },
     ]);
   });

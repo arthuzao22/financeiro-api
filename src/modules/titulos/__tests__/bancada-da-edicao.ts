@@ -242,7 +242,12 @@ export function montarBancada({ antes, alcada, existentes = [] }: Cenario): Banc
           return Promise.resolve(alcada);
         },
       },
-      solicitacoes: new SolicitacoesService(solicitacoesDe(diario), executor, auditor),
+      solicitacoes: new SolicitacoesService({
+        solicitacoes: solicitacoesDe(diario),
+        executor,
+        auditor,
+        outbox: { publicar: async () => Promise.resolve() },
+      }),
       executor,
     }),
     executor,

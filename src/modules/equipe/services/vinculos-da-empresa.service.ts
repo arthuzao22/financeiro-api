@@ -18,6 +18,36 @@ export interface PessoaDaEmpresa {
   readonly pode: boolean;
 }
 
+/** A empresa e os módulos com que se calculam as permissões: quem não tem `Ator` (o worker) dá os próprios. */
+export interface EscopoDasPermissoes {
+  readonly organizacaoId: string;
+  readonly modulos: ModulosAtivos;
+}
+
+/** Quem tem vínculo com a empresa, para perguntar várias permissões sobre a mesma leitura. */
+export interface PessoaNaEmpresa {
+  readonly usuarioId: string;
+  readonly papel: Papel;
+  readonly administrador: boolean;
+  /** Vínculo e conta ativos e a permissão. */
+  readonly pode: (permissao: PermissaoDaEmpresa) => boolean;
+  /** Como `pode`, contando também quem está com o vínculo suspenso. */
+  readonly poderiaSeReativado: (permissao: PermissaoDaEmpresa) => boolean;
+}
+
+function ehAdministrador({ papel }: VinculoDaEmpresa): boolean {
+  return papel === PAPEL_ADMINISTRADOR;
+}
+
+/** A permissão que o próprio `Ator` da pessoa teria, sem olhar se o vínculo está ativo. */
+function permissoesDe(
+  vinculo: VinculoDaEmpresa,
+  { organizacaoId, modulos }: EscopoDasPermissoes,
+): (permissao: PermissaoDaEmpresa) => boolean {
+  const daPessoa = Ator.doVinculo({ ...vinculo, organizacaoId }, modulos);
+  return (permissao) => daPessoa.pode(permissao);
+}
+
 /** `pode` = vínculo e usuário ativos e a permissão que o próprio `Ator` da pessoa teria na empresa de `ator`. */
 export function pessoaDaEmpresa(
   vinculo: VinculoDaEmpresa,
@@ -26,8 +56,8 @@ export function pessoaDaEmpresa(
 ): PessoaDaEmpresa {
   const { usuarioId, nome, papel, ativo } = vinculo;
   const modulos = ModulosAtivos.daAssinatura(ator.listarModulos());
-  const daPessoa = Ator.doVinculo({ ...vinculo, organizacaoId: ator.organizacaoId }, modulos);
-  return { usuarioId, nome, papel, pode: ativo && daPessoa.pode(permissao) };
+  const tem = permissoesDe(vinculo, { organizacaoId: ator.organizacaoId, modulos });
+  return { usuarioId, nome, papel, pode: ativo && tem(permissao) };
 }
 
 /**
@@ -43,6 +73,22 @@ export class VinculosDaEmpresaService {
     return vinculos.map((vinculo) => pessoaDaEmpresa(vinculo, ator, permissao));
   }
 
+  /** Todos os vínculos, sem `Ator`: serve ao worker (S5.6c), em `comSistema`, com a empresa do evento. */
+  async naEmpresa(tx: Tx, escopo: EscopoDasPermissoes): Promise<PessoaNaEmpresa[]> {
+    const vinculos = await this.vinculos.listar(tx, escopo.organizacaoId);
+    return vinculos.map((vinculo) => {
+      const { usuarioId, papel, ativo, suspenso } = vinculo;
+      const tem = permissoesDe(vinculo, escopo);
+      return {
+        usuarioId,
+        papel,
+        administrador: ehAdministrador(vinculo),
+        pode: (permissao) => ativo && tem(permissao),
+        poderiaSeReativado: (permissao) => (ativo || suspenso) && tem(permissao),
+      };
+    });
+  }
+
   /**
    * Os administradores pelo papel, com conta ativa e vínculo ativo ou suspenso. Sem `Ator`: serve ao worker
    * (S5.6b), em `comSistema`, com a empresa do evento. O suspenso entra porque suspendê-lo por um instante
@@ -50,9 +96,7 @@ export class VinculosDaEmpresaService {
    */
   async administradoresComSuspensos(tx: Tx, organizacaoId: string): Promise<string[]> {
     const vinculos = await this.vinculos.listar(tx, organizacaoId);
-    return vinculos
-      .filter(({ papel, ativo, suspenso }) => papel === PAPEL_ADMINISTRADOR && (ativo || suspenso))
-      .map((v) => v.usuarioId);
+    return vinculos.filter((v) => ehAdministrador(v) && (v.ativo || v.suspenso)).map((v) => v.usuarioId);
   }
 
   /**
