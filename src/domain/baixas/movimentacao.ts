@@ -11,6 +11,7 @@ export const TIPOS_DE_MOVIMENTACAO = [
   'transferencia',
   'intragrupo',
   'tarifa',
+  'rendimento',
   'ajuste_saldo',
   'estorno',
 ] as const;

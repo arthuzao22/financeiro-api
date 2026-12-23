@@ -653,11 +653,13 @@ Ao fechar uma parte com rotas: `contrato/openapi.json` regenerado e commitado + 
 | `movimentacoes` | `MovimentacoesController`, `TransferenciasController`, `ContasExtratoController`; `MovimentacoesService` (tarifa, rendimento, ajuste com justificativa), `TransferenciasService`, `SaldosService`; `SaldosRepository` (lock das contas em ordem fixa, `saldo_atual`); `MovimentacaoMapper` |
 | Job | `ConferirSaldosJob` (diário: `saldo_atual` × livro) |
 
-**Banco — migration 08 `livro_movimentacoes`** (sem UPDATE/DELETE; `estorno_de_id` único; `chave_idempotencia` única).
+**Banco — três migrations:** 08 `livro_movimentacoes` (S6.2a, pronta: livro só de INSERT e saldo por gatilho); 08b `titulos_sob_baixa` (S6.2b: coerência entre título, parcela e livro); 08c `aprovacoes_excesso_na_baixa` (S6.4: pedido de excesso por parcela, com teto).
 **Contrato:** tags `Baixas` (`baixas.registrar`, `baixas.registrarMultipla`, `movimentacoes.estornar`) e `Movimentações` (`movimentacoes.listar`, `movimentacoes.criar`, `transferencias.criar`, `contas.extrato`, `contas.saldos`). Erros `aprovacao_pendente`, `baixa_acima_do_saldo`, `baixa_acima_do_aprovado`, `estorno_existente`.
 **Testes:** critérios de baixa e saldo; **duas baixas simultâneas na mesma parcela: uma passa, outra 409**; estorno duplo recusado; UPDATE/DELETE recusados pelo banco.
 
 **Como ficou (S6.1).** Só domínio puro em `src/domain/baixas/` (D69, D70), sem migration, rota nem composição. `baixa.ts` (`Baixa.registrar`: alocação, novo `valorBaixado` e situação); `tolerancia-de-baixa.ts` (`ToleranciaDeBaixa`: `conferir` devolve previsto, tolerância, limite, informado e excesso; `exigir` recusa; quem chama garante que o título é a pagar e tem `aprovado_em`, e manda só as baixas não estornadas); `estorno.ts` (`Estorno.de` e `Estorno.reabrir`; na transferência, quem lê o livro manda as duas pernas); `transferencia.ts` (`Transferencia.entre`; que as contas são da empresa é o service que confere); `movimentacao.ts` (`Movimentacao`, `SENTIDOS`, `TIPOS_DE_MOVIMENTACAO`, `sentidoInverso`) e `data-efetiva.ts` (`exigirDataEfetiva`). Reusa `RegraDeEncargos` e `situacaoApos` de `src/domain/titulos/`. Ordem das recusas: `docs/02` §8.
+
+**Como ficou (S6.2a).** Migration `20261223165123_livro_movimentacoes`: três tabelas, RLS, GRANT só de SELECT e INSERT e as funções de gatilho `movimentacoes_lancar`, `movimentacao_alocacoes_titulo`, `movimentacoes_par`, `movimentacao_fecha` e `contas_financeiras_saldo`; `categorias_em_uso` recriada para olhar o livro. No código, só `ContasRepository.atualizar` (deixou de gravar `saldo_atual`) e `TIPOS_DE_MOVIMENTACAO` (ganhou `rendimento`). Sem repository, service nem rota do livro ainda. O saldo é do banco: `SaldosRepository` só trava as contas por `id` e lê. Proteções: `docs/02` §5.11.
 
 ### P14 — Extratos e conciliação
 

@@ -153,8 +153,8 @@ export class ContasRepository {
   }
 
   /**
-   * Todos os campos, subindo a `versao`. O `saldo_atual` anda pelo delta do saldo inicial
-   * (`saldo_atual + (novo − antigo)`, D48 d) no mesmo comando: o que o livro já somou fica.
+   * Todos os campos, subindo a `versao`. O `saldo_atual` anda pela diferença do saldo inicial (D48 d), no
+   * gatilho `contas_financeiras_saldo`: só o banco o grava.
    * `false` se a versão mudou desde a leitura.
    */
   async atualizar(tx: Tx, alteracao: AlteracaoDaConta): Promise<boolean> {
@@ -165,7 +165,6 @@ export class ContasRepository {
          SET tipo = ${c.tipo}, nome = ${c.nome}::citext, banco_codigo = ${c.bancoCodigo},
              agencia = ${c.agencia}, conta = ${c.conta}, saldo_inicial = ${saldo}::numeric,
              data_saldo_inicial = ${c.dataSaldoInicial.paraTexto()}::date,
-             saldo_atual = saldo_atual + (${saldo}::numeric - saldo_inicial),
              versao = versao + 1, updated_at = now()
        WHERE id = ${alteracao.id}::uuid AND organizacao_id = ${alteracao.organizacaoId}::uuid
          AND versao = ${alteracao.versao}`;

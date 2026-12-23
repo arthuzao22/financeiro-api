@@ -1,4 +1,5 @@
 import type { Express } from 'express';
+import pg from 'pg';
 import request, { type Response } from 'supertest';
 import { z } from 'zod';
 import { banco, type SessaoWeb } from '../../auth/__tests__/cenario-de-auth.js';
@@ -102,12 +103,21 @@ export async function linhaDa(id: string): Promise<LinhaDaConta> {
   return linha;
 }
 
-/** Simula o livro (S6): soma `delta` ao `saldo_atual` sem mexer no saldo inicial. */
+/**
+ * Simula o livro (S6): soma `delta` ao `saldo_atual` sem movimentação. Pelo dono do schema: a aplicação não
+ * grava a coluna (S6.2).
+ */
 export async function moverSaldoAtual(id: string, delta: string): Promise<void> {
-  await banco.comSistema(
-    async (tx) => tx.$executeRaw`
-      UPDATE contas_financeiras SET saldo_atual = saldo_atual + ${delta}::numeric WHERE id = ${id}::uuid`,
-  );
+  const dono = new pg.Client({ connectionString: process.env.TEST_DATABASE_URL_MIGRACAO ?? '' });
+  await dono.connect();
+  try {
+    await dono.query(`update contas_financeiras set saldo_atual = saldo_atual + $2::numeric where id = $1`, [
+      id,
+      delta,
+    ]);
+  } finally {
+    await dono.end();
+  }
 }
 
 export interface LinhaDeAuditoria {

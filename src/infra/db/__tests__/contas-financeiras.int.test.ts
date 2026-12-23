@@ -244,7 +244,7 @@ describe('contas_financeiras: RLS e GRANTs (zflow_app)', () => {
       comoApp(comoA, async (c) => inserirConta({ organizacaoId: empresaB }, c)),
     ).rejects.toMatchObject(SEM_PERMISSAO);
     const alterados = await comoApp(comoA, async (c) =>
-      c.query(`update contas_financeiras set versao = versao + 1, saldo_atual = 1 where id = $1`, [deB]),
+      c.query(`update contas_financeiras set versao = versao + 1, nome = 'De A' where id = $1`, [deB]),
     );
     expect(alterados.rowCount).toBe(0);
     expect(await saldosDe(deB)).toEqual({ saldo_inicial: '0.00', saldo_atual: '0.00' });
@@ -332,6 +332,7 @@ describe('contas_financeiras: RLS e GRANTs (zflow_app)', () => {
     ['organizacao_id', 'organizacao_id = organizacao_id'],
     ['created_at', 'created_at = now()'],
     ['id', 'id = id'],
+    ['saldo_atual', 'saldo_atual = 1'],
   ])('sem GRANT de UPDATE em %s (42501), nem para o sistema', async (_coluna, atribuicao) => {
     const organizacaoId = await criarEmpresa();
     const conta = await inserirConta({ organizacaoId });
@@ -354,7 +355,7 @@ describe('contas_financeiras: RLS e GRANTs (zflow_app)', () => {
     ).rejects.toMatchObject(SEM_PERMISSAO);
   });
 
-  it('as colunas que mudam (nome, trio, saldos, ativo, versão) são alteráveis pela empresa', async () => {
+  it('as colunas que mudam (nome, trio, saldo inicial, ativo, versão) são alteráveis; o saldo atual acompanha', async () => {
     const organizacaoId = await criarEmpresa();
     const conta = await inserirConta({ organizacaoId, tipo: 'banco', ...TRIO, saldoInicial: '10.00' });
     const alterados = await comoApp({ organizacaoId }, async (c) =>
@@ -362,7 +363,6 @@ describe('contas_financeiras: RLS e GRANTs (zflow_app)', () => {
         `update contas_financeiras
             set nome = 'Renomeada', tipo = 'gateway', banco_codigo = null, agencia = null, conta = null,
                 saldo_inicial = -1500.00, data_saldo_inicial = date '2026-02-01',
-                saldo_atual = saldo_atual + (-1500.00 - saldo_inicial),
                 ativo = false, versao = versao + 1, updated_at = now()
           where id = $1`,
         [conta],
