@@ -455,13 +455,15 @@ Portão S4: aprovado em 21/12/2026. S4.1–S4.9 e S4.F1 prontas; verificação c
 
 **Portão S5:** central de aprovações no contrato. Reavaliar o aviso de faixa com máximo e nenhuma regra acima (não entrou na S5.3). ~~Decidir P-07, P-09 e P-10 até aqui.~~ P-07 e P-10 resolvidas pela D60 em 21/12/2026; a P-09, pela D69 em 23/12/2026 (vale na S6).
 
+Portão S5: aprovado em 23/12/2026. S5.1–S5.7 e S5.F1 prontas; verificação completa verde no `main` em `366f7d1` (4021 unidade, 4062 integração). Aceitos: os itens (c) a (f) da D68; regra com valor máximo e nenhuma acima fica sem aviso (orientação: deixar a última faixa sem máximo); cancelar o rejeitado e lançar de novo com a regra ou o módulo desligado nasce `aberto` (D67). Enviado ao GitHub até `2d9d837`; os commits seguintes aguardam autorização.
+
 ### S6 — Livro de movimentações, baixas e saldos
 
 > Sprint mais crítica do produto. Cada tarefa tem teste de concorrência quando mexe em saldo.
 
 - [ ] **S6.1 Domínio.** `Baixa` (distribui o valor pago entre principal, juros, multa e desconto; RN-13; tolerância D69), `Estorno`, `Transferencia`; regras de efeito no status da parcela.
   - Da D69: 0% de tolerância no principal; multa e juros por atraso até 2% ou R$ 50,00, o que for menor; acima disso, nova solicitação.
-  - **Confirmar com o usuário antes de implementar (D69):** (a) a base dos 2% (proposta: o principal que está sendo pago); (b) se o limite soma as baixas parciais (proposta: sim); (c) se vale só para título que passou por aprovação; (d) o efeito prático: multa de 2% mais juros de 1% ao mês já passa do limite em qualquer atraso.
+  - Confirmado na abertura da S6 (D69 d a g): 2% do principal pago; soma as baixas não estornadas da parcela; só título a pagar que passou por aprovação; o encargo previsto na regra do título aprovado passa, e o limite vale para o que exceder.
   - Testes: unidade — baixa parcial, baixa com encargos, excesso, desconto maior que o permitido.
 - [ ] **S6.2 Migration 08 `livro_movimentacoes`.** Ver a tabela. Triggers sem UPDATE/DELETE; `estorno_de_id` único; `chave_idempotencia` única por empresa.
   - Da auditoria da S4: gatilho que recusa `valor_baixado > 0` com o título fora de `aberto` (cuidar da ordem: primeiro a baixa, depois `liquidar`); constraint adiável "soma das parcelas e do rateio = total do título", antes dos novos escritores (S6, S8 e S9).
@@ -650,7 +652,7 @@ Uma tarefa só é marcada quando:
 | Formatos de OFX/CSV dos bancos variam | Importação falha em produção | Testes com arquivos reais de cada banco usado | S7 |
 | Regras de aprovação ambíguas (P-07 e P-10 resolvidas pela D60; P-09, pela D69) | Retrabalho na S5/S6 | P-07 e P-10 decididas no portão S4; detalhes da D69 na S6.1 | S6 |
 | Fracionar a compra em títulos menores para escapar da alçada | Pagamento sem aprovação | Sem regra hoje (D61); risco aceito, tudo auditado | A definir |
-| Regra com valor máximo e nenhuma regra acima | Valor maior nasce sem aprovação | Sem trava hoje (D61). O aviso ao salvar a regra, sugerido no parecer, **não entrou na S5.3**; reavaliar no portão | Portão S5 |
+| Regra com valor máximo e nenhuma regra acima | Valor maior nasce sem aprovação | Sem trava hoje (D61). O aviso ao salvar a regra, sugerido no parecer, **não entrou na S5.3**; aceito no portão S5 em 23/12/2026: deixar a última faixa sem máximo | Aceito |
 | Livro de movimentações com bug de saldo | Perda de confiança no produto | Testes de concorrência, triggers de imutabilidade, job de conferência diária | S6 |
 | Escopo crescer durante as sprints | MVP empurrado | Ideia nova vai para "Depois do MVP"; só entra o que bloqueia | Sempre |
 | Desenvolvedor único | Parada total | Tarefas pequenas, `main` sempre verde, documentação em dia | Sempre |
