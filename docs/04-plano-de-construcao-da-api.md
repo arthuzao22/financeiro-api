@@ -653,11 +653,11 @@ Ao fechar uma parte com rotas: `contrato/openapi.json` regenerado e commitado + 
 | Domínio | `Baixa` (distribui o valor entre principal, juros, multa e desconto; RN-13), `ToleranciaDeBaixa` (D69), `Estorno`, `Transferencia` (par que soma zero) |
 | `baixas` (S6.4; orquestra, e nenhum módulo depende dele) | `BaixasController`; `RegistroDeBaixaService` (a transação da baixa), `ConferenciaDaBaixa` (a mesma para baixar e para pedir), `PedidoDeExcessoService` (S6.4e); `services/recusas-do-livro.ts`; validators `RegistrarBaixa`, `BaixaMultipla` (S6.6), `Estornar` (S6.7); `EstornosService` (S6.7); regra `MovimentacaoNaoConciliada`; composição em `src/composicao/baixas.ts`. Usa `titulos`, `movimentacoes`, `contas-financeiras`, `plano-de-contas`, `aprovacoes` e `organizacoes` |
 | Peças da baixa em outros lugares (S6.4a) | `movimentacoes`: `MovimentacoesRepository` (só INSERT; `inserir`, `buscarPorChave`), `AlocacoesRepository`, `ClassificacoesRepository`, `FechamentoDaBaixaRepository`; `titulos`: `titulo-para-baixa.repository.ts` (trava título e parcelas); `plano-de-contas`: `CategoriasPorFuncaoService` e o repository dele; `src/domain/baixas/funcoes-dos-encargos.ts`; `src/shared/http/chave-de-idempotencia.ts`; `src/infra/idempotencia/chave-derivada.ts` |
-| `aprovacoes` (S6.4c a S6.4e) | Guard `AprovadorNaoESolicitante`; `SolicitacoesService` ganha `abrirExcesso` e `encerrarExcessos`; `ToleranciaDeBaixa` passa a receber o teto |
+| `aprovacoes` (S6.4c2 a S6.4e) | Guard `AprovadorNaoESolicitante`; `SolicitacoesService` ganha `abrirExcesso` e `encerrarExcessos`; `ToleranciaDeBaixa` passa a receber o teto |
 | `movimentacoes` | `MovimentacoesController`, `TransferenciasController`, `ContasExtratoController`; `MovimentacoesService` (tarifa, rendimento, ajuste com justificativa), `TransferenciasService`, `SaldosService`; `SaldosRepository` (lock das contas em ordem fixa, `saldo_atual`); `MovimentacaoMapper` |
 | Job | `ConferirSaldosJob` (diário: `saldo_atual` × livro) |
 
-**Banco — seis migrations:** 08 `livro_movimentacoes` (S6.2a, pronta: livro só de INSERT e saldo por gatilho); 08b `titulos_sob_baixa` (S6.2b, pronta: coerência entre título, parcela e livro); 08c `titulos_pagos_no_livro` (S6.2b, pronta: "título com baixa" olha também o livro); 08d `aprovacoes_excesso_na_baixa` (S6.4c: pedido de excesso por parcela, com teto e quem pediu); 08e (S6.4f: comprovante ligado à movimentação); 08f (S6.4g: versão dos dados de pagamento).
+**Banco — seis migrations:** 08 `livro_movimentacoes` (S6.2a, pronta: livro só de INSERT e saldo por gatilho); 08b `titulos_sob_baixa` (S6.2b, pronta: coerência entre título, parcela e livro); 08c `titulos_pagos_no_livro` (S6.2b, pronta: "título com baixa" olha também o livro); 08d `aprovacoes_excesso_na_baixa` (S6.4c2: pedido de excesso por parcela, com teto e quem pediu); 08e (S6.4f: comprovante ligado à movimentação); 08f (S6.4g: versão dos dados de pagamento).
 **Contrato:** tags `Baixas` (`baixas.registrar`, `baixas.pedirExcesso`, `baixas.registrarMultipla`, `movimentacoes.estornar`) e `Movimentações` (`movimentacoes.listar`, `movimentacoes.criar`, `transferencias.criar`, `contas.extrato`, `contas.saldos`). Erros `aprovacao_pendente`, `baixa_acima_do_saldo`, `baixa_acima_do_aprovado`, `parcela_liquidada`, `estorno_existente`.
 **Testes:** critérios de baixa e saldo; **duas baixas simultâneas na mesma parcela: uma passa, outra 409**; estorno duplo recusado; UPDATE/DELETE recusados pelo banco.
 
@@ -673,7 +673,7 @@ Ao fechar uma parte com rotas: `contrato/openapi.json` regenerado e commitado + 
 
 | Onde | Peça |
 | --- | --- |
-| `src/modules/movimentacoes/repositories/` | `MovimentacoesRepository` (`inserir`, `buscarPorChave`), `AlocacoesRepository` (`inserir`, `naoEstornadasDaParcela`), `ClassificacoesRepository` (`inserirLote`), `FechamentoDaBaixaRepository` (`conferir`) |
+| `src/modules/movimentacoes/repositories/` | `MovimentacoesRepository` (`inserir`, `buscarPorChave`), `AlocacoesRepository` (`inserir`, `naoEstornadasDaParcela`; na S6.4c1 virou `naoEstornadasPorParcela`), `ClassificacoesRepository` (`inserirLote`), `FechamentoDaBaixaRepository` (`conferir`) |
 | `src/modules/titulos/repositories/titulo-para-baixa.repository.ts` | `TituloParaBaixaRepository`: `travarTitulo` (`FOR NO KEY UPDATE`) e `travarParcelas` (`FOR UPDATE`, sem as canceladas, com as liquidadas) |
 | `src/modules/plano-de-contas/` | `CategoriasPorFuncaoService.travar` e `CategoriasPorFuncaoRepository` |
 | `src/modules/baixas/services/recusas-do-livro.ts` | `traduzindoRecusasDoLivro` |
@@ -687,8 +687,8 @@ Regras de uso: `docs/02` §7.
 
 | Onde | Peça |
 | --- | --- |
-| `src/modules/baixas/` | `baixas.routes.ts`, `BaixasController`, `BaixaMapper`, `RegistrarBaixaValidator`, `openapi/`; em `services/`: `RegistroDeBaixaService` (a transação; confere o limite da D69), `ConferenciaDaBaixa` (tudo que não depende do limite, separada dele para o pedido de excesso, S6.4e), `baixaRepetida`, `retratoDaBaixa`, `PedidoDeBaixa` |
-| `src/modules/movimentacoes/services/livro-da-baixa.service.ts` | `LivroDaBaixaService`: `buscarPorChave`, `baixasDaParcela`, `lancar`, `conferirFechamento` |
+| `src/modules/baixas/` | `baixas.routes.ts`, `BaixasController`, `BaixaMapper`, `RegistrarBaixaValidator`, `openapi/`; em `services/`: `RegistroDeBaixaService` (a transação; recusa o limite preparado pelo `LimiteDaBaixaService`), `ConferenciaDaBaixa` (tudo que não depende do limite, separada dele para o pedido de excesso, S6.4e), `baixaRepetida`, `retratoDaBaixa`, `PedidoDeBaixa` |
+| `src/modules/movimentacoes/services/livro-da-baixa.service.ts` | `LivroDaBaixaService`: `buscarPorChave`, `baixasPorParcela`, `lancar`, `conferirFechamento` |
 | `src/modules/titulos/services/titulo-sob-baixa.service.ts` | `TituloSobBaixaService`: `travar`, `travarParcelas`, `aplicar`, `reler` |
 | `src/modules/contas-financeiras/services/contas-para-lancamento.service.ts` | `ContasParaLancamentoService.travar` |
 | `src/modules/equipe/` | `VinculosDaEmpresaService.exigirDoProprio` e `VinculosDaEmpresaRepository.empresaAtiva` |
@@ -696,6 +696,18 @@ Regras de uso: `docs/02` §7.
 | `src/composicao/` | `baixas.ts` (`montarBaixas`, `montarRegistroDeBaixa`) e `movimentacoes.ts` (`montarLivroDaBaixa`) |
 
 Regras de uso: `docs/02` §7 e §17.
+
+**Como ficou (S6.4c1).** Recusa de multa e juros que exigem aprovação (D75), sem migration nem rota nova.
+
+| Onde | Peça |
+| --- | --- |
+| `src/modules/baixas/services/limite-da-baixa.service.ts` | `LimiteDaBaixaService.preparar`: devolve o limite que vale e as baixas não estornadas da parcela; só trava e lê |
+| `src/domain/baixas/` | `LimiteDeEncargos` (porta, com `SEM_LIMITE`; `limite-de-encargos.ts`), `LimiteSemAprovacao`, `baixa-da-parcela.ts` (`BaixaDaParcela`, `encargosDas`); `ToleranciaDeBaixa` implementa a porta |
+| `src/domain/aprovacoes/` | `FaixasDeAprovacao` (`proxima` e `naFaixa`); `criterios-da-regra.ts` exporta `CRITERIOS_SEM_VALOR` e `CRITERIO_DE_VALOR` |
+| `src/modules/aprovacoes/services/alcada.service.ts` | `AlcadaService.faixasPara`, com as travas de `regraPara` |
+| `src/modules/movimentacoes/` | `LivroDaBaixaService.baixasPorParcela` (no lugar de `baixasDaParcela`) e `AlocacoesRepository.naoEstornadasPorParcela` |
+| `src/modules/titulos/` | `TituloSobBaixaService.rateioDo` e `TituloParaBaixaRepository.destinosDoRateio` |
+| `src/composicao/` | `montarRegistroDeBaixa` usa `montarAlcada` |
 
 ### P14 — Extratos e conciliação
 

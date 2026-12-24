@@ -5,7 +5,7 @@ import { dono, encerrarPools, inserirConta } from '../../../infra/db/__tests__/c
 import { cancelarTitulo } from '../../../infra/db/__tests__/cenario-de-titulos.js';
 import { estornoDe, lancarUm, saldoDe } from '../../../infra/db/__tests__/cenario-do-livro.js';
 import { Prisma } from '../../../infra/db/generated/client.js';
-import type { BaixaDaParcela } from '../../../domain/baixas/tolerancia-de-baixa.js';
+import type { BaixaDaParcela } from '../../../domain/baixas/baixa-da-parcela.js';
 import { criarLogger } from '../../../infra/logger.js';
 import { mensagemDaChecagem } from '../../../infra/sqlstate/violacao-de-checagem.js';
 import { banco, encerrarTudo } from '../../auth/__tests__/cenario-de-auth.js';
@@ -149,11 +149,16 @@ describe('AlocacoesRepository e MovimentacoesRepository', () => {
     data.paraTexto(),
   ];
 
-  it('as baixas da parcela, sem as estornadas, por data e só da empresa da sessão', async () => {
+  it('as baixas de cada parcela, sem as estornadas, por data e só da empresa da sessão', async () => {
     const [cena, outra] = [await cenaDaBaixa(), await cenaDaBaixa()];
     const ler = async (ator: CenaDaBaixa): Promise<string[][]> => {
-      const lidas = await banco.comTenant(ator, async (tx) => alocacoes.naoEstornadasDaParcela(tx, cena));
-      return lidas.map(emTexto);
+      const { organizacaoId, parcelaId } = cena;
+      const parcelas = { organizacaoId, parcelaIds: [parcelaId, outra.parcelaId] };
+      const lidas = await banco.comTenant(ator, async (tx) =>
+        alocacoes.naoEstornadasPorParcela(tx, parcelas),
+      );
+      expect(lidas.get(outra.parcelaId)).toEqual([]);
+      return (lidas.get(parcelaId) ?? []).map(emTexto);
     };
     await baixar(cena, { data: '2027-03-11', pago: 11_000n, multa: 700n, juros: 300n }, logger);
     await baixar(cena, { data: '2027-03-05', pago: 5_000n }, logger);

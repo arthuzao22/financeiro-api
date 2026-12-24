@@ -9,6 +9,7 @@ import { ErroConflito, ErroNaoEncontrado } from '../../../shared/errors/index.js
 import type { OrigemRequisicao } from '../../../shared/http/origem.js';
 import type { TituloDto, TituloMapper } from '../mappers/titulo.mapper.js';
 import type {
+  DestinoDoRateio,
   ParcelaParaBaixa,
   TituloParaBaixa,
   TituloParaBaixaRepository,
@@ -54,6 +55,11 @@ export class TituloSobBaixaService {
   /** As não canceladas, `FOR UPDATE` por id. Trave o título antes. */
   async travarParcelas(tx: Tx, chave: ChaveDoTitulo): Promise<ParcelaParaBaixa[]> {
     return this.deps.paraBaixa.travarParcelas(tx, chave);
+  }
+
+  /** Categoria e centro de cada linha do rateio, para a alçada (D75). Trave o título antes. */
+  async rateioDo(tx: Tx, chave: ChaveDoTitulo): Promise<DestinoDoRateio[]> {
+    return this.deps.paraBaixa.destinosDoRateio(tx, chave);
   }
 
   /** Parcela e depois título, porque `valor_baixado` só sobe com ele aberto. A versão do título sobe uma vez. */

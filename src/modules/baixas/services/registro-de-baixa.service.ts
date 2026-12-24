@@ -1,4 +1,3 @@
-import { ToleranciaDeBaixa } from '../../../domain/baixas/tolerancia-de-baixa.js';
 import { DataDeNegocio } from '../../../domain/valores/data-de-negocio.js';
 import type { Auditor } from '../../../infra/auditoria/auditor.js';
 import type { Banco, Tx } from '../../../infra/db/banco.js';
@@ -14,6 +13,7 @@ import type { TituloSobBaixaService } from '../../titulos/services/titulo-sob-ba
 import type { BaixaMapper, BaixaRegistradaDto } from '../mappers/baixa.mapper.js';
 import { baixaRepetida } from './baixa-repetida.js';
 import type { BaixaAConferir, BaixaConferida, ConferenciaDaBaixa } from './conferencia-da-baixa.js';
+import type { LimiteDaBaixaService } from './limite-da-baixa.service.js';
 import type { PedidoDeBaixa } from './pedido-de-baixa.js';
 import { traduzindoRecusasDoLivro } from './recusas-do-livro.js';
 import { retratoDaBaixa } from './retrato-da-baixa.js';
@@ -26,11 +26,9 @@ export interface LeitorDoFuso {
 export interface DependenciasDoRegistroDeBaixa {
   readonly banco: Pick<Banco, 'comTenant'>;
   readonly titulos: Pick<TituloSobBaixaService, 'travar' | 'aplicar' | 'reler'>;
-  readonly livro: Pick<
-    LivroDaBaixaService,
-    'buscarPorChave' | 'baixasDaParcela' | 'lancar' | 'conferirFechamento'
-  >;
+  readonly livro: Pick<LivroDaBaixaService, 'buscarPorChave' | 'lancar' | 'conferirFechamento'>;
   readonly conferencia: Pick<ConferenciaDaBaixa, 'conferir'>;
+  readonly limite: Pick<LimiteDaBaixaService, 'preparar'>;
   readonly vinculos: Pick<VinculosDaEmpresaService, 'exigirDoProprio'>;
   readonly fuso: LeitorDoFuso;
   readonly auditor: Pick<Auditor, 'registrar'>;
@@ -55,9 +53,10 @@ export function chaveDoLivro({ ator, chave }: Pick<PedidoDeBaixa, 'ator' | 'chav
 }
 
 /**
- * Pagar uma parcela dentro do limite aprovado (`POST /titulos/:id/baixas`, S6.4b; RN-01, RN-04, RN-09, RN-13,
- * RN-18, D69, D70). Uma transação `comTenant`: título travado (404) → chave do livro, antes da versão →
- * `ConferenciaDaBaixa` → o próprio vínculo, a última trava (403) → limite da D69 → livro → parcela → título → auditoria → conferências antecipadas.
+ * Pagar uma parcela dentro do limite de multa e juros (`POST /titulos/:id/baixas`, S6.4b; RN-01, RN-04, RN-09,
+ * RN-13, RN-18, D69, D70, D75). Uma transação `comTenant`: título travado (404) → chave do livro, antes da
+ * versão → `ConferenciaDaBaixa` → `LimiteDaBaixaService`, que só trava e lê → o próprio vínculo, a última trava
+ * (403) → recusa do limite → livro → parcela → título → auditoria → conferências antecipadas.
  */
 export class RegistroDeBaixaService {
   constructor(private readonly deps: DependenciasDoRegistroDeBaixa) {}
@@ -99,9 +98,10 @@ export class RegistroDeBaixaService {
 
   private async baixar(tx: Tx, aConferir: BaixaAConferir): Promise<BaixaRegistradaDto> {
     const conferida = await this.deps.conferencia.conferir(tx, aConferir);
+    const { limite, anteriores } = await this.deps.limite.preparar(tx, conferida);
     await this.deps.vinculos.exigirDoProprio(tx, aConferir.pedido.ator, PERMISSOES);
-    await this.exigirDentroDoLimite(tx, conferida);
     const { pedido, hoje, titulo, parcela, baixa } = conferida;
+    limite.exigir(anteriores, { ...baixa.alocacao, data: baixa.data });
     const { ator, origem, entrada } = pedido;
     const id = await this.lancar(tx, conferida);
     await this.deps.titulos.aplicar(tx, { ...conferida, ator, origem });
@@ -114,18 +114,6 @@ export class RegistroDeBaixaService {
       { id, parcelaId: parcela.id, contaId, dataEfetiva, valorPago, alocacao },
       relido,
     );
-  }
-
-  /** D69 (f): só vale para o título que passou por aprovação. */
-  private async exigirDentroDoLimite(
-    tx: Tx,
-    { pedido, titulo, parcela, baixa }: BaixaConferida,
-  ): Promise<void> {
-    if (titulo.aprovadoEm === null) return;
-    const { organizacaoId } = pedido.ator;
-    const anteriores = await this.deps.livro.baixasDaParcela(tx, { organizacaoId, parcelaId: parcela.id });
-    const { principal, multa, juros } = baixa.alocacao;
-    ToleranciaDeBaixa.da(parcela).exigir(anteriores, { principal, multa, juros, data: baixa.data });
   }
 
   private async lancar(tx: Tx, conferida: BaixaConferida): Promise<string> {

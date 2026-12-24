@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { Alocacao } from '../../../domain/baixas/baixa.js';
-import type { BaixaDaParcela } from '../../../domain/baixas/tolerancia-de-baixa.js';
+import type { BaixaDaParcela } from '../../../domain/baixas/baixa-da-parcela.js';
 import { DataDeNegocio } from '../../../domain/valores/data-de-negocio.js';
 import { Dinheiro } from '../../../domain/valores/dinheiro.js';
 import type { Tx } from '../../../infra/db/banco.js';
@@ -18,9 +18,30 @@ export interface ParcelaNoLivro {
   readonly parcelaId: string;
 }
 
+export interface ParcelasNoLivro {
+  readonly organizacaoId: string;
+  readonly parcelaIds: readonly string[];
+}
+
+/** Id da parcela → as baixas dela. */
+export type BaixasPorParcela = ReadonlyMap<string, readonly BaixaDaParcela[]>;
+
 const LinhasDaBaixa = z.array(
-  z.object({ principal: z.string(), multa: z.string(), juros: z.string(), data: z.string() }),
+  z.object({
+    parcela_id: z.uuid(),
+    principal: z.string(),
+    multa: z.string(),
+    juros: z.string(),
+    data: z.string(),
+  }),
 );
+
+const baixaDe = (linha: z.infer<typeof LinhasDaBaixa>[number]): BaixaDaParcela => ({
+  principal: Dinheiro.deTexto(linha.principal),
+  multa: Dinheiro.deTexto(linha.multa),
+  juros: Dinheiro.deTexto(linha.juros),
+  data: DataDeNegocio.deTexto(linha.data),
+});
 
 /** Quanto de cada movimentação pagou cada parcela (`movimentacao_alocacoes`, RN-13). Só insere e lê. */
 export class AlocacoesRepository {
@@ -35,24 +56,22 @@ export class AlocacoesRepository {
   }
 
   /**
-   * As baixas da parcela sem estorno, por data: a base da tolerância (D69, D72 i). Leia com o título e a
-   * parcela já travados.
+   * As baixas sem estorno de cada parcela, por data: a base do limite de encargos (D69, D72 i, D75 a). Leia com
+   * o título e as parcelas já travados. Toda parcela pedida vem, mesmo sem baixa.
    */
-  async naoEstornadasDaParcela(tx: Tx, parcela: ParcelaNoLivro): Promise<BaixaDaParcela[]> {
+  async naoEstornadasPorParcela(tx: Tx, parcelas: ParcelasNoLivro): Promise<BaixasPorParcela> {
     const linhas = await tx.$queryRaw<unknown[]>`
-      SELECT a.principal::text AS principal, a.multa::text AS multa, a.juros::text AS juros,
+      SELECT a.parcela_id, a.principal::text AS principal, a.multa::text AS multa, a.juros::text AS juros,
              m.data_efetiva::text AS data
         FROM movimentacao_alocacoes a
         JOIN movimentacoes m ON m.organizacao_id = a.organizacao_id AND m.id = a.movimentacao_id
-       WHERE a.organizacao_id = ${parcela.organizacaoId}::uuid AND a.parcela_id = ${parcela.parcelaId}::uuid
+       WHERE a.organizacao_id = ${parcelas.organizacaoId}::uuid
+         AND a.parcela_id = ANY(${[...parcelas.parcelaIds]}::uuid[])
          AND NOT EXISTS (SELECT 1 FROM movimentacoes e
                           WHERE e.organizacao_id = m.organizacao_id AND e.estorno_de_id = m.id)
        ORDER BY m.data_efetiva, m.id`;
-    return LinhasDaBaixa.parse(linhas).map((linha) => ({
-      principal: Dinheiro.deTexto(linha.principal),
-      multa: Dinheiro.deTexto(linha.multa),
-      juros: Dinheiro.deTexto(linha.juros),
-      data: DataDeNegocio.deTexto(linha.data),
-    }));
+    const porParcela = new Map<string, BaixaDaParcela[]>(parcelas.parcelaIds.map((id) => [id, []]));
+    for (const linha of LinhasDaBaixa.parse(linhas)) porParcela.get(linha.parcela_id)?.push(baixaDe(linha));
+    return porParcela;
   }
 }

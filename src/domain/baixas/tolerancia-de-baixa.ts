@@ -1,21 +1,14 @@
 import { ErroRegra } from '../../shared/errors/index.js';
 import type { ParcelaDosEncargos, RegraDeEncargos } from '../titulos/regra-de-encargos.js';
-import type { DataDeNegocio } from '../valores/data-de-negocio.js';
 import { Dinheiro } from '../valores/dinheiro.js';
 import { Percentual } from '../valores/percentual.js';
+import { encargosDas, type BaixaDaParcela } from './baixa-da-parcela.js';
+import type { LimiteDeEncargos } from './limite-de-encargos.js';
 
 /** D69 (b): 2% do principal pago ou R$ 50,00, o que for menor. */
 const PERCENTUAL_TOLERADO = Percentual.deTexto('2');
 const TETO_EM_CENTAVOS = 5000n;
 const TETO = Dinheiro.deCentavos(TETO_EM_CENTAVOS);
-
-/** Uma baixa não estornada da parcela. */
-export interface BaixaDaParcela {
-  readonly principal: Dinheiro;
-  readonly multa: Dinheiro;
-  readonly juros: Dinheiro;
-  readonly data: DataDeNegocio;
-}
 
 /** Multa e juros, somados em todas as baixas da parcela. */
 export interface ConferenciaDaTolerancia {
@@ -29,15 +22,14 @@ export interface ConferenciaDaTolerancia {
   readonly excesso: Dinheiro;
 }
 
-const encargosDe = (baixa: BaixaDaParcela): Dinheiro => baixa.multa.somar(baixa.juros);
 const somar = (valores: readonly Dinheiro[]): Dinheiro =>
   valores.reduce((total, valor) => total.somar(valor), Dinheiro.zero());
 
 /**
- * Até quanto de multa e juros se paga sem nova aprovação (D69). Só para título a pagar com
- * `aprovado_em`: quem chama decide. O desconto não compensa encargo.
+ * Até quanto de multa e juros se paga sem nova aprovação (D69). Para título a pagar com `aprovado_em` e,
+ * dentro de `LimiteSemAprovacao`, para o que já estava na faixa sem aprovação (D75 c): quem chama decide.
  */
-export class ToleranciaDeBaixa {
+export class ToleranciaDeBaixa implements LimiteDeEncargos {
   constructor(
     private readonly regra: RegraDeEncargos,
     private readonly parcela: ParcelaDosEncargos,
@@ -57,8 +49,9 @@ export class ToleranciaDeBaixa {
     const previsto = somar(baixas.map((baixa) => this.previstoDe(baixa)));
     const tolerancia = ToleranciaDeBaixa.sobre(somar(baixas.map((baixa) => baixa.principal)));
     const limite = previsto.somar(tolerancia);
-    const informado = somar(baixas.map(encargosDe));
-    const dentro = informado.menorOuIgual(limite) || encargosDe(atual).menorOuIgual(this.previstoDe(atual));
+    const informado = encargosDas(baixas);
+    const dentro =
+      informado.menorOuIgual(limite) || encargosDas([atual]).menorOuIgual(this.previstoDe(atual));
     const excesso = dentro ? Dinheiro.zero() : informado.subtrair(limite);
     return { previsto, tolerancia, limite, informado, excesso };
   }

@@ -1,9 +1,13 @@
 import type { Alocacao, Baixa } from '../../../domain/baixas/baixa.js';
-import type { BaixaDaParcela } from '../../../domain/baixas/tolerancia-de-baixa.js';
 import type { TipoDoTitulo } from '../../../domain/titulos/titulo.maquina.js';
 import type { Tx } from '../../../infra/db/banco.js';
 import { novoUuidV7 } from '../../../infra/ids/uuid-v7.js';
-import type { AlocacoesRepository, ParcelaNoLivro } from '../repositories/alocacoes.repository.js';
+import type {
+  AlocacoesRepository,
+  BaixasPorParcela,
+  ParcelaNoLivro,
+  ParcelasNoLivro,
+} from '../repositories/alocacoes.repository.js';
 import type {
   ClassificacaoDoEncargo,
   ClassificacoesRepository,
@@ -49,9 +53,9 @@ export class LivroDaBaixaService {
     return this.deps.movimentacoes.buscarPorChave(tx, chave);
   }
 
-  /** As baixas não estornadas da parcela, a base da tolerância (D69 e). */
-  async baixasDaParcela(tx: Tx, parcela: ParcelaNoLivro): Promise<BaixaDaParcela[]> {
-    return this.deps.alocacoes.naoEstornadasDaParcela(tx, parcela);
+  /** As baixas não estornadas de cada parcela, a base do limite de encargos (D69 e, D75 a). */
+  async baixasPorParcela(tx: Tx, parcelas: ParcelasNoLivro): Promise<BaixasPorParcela> {
+    return this.deps.alocacoes.naoEstornadasPorParcela(tx, parcelas);
   }
 
   /** Movimentação (o gatilho soma no saldo da conta) → alocação → classificações. Devolve o id no livro. */

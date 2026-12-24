@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { CRITERIOS_DA_REGRA } from '../../../domain/aprovacoes/criterios-da-regra.js';
+import {
+  CRITERIO_DE_VALOR,
+  CRITERIOS_DA_REGRA,
+  CRITERIOS_SEM_VALOR,
+} from '../../../domain/aprovacoes/criterios-da-regra.js';
+import { FaixasDeAprovacao, SEM_FAIXAS } from '../../../domain/aprovacoes/faixas-de-aprovacao.js';
 import { GUARDS_DA_DECISAO } from '../../../domain/aprovacoes/guards-da-decisao.js';
 import { MotorDeAprovacao } from '../../../domain/aprovacoes/motor-de-aprovacao.js';
 import { OrdemPorExigencia } from '../../../domain/aprovacoes/ordem-por-exigencia.js';
@@ -11,6 +16,7 @@ import {
   AlcadaService,
   type ConsultaDaAlcada,
   type SituacaoNaAlcada,
+  type TituloDaEmpresa,
   type TituloNaAlcada,
 } from '../services/alcada.service.js';
 import { txInerte } from '../../../infra/db/__tests__/tx-inerte.js';
@@ -74,6 +80,7 @@ function montar({ regras = [regra()], modulos = ['aprovacoes'] }: Cenario = {}):
       new SelecaoDeRegra(CRITERIOS_DA_REGRA, new OrdemPorExigencia()),
       GUARDS_DA_DECISAO,
     ),
+    faixas: new FaixasDeAprovacao(CRITERIOS_SEM_VALOR, CRITERIO_DE_VALOR),
   });
   const consultar = async (
     titulo: Partial<TituloNaAlcada> = {},
@@ -168,5 +175,45 @@ describe('AlcadaService.regraPara (RN-09)', () => {
     const titulo: TituloNaAlcada = { tipo: 'pagar', valorTotal: Dinheiro.deTexto('9000.00'), rateio: [] };
     const consulta = { organizacaoId: 'empresa', titulo, emAprovacao: false };
     expect((await service.regraPara(txInerte(), consulta)).regra).toBe(doisNiveis);
+  });
+});
+
+describe('AlcadaService.faixasPara (D75)', () => {
+  const consulta = (titulo: Partial<TituloNaAlcada> = {}): TituloDaEmpresa => ({
+    organizacaoId: 'empresa',
+    titulo: {
+      tipo: 'pagar',
+      valorTotal: Dinheiro.deTexto('100.00'),
+      rateio: [{ categoriaId: 'ads', centroDeCustoId: null }],
+      ...titulo,
+    },
+  });
+
+  it('as mesmas travas de regraPara, na mesma ordem, e a próxima faixa', async () => {
+    const { service, chamadas } = montar({ regras: [regra({ categoriaIds: ['marketing'] })] });
+    const faixas = await service.faixasPara(txInerte(), consulta());
+    expect(faixas).toEqual({ proxima: Dinheiro.deTexto('5000.00'), naFaixa: false });
+    expect(chamadas).toEqual(['trava', 'modulos', 'regras', 'categorias', 'centros']);
+  });
+
+  it('título já na faixa', async () => {
+    const naFaixa = consulta({ valorTotal: Dinheiro.deTexto('5000.00') });
+    const faixas = await montar().service.faixasPara(txInerte(), naFaixa);
+    expect(faixas).toEqual({ proxima: null, naFaixa: true });
+  });
+
+  it.each<[string, Cenario, readonly string[]]>([
+    ['módulo não contratado: não lê as regras', { modulos: [] }, ['trava', 'modulos']],
+    ['sem regra ativa: não lê as árvores', { regras: [] }, ['trava', 'modulos', 'regras']],
+  ])('%s', async (_caso, cenario, esperadas) => {
+    const { service, chamadas } = montar(cenario);
+    expect(await service.faixasPara(txInerte(), consulta())).toBe(SEM_FAIXAS);
+    expect(chamadas).toEqual(esperadas);
+  });
+
+  it('título a receber: nenhuma consulta nem trava', async () => {
+    const { service, chamadas } = montar();
+    expect(await service.faixasPara(txInerte(), consulta({ tipo: 'receber' }))).toBe(SEM_FAIXAS);
+    expect(chamadas).toEqual([]);
   });
 });

@@ -1,4 +1,9 @@
-import { CRITERIOS_DA_REGRA } from '../domain/aprovacoes/criterios-da-regra.js';
+import {
+  CRITERIO_DE_VALOR,
+  CRITERIOS_DA_REGRA,
+  CRITERIOS_SEM_VALOR,
+} from '../domain/aprovacoes/criterios-da-regra.js';
+import { FaixasDeAprovacao } from '../domain/aprovacoes/faixas-de-aprovacao.js';
 import { GUARDS_DA_DECISAO } from '../domain/aprovacoes/guards-da-decisao.js';
 import { MotorDeAprovacao } from '../domain/aprovacoes/motor-de-aprovacao.js';
 import { OrdemPorExigencia } from '../domain/aprovacoes/ordem-por-exigencia.js';
@@ -67,7 +72,7 @@ export function montarSolicitacoes(executor: ExecutorDeTransicao): SolicitacoesS
   });
 }
 
-/** A alçada, para o módulo de títulos (S5.4): qual regra o título precisa cumprir. */
+/** A alçada: a regra que o título precisa cumprir (títulos, S5.4) e as faixas dele (baixas, D75). */
 export function montarAlcada(base: Pick<Base, 'banco'>): AlcadaService {
   return new AlcadaService({
     trava: new TravaDoModuloRepository(),
@@ -75,6 +80,7 @@ export function montarAlcada(base: Pick<Base, 'banco'>): AlcadaService {
     regras: new RegrasDeAprovacaoRepository(),
     ancestrais: new AncestraisDosDestinosRepository(),
     motor: montarMotor(),
+    faixas: new FaixasDeAprovacao(CRITERIOS_SEM_VALOR, CRITERIO_DE_VALOR),
   });
 }
 

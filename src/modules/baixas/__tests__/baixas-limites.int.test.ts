@@ -85,7 +85,7 @@ describe('D69: multa e juros até o limite aprovado', () => {
     expect(await recusada(cena, { titulo: await novoTitulo(cena), corpo })).toEqual(recusaDe(2000n, 3000n));
   });
 
-  it('D69 f: o título que nasceu aberto não tem limite', async () => {
+  it('D75: na empresa sem regra de aprovação, o título que nasceu aberto não tem limite', async () => {
     const cena = await cenaDePagamento();
     const titulo = await novoTitulo(cena, { aprovado: false });
     const { titulo: depois } = await pagarOk(cena, titulo, corpoDe('2026-12-01', 100_000n, 50_000n));

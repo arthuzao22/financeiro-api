@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { SEM_FAIXAS, type FaixasDoTitulo } from '../../../domain/aprovacoes/faixas-de-aprovacao.js';
 import { Ator } from '../../../domain/permissoes/ator.js';
 import { ModulosAtivos } from '../../../domain/permissoes/modulos-ativos.js';
 import { parcelaAceitaBaixa } from '../../../domain/titulos/acoes-da-parcela.js';
@@ -22,6 +23,7 @@ import type { ParcelaParaBaixa, TituloParaBaixa } from '../../titulos/services/t
 import { BaixaMapper, type BaixaRegistradaDto } from '../mappers/baixa.mapper.js';
 import { ROTAS_BAIXAS } from '../openapi/baixas.openapi.js';
 import { ConferenciaDaBaixa } from '../services/conferencia-da-baixa.js';
+import { LimiteDaBaixaService } from '../services/limite-da-baixa.service.js';
 import { chaveDoLivro, RegistroDeBaixaService } from '../services/registro-de-baixa.service.js';
 import type { EntradaRegistrarBaixa } from '../validators/registrar-baixa.validator.js';
 
@@ -85,6 +87,9 @@ const GRAVADA: MovimentacaoGravada = {
   ],
 };
 const ATE_A_CONTA = ['trava título', 'busca chave', 'trava parcelas', 'trava categorias', 'trava conta'];
+/** Título aprovado: só as baixas da parcela. Sem aprovação e com encargo: o módulo e as regras antes delas. */
+const LE_BAIXAS = 'lê baixas';
+const TRAVA_REGRAS = ['lê rateio', 'trava módulo e regras', LE_BAIXAS];
 const VINCULO = 'trava vínculo';
 const GRAVACAO = ['lança', 'aplica', 'audita', 'relê', 'confere fechamento'];
 
@@ -93,6 +98,8 @@ interface Cena {
   readonly parcela?: Partial<ParcelaParaBaixa>;
   readonly gravada?: MovimentacaoGravada;
   readonly recusaDaConta?: string;
+  /** Padrão: empresa sem regra de aprovação. */
+  readonly faixas?: FaixasDoTitulo;
   readonly perdeuPermissao?: boolean;
   readonly agora?: string;
 }
@@ -157,6 +164,30 @@ function titulosDe(cena: Cena, anotar: Anotar): Dependencias['titulos'] {
   };
 }
 
+function limiteDe(cena: Cena, anotar: Anotar): LimiteDaBaixaService {
+  return new LimiteDaBaixaService({
+    titulos: {
+      rateioDo: async () => {
+        await anotar('lê rateio');
+        return [{ categoriaId: 'aluguel', centroDeCustoId: null }];
+      },
+    },
+    alcada: {
+      faixasPara: async (_tx, { titulo: { valorTotal } }) => {
+        await anotar('trava módulo e regras');
+        expect(valorTotal).toEqual(PARCELA.valor);
+        return cena.faixas ?? SEM_FAIXAS;
+      },
+    },
+    livro: {
+      baixasPorParcela: async () => {
+        await anotar(LE_BAIXAS);
+        return new Map();
+      },
+    },
+  });
+}
+
 function montar(cena: Cena = {}): Montada {
   const passos: string[] = [];
   const lancamentos: LancamentoDaBaixa[] = [];
@@ -170,7 +201,6 @@ function montar(cena: Cena = {}): Montada {
         await anotar('busca chave');
         return cena.gravada ?? null;
       },
-      baixasDaParcela: async () => Promise.resolve([]),
       lancar: async (_tx, lancamento) => {
         lancamentos.push(lancamento);
         await anotar('lança');
@@ -179,6 +209,7 @@ function montar(cena: Cena = {}): Montada {
       conferirFechamento: async () => anotar('confere fechamento'),
     },
     conferencia: conferenciaDe(cena, anotar),
+    limite: limiteDe(cena, anotar),
     vinculos: {
       exigirDoProprio: async () => {
         await anotar(VINCULO);
@@ -219,7 +250,7 @@ describe('RegistroDeBaixaService (S6.4b)', () => {
   it('paga: a ordem das travas e das gravações, com a conferência por último', async () => {
     const { pagar, passos, lancamentos } = montar();
     const { baixa } = await pagar();
-    expect(passos).toEqual([...ATE_A_CONTA, VINCULO, ...GRAVACAO]);
+    expect(passos).toEqual([...ATE_A_CONTA, LE_BAIXAS, VINCULO, ...GRAVACAO]);
     expect(baixa).toEqual({
       id: 'mov',
       parcelaId: 'p1',
@@ -280,7 +311,7 @@ describe('RegistroDeBaixaService (S6.4b)', () => {
     expect(await codigoDe(ativa.pagar(comExcesso))).toBe('baixa_acima_do_aprovado');
     const semPermissao = montar({ perdeuPermissao: true });
     expect(await codigoDe(semPermissao.pagar(comExcesso))).toBe('sem_permissao');
-    const ateOVinculo = [...ATE_A_CONTA, VINCULO];
+    const ateOVinculo = [...ATE_A_CONTA, LE_BAIXAS, VINCULO];
     expect([inativa.passos, semPermissao.passos, ativa.passos]).toEqual([
       ATE_A_CONTA,
       ateOVinculo,
@@ -288,7 +319,35 @@ describe('RegistroDeBaixaService (S6.4b)', () => {
     ]);
   });
 
-  it('D69 f: sem aprovação não há limite', async () => {
+  it('D75: conta → permissão perdida → limite, com as regras travadas antes do vínculo e nada gravado', async () => {
+    const daCena: Cena = {
+      titulo: { aprovadoEm: null },
+      faixas: { proxima: reais('1023.33'), naFaixa: false },
+    };
+    const inativa = montar({ ...daCena, recusaDaConta: 'conta_inativa' });
+    expect(await codigoDe(inativa.pagar())).toBe('conta_inativa');
+    const semPermissao = montar({ ...daCena, perdeuPermissao: true });
+    expect(await codigoDe(semPermissao.pagar())).toBe('sem_permissao');
+    const ativa = montar(daCena);
+    expect(await codigoDe(ativa.pagar())).toBe('encargos_exigem_aprovacao');
+    const ateOVinculo = [...ATE_A_CONTA, ...TRAVA_REGRAS, VINCULO];
+    expect([inativa.passos, semPermissao.passos, ativa.passos]).toEqual([
+      ATE_A_CONTA,
+      ateOVinculo,
+      ateOVinculo,
+    ]);
+  });
+
+  it('D75 c: sem aprovação e sem multa nem juros, não consulta as regras', async () => {
+    const { pagar, passos } = montar({
+      titulo: { aprovadoEm: null },
+      faixas: { proxima: null, naFaixa: true },
+    });
+    await pagar({ valorPago: reais('1000.00'), multa: Dinheiro.zero(), juros: Dinheiro.zero() });
+    expect(passos).toEqual([...ATE_A_CONTA, VINCULO, ...GRAVACAO]);
+  });
+
+  it('D75: sem aprovação e sem regra na empresa, não há limite', async () => {
     const { pagar } = montar({ titulo: { aprovadoEm: null } });
     const { baixa } = await pagar({ valorPago: reais('1503.33'), multa: reais('500.00') });
     expect(baixa.multa).toBe('500.00');

@@ -19,7 +19,7 @@ export interface TituloParaBaixa {
   readonly tipo: TipoDoTitulo;
   readonly status: StatusDoTitulo;
   readonly descricao: string;
-  /** Preenchido = a tolerância da D69 vale. */
+  /** Preenchido = vale a tolerância da D69; nulo = o limite da D75. */
   readonly aprovadoEm: Date | null;
   readonly versao: number;
 }
@@ -30,6 +30,13 @@ export interface ParcelaParaBaixa extends PrincipalDaParcela, ParcelaDosEncargos
   readonly encargos: RegraDeEncargos;
   readonly versao: number;
 }
+
+export interface DestinoDoRateio {
+  readonly categoriaId: string;
+  readonly centroDeCustoId: string | null;
+}
+
+const LinhasDoRateio = z.array(z.object({ categoria_id: z.uuid(), centro_custo_id: z.uuid().nullable() }));
 
 const LinhasDoTitulo = z.array(
   z.object({
@@ -101,5 +108,17 @@ export class TituloParaBaixaRepository {
        ORDER BY id
          FOR UPDATE`;
     return z.array(LinhaDaParcela).parse(linhas).map(parcelaDe);
+  }
+
+  /** Categoria e centro de cada linha do rateio. Só muda com o título travado. */
+  async destinosDoRateio(tx: Tx, titulo: ChaveDoTitulo): Promise<DestinoDoRateio[]> {
+    const linhas = await tx.$queryRaw<unknown[]>`
+      SELECT categoria_id, centro_custo_id FROM titulo_rateios
+       WHERE organizacao_id = ${titulo.organizacaoId}::uuid AND titulo_id = ${titulo.id}::uuid
+       ORDER BY id`;
+    return LinhasDoRateio.parse(linhas).map((linha) => ({
+      categoriaId: linha.categoria_id,
+      centroDeCustoId: linha.centro_custo_id,
+    }));
   }
 }

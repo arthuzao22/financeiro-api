@@ -1,11 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { capturarRegra, centavos, data, pct } from '../../titulos/__tests__/apoio.js';
 import { RegraDeEncargos } from '../../titulos/regra-de-encargos.js';
-import {
-  ToleranciaDeBaixa,
-  type BaixaDaParcela,
-  type ConferenciaDaTolerancia,
-} from '../tolerancia-de-baixa.js';
+import type { BaixaDaParcela } from '../baixa-da-parcela.js';
+import { ToleranciaDeBaixa, type ConferenciaDaTolerancia } from '../tolerancia-de-baixa.js';
 
 const COM_REGRA = RegraDeEncargos.de({
   multa: pct('2'),
