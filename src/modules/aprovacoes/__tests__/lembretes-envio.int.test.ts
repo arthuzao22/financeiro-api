@@ -1,6 +1,6 @@
 // S5.6e (QA) · o e-mail do resumo diário: o número é o da central, relido no envio, e o texto não traz dado do
 // título nem de pessoa (D66 b, c; D64 e). A fumaça fica em lembretes.int.test.ts.
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { porPapel, porPessoas } from '../../../infra/db/__tests__/cenario-de-aprovacoes.js';
 import { encerrarPools } from '../../../infra/db/__tests__/cenario-de-cadastros.js';
 import {
@@ -90,6 +90,9 @@ async function empresaMista(): Promise<{ readonly e: Elenco; readonly gente: Gen
   await mudarEquipe(e, gente.suspensa, 'suspender');
   return { e, gente };
 }
+
+/** O job passa por todas as empresas do banco de teste: o tempo cresce com os arquivos que rodaram antes. */
+vi.setConfig({ testTimeout: 60_000 });
 
 describe('O número do e-mail é o da central', () => {
   it('criador, editora, já decidiu, nível seguinte, papel, pessoa e permissões', async () => {

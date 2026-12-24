@@ -31,6 +31,9 @@ const TIRAR: readonly (readonly [string, object | 'suspender'])[] = [
   ['permissão negada', { permissoesNegadas: ['titulos.aprovar'] }],
 ];
 
+/** O job passa por todas as empresas do banco de teste: o tempo cresce com os arquivos que rodaram antes. */
+vi.setConfig({ testTimeout: 60_000 });
+
 describe('Mudança na equipe depois da abertura', () => {
   it.each(TIRAR)(
     'Ana %s → SEM uma vez, rodando de novo e reentregando os eventos',

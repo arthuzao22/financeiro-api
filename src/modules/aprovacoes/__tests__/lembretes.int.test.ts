@@ -1,6 +1,6 @@
 // S5.6e · fumaça do resumo diário no Postgres real: job, tarefa e conferência dos níveis. Os cenários de borda
 // ficam nos testes do QA.
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import {
   montarLembretesDeAprovacao,
   type LembretesDeAprovacao,
@@ -58,6 +58,9 @@ function montar(): Bancada {
 
 const pessoasDos = (pedidos: readonly PedidoDeJob[]): unknown[] =>
   pedidos.map(({ dados }) => dados.usuarioId).sort();
+
+/** O job passa por todas as empresas do banco de teste: o tempo cresce com os arquivos que rodaram antes. */
+vi.setConfig({ testTimeout: 60_000 });
 
 describe('S5.6e · resumo diário', () => {
   it('pede a quem pode decidir, envia relendo e a reexecução repete as mesmas chaves', async () => {

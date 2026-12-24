@@ -71,6 +71,8 @@ async function rodarParte(parte, i, urls) {
   const json = `${execucao}/parte${i}.json`;
   sql(`CREATE DATABASE ${banco} OWNER zflow_owner TEMPLATE template0`);
   try {
+    // Banco descartável: o COMMIT não espera o disco. Sem isso, um checkpoint de 27 s estourou os 5 s das transações.
+    sql(`ALTER DATABASE ${banco} SET synchronous_commit = off`);
     const env = { ...process.env, TEST_DATABASE_URL: urlDoBanco(urls.app, banco), TEST_DATABASE_URL_MIGRACAO: urlDoBanco(urls.dono, banco) };
     delete env.REDIS_URL;
     const saida = openSync(log, 'w');
