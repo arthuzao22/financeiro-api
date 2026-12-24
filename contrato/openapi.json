@@ -27983,7 +27983,8 @@
                               "criacao",
                               "alteracao",
                               "reenvio",
-                              "reaplicacao"
+                              "reaplicacao",
+                              "excesso_na_baixa"
                             ],
                             "description": "Por que a solicitação abriu"
                           },
@@ -28278,7 +28279,8 @@
                               "criacao",
                               "alteracao",
                               "reenvio",
-                              "reaplicacao"
+                              "reaplicacao",
+                              "excesso_na_baixa"
                             ],
                             "description": "Por que a solicitação abriu"
                           },
@@ -28682,7 +28684,8 @@
                             "criacao",
                             "alteracao",
                             "reenvio",
-                            "reaplicacao"
+                            "reaplicacao",
+                            "excesso_na_baixa"
                           ],
                           "description": "Por que a solicitação abriu"
                         },
@@ -29043,7 +29046,8 @@
                             "criacao",
                             "alteracao",
                             "reenvio",
-                            "reaplicacao"
+                            "reaplicacao",
+                            "excesso_na_baixa"
                           ],
                           "description": "Por que a solicitação abriu"
                         },
@@ -29425,7 +29429,8 @@
                               "criacao",
                               "alteracao",
                               "reenvio",
-                              "reaplicacao"
+                              "reaplicacao",
+                              "excesso_na_baixa"
                             ],
                             "description": "Por que a solicitação abriu"
                           },

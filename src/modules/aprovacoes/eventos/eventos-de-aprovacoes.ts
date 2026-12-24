@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { ACOES_DA_SOLICITACAO } from '../../../domain/aprovacoes/solicitacao-aprovacao.maquina.js';
-import { MOTIVOS_DA_ABERTURA } from '../repositories/solicitacoes.repository.js';
+import { MOTIVOS_DA_SOLICITACAO } from '../repositories/solicitacoes.repository.js';
 
 /** Uma regra de aprovação foi gravada (S5.6b). Agregado: a regra. Só sai quando algo mudou de fato. */
 export const EVENTO_REGRA_MUDOU = 'regra_aprovacao.mudou';
@@ -45,7 +45,7 @@ export const EVENTO_APROVACAO_ABERTA = 'aprovacao.aberta';
 
 /** Só ids. Campo desconhecido é ignorado; campo novo, só opcional (há eventos na fila). */
 export const PayloadDaAprovacaoAberta = z.object({
-  motivo: z.enum(MOTIVOS_DA_ABERTURA),
+  motivo: z.enum(MOTIVOS_DA_SOLICITACAO),
   autorId: z.uuid().nullable(),
 });
 

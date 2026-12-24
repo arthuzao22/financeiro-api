@@ -243,7 +243,7 @@ describe('motivo coerente com o histórico (B1)', () => {
     },
   );
 
-  it.each(['criacao', 'alteracao', 'reaplicacao', 'excesso_na_baixa'])(
+  it.each(['criacao', 'alteracao', 'reaplicacao'])(
     'RN-12: rejeitado: solicitação 2 por %s → recusada (só reenvio)',
     async (motivo) => {
       const c = await cenaRejeitada();
@@ -252,6 +252,13 @@ describe('motivo coerente com o histórico (B1)', () => {
       ).rejects.toMatchObject(RECUSA.motivo);
     },
   );
+
+  it('excesso_na_baixa sem parcela → CHECK (08d)', async () => {
+    const c = await cenaRejeitada();
+    await expect(
+      na(c, c.usuarioId, async (x) => inserirSolicitacao({ ...c, numero: 2, motivo: 'excesso_na_baixa' }, x)),
+    ).rejects.toMatchObject({ code: '23514', constraint: 'solicitacoes_aprovacao_excesso_ck' });
+  });
 
   it.each(['reenvio', 'reaplicacao'])('primeira solicitação por %s → recusada', async (motivo) => {
     await expect(criar(await pessoasDaAprovacao(), { motivo })).rejects.toMatchObject(RECUSA.motivo);

@@ -24,6 +24,10 @@ export interface SolicitacaoTravada {
 export const MOTIVOS_DA_ABERTURA = ['criacao', 'alteracao', 'reenvio', 'reaplicacao'] as const;
 export type MotivoDaAbertura = (typeof MOTIVOS_DA_ABERTURA)[number];
 
+/** Os que se leem: os da abertura e o pedido de excesso de multa e juros de uma parcela (D74 d). */
+export const MOTIVOS_DA_SOLICITACAO = [...MOTIVOS_DA_ABERTURA, 'excesso_na_baixa'] as const;
+export type MotivoDaSolicitacao = (typeof MOTIVOS_DA_SOLICITACAO)[number];
+
 /** O `regra_snapshot` (jsonb). */
 export type RetratoDaSolicitacao = Readonly<Record<string, DadoAuditado>>;
 
@@ -59,7 +63,7 @@ export interface SolicitacaoLida {
   readonly versao: number;
   readonly tituloId: string;
   readonly status: StatusDaSolicitacao;
-  readonly motivo: MotivoDaAbertura;
+  readonly motivo: MotivoDaSolicitacao;
   readonly abertaEm: Date;
   /** `null` só na dispensa sem regra (D61 f); a pendente sempre tem. */
   readonly alcada: AlcadaDaSolicitacao | null;
@@ -83,7 +87,7 @@ export const LinhaDaSolicitacao = z.object({
   versao: z.number().int(),
   titulo_id: z.uuid(),
   status: z.enum(STATUS_DA_SOLICITACAO),
-  motivo: z.enum(MOTIVOS_DA_ABERTURA),
+  motivo: z.enum(MOTIVOS_DA_SOLICITACAO),
   created_at: z.date(),
   nivel_atual: z.number().int().nullable(),
   regra_snapshot: RetratoGravado.nullable(),
@@ -163,7 +167,8 @@ export class SolicitacoesRepository {
   }
 
   /**
-   * A pendente do título, `FOR NO KEY UPDATE`, ou `null`. No máximo uma
+   * A pendente do título, `FOR NO KEY UPDATE`, ou `null`. Nunca o excesso de uma parcela
+   * (`parcela_id`), que pode estar pendente ao mesmo tempo. No máximo uma
    * (`solicitacoes_aprovacao_pendente_uk`, o índice que esta consulta usa). Chame com o título já
    * travado: é a última trava da ordem título → parcelas → solicitação.
    * `FOR UPDATE` esperaria a FK de uma decisão em curso, que espera o título: travamento mútuo.
@@ -172,7 +177,7 @@ export class SolicitacoesRepository {
     const linhas = await tx.$queryRaw<unknown[]>`
       SELECT id, versao FROM solicitacoes_aprovacao
        WHERE organizacao_id = ${titulo.organizacaoId}::uuid AND titulo_id = ${titulo.tituloId}::uuid
-         AND status = 'pendente'
+         AND status = 'pendente' AND parcela_id IS NULL
          FOR NO KEY UPDATE`;
     return LinhasTravadas.parse(linhas)[0] ?? null;
   }

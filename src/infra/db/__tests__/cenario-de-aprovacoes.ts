@@ -158,6 +158,45 @@ export async function inserirSolicitacao(dados: NovaSolicitacao, executor: Execu
   return id;
 }
 
+export interface NovoExcesso {
+  readonly organizacaoId: string;
+  readonly tituloId: string;
+  readonly parcelaId: string;
+  readonly regra: RegraDoCenario;
+  /** Quem pediu desde a última decisão da parcela; o último é o usuário da sessão (D74 d). */
+  readonly solicitantes: readonly string[];
+  readonly numero?: number;
+  readonly teto?: string;
+  readonly limite?: string;
+  readonly previsto?: string;
+}
+
+/** Pedido de excesso de multa e juros da parcela (08d): padrão, teto de R$ 60,00 sobre limite de R$ 43,33. */
+export async function inserirExcesso(dados: NovoExcesso, executor: Executor): Promise<string> {
+  const id = randomUUID();
+  const { id: regraId, nome = PADRAO_DA_REGRA.nome, niveis } = dados.regra;
+  await executor.query(
+    `insert into solicitacoes_aprovacao (id, organizacao_id, titulo_id, numero, regra_id, regra_snapshot,
+                                         motivo, nivel_atual, status, parcela_id, teto_encargos,
+                                         limite_encargos, previsto_encargos, solicitantes)
+     values ($1, $2, $3, $4, $5, $6, 'excesso_na_baixa', 1, 'pendente', $7, $8, $9, $10, $11)`,
+    [
+      id,
+      dados.organizacaoId,
+      dados.tituloId,
+      dados.numero ?? 1,
+      regraId,
+      JSON.stringify({ id: regraId, nome, niveis }),
+      dados.parcelaId,
+      dados.teto ?? '60.00',
+      dados.limite ?? '43.33',
+      dados.previsto ?? '23.33',
+      dados.solicitantes,
+    ],
+  );
+  return id;
+}
+
 /** D61 f: a dispensa registrada no reenvio do rejeitado (sem regra, retrato nem nível). */
 export async function inserirDispensa(
   dados: { readonly organizacaoId: string; readonly tituloId: string; readonly numero: number },

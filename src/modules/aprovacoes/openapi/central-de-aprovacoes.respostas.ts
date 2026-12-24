@@ -5,7 +5,7 @@ import {
   ACOES_DA_SOLICITACAO_NO_PAINEL,
   type SolicitacaoDeAprovacaoDto,
 } from '../mappers/solicitacao-de-aprovacao.mapper.js';
-import { MOTIVOS_DA_ABERTURA } from '../repositories/solicitacoes.repository.js';
+import { MOTIVOS_DA_SOLICITACAO } from '../repositories/solicitacoes.repository.js';
 
 // Resposta de /aprovacoes para o contrato. O `satisfies` quebra a compilação se o mapper passar a
 // devolver um campo obrigatório que o contrato não descreve.
@@ -25,7 +25,7 @@ export const SolicitacaoDeAprovacaoSchema = z.object({
   id: z.uuid().describe('Da solicitação: é o :id de aprovar e rejeitar'),
   versao: z.number().int().describe('Enviada de volta em aprovar e rejeitar (trava otimista)'),
   status: z.enum(STATUS_DA_SOLICITACAO),
-  motivo: z.enum(MOTIVOS_DA_ABERTURA).describe('Por que a solicitação abriu'),
+  motivo: z.enum(MOTIVOS_DA_SOLICITACAO).describe('Por que a solicitação abriu'),
   regra: ItemComNomeSchema.describe('A regra como era ao abrir a solicitação'),
   nivelAtual: z.number().int().describe('Nível em decisão, a partir de 1'),
   quantidadeDeNiveis: z.number().int(),

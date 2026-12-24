@@ -46,13 +46,15 @@ function regraDoRetrato(retrato: z.infer<typeof RetratoCompleto>): RegraDeAprova
 /** A regra da última rejeição, como era ao abrir a solicitação: a de hoje pode estar mudada ou desativada. */
 export class CondicoesDaRejeitadaRepository {
   /**
-   * Chame com o título travado em `rejeitado`: o banco garante que a última solicitação é a `rejeitada`.
+   * Chame com o título travado em `rejeitado`: o banco garante que a última solicitação é a `rejeitada`
+   * (fora o excesso de uma parcela, que não decide o título).
    * Falha fechada: última em outro status, ou sem retrato, é erro.
    */
   async daUltima(tx: Tx, { organizacaoId, tituloId }: TituloDaSolicitacao): Promise<RegraDeAprovacao> {
     const linhas = await tx.$queryRaw<unknown[]>`
       SELECT status, regra_snapshot FROM solicitacoes_aprovacao
        WHERE organizacao_id = ${organizacaoId}::uuid AND titulo_id = ${tituloId}::uuid
+         AND parcela_id IS NULL
        ORDER BY numero DESC
        LIMIT 1`;
     const [ultima] = LinhasDoRetrato.parse(linhas);

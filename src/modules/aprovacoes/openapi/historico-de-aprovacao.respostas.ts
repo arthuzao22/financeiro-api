@@ -3,7 +3,7 @@ import { STATUS_DA_SOLICITACAO } from '../../../domain/aprovacoes/solicitacao-ap
 import { PAPEIS } from '../../../domain/permissoes/catalogo.js';
 import type { SolicitacaoDoHistoricoDto } from '../mappers/historico-de-aprovacao.mapper.js';
 import { ACOES_DA_SOLICITACAO_NO_PAINEL } from '../mappers/solicitacao-de-aprovacao.mapper.js';
-import { MOTIVOS_DA_ABERTURA } from '../repositories/solicitacoes.repository.js';
+import { MOTIVOS_DA_SOLICITACAO } from '../repositories/solicitacoes.repository.js';
 
 // Resposta de /titulos/:id/aprovacoes para o contrato. O `satisfies` quebra a compilação se o mapper
 // passar a devolver um campo obrigatório que o contrato não descreve.
@@ -33,7 +33,7 @@ export const SolicitacaoDoHistoricoSchema = z.object({
   versao: z.number().int().describe('Da solicitação'),
   numero: z.number().int().describe('1 na primeira solicitação do título'),
   status: z.enum(STATUS_DA_SOLICITACAO),
-  motivo: z.enum(MOTIVOS_DA_ABERTURA).describe('Por que a solicitação abriu'),
+  motivo: z.enum(MOTIVOS_DA_SOLICITACAO).describe('Por que a solicitação abriu'),
   regra: z
     .object({ id: z.uuid(), nome: z.string() })
     .nullable()

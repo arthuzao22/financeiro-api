@@ -220,6 +220,13 @@ export const RECUSA = {
   impedido: recusado('titulos: quem criou ou fez edição sensível está entre os aprovadores'),
   aprovadoEm: recusado('titulos: aprovado_em só muda na aprovação'),
   incoerente: recusado('titulos: o status do título não combina com a última solicitação de aprovação'),
+  quemPediu: recusado('aprovacao_decisoes: quem pediu o excesso não decide'),
+  parcelaComExcesso: recusado('parcelas: parcela liquidada ou cancelada com pedido de excesso pendente'),
+  tituloComExcesso: recusado('titulos: só título aberto tem pedido de excesso pendente'),
+  foraDoAberto: recusado('solicitacoes_aprovacao: o excesso é de uma parcela em aberto, de título aberto'),
+  solicitantes: recusado(
+    'solicitacoes_aprovacao: solicitantes são os da parcela desde a última decisão e o da sessão',
+  ),
   semNiveis: invalido('regras_aprovacao: a regra precisa de níveis numerados de 1 em diante, sem buraco'),
   pessoaRepetida: invalido('regra_niveis: pessoa repetida no nível'),
   categoria: deFora('regras_aprovacao: categoria não existe na empresa'),

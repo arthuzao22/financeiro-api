@@ -182,13 +182,15 @@ describe('catálogo da 07b', () => {
     'regra_com_niveis',
     'regra_niveis_pessoas',
     'regras_aprovacao_referencias',
+    'derrubar_tetos_de_encargos',
+    'parcela_sem_excesso_pendente',
     'retrato_da_regra_valido',
     'solicitacoes_aprovacao_abrir',
     'solicitacoes_aprovacao_proteger',
     'titulo_aprovacao_coerente',
     'titulos_aprovacao',
   ];
-  const AUXILIARES = ['aprovacao_niveis_cumpridos', 'retrato_da_regra_valido'];
+  const AUXILIARES = ['aprovacao_niveis_cumpridos', 'derrubar_tetos_de_encargos', 'retrato_da_regra_valido'];
 
   it('zflow_app não executa nenhuma função; as de gatilho são SECURITY DEFINER; search_path fixo', async () => {
     const { rows } = await dono.query(
@@ -210,6 +212,7 @@ describe('catálogo da 07b', () => {
 
   it('as conferências do COMMIT são adiáveis e começam adiadas', async () => {
     const NOMES = [
+      'parcelas_sem_excesso_pendente',
       'regra_niveis_contiguos',
       'regras_aprovacao_com_niveis',
       'solicitacoes_aprovacao_coerente',

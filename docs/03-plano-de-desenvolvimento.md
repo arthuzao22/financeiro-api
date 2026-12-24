@@ -88,7 +88,9 @@ Cada migration nasce com `npm run db:migrate:criar -- --name <nome>` e é comple
 | 08 | `livro_movimentacoes` (`20261223165123_livro_movimentacoes`) | S6.2a | `movimentacoes`, `movimentacao_alocacoes`, `movimentacao_classificacoes` (só INSERT); `estorno_de_id` único; `chave_idempotencia` única; saldo da conta por gatilho; par e fechamento conferidos no COMMIT; tira da aplicação o UPDATE de `saldo_atual`. **Vai no mesmo deploy da API** (`docs/02` §5.11) |
 | 08b | `titulos_sob_baixa` (`20261223183000_titulos_sob_baixa`) | S6.2b | Só funções, gatilhos e GRANT: `valor_baixado` × alocações vivas, status e campos do título com baixa, somas e `liquidado` conferidos no COMMIT; `saldo_atual` protegido do UPDATE direto; INSERT por coluna no livro. **Trava a escrita enquanto confere e para se houver dado incoerente** (`docs/02` §5.9) |
 | 08c | `titulos_pagos_no_livro` (`20261223190000_titulos_pagos_no_livro`) | S6.2b | Só funções: "título com baixa" passa a olhar também o livro; `valor_baixado` não cai sem o estorno; confere também o título de origem. Não trava tabela nem confere dado (`docs/02` §5.9) |
-| 08d | `aprovacoes_excesso_na_baixa` | S6.4c2 | `solicitacoes_aprovacao` ganha `parcela_id`, `teto_encargos` e quem pediu (forma a definir na tarefa, D74 d); pendente única por título (fora do excesso) e por parcela (no excesso); recria funções de aprovação. Compatível com o código antigo. **API e worker da S6.4c no ar antes da S6.4e** |
+| 08d | `aprovacoes_excesso_na_baixa` (`20261224145944_aprovacoes_excesso_na_baixa`) | S6.4c2 | `solicitacoes_aprovacao` ganha `parcela_id`, `teto_encargos`, `limite_encargos`, `previsto_encargos`, `solicitantes` e `teto_derrubado_em`; pendente única por título (fora do excesso) e por parcela (no excesso); recria funções de aprovação. Compatível com o código antigo. **API e worker da S6.4c2 e da S6.4d no ar antes da S6.4e** |
+| 08d-2 | `aprovacoes_queda_do_teto` (`20261224151418_aprovacoes_queda_do_teto`) | S6.4c2 | Só função: `derrubar_tetos_de_encargos` lê antes de escrever, para não travar `solicitacoes_aprovacao` em toda edição |
+| 08d-3 | `aprovacoes_reforco_do_excesso` (`20261224154107_aprovacoes_reforco_do_excesso`) | S6.4c2 | Trava o título ao editar parcela ou rateio; recusa `NaN` nos três valores do excesso |
 | 08e | a definir (comprovante da baixa) | S6.4f | `titulo_anexos` ganha a ligação opcional com a movimentação, gravada só no INSERT |
 | 08f | a definir (aviso de cadastro alterado) | S6.4g | Versão dos dados de pagamento em `pessoas` e a versão vista na aprovação em `titulos` |
 | 09 | `extratos_conciliacao` | S7.2 | `mapeamentos_csv`, `importacoes_extrato`, `importacao_linhas`, `extrato_linhas` (únicos por FITID e impressão digital), `conciliacoes`, `conciliacao_itens` |
@@ -511,7 +513,21 @@ Portão S5: aprovado em 23/12/2026. S5.1–S5.7 e S5.F1 prontas; verificação c
   - Verificação: completa verde no `main` (4099 unidade, 4280 integração). Sem migration, rota nem variável nova; no contrato, só a descrição de `saldoAtual`. Uso, travas e saldo: `docs/02` §7; erro: §13; peças: `docs/04` P13.
 **S6.4 Pagar, em sete fatias** (D74; peças em `docs/04` P13). A ordem importa: decidir o excesso (S6.4d) vem antes de pedir (S6.4e), para nunca existir pedido que ninguém consegue decidir. As fatias S6.4f e S6.4g são independentes.
 
-**Deploy:** a S6.4c2 e a S6.4d precisam estar no ar na API **e** no worker antes de publicar a S6.4e, em publicações separadas: a versão antiga responde 500 ao ler `excesso_na_baixa`. Depois do primeiro excesso gravado, não voltar para antes da S6.4d.
+**Deploy:** a S6.4c2 e a S6.4d precisam estar no ar na API **e** no worker antes de publicar a S6.4e, em publicações separadas: a versão antiga responde 500 ao ler `excesso_na_baixa`. Depois do primeiro excesso gravado, não voltar para antes da S6.4d. As três migrations da S6.4c2 (08d, 08d-2 e 08d-3) vão juntas, em horário sem uso e com `lock_timeout`: a 08d pode entrar em impasse com uma decisão em curso. Se isso acontecer, ela não muda nada: marque com `prisma migrate resolve --rolled-back` e aplique de novo.
+
+**Publicar a 08d, a 08d-2 e a 08d-3 (ensaiado em banco descartável):** juntas, em horário sem uso, à mão no ambiente de destino e antes do deploy, com espera máxima de 400 ms por trava. Com 1 s ou mais, o detector de impasse do Postgres age antes e pode derrubar a decisão de um usuário. `PGOPTIONS` não tem efeito aqui. Não mude a variável no painel do Render (a API e o worker também a usam). Confira antes `SHOW deadlock_timeout` (esperado: 1 s).
+
+```bash
+case "$DATABASE_URL_MIGRACAO" in *\?*) s='&' ;; *) s='?' ;; esac
+DATABASE_URL_MIGRACAO="${DATABASE_URL_MIGRACAO}${s}options=-c%20lock_timeout%3D400ms" npm run db:migrate
+```
+
+Se falhar, nada muda no banco. Marque a migration que falhou e rode de novo: `npx prisma migrate resolve --rolled-back <nome da migration>`.
+
+- **Senha:** o Prisma passa a URL como argumento de um processo. Rode só no shell do serviço ou em máquina de uso exclusivo, sem `set -x`, sem `DEBUG=*` e sem colar a URL no comando.
+- **Ordem:** as migrations antes da API. Sem `parcelas_sem_excesso_pendente` no banco, toda baixa responde 500; para desfazer a 08d, volte a API antes.
+- **Garantia da 08d-3:** vale em READ COMMITTED, o único nível que a API usa.
+- **S6.4e:** encerrar o excesso pendente antes de `FechamentoDaBaixaRepository.conferir`; senão, liquidar a parcela responde 500.
 
 - [x] **S6.4a Peças sem rota.** Repositories do livro, leitura e trava da parcela para baixa, categoria por função e tradução dos erros do banco. Sem migration, rota nem contrato.
   - Como ficou (livro): `MovimentacoesRepository`, `AlocacoesRepository`, `ClassificacoesRepository` e `FechamentoDaBaixaRepository`. Nas classificações dos encargos, o centro de custo fica vazio.
@@ -548,7 +564,7 @@ Portão S5: aprovado em 23/12/2026. S5.1–S5.7 e S5.F1 prontas; verificação c
   - Verificação: 4293 unidade, 4451 integração.
   - Revisões: código, sem erro (pediu os testes que o QA fez); segurança, brecha da D75 fechada, sem achado médio ou maior. Aceitos: o 422 permite deduzir o valor mínimo da próxima regra; em título já na faixa e lançado antes da regra, o encargo previsto passa mesmo alto (D75 c).
   - Ficou para depois: (a) medir a baixa com encargo com 100 regras e 1.000 parcelas, junto da medição da S6.4b. (b) S6.4e: D75 (h) com pedido de excesso pendente e rejeitado. (c) S6.5: o limite no título a receber.
-- [ ] **S6.4c2 Banco e leitores prontos para o excesso.** Migration 08d `aprovacoes_excesso_na_baixa` e todos os leitores tolerantes ao excesso. Ninguém grava ainda.
+- [x] **S6.4c2 Banco e leitores prontos para o excesso.** Migration 08d `aprovacoes_excesso_na_baixa` e todos os leitores tolerantes ao excesso. Ninguém grava ainda.
   - Da D75: aceitar o excesso como primeira solicitação do título e com ele `aberto`; aceitar a cópia do retrato da última aprovada quando a regra não vale mais; guardar o limite e o previsto da hora do pedido.
   - Forma decidida: `solicitantes uuid[]` (quem pediu desde a última aprovação ou rejeição) e `teto_derrubado_em`, gravado pelos gatilhos da edição sensível.
   - Pronto quando: a suíte de aprovações passa sem mudar de comportamento; um excesso inserido no teste não altera o título, o reenvio nem a central das solicitações normais; a decisão de quem pediu é recusada pelo banco.
@@ -558,8 +574,15 @@ Portão S5: aprovado em 23/12/2026. S5.1–S5.7 e S5.F1 prontas; verificação c
   - Da D73: a segregação vale também no banco. Testar.
   - Da revisão da S5.5c: o banco aceita o motivo `excesso_na_baixa` na solicitação, mas `MOTIVOS_DA_ABERTURA` (`src/modules/aprovacoes`) ainda não. Incluir o motivo na leitura, senão a lista de pendentes e o histórico respondem 500.
   - A 08d recria funções de aprovação: partir do corpo mais recente de cada uma (07d para `titulos_aprovacao` e `aprovacao_decisoes_segregar`; 07b para as outras).
+  - Como ficou: migrations 08d, 08d-2 e 08d-3 (tabela acima). Os leitores de "última solicitação do título" ignoram o excesso; `MOTIVOS_DA_SOLICITACAO` junta `excesso_na_baixa` aos motivos da abertura, e o contrato o lista no `motivo`. Ninguém grava excesso: sem rota nem variável nova. Banco: `docs/02` §4 e §5.10; peças: `docs/04` P13.
+  - Testes: de unidade, `motivos-da-solicitacao.test.ts` e casos novos em `central-de-aprovacoes.service.test.ts` e `solicitacao-de-aprovacao.mapper.test.ts` (`src/modules/aprovacoes/__tests__/`); de integração, `aprovacoes-excesso.int.test.ts` (`src/infra/db/__tests__/`), com `aprovacoes-abertura` e `aprovacoes-acesso` ajustados, `aprovacoes-excesso-{segregacao,teto,corridas}.int.test.ts` e `leitores-com-excesso.int.test.ts` (`src/modules/aprovacoes/__tests__/`).
+  - Verificação: 4.302 unidade, 4.520 integração (174 arquivos).
+  - Revisões: código e segurança aprovaram; a 08d-3 fecha dois achados baixos da segurança. QA: 56 testes, 10 quebras de propósito pegas, sem defeito.
 - [ ] **S6.4d Decidir o excesso.** Motor, segregação, central, lote, avisos e módulo. Testável com a solicitação inserida no teste.
   - Editar (campo sensível) e cancelar o título encerram o excesso pendente aqui, não na S6.4e: com um excesso pendente, hoje dariam 500.
+  - Da S6.4c2: decidir um excesso hoje tentaria mover o título; a decisão do excesso só muda a solicitação.
+  - Da S6.4c2: o histórico calcula `acoesPermitidas` pelo motor, que não conhece `solicitantes`: quem pediu não pode ver aprovar nem rejeitar. As corridas foram testadas por SQL; repetir pelas rotas aqui e na S6.4e.
+  - Da S6.4c2: o job `aprovacoes.lembrar` (inclusive a conferência dos níveis) e os avisos do worker usam texto de título; dar texto ao excesso.
   - Pronto quando: quem criou, quem fez edição sensível e quem pediu não aprovam nem rejeitam; central e motor dão a mesma resposta; lote com os dois tipos funciona; o módulo não desliga com excesso pendente.
   - Da D73 e da D74 (d): quem pede o excesso não o aprova nem o rejeita, somado a quem criou e a quem fez edição sensível. Testar no service, inclusive quando não sobra ninguém para aprovar (aviso aos administradores, D61 g).
   - A decisão do excesso não move o título.
@@ -570,6 +593,7 @@ Portão S5: aprovado em 23/12/2026. S5.1–S5.7 e S5.F1 prontas; verificação c
   - Da D71: a aprovação do excesso libera um teto de multa e juros para aquela parcela; acima do teto, pede de novo.
   - Teto acumulado na parcela; limite = o maior entre o da D69 e o teto. Edição sensível derruba o teto; cancelar o título encerra o pedido (D72 a, b).
   - Quem decide: a regra que se aplica hoje ao total do título; sem ela, ou com o módulo desligado, o retrato da última aprovada **fora do excesso** (D72 c).
+  - Da S6.4c2: testar que o service escolhe a regra certa. O banco aceita qualquer regra ativa (ou, em título aprovado, a cópia do retrato da última aprovada).
   - O pedido faz as mesmas conferências da baixa, para não pedir aprovação de pagamento que seria recusado. Se a baixa passaria, recusa: não há o que aprovar. Vale também para título sem `aprovado_em` (D75).
   - Novo pedido na parcela substitui o pendente; mesmo teto devolve o atual (D74 c). Sem justificativa obrigatória (D74 f).
 - [ ] **S6.4f Comprovante.** Migration 08e: `titulo_anexos` ligado à movimentação (D74 i). Anexar na baixa ou depois dela.

@@ -208,6 +208,15 @@ describe('CentralDeAprovacoesService.historicoDo', () => {
     expect(SolicitacaoDoHistoricoSchema.array().parse(lido)).toEqual(lido);
   });
 
+  it('excesso na baixa: aparece no histórico com o motivo dele e cabe no contrato', async () => {
+    const excesso = solicitacao(4, { status: 'aprovada', motivo: 'excesso_na_baixa' });
+    const lido = await montar({
+      historico: [{ numero: 4, solicitacao: excesso, decisoes: [] }],
+    }).service.historicoDo(ana(), TITULO);
+    expect(lido).toMatchObject([{ numero: 4, status: 'aprovada', motivo: 'excesso_na_baixa' }]);
+    expect(SolicitacaoDoHistoricoSchema.array().parse(lido)).toEqual(lido);
+  });
+
   it('título que nunca precisou de aprovação: vazio; de outra empresa: 404', async () => {
     expect(await montar({}).service.historicoDo(ana(), TITULO)).toEqual([]);
     await expect(montar({ tituloExiste: false }).service.historicoDo(ana(), TITULO)).rejects.toMatchObject({

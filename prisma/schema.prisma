@@ -730,28 +730,30 @@ model Titulo {
 /// (0 = sem desconto) até `desconto_ate`.
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model Parcela {
-  id              String                 @id @db.Uuid
-  organizacaoId   String                 @map("organizacao_id") @db.Uuid
-  tituloId        String                 @map("titulo_id") @db.Uuid
+  id                    String                 @id @db.Uuid
+  organizacaoId         String                 @map("organizacao_id") @db.Uuid
+  tituloId              String                 @map("titulo_id") @db.Uuid
   /// 1 a 360, único entre as parcelas não canceladas do título (conferido no COMMIT, D51).
-  numero          Int
-  valor           Decimal                @db.Decimal(15, 2)
-  vencimento      DateTime               @db.Date
-  dataProgramada  DateTime?              @map("data_programada") @db.Date
-  contaPrevistaId String?                @map("conta_prevista_id") @db.Uuid
+  numero                Int
+  valor                 Decimal                @db.Decimal(15, 2)
+  vencimento            DateTime               @db.Date
+  dataProgramada        DateTime?              @map("data_programada") @db.Date
+  contaPrevistaId       String?                @map("conta_prevista_id") @db.Uuid
   /// Principal baixado (materializado), de 0 ao valor.
-  valorBaixado    Decimal                @default(0) @map("valor_baixado") @db.Decimal(15, 2)
-  status          String
-  multaPct        Decimal                @default(0) @map("multa_pct") @db.Decimal(7, 4)
-  jurosMesPct     Decimal                @default(0) @map("juros_mes_pct") @db.Decimal(7, 4)
-  descontoValor   Decimal                @default(0) @map("desconto_valor") @db.Decimal(15, 2)
-  descontoAte     DateTime?              @map("desconto_ate") @db.Date
-  versao          Int                    @default(1)
-  createdAt       DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt       DateTime               @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
-  titulo          Titulo                 @relation(fields: [organizacaoId, tituloId], references: [organizacaoId, id], onDelete: NoAction, onUpdate: NoAction, map: "parcelas_titulo_fk")
-  contaPrevista   ContaFinanceira?       @relation(fields: [organizacaoId, contaPrevistaId], references: [organizacaoId, id], onDelete: NoAction, onUpdate: NoAction, map: "parcelas_conta_prevista_fk")
-  alocacoes       MovimentacaoAlocacao[]
+  valorBaixado          Decimal                @default(0) @map("valor_baixado") @db.Decimal(15, 2)
+  status                String
+  multaPct              Decimal                @default(0) @map("multa_pct") @db.Decimal(7, 4)
+  jurosMesPct           Decimal                @default(0) @map("juros_mes_pct") @db.Decimal(7, 4)
+  descontoValor         Decimal                @default(0) @map("desconto_valor") @db.Decimal(15, 2)
+  descontoAte           DateTime?              @map("desconto_ate") @db.Date
+  versao                Int                    @default(1)
+  createdAt             DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime               @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  titulo                Titulo                 @relation(fields: [organizacaoId, tituloId], references: [organizacaoId, id], onDelete: NoAction, onUpdate: NoAction, map: "parcelas_titulo_fk")
+  contaPrevista         ContaFinanceira?       @relation(fields: [organizacaoId, contaPrevistaId], references: [organizacaoId, id], onDelete: NoAction, onUpdate: NoAction, map: "parcelas_conta_prevista_fk")
+  alocacoes             MovimentacaoAlocacao[]
+  /// Pedidos de excesso de multa e juros desta parcela (D71).
+  solicitacoesDeExcesso SolicitacaoAprovacao[]
 
   /// Alvo das FKs compostas (organizacao_id, parcela_id) das próximas migrations (baixas, cobranças).
   @@unique([organizacaoId, id], map: "parcelas_organizacao_id_uk")
@@ -913,29 +915,43 @@ model RegraNivel {
   @@map("regra_niveis")
 }
 
-/// Um ciclo de aprovação do título, com o retrato da regra. A última é a de maior `numero`. Sem regra,
-/// retrato e nível só na dispensa do reenvio (D61 f).
+/// Um ciclo de aprovação do título, com o retrato da regra; com `parcelaId`, o pedido de excesso de multa e
+/// juros da parcela (D71). A última do título é a de maior `numero` sem `parcelaId`. Sem regra, retrato e
+/// nível só na dispensa do reenvio (D61 f).
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model SolicitacaoAprovacao {
-  id            String             @id @db.Uuid
-  organizacaoId String             @map("organizacao_id") @db.Uuid
-  tituloId      String             @map("titulo_id") @db.Uuid
-  numero        Int
-  regraId       String?            @map("regra_id") @db.Uuid
-  regraSnapshot Json?              @map("regra_snapshot")
-  motivo        String
-  nivelAtual    Int?               @map("nivel_atual")
-  status        String
-  versao        Int                @default(1)
-  createdAt     DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt     DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
-  titulo        Titulo             @relation(fields: [organizacaoId, tituloId], references: [organizacaoId, id], onDelete: NoAction, onUpdate: NoAction, map: "solicitacoes_aprovacao_titulo_fk")
-  regra         RegraAprovacao?    @relation(fields: [organizacaoId, regraId], references: [organizacaoId, id], onDelete: NoAction, onUpdate: NoAction, map: "solicitacoes_aprovacao_regra_fk")
-  decisoes      AprovacaoDecisao[]
+  id               String             @id @db.Uuid
+  organizacaoId    String             @map("organizacao_id") @db.Uuid
+  tituloId         String             @map("titulo_id") @db.Uuid
+  numero           Int
+  regraId          String?            @map("regra_id") @db.Uuid
+  regraSnapshot    Json?              @map("regra_snapshot")
+  motivo           String
+  nivelAtual       Int?               @map("nivel_atual")
+  status           String
+  versao           Int                @default(1)
+  createdAt        DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  /// Preenchida só no excesso (`excesso_na_baixa`), junto com os três valores e quem pediu.
+  parcelaId        String?            @map("parcela_id") @db.Uuid
+  /// Multa e juros acumulados que se pede para a parcela.
+  tetoEncargos     Decimal?           @map("teto_encargos") @db.Decimal(15, 2)
+  /// Os da hora do pedido; o excesso é teto menos limite.
+  limiteEncargos   Decimal?           @map("limite_encargos") @db.Decimal(15, 2)
+  previstoEncargos Decimal?           @map("previsto_encargos") @db.Decimal(15, 2)
+  /// Quem pediu desde a última aprovação ou rejeição da parcela; o último é o deste pedido (D74 d).
+  solicitantes     String[]           @default([]) @db.Uuid
+  /// Uma edição sensível derrubou o teto aprovado. Só os gatilhos gravam.
+  tetoDerrubadoEm  DateTime?          @map("teto_derrubado_em") @db.Timestamptz(6)
+  titulo           Titulo             @relation(fields: [organizacaoId, tituloId], references: [organizacaoId, id], onDelete: NoAction, onUpdate: NoAction, map: "solicitacoes_aprovacao_titulo_fk")
+  regra            RegraAprovacao?    @relation(fields: [organizacaoId, regraId], references: [organizacaoId, id], onDelete: NoAction, onUpdate: NoAction, map: "solicitacoes_aprovacao_regra_fk")
+  parcela          Parcela?           @relation(fields: [organizacaoId, parcelaId], references: [organizacaoId, id], onDelete: NoAction, onUpdate: NoAction, map: "solicitacoes_aprovacao_parcela_fk")
+  decisoes         AprovacaoDecisao[]
 
   @@unique([organizacaoId, id], map: "solicitacoes_aprovacao_organizacao_id_uk")
   @@unique([organizacaoId, tituloId, numero], map: "solicitacoes_aprovacao_numero_uk")
-  @@unique([organizacaoId, tituloId], map: "solicitacoes_aprovacao_pendente_uk", where: raw("(status = 'pendente'::text)"))
+  @@unique([organizacaoId, tituloId], map: "solicitacoes_aprovacao_pendente_uk", where: raw("((status = 'pendente'::text) AND (parcela_id IS NULL))"))
+  @@unique([organizacaoId, parcelaId], map: "solicitacoes_aprovacao_excesso_pendente_uk", where: raw("((status = 'pendente'::text) AND (parcela_id IS NOT NULL))"))
   @@index([organizacaoId, createdAt, id], map: "solicitacoes_aprovacao_pendentes_ix", where: raw("(status = 'pendente'::text)"))
   @@map("solicitacoes_aprovacao")
 }

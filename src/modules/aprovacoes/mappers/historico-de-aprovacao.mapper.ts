@@ -7,7 +7,7 @@ import type {
 } from '../../../domain/aprovacoes/solicitacao-em-decisao.js';
 import type { Papel } from '../../../domain/permissoes/catalogo.js';
 import type { SolicitacaoDoHistorico } from '../repositories/central-de-aprovacoes.repository.js';
-import type { MotivoDaAbertura } from '../repositories/solicitacoes.repository.js';
+import type { MotivoDaSolicitacao } from '../repositories/solicitacoes.repository.js';
 import {
   acoesNaSolicitacao,
   type AcaoDaSolicitacaoNoPainel,
@@ -52,7 +52,7 @@ export interface SolicitacaoDoHistoricoDto {
   readonly versao: number;
   readonly numero: number;
   readonly status: StatusDaSolicitacao;
-  readonly motivo: MotivoDaAbertura;
+  readonly motivo: MotivoDaSolicitacao;
   readonly regra: { readonly id: string; readonly nome: string } | null;
   readonly nivelAtual: number | null;
   readonly niveis: readonly NivelDoHistoricoDto[];

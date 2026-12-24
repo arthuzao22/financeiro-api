@@ -42,7 +42,7 @@ export class TitulosNoDestinoRepository {
         JOIN titulos t ON t.organizacao_id = r.organizacao_id AND t.id = r.titulo_id
         LEFT JOIN LATERAL (
           SELECT u.regra_snapshot FROM solicitacoes_aprovacao u
-           WHERE u.organizacao_id = t.organizacao_id AND u.titulo_id = t.id
+           WHERE u.organizacao_id = t.organizacao_id AND u.titulo_id = t.id AND u.parcela_id IS NULL
            ORDER BY u.numero DESC LIMIT 1) s ON true
        WHERE r.organizacao_id = ${organizacaoId}::uuid AND ${noRateio} = ANY(${[...ids]}::uuid[])
          AND t.tipo = 'pagar' AND t.status IN ('aguardando_aprovacao', 'rejeitado')`;

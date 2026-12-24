@@ -71,6 +71,14 @@ describe('SolicitacaoDeAprovacaoMapper', () => {
     expect(SolicitacaoDeAprovacaoSchema.parse(dto)).toEqual(dto);
   });
 
+  it('o motivo do excesso na baixa sai como foi lido e cabe no contrato', () => {
+    const base = vista();
+    const excesso = { ...base, solicitacao: { ...base.solicitacao, motivo: 'excesso_na_baixa' as const } };
+    const dto = mapper.paraDto(excesso, ana);
+    expect(dto).toStrictEqual({ ...mapper.paraDto(base, ana), motivo: 'excesso_na_baixa' });
+    expect(SolicitacaoDeAprovacaoSchema.parse(dto)).toEqual(dto);
+  });
+
   it('sem titulos.aprovar, impedido ou encerrada: nenhuma ação', () => {
     expect(mapper.paraDto(vista(), { ...ana, pode: false }).acoesPermitidas).toEqual([]);
     expect(mapper.paraDto(vista({ editoresSensiveisIds: [ANA] }), ana).acoesPermitidas).toEqual([]);

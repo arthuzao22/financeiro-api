@@ -418,7 +418,10 @@ export class TitulosRepository {
     return z.array(LinhaDoAnexo).parse(linhas).map(anexoDe);
   }
 
-  /** Projeção de leitura, como os anexos: a última solicitação (maior número), com o que o retrato diz. */
+  /**
+   * Projeção de leitura, como os anexos: a última solicitação do título (maior número), com o que o
+   * retrato diz. O excesso de uma parcela (`parcela_id`) não é a aprovação do título.
+   */
   private async aprovacaoDo(tx: Tx, chave: ChaveDoTitulo): Promise<DadosDaAprovacao | null> {
     const linhas = await tx.$queryRaw<unknown[]>`
       SELECT s.status, s.regra_id, s.regra_snapshot ->> 'nome' AS regra_nome, s.nivel_atual,
@@ -427,6 +430,7 @@ export class TitulosRepository {
         FROM (SELECT status, regra_id, regra_snapshot, nivel_atual, created_at
                 FROM solicitacoes_aprovacao
                WHERE organizacao_id = ${chave.organizacaoId}::uuid AND titulo_id = ${chave.id}::uuid
+                 AND parcela_id IS NULL
                ORDER BY numero DESC LIMIT 1) s
        WHERE s.regra_id IS NOT NULL`;
     const [linha] = z.array(LinhaDaAprovacao).parse(linhas);

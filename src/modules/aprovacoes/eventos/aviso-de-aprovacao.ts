@@ -5,7 +5,7 @@ import type {
 } from '../../../domain/aprovacoes/solicitacao-aprovacao.maquina.js';
 import type { SolicitacaoEmDecisao } from '../../../domain/aprovacoes/solicitacao-em-decisao.js';
 import type { Aviso } from '../../notificacoes/services/notificacoes.service.js';
-import type { MotivoDaAbertura } from '../repositories/solicitacoes.repository.js';
+import type { MotivoDaSolicitacao } from '../repositories/solicitacoes.repository.js';
 
 /** `aberta` (abrir não é transição), `conferida` (o job diário, sem evento) ou a ação da máquina. */
 export type AcaoDoGatilho = 'aberta' | 'conferida' | AcaoDaSolicitacao;
@@ -13,7 +13,7 @@ export type AcaoDoGatilho = 'aberta' | 'conferida' | AcaoDaSolicitacao;
 /** O que o evento conta: o que houve com a solicitação e, na abertura, por quê e por quem. */
 export interface Gatilho {
   readonly acao: AcaoDoGatilho;
-  readonly motivo: MotivoDaAbertura | null;
+  readonly motivo: MotivoDaSolicitacao | null;
   readonly autorId: string | null;
 }
 

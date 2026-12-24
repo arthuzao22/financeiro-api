@@ -2,7 +2,7 @@ import type { Tx } from '../../../infra/db/banco.js';
 import { Prisma } from '../../../infra/db/generated/client.js';
 import { identificador } from '../../../infra/db/sql.js';
 
-/** As conferências adiadas que a baixa dispara: o livro (08), `valor_baixado` e o título (06g, 08b). */
+/** As conferências adiadas que a baixa dispara: o livro (08), `valor_baixado`, o título (06g, 08b) e o excesso (08d). */
 export const CONFERENCIAS_DA_BAIXA = [
   'movimentacoes_fecha',
   'movimentacao_alocacoes_fecha',
@@ -12,6 +12,7 @@ export const CONFERENCIAS_DA_BAIXA = [
   'titulos_coerente',
   'parcelas_titulo_coerente_mudanca',
   'parcelas_cancelado_sem_parcela_viva',
+  'parcelas_sem_excesso_pendente',
 ] as const;
 
 const NOMES = Prisma.join(CONFERENCIAS_DA_BAIXA.map((nome) => identificador(nome, CONFERENCIAS_DA_BAIXA)));

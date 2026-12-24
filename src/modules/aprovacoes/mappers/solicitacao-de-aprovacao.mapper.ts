@@ -5,7 +5,7 @@ import type { SolicitacaoEmDecisao } from '../../../domain/aprovacoes/solicitaca
 import type { StatusDoTitulo } from '../../../domain/titulos/titulo.maquina.js';
 import type {
   AlcadaDaSolicitacao,
-  MotivoDaAbertura,
+  MotivoDaSolicitacao,
   SolicitacaoLida,
 } from '../repositories/solicitacoes.repository.js';
 import type { ResumoDoTituloEmAprovacao } from '../repositories/titulo-em-aprovacao.repository.js';
@@ -31,7 +31,7 @@ export interface SolicitacaoDeAprovacaoDto {
   readonly id: string;
   readonly versao: number;
   readonly status: StatusDaSolicitacao;
-  readonly motivo: MotivoDaAbertura;
+  readonly motivo: MotivoDaSolicitacao;
   readonly regra: { readonly id: string; readonly nome: string };
   readonly nivelAtual: number;
   readonly quantidadeDeNiveis: number;
