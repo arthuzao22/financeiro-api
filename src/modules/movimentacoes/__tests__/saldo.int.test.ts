@@ -15,7 +15,7 @@ import { novoUuidV7 } from '../../../infra/ids/uuid-v7.js';
 import { ehValorForaDoLimite } from '../../../infra/sqlstate/valor-fora-do-limite.js';
 import { banco, encerrarTudo } from '../../auth/__tests__/cenario-de-auth.js';
 import { ContasRepository } from '../../contas-financeiras/repositories/contas.repository.js';
-import { recusandoSaldoForaDoLimite } from '../services/saldo-fora-do-limite.js';
+import { recusandoSaldoForaDoLimite } from '../repositories/saldo-fora-do-limite.js';
 
 afterAll(async () => {
   await encerrarTudo();

@@ -652,7 +652,7 @@ Ao fechar uma parte com rotas: `contrato/openapi.json` regenerado e commitado + 
 | --- | --- |
 | Domínio | `Baixa` (distribui o valor entre principal, juros, multa e desconto; RN-13), `ToleranciaDeBaixa` (D69), `Estorno`, `Transferencia` (par que soma zero) |
 | `baixas` (S6.4; orquestra, e nenhum módulo depende dele) | `BaixasController`; `RegistroDeBaixaService` (a transação da baixa), `ConferenciaDaBaixa` (a mesma para baixar e para pedir), `PedidoDeExcessoService` (S6.4e); `services/recusas-do-livro.ts`; validators `RegistrarBaixa`, `BaixaMultipla` (S6.6), `Estornar` (S6.7); `EstornosService` (S6.7); regra `MovimentacaoNaoConciliada`; composição em `src/composicao/baixas.ts`. Usa `titulos`, `movimentacoes`, `contas-financeiras`, `plano-de-contas`, `aprovacoes` e `organizacoes` |
-| Peças da baixa em outros lugares (S6.4a) | `movimentacoes`: `MovimentacoesRepository` (só INSERT; `inserir`, `buscarPorChave`), `AlocacoesRepository`, `ClassificacoesRepository`, `conferirFechamento`; `titulos`: `titulo-para-baixa.repository.ts` (trava título e parcelas); `plano-de-contas`: `categorias-por-funcao.repository.ts`; `src/domain/baixas/funcoes-dos-encargos.ts`; `src/shared/http/chave-de-idempotencia.ts` |
+| Peças da baixa em outros lugares (S6.4a) | `movimentacoes`: `MovimentacoesRepository` (só INSERT; `inserir`, `buscarPorChave`), `AlocacoesRepository`, `ClassificacoesRepository`, `FechamentoDaBaixaRepository`; `titulos`: `titulo-para-baixa.repository.ts` (trava título e parcelas); `plano-de-contas`: `CategoriasPorFuncaoService` e o repository dele; `src/domain/baixas/funcoes-dos-encargos.ts`; `src/shared/http/chave-de-idempotencia.ts`; `src/infra/idempotencia/chave-derivada.ts` |
 | `aprovacoes` (S6.4c a S6.4e) | Guard `AprovadorNaoESolicitante`; `SolicitacoesService` ganha `abrirExcesso` e `encerrarExcessos`; `ToleranciaDeBaixa` passa a receber o teto |
 | `movimentacoes` | `MovimentacoesController`, `TransferenciasController`, `ContasExtratoController`; `MovimentacoesService` (tarifa, rendimento, ajuste com justificativa), `TransferenciasService`, `SaldosService`; `SaldosRepository` (lock das contas em ordem fixa, `saldo_atual`); `MovimentacaoMapper` |
 | Job | `ConferirSaldosJob` (diário: `saldo_atual` × livro) |
@@ -667,7 +667,21 @@ Ao fechar uma parte com rotas: `contrato/openapi.json` regenerado e commitado + 
 
 **Como ficou (S6.2b).** Migration `20261223183000_titulos_sob_baixa`, sem coluna nem tabela nova: funções `parcelas_baixa`, `valor_baixado_do_livro`, `titulo_coerente` e `contas_financeiras_saldo_do_livro`; `titulos_proteger` recriada com `pessoa_id`, `linha_digitavel` e a D71; INSERT por coluna nas três tabelas do livro. A 08c `20261223190000_titulos_pagos_no_livro` cria `titulo_tem_baixa` e `titulo_aceita_parcelas` e recria as funções que perguntam se o título tem baixa. No código, só um texto novo em `RECUSAS_POR_CORRIDA` (`conflitos-do-titulo.ts`). Nos testes, `cenario-de-baixas.ts` grava a baixa pelo livro. Regras e textos: `docs/02` §5.9 e §5.11.
 
-**Como ficou (S6.3).** Nasce o módulo `src/modules/movimentacoes/`, ainda sem rota: `repositories/uso-das-contas.repository.ts` (`UsoDasContasRepository`, implementa a porta `VerificadorDeUsoDaConta` de `contas-financeiras`; ligado em `src/composicao/contas-financeiras.ts`) e `services/saldo-fora-do-limite.ts` (`recusandoSaldoForaDoLimite`). Em `src/infra/sqlstate/`: `valor-fora-do-limite.ts` (`convertendoForaDoLimite`) e `mensagemDaExclusao`. A trava de várias contas ficou em `ContasRepository.travarVarias`, não num `SaldosRepository`. `gravandoSemCorrida` recebe o `logger` e o id do título. Detalhes: `docs/02` §5.9 e §7.
+**Como ficou (S6.3).** Nasce o módulo `src/modules/movimentacoes/`, ainda sem rota: `repositories/uso-das-contas.repository.ts` (`UsoDasContasRepository`, implementa a porta `VerificadorDeUsoDaConta` de `contas-financeiras`; ligado em `src/composicao/contas-financeiras.ts`) e `repositories/saldo-fora-do-limite.ts` (`recusandoSaldoForaDoLimite`; nasceu em `services/` e mudou na S6.4a). Em `src/infra/sqlstate/`: `valor-fora-do-limite.ts` (`convertendoForaDoLimite`) e `mensagemDaExclusao`. A trava de várias contas ficou em `ContasRepository.travarVarias`, não num `SaldosRepository`. `gravandoSemCorrida` recebe o `logger` e o id do título. Detalhes: `docs/02` §5.9 e §7.
+
+**Como ficou (S6.4a).** Só peças, ainda sem rota nem composição:
+
+| Onde | Peça |
+| --- | --- |
+| `src/modules/movimentacoes/repositories/` | `MovimentacoesRepository` (`inserir`, `buscarPorChave`), `AlocacoesRepository` (`inserir`, `naoEstornadasDaParcela`), `ClassificacoesRepository` (`inserirLote`), `FechamentoDaBaixaRepository` (`conferir`) |
+| `src/modules/titulos/repositories/titulo-para-baixa.repository.ts` | `TituloParaBaixaRepository`: `travarTitulo` (`FOR NO KEY UPDATE`) e `travarParcelas` (`FOR UPDATE`, sem as canceladas, com as liquidadas) |
+| `src/modules/plano-de-contas/` | `CategoriasPorFuncaoService.travar` e `CategoriasPorFuncaoRepository` |
+| `src/modules/baixas/services/recusas-do-livro.ts` | `traduzindoRecusasDoLivro` |
+| `src/domain/baixas/funcoes-dos-encargos.ts` | `encargosAClassificar`: função de cada encargo maior que zero, a pagar e a receber |
+| `src/infra/idempotencia/chave-derivada.ts` | `chaveDerivada` |
+| `src/shared/http/chave-de-idempotencia.ts` | `chaveDeIdempotenciaDa`: lê o header; saiu do middleware `idempotencia.ts`, sem mudar o comportamento |
+
+Regras de uso: `docs/02` §7.
 
 ### P14 — Extratos e conciliação
 

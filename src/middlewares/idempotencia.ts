@@ -4,13 +4,12 @@ import type {
   ArmazemDeIdempotencia,
   PedidoIdempotente,
 } from '../infra/idempotencia/armazem-de-idempotencia.js';
-import { ErroConflito, ErroPermissao, ErroValidacao } from '../shared/errors/index.js';
+import { ErroConflito, ErroPermissao } from '../shared/errors/index.js';
+import { chaveDeIdempotenciaDa } from '../shared/http/chave-de-idempotencia.js';
 import { solicitanteDa } from '../shared/http/solicitante.js';
 import { registrarPapel } from './permissao-da-rota.js';
 
-const HEADER_CHAVE = 'idempotency-key';
 const HEADER_REPETIDA = 'idempotent-replayed';
-const FORMATO_CHAVE = /^[\w-]{8,100}$/;
 /** Sem empresa ativa (rotas de identidade, com `exigeEmpresa: false`). */
 const SEM_EMPRESA = '-';
 
@@ -38,8 +37,7 @@ function hashDoCorpo(corpo: unknown): string {
 function pedidoDa(req: Request, exigeEmpresa: boolean): PedidoIdempotente {
   const { usuarioId, organizacaoId } = solicitanteDa(req);
   if (exigeEmpresa && organizacaoId === null) throw new ErroPermissao('sem_organizacao_ativa');
-  const chave = req.header(HEADER_CHAVE) ?? '';
-  if (!FORMATO_CHAVE.test(chave)) throw new ErroValidacao('idempotency_key_obrigatoria');
+  const chave = chaveDeIdempotenciaDa(req);
   const metodoRota = `${req.method} ${req.originalUrl} org=${organizacaoId ?? SEM_EMPRESA}`;
   return { usuarioId, chave, metodoRota, hashCorpo: hashDoCorpo(req.body) };
 }
