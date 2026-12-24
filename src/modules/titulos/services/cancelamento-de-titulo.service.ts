@@ -49,11 +49,12 @@ interface EmCurso {
  * `maquinaDoTitulo.cancelar` pelo executor: estado (409 `transicao_invalida` em liquidado ou
  * cancelado), `semBaixasGuard` (422 `titulo_com_baixas`), justificativa (422
  * `justificativa_obrigatoria`) → título `cancelado` com `cancelado_motivo` e versão +1 → parcelas
- * (todas abertas, já que sem baixa) `cancelada` em lote → solicitação de aprovação pendente, se
- * houver, travada por último e `cancelada`. Auditoria `titulo.cancelar` (com a justificativa),
- * `parcela.cancelar` por parcela e `aprovacao.cancelar`, e um evento por linha, na mesma transação. Rateio,
- * data programada e conta prevista ficam como estão (histórico); sem movimentação, sem efeito em
- * saldo. Cancelado não ocupa mais a linha digitável (o índice da RN-07a ignora cancelado).
+ * (todas abertas, já que sem baixa) `cancelada` em lote → solicitações pendentes, a do título e as de
+ * excesso de multa e juros, travadas por último e `cancelada`. Auditoria `titulo.cancelar` (com a
+ * justificativa), `parcela.cancelar` por parcela e `aprovacao.cancelar` por solicitação, e um evento por
+ * linha, na mesma transação. Rateio, data programada e conta prevista ficam como estão (histórico);
+ * sem movimentação, sem efeito em saldo. Cancelado não ocupa mais a linha digitável (o índice da RN-07a
+ * ignora cancelado).
  */
 export class CancelamentoDeTituloService {
   constructor(private readonly deps: DependenciasDoCancelamento) {}
@@ -119,7 +120,7 @@ export class CancelamentoDeTituloService {
     });
   }
 
-  /** A pendente do título, se houver, por último na ordem das travas (título → parcelas → solicitação). */
+  /** As pendentes do título, se houver, por último na ordem das travas (título → parcelas → solicitação). */
   private async encerrarAprovacao({ tx, pedido, chave }: EmCurso): Promise<void> {
     const { ator, origem } = pedido;
     await this.deps.solicitacoes.cancelar(tx, { tituloId: chave.id, ator, requisicao: origem });

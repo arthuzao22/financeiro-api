@@ -75,7 +75,7 @@ export function valorNovo(reais: number): string {
 }
 
 /** Título de Caio abaixo da alçada: aberto, sem nenhuma solicitação. */
-export async function nuncaAprovado(m: Mesa): Promise<Titulo> {
+export async function nuncaAprovado(m: Cena): Promise<Titulo> {
   return lancarOk(m, valorNovo(4000));
 }
 
@@ -87,7 +87,7 @@ export async function jaAprovado(m: Mesa): Promise<Titulo> {
 }
 
 /** Título aberto de duas parcelas: `primeira` em 10/03/2027 e `segunda` em 10/04/2027. */
-export async function deDuasParcelas(m: Mesa, primeira: string, segunda: string): Promise<Titulo> {
+export async function deDuasParcelas(m: Cena, primeira: string, segunda: string): Promise<Titulo> {
   return lancarOk(m, primeira, {
     parcelamento: manual(parcela(primeira, '2027-03-10'), parcela(segunda, '2027-04-10')),
     rateio: percentual([m.ref.categorias[0], '100']),

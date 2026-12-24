@@ -228,11 +228,13 @@ const RESUMO_DA_EDICAO = [
   'um deles exige justificativa de 10 a 500 caracteres (422 justificativa_obrigatoria, detalhes.camposSensiveis)',
   'e desfaz a aprovação. Se o título a pagar, como fica, cai numa regra ativa, vai para (ou continua)',
   'aguardando_aprovacao, desde o 1º nível; fora de toda regra, fica aberto. Título rejeitado continua rejeitado.',
+  'Mudar um campo sensível também encerra os pedidos de excesso de multa e juros pendentes do título (ficam',
+  'cancelada no histórico), com ou sem aprovação anterior; os demais campos os mantêm.',
   'A justificativa sozinha não confirma duplicidade. A versao pode subir 2: use sempre a da resposta.',
   'Sem mudança real: devolve o atual sem gravar. Auditado em titulo.editar (só o que mudou, antes e depois),',
   'parcela.cancelar (uma por parcela que sai) e, conforme o caso, titulo.confirmar_duplicidade,',
   'aprovacao.substituir, aprovacao.dispensar, aprovacao.abrir, titulo.voltar_para_aprovacao e',
-  'titulo.dispensar_aprovacao.',
+  'titulo.dispensar_aprovacao e aprovacao.cancelar (um por pedido de excesso encerrado).',
   'Limite de escritas de títulos compartilhado com a criação (30 por minuto).',
   'Agendar uma parcela (PATCH /parcelas/{id}/agendamento) também sobe a versão do título: releia antes de editar.',
 ].join(' ');
@@ -292,9 +294,11 @@ const RESUMO_DO_CANCELAMENTO = [
   'cancelado → 409 transicao_invalida. Título com alguma baixa (principal baixado em qualquer parcela) → 422',
   'titulo_com_baixas: estorne as baixas antes (RN-05). Nada é apagado: o título fica cancelado e todas as',
   'parcelas não canceladas passam a canceladas (as já canceladas ficam como estão); rateio, data programada e',
-  'conta prevista ficam como histórico. Sem movimentação: nenhum saldo muda. O título cancelado não ocupa mais a',
+  'conta prevista ficam como histórico. As solicitações de aprovação pendentes, do título e de excesso de multa',
+  'e juros, também são canceladas. Sem movimentação: nenhum saldo muda. O título cancelado não ocupa mais a',
   'linha digitável (outro título pode usá-la, RN-07a). Resposta com acoesPermitidas vazio. Auditado em',
-  'titulo.cancelar (com a justificativa) e parcela.cancelar (uma por parcela), na mesma transação (RN-18).',
+  'titulo.cancelar (com a justificativa), parcela.cancelar (uma por parcela) e aprovacao.cancelar (uma por',
+  'solicitação pendente), na mesma transação (RN-18).',
   'Limite de escritas de títulos compartilhado com a criação e a edição (30 por minuto).',
 ].join(' ');
 

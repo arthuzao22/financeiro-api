@@ -47,7 +47,11 @@ async function rodar(cena: Cena): Promise<{ readonly resultado: string; readonly
   return { resultado, passos };
 }
 
-const empresa = (organizacaoId: string, titulos = 1): EmpresaComPendentes => ({ organizacaoId, titulos });
+const empresa = (organizacaoId: string, titulos = 1, excessos = 0): EmpresaComPendentes => ({
+  organizacaoId,
+  titulos,
+  excessos,
+});
 
 describe('RetiradaDoModuloService.protegendo', () => {
   it('trava, lê quem tem pendente e módulo, escreve e só então compara', async () => {
@@ -67,16 +71,17 @@ describe('RetiradaDoModuloService.protegendo', () => {
     expect(passos).toEqual(['trava', 'contar', 'modulos:a', 'escrita']);
   });
 
-  it('recusa com os títulos só das empresas que perderam o módulo', async () => {
-    const pendentes = [empresa('a', 5), empresa('b', 3), empresa('c', 2), empresa('d', 1)];
+  it('recusa com os títulos e os excessos só das empresas que perderam o módulo', async () => {
+    const pendentes = [empresa('a', 5, 9), empresa('b', 3, 4), empresa('c', 2), empresa('d', 1, 1)];
     const cena = { pendentes, antes: ['a', 'b', 'c'], depois: ['a'] };
     await expect(rodar(cena)).rejects.toMatchObject({
       status: 409,
       codigo: 'titulos_aguardando_aprovacao',
       detalhes: {
         titulos: 5,
+        excessos: 4,
         quantidadeDeEmpresas: 2,
-        empresas: [empresa('b', 3), empresa('c', 2)],
+        empresas: [empresa('b', 3, 4), empresa('c', 2)],
         haMais: false,
       },
     });
@@ -91,6 +96,7 @@ describe('RetiradaDoModuloService.protegendo', () => {
     await expect(rodar(cena)).rejects.toMatchObject({
       detalhes: {
         titulos: quantas * 2,
+        excessos: 0,
         quantidadeDeEmpresas: quantas,
         empresas: pendentes.slice(0, 20),
         haMais,

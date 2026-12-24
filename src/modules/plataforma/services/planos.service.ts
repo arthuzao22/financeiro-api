@@ -147,7 +147,7 @@ export class PlanosService {
   /**
    * Trava otimista pela `versao`; sem mudança real devolve o atual sem gravar nem auditar. Retirar
    * módulo de plano com assinatura vigente exige `confirmarImpacto: true` (409
-   * `plano_com_assinaturas`). Retirar `aprovacoes` de empresa com título aguardando aprovação: 409
+   * `plano_com_assinaturas`). Retirar `aprovacoes` de empresa com solicitação de aprovação pendente: 409
    * `titulos_aguardando_aprovacao`, mesmo confirmado (D64). Qualquer mudança soma 1 à versão.
    */
   async editar(pedido: PedidoSobrePlano<EntradaEditarPlano>): Promise<PlanoDto> {

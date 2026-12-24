@@ -39,7 +39,8 @@ export class ModulosDaEmpresaService implements LeitorDeModulos {
 
   /**
    * Os módulos **efetivos**, para permissões, /auth/me e `exigirModulo`: os contratados e, enquanto
-   * houver título aguardando aprovação, `aprovacoes`, mesmo com a assinatura vencida ou encerrada (D64 e).
+   * houver solicitação de aprovação pendente (de título ou de excesso), `aprovacoes`, mesmo com a
+   * assinatura vencida ou encerrada (D64 e).
    */
   async ativosDa(ator: AtorDoTenant): Promise<ModulosAtivos> {
     const { organizacaoId } = ator;

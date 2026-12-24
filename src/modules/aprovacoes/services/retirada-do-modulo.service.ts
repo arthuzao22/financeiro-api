@@ -20,6 +20,7 @@ const MAXIMO_DE_EMPRESAS = 20;
 function titulosAguardando(empresas: readonly EmpresaComPendentes[]): ErroConflito {
   return new ErroConflito('titulos_aguardando_aprovacao', {
     titulos: empresas.reduce((soma, empresa) => soma + empresa.titulos, 0),
+    excessos: empresas.reduce((soma, empresa) => soma + empresa.excessos, 0),
     quantidadeDeEmpresas: empresas.length,
     empresas: empresas.slice(0, MAXIMO_DE_EMPRESAS),
     haMais: empresas.length > MAXIMO_DE_EMPRESAS,
@@ -27,14 +28,15 @@ function titulosAguardando(empresas: readonly EmpresaComPendentes[]): ErroConfli
 }
 
 /**
- * A plataforma não tira o módulo `aprovacoes` de empresa com título aguardando aprovação (D64). Só para
- * ação que pode tirá-lo hoje: a trava para os lançamentos de todas as empresas enquanto a ação roda.
+ * A plataforma não tira o módulo `aprovacoes` de empresa com solicitação pendente, de título ou de excesso
+ * de multa e juros (D64). Só para ação que pode tirá-lo hoje: a trava para os lançamentos de todas as
+ * empresas enquanto a ação roda.
  */
 export class RetiradaDoModuloService {
   constructor(private readonly deps: DependenciasDaRetirada) {}
 
   /**
-   * Chame como primeiro passo da transação. Trava exclusiva → quem tem título aguardando e o módulo
+   * Chame como primeiro passo da transação. Trava exclusiva → quem tem solicitação pendente e o módulo
    * hoje → `escrita` → alguma ficou sem ele? 409 `titulos_aguardando_aprovacao`, que desfaz tudo. Quem
    * já estava sem o módulo não impede outra mudança. Trava que demora, da exclusiva ou da `escrita`: 409
    * `modulo_em_uso`.

@@ -114,13 +114,33 @@ export class SolicitacoesService {
   }
 
   /**
-   * Título cancelado: a pendente vira `cancelada` (auditoria `aprovacao.cancelar` e evento); sem
-   * pendente, não faz nada. O banco recusa no COMMIT título cancelado com solicitação pendente. Quem
-   * chama já travou o título e as parcelas, nessa ordem.
+   * Título cancelado: a pendente e os pedidos de excesso viram `cancelada` (auditoria
+   * `aprovacao.cancelar` e evento, por solicitação); sem pendente, não faz nada. O banco recusa no COMMIT
+   * título cancelado com solicitação pendente. Quem chama já travou o título e as parcelas, nessa ordem.
    */
   async cancelar(tx: Tx, pedido: EncerramentoDaSolicitacao): Promise<void> {
     const pendente = await this.travarPendente(tx, pedido);
     if (pendente !== null) await this.encerrar(tx, pedido, { pendente, acao: 'cancelar' });
+    await this.encerrarExcessos(tx, pedido);
+  }
+
+  /**
+   * Os pedidos de excesso de multa e juros pendentes do título viram `cancelada`, com uma auditoria e um
+   * evento cada, sem aviso (D76 c); sem nenhum, não faz nada. Na edição sensível, antes de o título mudar:
+   * o banco a recusa com qualquer solicitação pendente. Com o título já travado.
+   */
+  async encerrarExcessos(tx: Tx, { ator, tituloId, requisicao }: EncerramentoDaSolicitacao): Promise<void> {
+    const titulo = { organizacaoId: ator.organizacaoId, tituloId };
+    await this.deps.executor.executarEmLote(tx, {
+      maquina: maquinaDaSolicitacaoDeAprovacao,
+      tabela: 'solicitacoes_aprovacao',
+      alvos: await this.deps.solicitacoes.travarExcessosPendentes(tx, titulo),
+      acao: 'cancelar',
+      contexto: null,
+      ator,
+      origem: 'sistema',
+      requisicao,
+    });
   }
 
   /**

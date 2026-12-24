@@ -118,6 +118,8 @@ export interface Cenario {
   readonly antes: DadosDoTitulo;
   readonly alcada: ResultadoDaAlcada;
   readonly existentes?: readonly ParcelaExistente[];
+  /** Ids dos pedidos de excesso pendentes do título. */
+  readonly excessos?: readonly string[];
   /** O UPDATE do título falha com este erro. */
   readonly recusaDoBanco?: Error;
 }
@@ -200,10 +202,10 @@ function executorDe(diario: Diario, auditor: Auditor): ExecutorDeTransicao {
       versao: tabela === 'titulos' ? diario.dados.versao : 1,
     });
   estados.mudarStatus = async (_tx, { tabela }) => anotar(diario, `status ${tabela}`);
-  estados.lerStatusEmLote = async (_tx, _tabela, ids) =>
-    Promise.resolve(
-      new Map(ids.map((id) => [id, { status: 'aberta', organizacaoId: 'empresa', versao: 1 }])),
-    );
+  estados.lerStatusEmLote = async (_tx, tabela, ids) => {
+    const lido = { status: porTabela.get(tabela) ?? '', organizacaoId: 'empresa', versao: 1 };
+    return Promise.resolve(new Map(ids.map((id) => [id, lido])));
+  };
   estados.mudarStatusEmLote = async (_tx, tabela) => anotar(diario, `status ${tabela}`);
   const outbox = new OutboxPublisher();
   outbox.publicar = async () => Promise.resolve();
@@ -211,9 +213,11 @@ function executorDe(diario: Diario, auditor: Auditor): ExecutorDeTransicao {
   return new ExecutorDeTransicao(estados, auditor, outbox);
 }
 
-function solicitacoesDe(diario: Diario): SolicitacoesRepository {
+function solicitacoesDe(diario: Diario, excessos: readonly string[]): SolicitacoesRepository {
   const solicitacoes = new SolicitacoesRepository();
   solicitacoes.travarPendente = async () => Promise.resolve({ id: 's1', versao: 1 });
+  solicitacoes.travarExcessosPendentes = async () =>
+    Promise.resolve(excessos.map((id) => ({ id, versao: 1 })));
   solicitacoes.inserir = async () => {
     await anotar(diario, 'INSERT solicitação');
     return 2;
@@ -223,7 +227,7 @@ function solicitacoesDe(diario: Diario): SolicitacoesRepository {
 }
 
 export function montarBancada(cenario: Cenario): Bancada {
-  const { antes, alcada, existentes = [], recusaDoBanco } = cenario;
+  const { antes, alcada, existentes = [], excessos = [], recusaDoBanco } = cenario;
   const logs: string[] = [];
   const diario: Diario = { dados: antes, passos: [], auditorias: [], alteracoes: [] };
   const consultas: ConsultaDaAlcada[] = [];
@@ -251,7 +255,7 @@ export function montarBancada(cenario: Cenario): Bancada {
         },
       },
       solicitacoes: new SolicitacoesService({
-        solicitacoes: solicitacoesDe(diario),
+        solicitacoes: solicitacoesDe(diario, excessos),
         executor,
         auditor,
         outbox: { publicar: async () => Promise.resolve() },

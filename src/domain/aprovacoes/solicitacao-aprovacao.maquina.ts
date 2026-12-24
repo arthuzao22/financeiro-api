@@ -33,7 +33,7 @@ export type ContextoDaSolicitacao = null;
  *   pendente --registrar_aprovacao (falta gente no nível) | avancar_nivel--> pendente
  *   pendente --aprovar (último nível completo)--> aprovada
  *   pendente --rejeitar (justificativa, RN-12)--> rejeitada
- *   pendente --cancelar (título cancelado)--> cancelada
+ *   pendente --cancelar (título cancelado; no pedido de excesso, também a edição sensível)--> cancelada
  *   pendente --substituir (edição sensível reinicia numa solicitação nova, D60 c)--> substituida
  *   pendente --dispensar (edição saiu de toda regra, D60 d)--> dispensada
  */

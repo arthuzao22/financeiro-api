@@ -195,6 +195,20 @@ export class SolicitacoesRepository {
   }
 
   /**
+   * Os pedidos de excesso pendentes do título (um por parcela, no máximo), `FOR NO KEY UPDATE`, por id.
+   * Chame com o título já travado, como `travarPendente`.
+   */
+  async travarExcessosPendentes(tx: Tx, titulo: TituloDaSolicitacao): Promise<SolicitacaoTravada[]> {
+    const linhas = await tx.$queryRaw<unknown[]>`
+      SELECT id, versao FROM solicitacoes_aprovacao
+       WHERE organizacao_id = ${titulo.organizacaoId}::uuid AND titulo_id = ${titulo.tituloId}::uuid
+         AND status = 'pendente' AND parcela_id IS NOT NULL
+       ORDER BY id
+         FOR NO KEY UPDATE`;
+    return LinhasTravadas.parse(linhas);
+  }
+
+  /**
    * Os títulos donos, sem trava (nunca mudam) e sem repetir: são eles que se travam primeiro. A
    * solicitação que não é desta empresa não traz título.
    */

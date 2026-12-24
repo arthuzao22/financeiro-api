@@ -116,7 +116,8 @@ function condicoes(entrada: EntradaNovaAssinatura, plano: PlanoTravado): Condico
  * titular → `planos FOR SHARE` → assinaturas próprias dos membros (P-16). Auditoria
  * `plataforma.assinatura.*` na mesma transação: `organizacao_id` é a empresa titular (nulo no
  * grupo, que vai em `depois.grupoId`). Assinatura nova que vale hoje e tira `aprovacoes` de empresa com
- * título aguardando: 409 `titulos_aguardando_aprovacao` (D64), com a trava do módulo antes das outras.
+ * solicitação de aprovação pendente: 409 `titulos_aguardando_aprovacao` (D64), com a trava do módulo
+ * antes das outras.
  */
 export class AssinaturasDaPlataformaService {
   constructor(private readonly deps: DependenciasAssinaturasDaPlataforma) {}

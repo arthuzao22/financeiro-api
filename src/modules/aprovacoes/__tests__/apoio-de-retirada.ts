@@ -130,6 +130,8 @@ async function retratoDe(c: CenaDaRetirada, ids: readonly string[]): Promise<unk
 export interface EmpresaNosDetalhes {
   readonly organizacaoId: string;
   readonly titulos: number;
+  /** Pedidos de excesso pendentes; ausente = nenhum. */
+  readonly excessos?: number;
 }
 
 /**
@@ -155,8 +157,9 @@ export function conferirRecusa(resposta: Response, empresas: readonly EmpresaNos
     codigo: 'titulos_aguardando_aprovacao',
     detalhes: {
       titulos: empresas.reduce((soma, e) => soma + e.titulos, 0),
+      excessos: empresas.reduce((soma, e) => soma + (e.excessos ?? 0), 0),
       quantidadeDeEmpresas: empresas.length,
-      empresas,
+      empresas: empresas.map((e) => ({ excessos: 0, ...e })),
       haMais: false,
     },
   });

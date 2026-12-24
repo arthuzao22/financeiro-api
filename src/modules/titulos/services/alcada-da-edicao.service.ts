@@ -18,7 +18,7 @@ export interface DependenciasDaAlcadaDaEdicao {
   readonly alcada: Pick<AlcadaService, 'regraPara'>;
   readonly solicitacoes: Pick<
     SolicitacoesService,
-    'abrir' | 'substituir' | 'dispensar' | 'conferirCoerencia'
+    'abrir' | 'substituir' | 'dispensar' | 'encerrarExcessos' | 'conferirCoerencia'
   >;
   readonly executor: ExecutorDeTransicao;
 }
@@ -65,11 +65,16 @@ export class AlcadaDaEdicaoService {
     return { alcada, efeito: efeitoDaEdicaoSensivel(status, alcada.regra !== null) };
   }
 
-  /** Antes de o título mudar: o banco recusa edição sensível com solicitação pendente. */
+  /**
+   * Antes de o título mudar: o banco recusa edição sensível com solicitação pendente. Os pedidos de
+   * excesso caem em toda edição sensível, mesmo sem regra e no título que nunca passou por aprovação.
+   */
   async encerrarPendente(edicao: EdicaoNaAlcada, { efeito }: DecisaoDaAlcada): Promise<void> {
-    if (efeito.encerrar === null) return;
+    if (!edicao.sensivel) return;
     const { tx, ator, requisicao, antes } = edicao;
-    await this.deps.solicitacoes[efeito.encerrar](tx, { tituloId: antes.id, ator, requisicao });
+    const daAprovacao = { tituloId: antes.id, ator, requisicao };
+    await this.deps.solicitacoes.encerrarExcessos(tx, daAprovacao);
+    if (efeito.encerrar !== null) await this.deps.solicitacoes[efeito.encerrar](tx, daAprovacao);
   }
 
   /**

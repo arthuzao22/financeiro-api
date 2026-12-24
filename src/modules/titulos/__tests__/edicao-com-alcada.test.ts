@@ -130,6 +130,63 @@ describe('efeito por status', () => {
   });
 });
 
+describe('pedidos de excesso pendentes (S6.4d2, D76 c)', () => {
+  const excessos = ['e1', 'e2'];
+  const ENCERRAM = ['status solicitacoes_aprovacao', 'aprovacao.cancelar', 'aprovacao.cancelar'];
+  const ABRE = ['titulo.editar', 'aprovacao.abrir', 'titulo.voltar_para_aprovacao'];
+
+  it.each([
+    ['nunca aprovado, sem regra', { antes: titulo(), alcada: SEM_REGRA }, ['titulo.editar']],
+    ['nunca aprovado, módulo desligado', { antes: titulo(), alcada: DESLIGADO }, ['titulo.editar']],
+    ['nunca aprovado, cai numa regra', { antes: titulo(), alcada: COM_REGRA }, ABRE],
+    ['aprovado, sem regra', { antes: APROVADO, alcada: SEM_REGRA }, ['titulo.editar']],
+    ['aprovado, cai numa regra', { antes: APROVADO, alcada: COM_REGRA }, ABRE],
+  ])('%s: a edição sensível cancela todos antes de gravar o título', async (_nome, cenario, resto) => {
+    const corpo = { ...total('8500.00'), justificativa: JUSTIFICATIVA };
+    const editada = await editar({ ...cenario, excessos }, corpo);
+    expect(editada.erro).toBeNull();
+    expect(editada.passos.slice(0, 4)).toEqual([...ENCERRAM, 'UPDATE titulos']);
+    expect(editada.auditorias.slice(0, 2).map((registro) => registro.entidadeId)).toEqual(excessos);
+    expect(acoes(editada).slice(2)).toEqual(resto);
+  });
+
+  const LINHA = '34191790010104351004791020150008291070026000';
+  it.each<[string, object]>([
+    ['pessoa', { pessoaId: '019b0000-0000-7000-8000-000000000009' }],
+    [
+      'vencimento',
+      {
+        parcelamento: { modo: 'manual', parcelas: [{ id: P1, valor: '9000.00', vencimento: '2027-04-11' }] },
+      },
+    ],
+    [
+      'parcela trocada por outra igual',
+      { parcelamento: { modo: 'manual', parcelas: [{ valor: '9000.00', vencimento: '2027-04-10' }] } },
+    ],
+    ['rateio', { rateio: { modo: 'percentual', linhas: [{ categoriaId: P1, percentual: '100' }] } }],
+    ['multa', { encargos: { multa: '2', jurosAoMes: '0' } }],
+    ['juros', { encargos: { multa: '0', jurosAoMes: '1' } }],
+    ['desconto', { encargos: { multa: '0', jurosAoMes: '0', desconto: '10.00', descontoAte: '2027-04-01' } }],
+    ['linha digitável', { linhaDigitavel: null }],
+  ])('campo que o banco cobra: %s', async (_campo, corpo) => {
+    const antes = titulo({ linhaDigitavel: 'linhaDigitavel' in corpo ? LINHA : null });
+    const editada = await editar({ antes, alcada: SEM_REGRA, excessos }, corpo);
+    expect(editada.erro).toBeNull();
+    expect(editada.passos.slice(0, 4)).toEqual([...ENCERRAM, 'UPDATE titulos']);
+  });
+
+  it.each<[string, object]>([
+    ['descrição', { descricao: 'Outra' }],
+    ['documento', { documentoNumero: '77' }],
+    ['competência', { competencia: '2027-02' }],
+    ['conta prevista', { contaPrevistaId: P1 }],
+  ])('edição não sensível mantém o pedido: %s', async (_campo, corpo) => {
+    const editada = await editar({ antes: APROVADO, alcada: COM_REGRA, excessos }, corpo);
+    expect(editada.erro).toBeNull();
+    expect(acoes(editada)).toEqual(['titulo.editar']);
+  });
+});
+
 describe('justificativa (RN-17) e duplicidade (RN-07b)', () => {
   it.each([
     ['ausente', {}],
