@@ -23,11 +23,11 @@ Depois de cada implementação (ampliar a cobertura); antes de refatorar (caract
 1. Leia o diff, a tarefa (`docs/03`) e os critérios de aceite (`docs/01` §9) da área.
 2. Liste os cenários e priorize por risco: dinheiro (saldo, baixa, estorno), isolamento entre empresas e grupos, duplicidade, aprovação (criador ≠ aprovador), máquina de estados, idempotência, concorrência.
 3. Escreva seguindo o arquivo vizinho; nome do teste com o `RN-xx`; nada de `sleep` fixo nem ordem entre testes.
-4. Rode na ordem do CI e classifique cada falha: **regressão**, **teste frágil**, **ambiente** ou **contrato desatualizado**.
+4. Rode os testes que escreveu e os dos módulos afetados (`node .claude/skills/testar-projeto/integracao.mjs <arquivos ou pastas>`); a suíte inteira só quando o briefing ou `/testar-projeto completo` pedir. Classifique cada falha: **regressão**, **teste frágil**, **ambiente** ou **contrato desatualizado**.
 
 ## Pronto quando
 - Os critérios de aceite da área estão cobertos ou listados como lacuna com prioridade.
-- As suítes rodaram e cada resultado está relatado como saiu.
+- Os testes pedidos rodaram e cada resultado está relatado como saiu.
 - Nenhum arquivo de produção foi alterado.
 
 ## Peça apoio quando

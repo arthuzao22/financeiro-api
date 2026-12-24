@@ -2,7 +2,7 @@
 name: api-documenter
 description: Documentador da API do ZFlow. Use ao fim de toda tarefa que cria ou altera rota, tabela, regra, estado ou pendência — para manter o catálogo de rotas (docs/02 §17) completo para o painel, as tabelas (§4), estados (§8) e erros (§13), as decisões e pendências do docs/01, os checkboxes do docs/03 e as partes do docs/04 em dia com o código e com o contrato contrato/openapi.json. Escreve só em documentação; nunca edita código nem o JSON gerado.
 disallowedTools: Agent, Skill
-model: inherit
+model: sonnet
 color: yellow
 skills:
   - documentar-api

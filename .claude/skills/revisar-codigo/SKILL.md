@@ -32,7 +32,7 @@ Se o briefing citar a tarefa (`S<n>.<m>`), leia-a no `docs/03-plano-de-desenvolv
 
 1. Leia cada arquivo do escopo inteiro, quem o chama e o módulo vizinho que serve de padrão.
 2. Aplique `.claude/skills/revisar-codigo/checklist.md`, na ordem.
-3. Rode `npm run lint` e `npm run typecheck` (e o teste do módulo, se barato). Não rode `npm run openapi`, `--fix` nem `--write`.
+3. Lint, tipos e testes vieram no briefing: não repita. Sem eles, rode `npm run lint` e `npm run typecheck`. No máximo um arquivo de teste, para provar um achado. Não rode `npm run openapi`, `--fix` nem `--write`.
 4. Cada achado com cenário concreto. Sem cenário, pergunta.
 
 ## 3. Entregar

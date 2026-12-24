@@ -14,7 +14,7 @@ Vale para o orquestrador e para todo especialista. É o que garante que o ZFlow 
 1. **Escolher.** A próxima tarefa não marcada da sprint aberta, na ordem, ou a que o usuário indicar. Nunca pule uma tarefa nem abra a sprint seguinte sem o portão aprovado.
 2. **Ler antes.** A tarefa no 03, a parte no 04, cada `RN-xx` citada e cada `P-xx` de que ela depende. Pendência aberta que muda a tarefa → **parar e perguntar** ao usuário, com opções concretas.
 3. **Implementar de dentro para fora:** domínio (+ testes de unidade) → migration → repository → validator e regras → service → mapper, controller, rota e composição → contrato (`*.openapi.ts` + `npm run openapi`) → testes de integração. Só o que a tarefa pede: nada "de carona".
-4. **Verificar** com a sequência completa do `CLAUDE.md`. Resultado real, inclusive o que falhou ou não rodou (ex.: Docker fora do ar).
+4. **Verificar.** Durante a construção, só os testes afetados. Com código e revisão fechados, a verificação completa do `CLAUDE.md` **uma vez**. Mudou código, teste, migration ou configuração depois dela → rode de novo; mudou só `docs/**` → não precisa. Resultado real, inclusive o que falhou ou não rodou (ex.: Docker fora do ar).
 5. **Documentar:** catálogo de rotas (02 §17), tabelas (02 §4) se mudaram, pendência nova (01 §8) se surgiu, e marcar `[x]` no 03.
 6. **Parar e reportar** no formato abaixo. Mostrar a mensagem de commit proposta e os arquivos.
 7. **Commitar só com o OK do usuário.** A próxima tarefa só começa com novo OK.

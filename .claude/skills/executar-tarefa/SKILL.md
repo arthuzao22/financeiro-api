@@ -44,19 +44,31 @@ Repositório da API:
 | Rota, tabela, estado, erro ou pendência nova | `api-documenter` (skill `documentar-api`) |
 | Regra financeira | `/validar-regras-financeiras` no fim |
 
-Tarefa de poucas linhas sem banco nem contrato: faça você mesmo e peça só a revisão.
+### Caminho curto
+
+Vale quando a mudança **não** toca nenhum destes: migration ou `prisma/**`; dinheiro, data financeira ou estado; permissão, sessão, RLS, módulo ou dado pessoal; arquivo, webhook ou rota pública; contrato JSON; dependência. Na dúvida, use o caminho completo.
+
+1. Faça você mesmo, com o teste da mudança.
+2. Rode os testes afetados e peça a revisão ao `code-reviewer`.
+3. Siga para a etapa 5. O `api-documenter` só entra se houver regra ou pendência nova; o `[x]` você mesmo marca.
+
+A verificação completa antes do commit **não** é dispensada. Mudança só em `docs/**` ou `.claude/**` não roda testes: confira links e, se mexeu em script, execute-o.
+
+### Caminho completo
 
 Briefing (o especialista não vê esta conversa):
 
 ```text
 Tarefa: S<n>.<m> — <nome> (docs/03) · Parte P<xx> (docs/04)
 Objetivo: <o que entregar, só o da tarefa>
+Trechos para ler: <arquivo, linhas X a Y; nunca "leia o docs/02">
 Regras: <RN-xx com o texto> · Cenários do finance-analyst: <se houver>
 Classes e arquivos previstos (docs/04): <lista>
 Padrão a copiar: <módulo vizinho no ZFlow ou no ZGo>
 Pode alterar: <caminhos>
 Não tocar: <arquivos já modificados>
-Pronto quando: <comportamento + verificações>
+Testes a rodar: <arquivos ou módulos afetados, não a suíte inteira>
+Pronto quando: <comportamento>
 ```
 
 ## 4. Executar de dentro para fora
@@ -67,7 +79,7 @@ domínio (+ unidade) → migration → repository → validator/regras → servi
 
 - `git diff --stat`: só os arquivos esperados.
 - `git diff contrato/openapi.json`: só as rotas da tarefa.
-- Sequência completa do `CLAUDE.md`, com o resultado real.
+- Verificação completa uma vez, em segundo plano, com o código final: `node .claude/skills/testar-projeto/verificar.mjs`. Relate o resultado real.
 
 ## 6. Documentar e marcar
 

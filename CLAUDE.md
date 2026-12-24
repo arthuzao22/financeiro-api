@@ -35,6 +35,7 @@ O protocolo completo está em `.claude/rules/protocolo-de-execucao.md` e é exec
 
 Verificação completa, na ordem do CI: `npm run db:verificar` · `npm run audit` · `npm run lint` · `npm run typecheck` · `npm run openapi:verificar` · `npx prettier --check .` · `npm test` · `npm run test:int` · `npm run build`.
 
+- Tudo de uma vez, em paralelo: `node .claude/skills/testar-projeto/verificar.mjs`. Rode uma vez por tarefa, antes do commit; durante a construção, só os testes afetados.
 - Local: `docker compose up -d` (Postgres 5432, Valkey 6379) · `npm run dev` (3333) · `npm run worker`.
 - Contrato: `npm run openapi` (gera `contrato/openapi.json`; nunca editar à mão).
 - Migration nova: `npm run db:migrate:criar -- --name <nome>` → completar o SQL à mão → `npm run db:migrate:dev` (só local) → `npm run db:verificar`.

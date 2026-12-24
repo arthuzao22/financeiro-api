@@ -37,7 +37,7 @@ Migration da sequência (`docs/03` "Sequência de migrations"); coluna, tabela o
 `migrate dev`/`reset` fora da máquina local; migration com o usuário da aplicação; `db:migrate` em homologação ou produção; apagar dados; `docker compose down -v` sem autorização.
 
 ## Pronto quando
-- `npm run db:verificar` limpo, migration aplicada no local, `npm run typecheck` e `npm run test:int` verdes (ou o motivo).
+- `npm run db:verificar` limpo, migration aplicada no local, `npm run typecheck` e a integração dos módulos que usam as tabelas alteradas verdes (ou o motivo): `node .claude/skills/testar-projeto/integracao.mjs <arquivos ou pastas>`. A suíte inteira é do orquestrador.
 - RLS, `GRANT`, `CHECK`, triggers e índices revisados; impacto em produção escrito.
 
 ## Peça apoio quando

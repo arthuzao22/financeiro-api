@@ -16,6 +16,10 @@ Rode na raiz do repositório (`npm run <script>`).
 | 8 | `npm run test:int` | Postgres do `docker-compose.yml` na 5432 | integração (`*.int.test.ts`), em série, banco de teste recriado |
 | 9 | `npm run build` | — | `tsc -p tsconfig.build.json` |
 
+**Tudo de uma vez:** `node .claude/skills/testar-projeto/verificar.mjs` (estáticas em paralelo; integração em 4 partes, um banco por parte; logs em `node_modules/.cache/zflow/`).
+
+**Só parte da integração:** `node .claude/skills/testar-projeto/integracao.mjs <arquivos ou pastas>`. Cria e apaga o próprio banco, então pode rodar junto com outra execução. `PARTES=2` alivia a máquina. A divisão usa os tempos da última execução.
+
 Rápido: 3, 4 e 7. Um arquivo: `npm test -- <arquivo>` ou `npm run test:int -- <arquivo>`.
 
 ## Armadilhas

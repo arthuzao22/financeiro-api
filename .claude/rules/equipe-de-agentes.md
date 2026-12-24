@@ -39,8 +39,11 @@ Vale para o orquestrador (Claude principal, o Tech Lead) e para todo especialist
 4. **Briefing completo.** O especialista não vê esta conversa. Toda delegação leva: a tarefa (`S<n>.<m>`) e a parte do 04; objetivo; regras `RN-xx` com o texto; contexto descoberto; arquivos que pode alterar; o que não tocar; critério de pronto.
 5. **Especialista não chama especialista.** Pede apoio no relatório; o orquestrador decide.
 6. **Correções:** achado bloqueante volta ao autor. Depois de 2 rodadas sem resolver, leve ao usuário.
-7. **Relatório não é prova.** Confira o diff e reexecute a verificação antes de reportar ao usuário.
-8. **Uma tarefa por vez** (`.claude/rules/protocolo-de-execucao.md`): ao terminar, pare e reporte.
+7. **Relatório não é prova.** Confira o diff e rode a verificação completa uma vez, com o código final, antes de reportar ao usuário. O especialista roda só os testes afetados.
+8. **Agente novo a cada tarefa.** Na mesma tarefa, correção volta ao mesmo agente (`SendMessage`). Tarefa ou fatia nova → agente novo, com briefing curto: não carrega a conversa das anteriores.
+9. **Trecho, não documento.** O briefing leva o texto das regras e as linhas exatas (`docs/02` linhas X a Y). Ninguém lê `docs/01` a `docs/04` inteiros: `grep` pelo código (`RN-13`, `S6.4`) e leitura só do trecho.
+10. **Modelo.** `api-documenter` usa Sonnet; os demais herdam o modelo da sessão.
+11. **Uma tarefa por vez** (`.claude/rules/protocolo-de-execucao.md`): ao terminar, pare e reporte.
 
 ## Formato de entrega (todo especialista termina assim)
 

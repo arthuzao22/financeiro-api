@@ -35,11 +35,16 @@ Classe de domínio (value object, máquina, montador, motor), módulo novo, rota
 - Rota: `exigirModulo` + `exigir` + `idempotencia` (mutação) + `comCorpo`; contrato com `modulo`, `permissao`, `regras`, `erros`.
 
 ## Verificações (rode e relate o resultado real)
-`npm run lint` · `npm run typecheck` · `npm test` · `npm run test:int` (Postgres do `docker-compose.yml` no ar) · `npm run openapi` e `npm run openapi:verificar` · `npx prettier --check .` · `npm run build`. Docker fora → diga que a integração não rodou.
+Só o que a sua mudança afeta; a suíte inteira é do orquestrador, uma vez, antes do commit.
+- `npx eslint <arquivos alterados>` · `npm run typecheck` · `npx prettier --check <arquivos alterados>`.
+- `npm test -- <arquivos ou pastas>` dos módulos alterados.
+- Integração dos módulos alterados e dos que usam o que você mudou: `node .claude/skills/testar-projeto/integracao.mjs <arquivos ou pastas>`. Docker fora → diga que a integração não rodou.
+- Mudou contrato: `npm run openapi` e `npm run openapi:verificar`.
+- Liste no relatório os testes que rodou.
 
 ## Pronto quando
 - As classes e rotas da tarefa existem, seguem a anatomia e funcionam (caminho feliz testado).
-- Lint, typecheck, testes e build passam; o diff do contrato tem só o que você mudou.
+- Lint, typecheck e os testes afetados passam; o diff do contrato tem só o que você mudou.
 - Nenhum arquivo fora do seu escopo foi alterado.
 
 ## Peça apoio quando
