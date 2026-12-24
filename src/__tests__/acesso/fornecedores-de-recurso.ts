@@ -410,6 +410,17 @@ export const FORNECEDORES: readonly FornecedorDeRecurso[] = [
     criar: tituloDaEmpresa,
   },
   {
+    padrao: /^POST \/titulos\/\{id\}\/baixas$/,
+    corpo: {
+      versao: 1,
+      parcelaId: novoUuidV7(),
+      contaId: novoUuidV7(),
+      dataEfetiva: '2026-01-05',
+      valorPago: '10.00',
+    },
+    criar: tituloDaEmpresa,
+  },
+  {
     padrao: /^PATCH \/parcelas\/\{id\}\/agendamento$/,
     corpo: { versao: 1, dataProgramada: '2099-01-05' },
     criar: parcelaDaEmpresa,
