@@ -17,6 +17,7 @@ const PEDIDO = { organizacaoId: EMPRESA, usuarioId: ANA, data: '2026-12-23' };
 
 interface Cena {
   readonly quantas?: number;
+  readonly excessos?: number;
   readonly ana?: Partial<VinculoDaEmpresa> | null;
   /** Empresa fora de `ativa` ou pessoa sem vínculo. */
   readonly semDestinatario?: boolean;
@@ -33,7 +34,7 @@ interface Bancada {
 
 /** As permissões e a carta reais; só os repositórios e o enviador são falsos. */
 function montar(cena: Cena = {}): Bancada {
-  const { quantas = 2, ana = {}, agora = '2026-12-23T11:00:00Z' } = cena;
+  const { quantas = 2, excessos = 0, ana = {}, agora = '2026-12-23T11:00:00Z' } = cena;
   const [enviados, dentro]: [Email[], boolean[]] = [[], []];
   let aberta = false;
   const banco = new Banco('postgresql://inerte:1/nenhum');
@@ -47,9 +48,11 @@ function montar(cena: Cena = {}): Bancada {
   vinculos.listar = async () => Promise.resolve(vinculosDe({ vinculos: { ana } }));
   const destinatario = cena.semDestinatario === true ? null : { email: 'ana@teste.local', empresa: 'Sol' };
   const maisAntiga = quantas === 0 ? null : new Date('2026-12-20T15:00:00Z');
+  const porAssunto = { titulo: quantas - excessos, excesso: excessos };
+  const resumo = { quantas, porAssunto, maisAntiga };
   const tarefa = new EnviarLembrete({
     banco,
-    central: { resumir: async () => Promise.resolve({ quantas, maisAntiga }) },
+    central: { resumir: async () => Promise.resolve(resumo) },
     vinculos: new VinculosDaEmpresaService(vinculos),
     lembretes: { destinatario: async () => Promise.resolve(destinatario) },
     carta: new CartaDeLembrete('https://app.exemplo.test'),
@@ -75,6 +78,14 @@ describe('S5.6e · tarefa aprovacoes.enviar-lembrete', () => {
       { para: 'ana@teste.local', assunto: '"Sol": 2 títulos aguardam a sua aprovação' },
     ]);
     expect(dentro).toEqual([false]);
+  });
+
+  it('S6.4d3: separa os títulos dos pedidos de excesso', async () => {
+    const { tarefa, enviados } = montar({ quantas: 3, excessos: 1 });
+    await tarefa.executar(PEDIDO);
+    expect(enviados[0]?.assunto).toBe(
+      '"Sol": 2 títulos e 1 pedido de excesso de multa e juros aguardam a sua aprovação',
+    );
   });
 
   const semEnvio: readonly (readonly [string, Cena])[] = [

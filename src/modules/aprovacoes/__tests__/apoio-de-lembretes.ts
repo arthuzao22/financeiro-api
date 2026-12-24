@@ -13,6 +13,7 @@ import { RastreadorEmMemoria } from '../../../infra/observabilidade/__tests__/ra
 import { banco, SEGREDO_COOKIE } from '../../auth/__tests__/cenario-de-auth.js';
 import { alterar, suspender } from '../../equipe/__tests__/cenario-de-equipe.js';
 import { statusDe } from '../../titulos/__tests__/apoio-de-corridas.js';
+import type { PendentesPorAssunto } from '../repositories/central-de-aprovacoes.repository.js';
 import type { Pessoa } from './apoio-de-decisoes.js';
 import { type Elenco, vinculoDe } from './apoio-do-elenco.js';
 
@@ -99,15 +100,33 @@ export async function pedidosDoJob(b: Bancada, empresa: string): Promise<(string
     .sort();
 }
 
-/** O número do e-mail; `null` sem e-mail. Assunto e texto precisam dizer o mesmo. */
-export function numeroDo(emails: readonly Email[]): number | null {
+const EXCESSO = 'de excesso de multa e juros';
+/** "2 títulos", "1 pedido de excesso de multa e juros" ou os dois, com " e ". */
+const ESPERAM = new RegExp(
+  `: (?:(\\d+) títulos?(?: e (?=\\d)| (?=aguard)))?(?:(\\d+) pedidos? ${EXCESSO} )?aguardam? a sua aprovação`,
+);
+
+/** Quantos títulos e quantos pedidos de excesso o e-mail diz; `null` sem e-mail. Assunto e texto dizem o mesmo. */
+export function contagemDo(emails: readonly Email[]): PendentesPorAssunto | null {
   const [email, ...outros] = emails;
   if (email === undefined) return null;
   expect(outros).toEqual([]);
-  const doAssunto = /: (\d+) títulos? aguardam? a sua aprovação$/.exec(email.assunto)?.[1];
-  const doTexto = /: (\d+) títulos? aguardam? a sua aprovação no ZFlow\./.exec(email.texto)?.[1];
-  expect(doTexto, email.texto).toBe(doAssunto);
-  return Number(doAssunto);
+  const [doAssunto, doTexto] = [email.assunto, email.texto].map(contagemEm);
+  expect(doTexto, email.texto).toEqual(doAssunto);
+  return doAssunto ?? null;
+}
+
+function contagemEm(texto: string): PendentesPorAssunto {
+  const [, titulo = '0', excesso = '0'] = ESPERAM.exec(texto) ?? [];
+  const lida = { titulo: Number(titulo), excesso: Number(excesso) };
+  expect(lida.titulo + lida.excesso, texto).toBeGreaterThan(0);
+  return lida;
+}
+
+/** O total do e-mail; `null` sem e-mail. */
+export function numeroDo(emails: readonly Email[]): number | null {
+  const contagem = contagemDo(emails);
+  return contagem === null ? null : contagem.titulo + contagem.excesso;
 }
 
 export async function emailDe({ usuarioId }: Pick<Pessoa, 'usuarioId'>): Promise<string> {
@@ -118,7 +137,11 @@ export async function emailDe({ usuarioId }: Pick<Pessoa, 'usuarioId'>): Promise
 }
 
 /** Eva muda a equipe pela rota: um PATCH com o `corpo`, ou a suspensão. */
-export async function mudarEquipe(e: Elenco, quem: Pessoa, corpo: object | 'suspender'): Promise<void> {
+export async function mudarEquipe(
+  e: Elenco,
+  quem: Pick<Pessoa, 'usuarioId'>,
+  corpo: object | 'suspender',
+): Promise<void> {
   const id = await vinculoDe(e.empresa, quem.usuarioId);
   const { sessao } = e.eva;
   const { app } = e.m;

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { AssuntoDaSolicitacao } from '../../../domain/aprovacoes/assunto-da-solicitacao.js';
 import type { Aprovador } from '../../../domain/aprovacoes/nivel.js';
 import type { DecisaoRegistrada } from '../../../domain/aprovacoes/solicitacao-em-decisao.js';
 import type { Tx } from '../../../infra/db/banco.js';
@@ -32,9 +33,13 @@ export interface LeitorNaEmpresa {
   readonly leitor: Aprovador;
 }
 
+export type PendentesPorAssunto = Readonly<Record<AssuntoDaSolicitacao, number>>;
+
 /** Quantas o leitor pode decidir agora e desde quando espera a mais antiga (`null` sem nenhuma). */
 export interface ResumoDasPendentes {
   readonly quantas: number;
+  /** As mesmas `quantas`, separadas. */
+  readonly porAssunto: PendentesPorAssunto;
   readonly maisAntiga: Date | null;
 }
 
@@ -103,8 +108,10 @@ const LinhasParaAvisos = z.array(
 );
 
 const LinhasDoResumoDasPendentes = z.array(
-  z.object({ quantas: z.number().int(), mais_antiga: z.date().nullable() }),
+  z.object({ titulo: z.number().int(), excesso: z.number().int(), mais_antiga: z.date().nullable() }),
 );
+
+const SEM_PENDENTES = { titulo: 0, excesso: 0, mais_antiga: null };
 
 const NADA = Prisma.empty;
 
@@ -200,12 +207,14 @@ export class CentralDeAprovacoesRepository {
   /** O total de `pendentes` sem filtro, para o resumo diário (S5.6e, em `comSistema`): a mesma condição. */
   async resumir(tx: Tx, consulta: LeitorNaEmpresa): Promise<ResumoDasPendentes> {
     const linhas = await tx.$queryRaw<unknown[]>`
-      SELECT count(*)::int AS quantas, min(s.created_at) AS mais_antiga
+      SELECT (count(*) - count(s.parcela_id))::int AS titulo, count(s.parcela_id)::int AS excesso,
+             min(s.created_at) AS mais_antiga
         FROM solicitacoes_aprovacao s
         JOIN titulos t ON t.organizacao_id = s.organizacao_id AND t.id = s.titulo_id
        WHERE ${pendentesDo(consulta)}`;
     const [linha] = LinhasDoResumoDasPendentes.parse(linhas);
-    return { quantas: linha?.quantas ?? 0, maisAntiga: linha?.mais_antiga ?? null };
+    const { titulo, excesso, mais_antiga: maisAntiga } = linha ?? SEM_PENDENTES;
+    return { quantas: titulo + excesso, porAssunto: { titulo, excesso }, maisAntiga };
   }
 
   /** Em qualquer status; `null` se não é desta empresa. */

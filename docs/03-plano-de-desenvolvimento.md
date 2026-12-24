@@ -426,7 +426,7 @@ Portão S4: aprovado em 21/12/2026. S4.1–S4.9 e S4.F1 prontas; verificação c
   - Ficou para depois (segurança da S5.6c): (a) o outbox é uma fila só para todas as empresas, e um pico de aprovações atrasa também o e-mail de senha e de convite; se incomodar, dar prioridade aos eventos de identidade; (b) os avisos de um evento saem numa transação só, e falha persistente num deles leva junto o da reaplicação; (c) o painel não transforma texto de aviso em link, porque a descrição do título é digitada.
   - Verificação: completa verde no `main` (3905 unidade, 3867 integração). Sem migration, rota nem variável nova; contrato sem mudança. Decisões: D61 (g), D65 (f) e D66 (d, e, h a n). Eventos: `docs/02` §10; tipos para o painel: §17; peças: `docs/04` P12.
 - [x] **S5.6d Avisos a quem criou o título.** Título aprovado ou rejeitado: aviso só no painel, sem a justificativa (D66 a). Solicitação substituída, dispensada ou cancelada não avisa.
-  - Como ficou: duas linhas no mapa de ações da S5.6c, `aprovar` → `titulo_aprovado` e `rejeitar` → `titulo_rejeitado`, com a classe `AvisoAoCriador` (`src/modules/aprovacoes/eventos/aviso-ao-criador.ts`). Um aviso por solicitação. Só para quem criou, se está ativo na empresa e vê títulos (D66 o).
+  - Como ficou: duas linhas no mapa de ações da S5.6c, `aprovar` → `titulo_aprovado` e `rejeitar` → `titulo_rejeitado`, com a classe `AvisoDeDesfecho` (`src/modules/aprovacoes/eventos/aviso-de-desfecho.ts`; até a S6.4d3, `AvisoAoCriador`). Um aviso por solicitação. Só para quem criou, se está ativo na empresa e vê títulos (D66 o).
   - Sem evento novo: `aprovacao.status_alterado` já existia. As decisões que o worker processou antes desta versão não geram aviso.
   - Testes: `avisar-aprovacoes.test.ts` (unidade) e `avisos-ao-criador.int.test.ts` (5 de integração), em `src/modules/aprovacoes/__tests__/`; os casos A40 de `avisos-da-solicitacao.int.test.ts` passaram a esperar o aviso.
   - Verificação: completa verde no `main` (3913 unidade, 3872 integração). Sem migration, rota nem variável nova; contrato sem mudança. Eventos: `docs/02` §10; tipos para o painel: §17.
@@ -578,7 +578,7 @@ Se falhar, nada muda no banco. Marque a migration que falhou e rode de novo: `np
   - Testes: de unidade, `motivos-da-solicitacao.test.ts` e casos novos em `central-de-aprovacoes.service.test.ts` e `solicitacao-de-aprovacao.mapper.test.ts` (`src/modules/aprovacoes/__tests__/`); de integração, `aprovacoes-excesso.int.test.ts` (`src/infra/db/__tests__/`), com `aprovacoes-abertura` e `aprovacoes-acesso` ajustados, `aprovacoes-excesso-{segregacao,teto,corridas}.int.test.ts` e `leitores-com-excesso.int.test.ts` (`src/modules/aprovacoes/__tests__/`).
   - Verificação: 4.302 unidade, 4.520 integração (174 arquivos).
   - Revisões: código e segurança aprovaram; a 08d-3 fecha dois achados baixos da segurança. QA: 56 testes, 10 quebras de propósito pegas, sem defeito.
-- [ ] **S6.4d Decidir o excesso.** Motor, segregação, central, lote, avisos e módulo. Testável com a solicitação inserida no teste.
+- [x] **S6.4d Decidir o excesso.** Motor, segregação, central, lote, avisos e módulo. Testável com a solicitação inserida no teste.
   - Editar (campo sensível) e cancelar o título encerram o excesso pendente aqui, não na S6.4e: com um excesso pendente, hoje dariam 500.
   - Da S6.4c2: decidir um excesso hoje tentaria mover o título; a decisão do excesso só muda a solicitação.
   - Da S6.4c2: o histórico calcula `acoesPermitidas` pelo motor, que não conhece `solicitantes`: quem pediu não pode ver aprovar nem rejeitar. As corridas foram testadas por SQL; repetir pelas rotas aqui e na S6.4e.
@@ -599,8 +599,11 @@ Se falhar, nada muda no banco. Marque a migration que falhou e rode de novo: `np
     - Testes: `encerramento-das-solicitacoes.test.ts` (unidade); pela rota, 102 em `excesso-na-edicao`, `excesso-no-cancelamento`, `excesso-corridas` e `retirada-com-excesso` (`.int.test.ts`, em `src/modules/aprovacoes/__tests__/`)
     - Verificação: 4.342 unidade, 4.667 integração (182 arquivos).
     - Revisões: código e segurança aprovaram; o achado médio de segurança é da S6.4c2 e está na S6.4e. QA: 4 quebras de propósito pegas, sem defeito
-  - [ ] **S6.4d3 Avisos e lembrete.** Texto próprio do excesso; desfecho a quem fez o último pedido (D76 a). Pronto quando nenhum aviso de excesso diz "título aprovado" e, sem excesso, o e-mail sai igual ao de hoje.
-    - Da S6.4d1: até aqui, decidir um excesso ainda gera o aviso "título aprovado" ao criador, e o resumo do e-mail diário já conta o excesso.
+  - [x] **S6.4d3 Avisos e lembrete.** Texto próprio do excesso; desfecho a quem fez o último pedido (D76 a). Pronto quando nenhum aviso de excesso diz "título aprovado" e, sem excesso, o e-mail sai igual ao de hoje.
+    - Como ficou: sem migration, rota, mudança no contrato nem no outbox. Tipos novos `excesso_aprovado` e `excesso_rejeitado`, só a quem fez o último pedido, se ativo e com `titulos.ver` (D76 a); `aprovacao_pendente` e `aprovacao_sem_aprovador` com texto próprio, citando o número da parcela, sem valor; pedido encerrado por edição ou cancelamento não avisa (D76 c). "Ninguém sobra para decidir" conta quem pediu, no evento e no job diário. O e-mail diário conta títulos e pedidos em separado e, sem pedidos, sai igual ao anterior. Avisos: `docs/02` §10 e §17; peças: `docs/04` P13.
+    - Testes: `avisos-do-excesso.test.ts` (unidade); com o worker e banco real, 25 em `avisos-do-excesso` e `lembretes-do-excesso` (`.int.test.ts`, em `src/modules/aprovacoes/__tests__/`)
+    - Verificação: 4.362 unidade, 4.692 integração (184 arquivos).
+    - Revisões: código aprovado, com privacidade e isolamento conferidos. QA: 5 quebras de propósito pegas, sem defeito
 - [ ] **S6.4e Pedir o excesso e usar o teto.** `POST /titulos/:id/baixas/excesso` abre a solicitação com motivo `excesso_na_baixa`; a baixa passa a aceitar o teto aprovado. Só publicar com a S6.4c2 e a S6.4d no ar (acima).
   - **Antes da rota (segurança da S6.4d2): troca de parcela não zera quem pediu.** Hoje, Ana pede na parcela 1; Bruno edita trocando a parcela por outra igual e pede de novo; a lista fica só com Bruno e Ana pode aprovar. Migration nova em `solicitacoes_aprovacao_abrir`: o pedido herda também os solicitantes, ainda sem decisão, das parcelas canceladas do título (D74 d, D76 e); o service calcula a mesma lista. Testar "Ana pede, Bruno troca a parcela e pede, Ana não decide".
   - Pronto quando: teto de R$ 60,00 aprovado paga R$ 60,00 de multa e juros e recusa R$ 70,00; a edição sensível derruba o teto e ele não volta com a nova aprovação; rejeitado, segue pagando dentro do limite; liquidar encerra o pedido; aprovação e baixa ao mesmo tempo nunca pagam acima do limite da hora.
@@ -608,6 +611,8 @@ Se falhar, nada muda no banco. Marque a migration que falhou e rode de novo: `np
   - Teto acumulado na parcela; limite = o maior entre o da D69 e o teto. Edição sensível derruba o teto; cancelar o título encerra o pedido (D72 a, b).
   - Quem decide: a regra que se aplica hoje ao total do título; sem ela, ou com o módulo desligado, o retrato da última aprovada **fora do excesso** (D72 c).
   - Da S6.4c2: testar que o service escolhe a regra certa. O banco aceita qualquer regra ativa (ou, em título aprovado, a cópia do retrato da última aprovada).
+  - Da S6.4d3 (testes): a rota publica `aprovacao.aberta` com o formato que o worker lê (`motivo`, `autorId`); hoje os testes põem o evento por SQL.
+  - Da S6.4d3 (textos): em "sem aprovador", acrescentar "ou corrija a regra e peça de novo" (D76 b), porque a rota passa a existir; rever "Refaça o pagamento" quando uma edição derrubar o teto antes da entrega do aviso.
   - O pedido faz as mesmas conferências da baixa, para não pedir aprovação de pagamento que seria recusado. Se a baixa passaria, recusa: não há o que aprovar. Vale também para título sem `aprovado_em` (D75).
   - Novo pedido na parcela substitui o pendente; mesmo teto **e mesma regra** devolvem o atual (D74 c, D76 b). Sem justificativa obrigatória (D74 f).
 - [ ] **S6.4f Comprovante.** Migration 08e: `titulo_anexos` ligado à movimentação (D74 i). Anexar na baixa ou depois dela.

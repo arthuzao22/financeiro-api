@@ -32,7 +32,7 @@ export interface Encargos {
 
 export interface PedidoDeExcesso {
   readonly regra: RegraDoCenario;
-  /** Quem pediu, na ordem: cada pedido substitui o anterior, e todos ficam impedidos (D74 d). */
+  /** Quem pediu, na ordem: cada pedido substitui o anterior, e todos ficam impedidos (D74 d). Quem repete vira o último. */
   readonly por: readonly Pick<Pessoa, 'usuarioId'>[];
   /** Índice da parcela (padrão: a primeira). */
   readonly parcela?: number;
@@ -48,7 +48,7 @@ export async function pedirExcesso(cena: Cena, t: Titulo, pedido: PedidoDeExcess
   let id = '';
   for (const [i, usuarioId] of quem.entries()) {
     const anterior = id;
-    const solicitantes = quem.slice(0, i + 1);
+    const solicitantes = [...quem.slice(0, i).filter((id) => id !== usuarioId), usuarioId];
     numero += 1;
     const novo = { ...base, ...pedido.encargos, regra: pedido.regra, numero, solicitantes };
     id = await comoApp(sessaoDe({ organizacaoId }, usuarioId), async (x) => {

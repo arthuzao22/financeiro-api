@@ -1,7 +1,7 @@
 // S5.6c · quem é avisado em cada ação da solicitação (cenários A01 a A42 do parecer), com o motor, o cálculo
 // de nível bloqueado e as permissões reais.
 import { describe, expect, it } from 'vitest';
-import { montarAvisosPorAcao } from '../../../composicao/avisos-de-aprovacao.js';
+import { montarAvisosPorAssunto } from '../../../composicao/avisos-de-aprovacao.js';
 import { montarMotor } from '../../../composicao/aprovacoes.js';
 import { ACOES_DA_SOLICITACAO } from '../../../domain/aprovacoes/solicitacao-aprovacao.maquina.js';
 import { ErroPermanenteDoEvento } from '../../../infra/outbox/erro-permanente-do-evento.js';
@@ -35,6 +35,8 @@ const SIGLA: Readonly<Record<string, string>> = {
   aprovacao_reaplicada: 'REAP',
   titulo_aprovado: 'APROV',
   titulo_rejeitado: 'REJ',
+  excesso_aprovado: 'EXC-APROV',
+  excesso_rejeitado: 'EXC-REJ',
 };
 
 /** "PEND n1: ana, bia" de cada aviso, na ordem gravada. */
@@ -73,17 +75,22 @@ function cenasDoMotor(): CenaDosAvisos[] {
 
 describe('a tabela de avisos por ação', () => {
   it('cancelar, substituir e dispensar não avisam nem abrem transação', async () => {
-    expect([...montarAvisosPorAcao()].map(([acao, avisos]) => [acao, avisos.length])).toEqual([
-      ['aberta', 3],
+    const { titulo, excesso } = montarAvisosPorAssunto();
+    const quantos = (porAcao: typeof titulo): unknown[] =>
+      [...porAcao].map(([acao, avisos]) => [acao, avisos.length]);
+    const comuns = [
       ['registrar_aprovacao', 1],
       ['avancar_nivel', 2],
       ['aprovar', 1],
       ['rejeitar', 1],
-    ]);
-    const mudas = ACOES_DA_SOLICITACAO.filter((acao) => !montarAvisosPorAcao().has(acao));
+    ];
+    expect(quantos(titulo)).toEqual([['aberta', 3], ...comuns]);
+    expect(quantos(excesso)).toEqual([['aberta', 2], ...comuns]);
+    const mudas = ACOES_DA_SOLICITACAO.filter((acao) => !titulo.has(acao));
     expect(mudas).toEqual(['cancelar', 'substituir', 'dispensar']);
-    for (const acao of mudas) {
-      const { destino, gravados, transacoes } = montarBancadaDosAvisos({ niveis: DOIS });
+    const casos = mudas.flatMap((acao) => [{ acao }, { acao, pediram: ['bia'] as const }]);
+    for (const { acao, ...cena } of casos) {
+      const { destino, gravados, transacoes } = montarBancadaDosAvisos({ niveis: DOIS, ...cena });
       await destino.entregar(mudou(acao));
       expect([...gravados, ...transacoes]).toEqual([]);
     }

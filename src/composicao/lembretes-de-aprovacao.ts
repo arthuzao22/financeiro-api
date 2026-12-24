@@ -1,14 +1,13 @@
 import type { Job } from '../infra/jobs/job.js';
 import type { EnfileiradorDeJobs, TarefaDaFila } from '../infra/jobs/tarefa-da-fila.js';
 import { CartaDeLembrete } from '../modules/aprovacoes/emails/carta-de-lembrete.js';
-import { AvisoSemAprovador } from '../modules/aprovacoes/eventos/aviso-sem-aprovador.js';
 import { ConferirNiveis } from '../modules/aprovacoes/jobs/conferir-niveis.js';
 import { EnviarLembrete } from '../modules/aprovacoes/jobs/enviar-lembrete.tarefa.js';
 import { LembrarAprovacoes } from '../modules/aprovacoes/jobs/lembrar-aprovacoes.job.js';
 import { PedirLembretes } from '../modules/aprovacoes/jobs/pedir-lembretes.js';
 import { CentralDeAprovacoesRepository } from '../modules/aprovacoes/repositories/central-de-aprovacoes.repository.js';
 import { LembretesRepository } from '../modules/aprovacoes/repositories/lembretes.repository.js';
-import { montarGravadorDeAvisos } from './avisos-de-aprovacao.js';
+import { montarAvisosSemAprovador, montarGravadorDeAvisos } from './avisos-de-aprovacao.js';
 import type { Base } from './base.js';
 import { montarEnviador } from './enviador-de-email.js';
 import { montarVinculosDaEmpresa } from './equipe.js';
@@ -42,11 +41,12 @@ export function montarLembretesDeAprovacao(
     vinculos: montarVinculosDaEmpresa(),
   };
   const gravador = montarGravadorDeAvisos(base);
+  const semAprovador = montarAvisosSemAprovador();
   const job = new LembrarAprovacoes({
     banco,
     lembretes,
     pedidos: new PedirLembretes({ ...leitura, fila }),
-    conferencia: new ConferirNiveis({ banco, lembretes, gravador, semAprovador: new AvisoSemAprovador() }),
+    conferencia: new ConferirNiveis({ banco, lembretes, gravador, semAprovador }),
     logger,
     rastreador,
     agora,

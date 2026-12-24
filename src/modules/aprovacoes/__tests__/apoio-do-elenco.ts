@@ -1,3 +1,4 @@
+import type { Express } from 'express';
 import { DestinoNoLog } from '../../../infra/outbox/destino-no-log.js';
 import { DestinoPorTipo } from '../../../infra/outbox/destino-por-tipo.js';
 import { DespachanteDoOutbox } from '../../../infra/outbox/despachante-do-outbox.js';
@@ -8,11 +9,11 @@ import { montarDestinosDeAprovacao } from '../../../composicao/avisos-de-aprovac
 import type { Papel } from '../../../domain/permissoes/catalogo.js';
 import { porPapel, porPessoas } from '../../../infra/db/__tests__/cenario-de-aprovacoes.js';
 import { dono } from '../../../infra/db/__tests__/cenario-de-cadastros.js';
-import { banco } from '../../auth/__tests__/cenario-de-auth.js';
+import { banco, novaApp } from '../../auth/__tests__/cenario-de-auth.js';
 import type { OpcoesDoMembro } from '../../equipe/__tests__/cenario-de-equipe.js';
 import { comNiveis } from './apoio-da-central.js';
 import { recebidasPor } from './apoio-de-avisos.js';
-import { type EmDecisao, type Mesa, mesa, novaPessoa, pendente, type Pessoa } from './apoio-de-decisoes.js';
+import { type EmDecisao, type Mesa, mesaNa, novaPessoa, pendente, type Pessoa } from './apoio-de-decisoes.js';
 
 /**
  * Elenco do parecer da S5.6c: Caio, operador, cria; Ana, Bia e Davi são aprovadores; Eva e Fábio, os
@@ -32,11 +33,15 @@ export interface Elenco extends Record<Nome, Pessoa> {
   readonly empresa: string;
 }
 
-export async function elenco(
-  niveis: readonly NivelDoElenco[],
-  opcoes: { readonly fabio?: OpcoesDoMembro; readonly caio?: OpcoesDoMembro } = {},
-): Promise<Elenco> {
-  const base = await mesa();
+export interface OpcoesDoElenco {
+  readonly fabio?: OpcoesDoMembro;
+  readonly caio?: OpcoesDoMembro;
+  /** Um app que já existe, para várias empresas dividirem o pool: cada elenco faz 6 logins dos 30 dele. */
+  readonly app?: Express;
+}
+
+export async function elenco(niveis: readonly NivelDoElenco[], opcoes: OpcoesDoElenco = {}): Promise<Elenco> {
+  const base = await mesaNa(opcoes.app ?? novaApp());
   const caio = await novaPessoa(base, { papel: 'operador', extras: [], ...opcoes.caio });
   const { ana, bia, davi, caio: eva } = base;
   // Suspenso ou convidado não entra: a caixa dele é lida direto do banco.
@@ -68,6 +73,8 @@ const CURTO: Readonly<Record<string, string>> = {
   aprovacao_reaplicada: 'REAP',
   titulo_aprovado: 'APROV',
   titulo_rejeitado: 'REJ',
+  excesso_aprovado: 'EXC-APROV',
+  excesso_rejeitado: 'EXC-REJ',
 };
 
 /** "<solicitação>:nK" → "<número da solicitação>.nK". */

@@ -49,7 +49,7 @@ export class EnviarLembrete implements TarefaDaFila {
     const pessoas = await vinculos.naEmpresa(tx, { organizacaoId, modulos: MODULOS_COM_PENDENTE });
     const leitor = pessoas.find((candidata) => candidata.usuarioId === usuarioId);
     if (leitor?.pode(PERMISSAO_DE_APROVAR) !== true) return null;
-    const { quantas, maisAntiga } = await central.resumir(tx, { organizacaoId, leitor });
-    return maisAntiga === null ? null : carta.escrever({ ...destinatario, quantas, maisAntiga });
+    const { porAssunto, maisAntiga } = await central.resumir(tx, { organizacaoId, leitor });
+    return maisAntiga === null ? null : carta.escrever({ ...destinatario, porAssunto, maisAntiga });
   }
 }

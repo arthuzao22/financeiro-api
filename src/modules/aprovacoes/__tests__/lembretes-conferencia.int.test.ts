@@ -6,6 +6,7 @@ import { EnfileiradorEmMemoria } from '../../../infra/jobs/__tests__/enfileirado
 import type { PedidoDeJob } from '../../../infra/jobs/tarefa-da-fila.js';
 import { encerrarTudo, mudarStatusDaEmpresa, vincular } from '../../auth/__tests__/cenario-de-auth.js';
 import { AvisoSemAprovador } from '../eventos/aviso-sem-aprovador.js';
+import { TEXTOS_DO_TITULO } from '../eventos/textos-da-aprovacao.js';
 import { entregarDaSolicitacao, recebidasPor } from './apoio-de-avisos.js';
 import { aprovar, novaPessoa, ok } from './apoio-de-decisoes.js';
 import { type Bancada, bancada, mudarEquipe } from './apoio-de-lembretes.js';
@@ -204,7 +205,7 @@ const FALHOU = /^aprovacoes\.lembrar: \d+ falha\(s\); o resto foi feito$/;
 
 /** A conferência falha só na solicitação dada. */
 function falharNa(id: string | undefined): void {
-  const montar = AvisoSemAprovador.prototype.montar.bind(new AvisoSemAprovador());
+  const montar = AvisoSemAprovador.prototype.montar.bind(new AvisoSemAprovador(TEXTOS_DO_TITULO));
   vi.spyOn(AvisoSemAprovador.prototype, 'montar').mockImplementation((contexto) => {
     if (contexto.solicitacaoId === id) throw new Error('teste');
     return montar(contexto);

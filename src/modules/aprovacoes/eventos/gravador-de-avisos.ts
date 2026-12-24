@@ -21,6 +21,7 @@ import type {
   PendenteEmDecisao,
   PessoaDoAviso,
 } from './aviso-de-aprovacao.js';
+import { nomeNoAviso } from './texto-dos-avisos.js';
 
 export interface DependenciasDoGravador {
   readonly central: Pick<CentralDeAprovacoesRepository, 'paraAvisos'>;
@@ -47,13 +48,25 @@ function pessoaDe(pessoa: PessoaNaEmpresa): PessoaDoAviso {
   return { usuarioId: pessoa.usuarioId, podeVer: pessoa.pode(PERMISSAO_DE_VER) };
 }
 
+/** `null` sem vínculo com a empresa. */
+function quemE(id: string | undefined, pessoas: readonly PessoaNaEmpresa[]): PessoaDoAviso | null {
+  return pessoas.filter(({ usuarioId }) => usuarioId === id).map(pessoaDe)[0] ?? null;
+}
+
+/** O número da parcela é o de agora: ela pode ter sido renumerada depois do pedido. */
+function alvoDe({ solicitacao: { excesso }, titulo }: SolicitacaoParaAvisos): string {
+  const nome = nomeNoAviso(titulo.descricao);
+  return excesso === null ? nome : `parcela ${String(excesso.parcela.numero)} do título ${nome}`;
+}
+
 function contextoDe({ lida, pessoas, gatilho }: SituacaoDoAviso): ContextoDoAviso {
-  const { id, tituloId } = lida.solicitacao;
+  const { id, tituloId, excesso } = lida.solicitacao;
   const { descricao, criadorId } = lida.titulo;
   return {
     gatilho,
     solicitacaoId: id,
     titulo: { id: tituloId, descricao },
+    alvo: alvoDe(lida),
     emDecisao: pendenteDe(lida),
     aprovadores: pessoas.filter((pessoa) => pessoa.pode(PERMISSAO_DE_APROVAR)),
     administradores: pessoas
@@ -62,7 +75,8 @@ function contextoDe({ lida, pessoas, gatilho }: SituacaoDoAviso): ContextoDoAvis
         ...pessoaDe(pessoa),
         veriaSeReativado: pessoa.poderiaSeReativado(PERMISSAO_DE_VER),
       })),
-    criador: pessoas.filter(({ usuarioId }) => usuarioId === criadorId).map(pessoaDe)[0] ?? null,
+    criador: quemE(criadorId, pessoas),
+    solicitante: quemE(excesso?.solicitantesIds.at(-1), pessoas),
   };
 }
 

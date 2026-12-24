@@ -1,3 +1,4 @@
+import { assuntoDe, type AssuntoDaSolicitacao } from '../../../domain/aprovacoes/assunto-da-solicitacao.js';
 import type { Banco } from '../../../infra/db/banco.js';
 import type { AvisoDeAprovacao, Gatilho } from '../eventos/aviso-de-aprovacao.js';
 import type { GravadorDeAvisos } from '../eventos/gravador-de-avisos.js';
@@ -8,8 +9,8 @@ export interface DependenciasDaConferencia {
   readonly banco: Banco;
   readonly lembretes: Pick<LembretesRepository, 'pendentesDa'>;
   readonly gravador: GravadorDeAvisos;
-  /** `aprovacao_sem_aprovador`, o mesmo do destino do outbox. */
-  readonly semAprovador: AvisoDeAprovacao;
+  /** `aprovacao_sem_aprovador` de cada assunto, o mesmo do destino do outbox. */
+  readonly semAprovador: Readonly<Record<AssuntoDaSolicitacao, AvisoDeAprovacao>>;
 }
 
 const GATILHO: Gatilho = { acao: 'conferida', motivo: null, autorId: null };
@@ -38,7 +39,8 @@ export class ConferirNiveis {
       const lida = await gravador.ler(tx, chave);
       if (lida === null) return;
       const pessoas = await gravador.pessoas(tx, organizacaoId);
-      await gravador.gravar(tx, { organizacaoId, lida, pessoas, gatilho: GATILHO }, [semAprovador]);
+      const aviso = semAprovador[assuntoDe(lida.solicitacao)];
+      await gravador.gravar(tx, { organizacaoId, lida, pessoas, gatilho: GATILHO }, [aviso]);
     });
   }
 }

@@ -33,6 +33,8 @@ export interface ContextoDoAviso {
   readonly gatilho: Gatilho;
   readonly solicitacaoId: string;
   readonly titulo: { readonly id: string; readonly descricao: string };
+  /** Como o texto cita o que se aprova: `"X"` no título, `parcela 2 do título "X"` no excesso. */
+  readonly alvo: string;
   /** `null` quando não está mais pendente: não há o que decidir. */
   readonly emDecisao: PendenteEmDecisao | null;
   /** Vínculo e conta ativos e `titulos.aprovar`. O motor não confere isso: só estes podem chegar a ele. */
@@ -40,6 +42,8 @@ export interface ContextoDoAviso {
   readonly administradores: readonly AdministradorDoAviso[];
   /** Quem criou o título; `null` se não tem mais vínculo com a empresa. */
   readonly criador: PessoaDoAviso | null;
+  /** Quem fez o último pedido de excesso; `null` na do título ou se não tem mais vínculo com a empresa. */
+  readonly solicitante: PessoaDoAviso | null;
 }
 
 export type PendenteEmDecisao = SolicitacaoEmDecisao & {

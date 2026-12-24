@@ -1,6 +1,7 @@
-import { montarAvisosPorAcao } from '../../../composicao/avisos-de-aprovacao.js';
+import { montarAvisosPorAssunto } from '../../../composicao/avisos-de-aprovacao.js';
 import type { DecisaoRegistrada } from '../../../domain/aprovacoes/solicitacao-em-decisao.js';
 import type { DadosDoNivel } from '../../../domain/aprovacoes/nivel.js';
+import { Dinheiro } from '../../../domain/valores/dinheiro.js';
 import { txInerte } from '../../../infra/db/__tests__/tx-inerte.js';
 import { Banco } from '../../../infra/db/banco.js';
 import type { EventoDoOutbox } from '../../../infra/outbox/evento-do-outbox.js';
@@ -23,6 +24,7 @@ import type { SolicitacaoLida } from '../repositories/solicitacoes.repository.js
 export const EMPRESA = '019b0000-0000-7000-8000-000000000001';
 export const SOLICITACAO = '019b0000-0000-7000-8000-000000000002';
 export const TITULO = '019b0000-0000-7000-8000-000000000003';
+const PARCELA = '019b0000-0000-7000-8000-000000000004';
 
 const PESSOAS = {
   caio: '019b0000-0000-7000-8000-0000000000c0',
@@ -58,6 +60,10 @@ export interface CenaDosAvisos {
   readonly aprovaram?: readonly (readonly [nivel: number, quem: Nome])[];
   readonly status?: SolicitacaoLida['status'];
   readonly descricao?: string;
+  /** Quem pediu o excesso, na ordem; sem isto, a solicitação é do título. */
+  readonly pediram?: readonly Nome[];
+  /** O número da parcela do excesso (padrão 2). */
+  readonly parcela?: number;
   /** Mudanças no vínculo de cada um; `null` tira a pessoa da empresa. */
   readonly vinculos?: Partial<Record<Nome, Partial<VinculoDaEmpresa> | null>>;
 }
@@ -69,6 +75,20 @@ const nivelDoRetrato = ([quem, aprovacoesMinimas = 1]: NivelDaCena, i: number): 
   papel: quem === 'aprovador' ? quem : null,
 });
 
+/** O motivo e o pedido de excesso, ou a solicitação do título. */
+function assuntoDa({ pediram, parcela = 2 }: CenaDosAvisos): Pick<SolicitacaoLida, 'motivo' | 'excesso'> {
+  if (pediram === undefined) return { motivo: 'criacao', excesso: null };
+  return { motivo: 'excesso_na_baixa', excesso: excessoDe(pediram, parcela) };
+}
+
+const excessoDe = (pediram: readonly Nome[], numero: number): NonNullable<SolicitacaoLida['excesso']> => ({
+  parcela: { id: PARCELA, numero, vencimento: '2027-03-10', valor: Dinheiro.deTexto('9000.00') },
+  previsto: Dinheiro.deTexto('90.00'),
+  limite: Dinheiro.deTexto('120.00'),
+  teto: Dinheiro.deTexto('345.67'),
+  solicitantesIds: pediram.map(idDe),
+});
+
 export function lidaDe(cena: CenaDosAvisos): SolicitacaoParaAvisos {
   const { niveis, nivelAtual = 1, criador = 'caio', editores = [], aprovaram = [] } = cena;
   return {
@@ -77,10 +97,9 @@ export function lidaDe(cena: CenaDosAvisos): SolicitacaoParaAvisos {
       versao: 1,
       tituloId: TITULO,
       status: cena.status ?? 'pendente',
-      motivo: 'criacao',
       abertaEm: new Date('2026-12-22T12:00:00Z'),
       alcada: { regra: { id: 'regra', nome: 'Alçada' }, niveis: niveis.map(nivelDoRetrato), nivelAtual },
-      excesso: null,
+      ...assuntoDa(cena),
     },
     decisoes: aprovaram.map(([nivel, quem]): DecisaoRegistrada => ({
       nivel,
@@ -117,6 +136,7 @@ export interface AvisoGravado extends Aviso {
 
 export interface BancadaDosAvisos {
   readonly destino: AvisarAprovacoes;
+  readonly gravador: GravadorDeAvisos;
   readonly gravados: AvisoGravado[];
   /** Empresa e solicitação de cada leitura, e quantas transações abriu. */
   readonly leituras: unknown[];
@@ -137,24 +157,21 @@ export function montarBancadaDosAvisos(cena: CenaDosAvisos | null): BancadaDosAv
     leituras.push(organizacaoId);
     return Promise.resolve(vinculosDe(cena ?? {}));
   };
-  const destino = new AvisarAprovacoes({
-    banco,
-    avisos: montarAvisosPorAcao(),
-    gravador: new GravadorDeAvisos({
-      central: {
-        paraAvisos: async (_tx, chave) => {
-          leituras.push(chave);
-          return Promise.resolve(cena === null ? null : lidaDe(cena));
-        },
+  const gravador = new GravadorDeAvisos({
+    central: {
+      paraAvisos: async (_tx, chave) => {
+        leituras.push(chave);
+        return Promise.resolve(cena === null ? null : lidaDe(cena));
       },
-      vinculos: new VinculosDaEmpresaService(repositorio),
-      notificacoes: {
-        notificar: async (_tx, { organizacaoId, usuarioIds }, aviso) =>
-          Promise.resolve(gravados.push({ ...aviso, organizacaoId, para: usuarioIds.map(nomeDe) })),
-      },
-    }),
+    },
+    vinculos: new VinculosDaEmpresaService(repositorio),
+    notificacoes: {
+      notificar: async (_tx, { organizacaoId, usuarioIds }, aviso) =>
+        Promise.resolve(gravados.push({ ...aviso, organizacaoId, para: usuarioIds.map(nomeDe) })),
+    },
   });
-  return { destino, gravados, leituras, transacoes };
+  const destino = new AvisarAprovacoes({ banco, avisos: montarAvisosPorAssunto(), gravador });
+  return { destino, gravador, gravados, leituras, transacoes };
 }
 
 const evento = (tipo: string, payload: object): EventoDoOutbox => ({
