@@ -51,6 +51,9 @@ function deLinha(linha: z.infer<typeof LinhasDoVinculo>[number]): VinculoDaEmpre
   };
 }
 
+const LinhasDaEmpresa = z.array(z.object({ status: z.string() }));
+const EMPRESA_ATIVA = 'ativa';
+
 const SELECT_VINCULO = Prisma.sql`
       SELECT ou.usuario_id, u.nome, ou.papel, (ou.status = 'ativo' AND coalesce(u.ativo, false)) AS ativo,
              (ou.status = 'suspenso' AND coalesce(u.ativo, false)) AS suspenso,
@@ -79,6 +82,18 @@ export class VinculosDaEmpresaRepository {
       SELECT id FROM organizacao_usuarios
        WHERE organizacao_id = ${organizacaoId}::uuid AND usuario_id = ${usuarioId}::uuid
          FOR SHARE`;
+  }
+
+  /**
+   * A empresa está `ativa` agora? `FOR KEY SHARE`, a trava que a FK de qualquer gravação já pega: a suspensão
+   * pela plataforma (`FOR UPDATE`) termina antes desta leitura ou espera esta transação. Não trocar por
+   * `FOR SHARE`: o convite trava a empresa antes do vínculo, e a ordem inversa daria impasse.
+   */
+  async empresaAtiva(tx: Tx, organizacaoId: string): Promise<boolean> {
+    const linhas = await tx.$queryRaw<unknown[]>`
+      SELECT status FROM organizacoes WHERE id = ${organizacaoId}::uuid FOR KEY SHARE`;
+    const [linha] = LinhasDaEmpresa.parse(linhas);
+    return linha?.status === EMPRESA_ATIVA;
   }
 
   async obter(tx: Tx, { organizacaoId, usuarioId }: ChaveDoVinculo): Promise<VinculoDaEmpresa | null> {

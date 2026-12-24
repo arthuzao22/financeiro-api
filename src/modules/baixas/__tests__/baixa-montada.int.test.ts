@@ -181,6 +181,7 @@ describe('AlocacoesRepository e MovimentacoesRepository', () => {
       contaId: cena.contaId,
       dataEfetiva: '2027-03-11',
       valor: '110.00',
+      descricao: 'Baixa',
       alocacoes: [{ parcelaId: cena.parcelaId, ...alocacao }],
     });
     expect(await buscar(cena, 'outra-chave')).toBeNull();

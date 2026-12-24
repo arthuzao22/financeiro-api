@@ -43,6 +43,11 @@ export class ToleranciaDeBaixa {
     private readonly parcela: ParcelaDosEncargos,
   ) {}
 
+  /** A tolerância da parcela, com a regra de encargos dela. */
+  static da(parcela: ParcelaDosEncargos & { readonly encargos: RegraDeEncargos }): ToleranciaDeBaixa {
+    return new ToleranciaDeBaixa(parcela.encargos, parcela);
+  }
+
   /**
    * Depois de `Baixa.registrar`, que garante o principal entre zero e o saldo. `anteriores`: as baixas não estornadas da parcela. A baixa que não passa do previsto dela não tem
    * excesso, mesmo que o estorno de outra tenha deixado a soma acima do limite.

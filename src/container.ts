@@ -3,6 +3,7 @@ import { montarArmazenamento, montarArquivos, montarServicoDeArquivos } from './
 import { type ControllersAssinaturas, montarAssinaturas } from './composicao/assinaturas.js';
 import { montarAuditoria } from './composicao/auditoria.js';
 import { montarAuth } from './composicao/auth.js';
+import { montarBaixas } from './composicao/baixas.js';
 import { montarCadastro } from './composicao/cadastro.js';
 import { montarCentrosDeCusto } from './composicao/centros-de-custo.js';
 import { montarContasFinanceiras } from './composicao/contas-financeiras.js';
@@ -28,6 +29,7 @@ import type { RegrasDeAprovacaoController } from './modules/aprovacoes/controlle
 import type { PlataformaAuditoriaController } from './modules/auditoria/controllers/plataforma-auditoria.controller.js';
 import type { ArquivosService } from './modules/arquivos/services/arquivos.service.js';
 import type { ArquivosController } from './modules/arquivos/controllers/arquivos.controller.js';
+import type { BaixasController } from './modules/baixas/controllers/baixas.controller.js';
 import type { SenhaController } from './modules/auth/controllers/senha.controller.js';
 import type { SegundoFatorController } from './modules/auth/controllers/segundo-fator.controller.js';
 import type { WebAuthController } from './modules/auth/controllers/web-auth.controller.js';
@@ -89,6 +91,8 @@ export interface Container extends Base {
     readonly titulos: TitulosController;
     /** Agenda por parcela da empresa ativa (S4.4). */
     readonly parcelas: ParcelasController;
+    /** Pagamento de parcelas da empresa ativa (S6.4b). */
+    readonly baixas: BaixasController;
     /** Regras de aprovação da empresa ativa (S5.3). */
     readonly regrasDeAprovacao: RegrasDeAprovacaoController;
     /** Pendentes, histórico, aprovar e rejeitar títulos da empresa ativa (S5.5b, S5.5c). */
@@ -106,11 +110,12 @@ type ControllersDaEmpresa = Pick<
   | 'centrosDeCusto'
   | 'titulos'
   | 'parcelas'
+  | 'baixas'
   | 'regrasDeAprovacao'
   | 'centralDeAprovacoes'
 >;
 
-/** Cadastros (S3), títulos (S4) e aprovações (S5) da empresa ativa. */
+/** Cadastros (S3), títulos (S4), aprovações (S5) e baixas (S6) da empresa ativa. */
 function montarControllersDaEmpresa(base: Base, arquivos: ArquivosService): ControllersDaEmpresa {
   return {
     pessoas: montarPessoas(base),
@@ -120,6 +125,7 @@ function montarControllersDaEmpresa(base: Base, arquivos: ArquivosService): Cont
     centrosDeCusto: montarCentrosDeCusto(base),
     titulos: montarTitulos(base, arquivos),
     parcelas: montarParcelas(base),
+    baixas: montarBaixas(base),
     regrasDeAprovacao: montarRegrasDeAprovacao(base),
     centralDeAprovacoes: montarCentralDeAprovacoes(base),
   };

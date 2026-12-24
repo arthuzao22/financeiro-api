@@ -683,6 +683,20 @@ Ao fechar uma parte com rotas: `contrato/openapi.json` regenerado e commitado + 
 
 Regras de uso: `docs/02` §7.
 
+**Como ficou (S6.4b).** `POST /titulos/:id/baixas` (tipo pagar), sem migration. O módulo `baixas` não usa repository de outro módulo: fala com services finos.
+
+| Onde | Peça |
+| --- | --- |
+| `src/modules/baixas/` | `baixas.routes.ts`, `BaixasController`, `BaixaMapper`, `RegistrarBaixaValidator`, `openapi/`; em `services/`: `RegistroDeBaixaService` (a transação; confere o limite da D69), `ConferenciaDaBaixa` (tudo que não depende do limite, separada dele para o pedido de excesso, S6.4e), `baixaRepetida`, `retratoDaBaixa`, `PedidoDeBaixa` |
+| `src/modules/movimentacoes/services/livro-da-baixa.service.ts` | `LivroDaBaixaService`: `buscarPorChave`, `baixasDaParcela`, `lancar`, `conferirFechamento` |
+| `src/modules/titulos/services/titulo-sob-baixa.service.ts` | `TituloSobBaixaService`: `travar`, `travarParcelas`, `aplicar`, `reler` |
+| `src/modules/contas-financeiras/services/contas-para-lancamento.service.ts` | `ContasParaLancamentoService.travar` |
+| `src/modules/equipe/` | `VinculosDaEmpresaService.exigirDoProprio` e `VinculosDaEmpresaRepository.empresaAtiva` |
+| `src/domain/` | `ToleranciaDeBaixa.da`; `parcelaAceitaBaixa` em `titulos/acoes-da-parcela.ts` |
+| `src/composicao/` | `baixas.ts` (`montarBaixas`, `montarRegistroDeBaixa`) e `movimentacoes.ts` (`montarLivroDaBaixa`) |
+
+Regras de uso: `docs/02` §7 e §17.
+
 ### P14 — Extratos e conciliação
 
 | Camada | Classes |

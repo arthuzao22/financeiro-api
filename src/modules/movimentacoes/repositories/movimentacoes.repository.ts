@@ -37,6 +37,7 @@ export interface MovimentacaoGravada {
   readonly contaId: string;
   readonly dataEfetiva: DataDeNegocio;
   readonly valor: Dinheiro;
+  readonly descricao: string;
   /** Por parcela; vazia no que não é baixa. */
   readonly alocacoes: readonly AlocacaoGravada[];
 }
@@ -47,6 +48,7 @@ const LinhaDaMovimentacao = z.object({
   conta_id: z.uuid(),
   data_efetiva: z.string(),
   valor: z.string(),
+  descricao: z.string(),
 });
 const LinhaDaAlocacao = z.object({
   parcela_id: z.uuid(),
@@ -90,7 +92,8 @@ export class MovimentacoesRepository {
    */
   async buscarPorChave(tx: Tx, chave: ChaveNoLivro): Promise<MovimentacaoGravada | null> {
     const linhas = await tx.$queryRaw<unknown[]>`
-      SELECT id, tipo, conta_id, data_efetiva::text AS data_efetiva, valor::text AS valor FROM movimentacoes
+      SELECT id, tipo, conta_id, data_efetiva::text AS data_efetiva, valor::text AS valor, descricao
+        FROM movimentacoes
        WHERE organizacao_id = ${chave.organizacaoId}::uuid AND chave_idempotencia = ${chave.chaveIdempotencia}`;
     const [linha] = z.array(LinhaDaMovimentacao).parse(linhas);
     if (linha === undefined) return null;
@@ -100,6 +103,7 @@ export class MovimentacoesRepository {
       contaId: linha.conta_id,
       dataEfetiva: DataDeNegocio.deTexto(linha.data_efetiva),
       valor: Dinheiro.deTexto(linha.valor),
+      descricao: linha.descricao,
       alocacoes: await this.alocacoesDe(tx, chave.organizacaoId, linha.id),
     };
   }

@@ -42,6 +42,9 @@
       "name": "Títulos"
     },
     {
+      "name": "Baixas"
+    },
+    {
       "name": "Aprovações"
     },
     {
@@ -24602,10 +24605,11 @@
                             "items": {
                               "type": "string",
                               "enum": [
-                                "agendar"
+                                "agendar",
+                                "baixar"
                               ]
                             },
-                            "description": "agendar (titulos.editar; parcela aberta ou parcial de título aguardando aprovação, aberto ou rejeitado)"
+                            "description": "agendar (titulos.editar; parcela aberta ou parcial de título aguardando aprovação, aberto ou rejeitado); baixar (baixas.registrar; parcela aberta ou parcial de título a pagar aberto: POST /titulos/{id}/baixas)"
                           }
                         },
                         "required": [
@@ -24974,10 +24978,11 @@
                           "items": {
                             "type": "string",
                             "enum": [
-                              "agendar"
+                              "agendar",
+                              "baixar"
                             ]
                           },
-                          "description": "agendar (titulos.editar; parcela aberta ou parcial de título aguardando aprovação, aberto ou rejeitado)"
+                          "description": "agendar (titulos.editar; parcela aberta ou parcial de título aguardando aprovação, aberto ou rejeitado); baixar (baixas.registrar; parcela aberta ou parcial de título a pagar aberto: POST /titulos/{id}/baixas)"
                         }
                       },
                       "required": [
@@ -25081,6 +25086,981 @@
               "data_programada_invalida",
               "conta_inexistente",
               "conta_inativa"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas (limite_excedido). Códigos desta rota: limite_excedido",
+            "x-codigos": [
+              "limite_excedido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro interno (erro_interno); o detalhe fica no log com o requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Serviço indisponível no momento. Códigos desta rota: limite_indisponivel",
+            "x-codigos": [
+              "limite_indisponivel"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/titulos/{id}/baixas": {
+      "post": {
+        "operationId": "baixas.registrar",
+        "tags": [
+          "Baixas"
+        ],
+        "summary": "Exige baixas.registrar e também titulos.ver (devolve o título): sem uma delas, 403 sem_permissao. Paga uma parcela de título a pagar, inteira ou em parte: lança a saída na conta, abate a parcela e, na última, liquida o título. principal = valorPago − multa − juros + desconto; só ele abate a parcela. multa, juros e desconto ausentes valem 0.00; diferentes dos calculados pela regra da parcela são aceitos e ficam na auditoria. A conta pode ficar negativa. dataEfetiva pode ser anterior à aprovação do título. Recusas, nesta ordem: título inexistente → 404; Idempotency-Key que já pagou com outros dados → 409 idempotencia_conflito (com os mesmos, 201 com a baixa já gravada e o título de agora); versao do título diferente → 409 estado_alterado (detalhes.versao); título a receber → 422 titulo_nao_e_a_pagar; aguardando aprovação ou rejeitado → 422 aprovacao_pendente (detalhes.status); liquidado ou cancelado → 409 transicao_invalida (detalhes.de); parcela de outro título ou cancelada → 404; 422 parcela_liquidada; 422 data_efetiva_futura (detalhes.hoje, no fuso da empresa); 422 baixa_sem_principal; 422 desconto_acima_do_principal; 422 baixa_acima_do_saldo (detalhes.saldo); 422 conta_inexistente ou conta_inativa (detalhes.contaId); 422 movimentacao_antes_do_corte (detalhes.dataSaldoInicial); 403 sem_permissao se a permissão, o vínculo ou a empresa caiu no meio do pedido; 422 baixa_acima_do_aprovado (detalhes.limite, informado e excesso: multa e juros somados nas baixas da parcela), só no título que passou por aprovação: passam o previsto na regra da parcela mais 2% do principal pago ou R$ 50,00, o que for menor; 422 saldo_fora_do_limite. Recusa não grava nada. 409 baixa_ja_registrada: outra requisição com a mesma chave gravou no meio desta. Auditoria baixa.pagar. A resposta fica guardada com a Idempotency-Key: refazer depois de uma recusa exige chave nova. Repetir a mesma chave é só para quem não recebeu a resposta; com requisicao_em_andamento persistente, releia o título antes de usar outra chave, porque a baixa pode já ter sido gravada. Na repetição, versao não é comparada. Limite de escritas de títulos compartilhado (30 por minuto).",
+        "security": [
+          {
+            "cookieSessao": [],
+            "csrf": []
+          }
+        ],
+        "x-permissao": "baixas.registrar",
+        "x-modulo": "contas_a_pagar",
+        "x-idempotente": true,
+        "x-regras": [
+          "RN-01",
+          "RN-03",
+          "RN-04",
+          "RN-06",
+          "RN-09",
+          "RN-13",
+          "RN-18"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Chave única por ação (8 a 100 caracteres). Repetir com o mesmo corpo devolve a mesma resposta; com corpo diferente, 409 idempotencia_conflito.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 100
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "versao": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991,
+                    "description": "A versão lida do título (409 estado_alterado se mudou)"
+                  },
+                  "parcelaId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                    "description": "Parcela do título, aberta ou parcial"
+                  },
+                  "contaId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                    "description": "Conta ativa da empresa de onde o dinheiro saiu"
+                  },
+                  "dataEfetiva": {
+                    "description": "Quando o dinheiro saiu, \"AAAA-MM-DD\": hoje ou passado no fuso da empresa",
+                    "type": "string",
+                    "format": "date",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                  },
+                  "valorPago": {
+                    "description": "O que saiu da conta: principal + multa + juros − desconto. Maior que zero",
+                    "type": "string",
+                    "pattern": "^(0|[1-9]\\d{0,12})(\\.\\d{1,2})?$"
+                  },
+                  "multa": {
+                    "description": "Multa incluída no valor pago",
+                    "default": "0.00",
+                    "type": "string",
+                    "pattern": "^(0|[1-9]\\d{0,12})(\\.\\d{1,2})?$"
+                  },
+                  "juros": {
+                    "description": "Juros incluídos no valor pago",
+                    "default": "0.00",
+                    "type": "string",
+                    "pattern": "^(0|[1-9]\\d{0,12})(\\.\\d{1,2})?$"
+                  },
+                  "desconto": {
+                    "description": "Desconto obtido, menor que o principal",
+                    "default": "0.00",
+                    "type": "string",
+                    "pattern": "^(0|[1-9]\\d{0,12})(\\.\\d{1,2})?$"
+                  },
+                  "descricao": {
+                    "description": "Texto no livro; sem ele, a descrição do título",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                  }
+                },
+                "required": [
+                  "versao",
+                  "parcelaId",
+                  "contaId",
+                  "dataEfetiva",
+                  "valorPago"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "object",
+                      "properties": {
+                        "baixa": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                              "description": "Id da movimentação no livro"
+                            },
+                            "parcelaId": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "contaId": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "dataEfetiva": {
+                              "type": "string",
+                              "format": "date",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                            },
+                            "valorPago": {
+                              "type": "string",
+                              "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                              "description": "O que saiu da conta"
+                            },
+                            "principal": {
+                              "type": "string",
+                              "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                              "description": "valorPago − multa − juros + desconto; só ele abate a parcela"
+                            },
+                            "multa": {
+                              "type": "string",
+                              "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                              "description": "String decimal sem sinal com 2 casas (ex.: \"1500.00\")"
+                            },
+                            "juros": {
+                              "type": "string",
+                              "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                              "description": "String decimal sem sinal com 2 casas (ex.: \"1500.00\")"
+                            },
+                            "desconto": {
+                              "type": "string",
+                              "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                              "description": "String decimal sem sinal com 2 casas (ex.: \"1500.00\")"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "parcelaId",
+                            "contaId",
+                            "dataEfetiva",
+                            "valorPago",
+                            "principal",
+                            "multa",
+                            "juros",
+                            "desconto"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "titulo": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "tipo": {
+                              "type": "string",
+                              "enum": [
+                                "pagar",
+                                "receber"
+                              ]
+                            },
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "aguardando_aprovacao",
+                                "aberto",
+                                "rejeitado",
+                                "liquidado",
+                                "cancelado"
+                              ]
+                            },
+                            "pessoa": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                "nome": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "nome"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "descricao": {
+                              "type": "string"
+                            },
+                            "documentoNumero": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "linhaDigitavel": {
+                              "description": "Só dígitos (47 bancário, 48 arrecadação)",
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "competencia": {
+                              "type": "string",
+                              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+                              "description": "\"AAAA-MM\""
+                            },
+                            "valorTotal": {
+                              "type": "string",
+                              "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                              "description": "String decimal sem sinal com 2 casas (ex.: \"1500.00\")"
+                            },
+                            "valorBaixado": {
+                              "type": "string",
+                              "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                              "description": "String decimal sem sinal com 2 casas (ex.: \"1500.00\")"
+                            },
+                            "saldo": {
+                              "type": "string",
+                              "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                              "description": "String decimal sem sinal com 2 casas (ex.: \"1500.00\")"
+                            },
+                            "parcelas": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  },
+                                  "numero": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991,
+                                    "description": "1 a N pela ordem do vencimento"
+                                  },
+                                  "valor": {
+                                    "type": "string",
+                                    "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                    "description": "String decimal sem sinal com 2 casas (ex.: \"1500.00\")"
+                                  },
+                                  "valorBaixado": {
+                                    "type": "string",
+                                    "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                    "description": "Principal baixado"
+                                  },
+                                  "saldo": {
+                                    "type": "string",
+                                    "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                    "description": "valor − valorBaixado; \"0.00\" na cancelada"
+                                  },
+                                  "vencimento": {
+                                    "type": "string",
+                                    "format": "date",
+                                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                                  },
+                                  "vencida": {
+                                    "type": "boolean",
+                                    "description": "Aberta ou parcial com vencimento antes de hoje (fuso da empresa)"
+                                  },
+                                  "dataProgramada": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "format": "date",
+                                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "contaPrevistaId": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "format": "uuid",
+                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "status": {
+                                    "type": "string",
+                                    "enum": [
+                                      "aberta",
+                                      "parcial",
+                                      "liquidada",
+                                      "cancelada"
+                                    ]
+                                  },
+                                  "encargos": {
+                                    "type": "object",
+                                    "properties": {
+                                      "multa": {
+                                        "type": "string",
+                                        "pattern": "^(0|[1-9]\\d{0,2})\\.\\d{4}$",
+                                        "description": "Percentual com 4 casas (ex.: \"66.6667\")"
+                                      },
+                                      "jurosAoMes": {
+                                        "type": "string",
+                                        "pattern": "^(0|[1-9]\\d{0,2})\\.\\d{4}$",
+                                        "description": "Percentual com 4 casas (ex.: \"66.6667\")"
+                                      },
+                                      "desconto": {
+                                        "type": "string",
+                                        "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                        "description": "Desconto em valor fixo da parcela (\"0.00\" = sem desconto)"
+                                      },
+                                      "descontoAte": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "format": "date",
+                                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "multa",
+                                      "jurosAoMes",
+                                      "desconto",
+                                      "descontoAte"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "versao": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "numero",
+                                  "valor",
+                                  "valorBaixado",
+                                  "saldo",
+                                  "vencimento",
+                                  "vencida",
+                                  "dataProgramada",
+                                  "contaPrevistaId",
+                                  "status",
+                                  "encargos",
+                                  "versao"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "description": "Canceladas inclusive, por número"
+                            },
+                            "rateio": {
+                              "type": "object",
+                              "properties": {
+                                "modo": {
+                                  "type": "string",
+                                  "enum": [
+                                    "percentual",
+                                    "valor"
+                                  ]
+                                },
+                                "linhas": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "categoriaId": {
+                                        "type": "string",
+                                        "format": "uuid",
+                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                      },
+                                      "centroDeCustoId": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "format": "uuid",
+                                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "valor": {
+                                        "type": "string",
+                                        "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                        "description": "String decimal sem sinal com 2 casas (ex.: \"1500.00\")"
+                                      },
+                                      "percentual": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "pattern": "^(0|[1-9]\\d{0,2})\\.\\d{4}$",
+                                            "description": "Percentual com 4 casas (ex.: \"66.6667\")"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ],
+                                        "description": "Nulo no rateio por valor"
+                                      }
+                                    },
+                                    "required": [
+                                      "categoriaId",
+                                      "centroDeCustoId",
+                                      "valor",
+                                      "percentual"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                }
+                              },
+                              "required": [
+                                "modo",
+                                "linhas"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "anexos": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                    "description": "Id do anexo (DELETE /titulos/{id}/anexos/{anexoId} desvincula)"
+                                  },
+                                  "tipo": {
+                                    "type": "string",
+                                    "enum": [
+                                      "nf",
+                                      "boleto",
+                                      "comprovante",
+                                      "outro"
+                                    ]
+                                  },
+                                  "arquivo": {
+                                    "type": "object",
+                                    "properties": {
+                                      "id": {
+                                        "type": "string",
+                                        "format": "uuid",
+                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                      },
+                                      "categoria": {
+                                        "type": "string",
+                                        "enum": [
+                                          "anexo_titulo",
+                                          "anexo_baixa",
+                                          "extrato",
+                                          "exportacao",
+                                          "nota_fiscal",
+                                          "outro"
+                                        ]
+                                      },
+                                      "mime": {
+                                        "type": "string",
+                                        "enum": [
+                                          "application/pdf",
+                                          "image/jpeg",
+                                          "image/png",
+                                          "image/webp",
+                                          "application/xml",
+                                          "application/x-ofx",
+                                          "text/csv",
+                                          "text/plain"
+                                        ]
+                                      },
+                                      "tamanhoBytes": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991,
+                                        "description": "O tamanho declarado no pedido (conferido na confirmação)"
+                                      },
+                                      "confirmado": {
+                                        "type": "boolean",
+                                        "description": "false enquanto o envio ao storage não foi confirmado"
+                                      },
+                                      "confirmadoEm": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "format": "date-time",
+                                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "criadoEm": {
+                                        "type": "string",
+                                        "format": "date-time",
+                                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                      }
+                                    },
+                                    "required": [
+                                      "id",
+                                      "categoria",
+                                      "mime",
+                                      "tamanhoBytes",
+                                      "confirmado",
+                                      "confirmadoEm",
+                                      "criadoEm"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "vinculadoEm": {
+                                    "type": "string",
+                                    "format": "date-time",
+                                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                  },
+                                  "vinculadoPor": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "tipo",
+                                  "arquivo",
+                                  "vinculadoEm",
+                                  "vinculadoPor"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "description": "Anexos ativos (desvinculados não aparecem), pela ordem do vínculo"
+                            },
+                            "notaFiscal": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "numero": {
+                                      "type": "string"
+                                    },
+                                    "emitidaEm": {
+                                      "type": "string",
+                                      "format": "date",
+                                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                                    },
+                                    "codigoVerificacao": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "link": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "pdfArquivoId": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "format": "uuid",
+                                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "xmlArquivoId": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "format": "uuid",
+                                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "registradaEm": {
+                                      "type": "string",
+                                      "format": "date-time",
+                                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                                      "description": "Primeiro registro da nota (não muda nas correções)"
+                                    },
+                                    "atualizadaEm": {
+                                      "type": "string",
+                                      "format": "date-time",
+                                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                                      "description": "Última gravação da nota (o registro ou a última correção)"
+                                    },
+                                    "registradaPor": {
+                                      "type": "string",
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                      "description": "Quem registrou ou corrigiu por último (o autor da atualizadaEm)"
+                                    },
+                                    "versao": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991,
+                                      "description": "Versão da nota (mande-a no PUT para corrigir)"
+                                    }
+                                  },
+                                  "required": [
+                                    "numero",
+                                    "emitidaEm",
+                                    "codigoVerificacao",
+                                    "link",
+                                    "pdfArquivoId",
+                                    "xmlArquivoId",
+                                    "registradaEm",
+                                    "atualizadaEm",
+                                    "registradaPor",
+                                    "versao"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "description": "null sem nota; visível com titulos.ver, mesmo sem o módulo fiscal"
+                            },
+                            "aprovacao": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "situacao": {
+                                      "type": "string",
+                                      "enum": [
+                                        "pendente",
+                                        "aprovada",
+                                        "rejeitada"
+                                      ]
+                                    },
+                                    "regra": {
+                                      "type": "object",
+                                      "properties": {
+                                        "id": {
+                                          "type": "string",
+                                          "format": "uuid",
+                                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                        },
+                                        "nome": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "id",
+                                        "nome"
+                                      ],
+                                      "additionalProperties": false,
+                                      "description": "A regra como era ao abrir a aprovação (mudá-la depois não muda aqui)"
+                                    },
+                                    "nivelAtual": {
+                                      "type": "integer",
+                                      "minimum": 1,
+                                      "maximum": 9007199254740991,
+                                      "description": "Nível em que a aprovação está ou terminou"
+                                    },
+                                    "quantidadeDeNiveis": {
+                                      "type": "integer",
+                                      "minimum": 1,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "abertaEm": {
+                                      "type": "string",
+                                      "format": "date-time",
+                                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                    }
+                                  },
+                                  "required": [
+                                    "situacao",
+                                    "regra",
+                                    "nivelAtual",
+                                    "quantidadeDeNiveis",
+                                    "abertaEm"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "description": "A última solicitação de aprovação enquanto vale; null se nunca houve, se foi dispensada, se o título foi cancelado ou se uma alteração posterior desfez a aprovação"
+                            },
+                            "aprovadoEm": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "canceladoMotivo": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "criadoPor": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "criadoEm": {
+                              "type": "string",
+                              "format": "date-time",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                            },
+                            "versao": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "acoesPermitidas": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "enum": [
+                                  "editar",
+                                  "reenviar",
+                                  "cancelar",
+                                  "anexar",
+                                  "registrar_nota_fiscal",
+                                  "reaplicar_aprovacao"
+                                ]
+                              },
+                              "description": "editar (titulos.editar, sem baixa), reenviar (rejeitado), cancelar (titulos.cancelar, sem baixa), anexar (titulos.editar, não cancelado; vale para desvincular), registrar_nota_fiscal (fiscal.registrar com o módulo fiscal, não cancelado) e reaplicar_aprovacao (aprovacoes.configurar com o módulo aprovacoes, aguardando aprovação)"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "tipo",
+                            "status",
+                            "pessoa",
+                            "descricao",
+                            "documentoNumero",
+                            "linhaDigitavel",
+                            "competencia",
+                            "valorTotal",
+                            "valorBaixado",
+                            "saldo",
+                            "parcelas",
+                            "rateio",
+                            "anexos",
+                            "notaFiscal",
+                            "aprovacao",
+                            "aprovadoEm",
+                            "canceladoMotivo",
+                            "criadoPor",
+                            "criadoEm",
+                            "versao",
+                            "acoesPermitidas"
+                          ],
+                          "additionalProperties": false,
+                          "description": "O título depois da baixa"
+                        }
+                      },
+                      "required": [
+                        "baixa",
+                        "titulo"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos (validacao, json_invalido). Códigos desta rota: validacao, idempotency_key_obrigatoria",
+            "x-codigos": [
+              "validacao",
+              "idempotency_key_obrigatoria"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou sessão expirada (nao_autenticado). Códigos desta rota: nao_autenticado, sessao_invalida",
+            "x-codigos": [
+              "nao_autenticado",
+              "sessao_invalida"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão (sem_permissao, csrf_invalido, sem_organizacao_ativa, modulo_inativo e códigos específicos). Códigos desta rota: sem_organizacao_ativa, sem_permissao, csrf_invalido",
+            "x-codigos": [
+              "sem_organizacao_ativa",
+              "sem_permissao",
+              "csrf_invalido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado, ou de outra empresa (nao_encontrado). Códigos desta rota: nao_encontrado",
+            "x-codigos": [
+              "nao_encontrado"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Estado alterado por outra requisição ou chave de idempotência reutilizada. Códigos desta rota: estado_alterado, transicao_invalida, baixa_ja_registrada, idempotencia_conflito, requisicao_em_andamento",
+            "x-codigos": [
+              "estado_alterado",
+              "transicao_invalida",
+              "baixa_ja_registrada",
+              "idempotencia_conflito",
+              "requisicao_em_andamento"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra de negócio recusou (regra_violada e códigos específicos). Códigos desta rota: titulo_nao_e_a_pagar, aprovacao_pendente, parcela_liquidada, data_efetiva_futura, baixa_sem_principal, desconto_acima_do_principal, baixa_acima_do_saldo, conta_inexistente, conta_inativa, movimentacao_antes_do_corte, baixa_acima_do_aprovado, saldo_fora_do_limite",
+            "x-codigos": [
+              "titulo_nao_e_a_pagar",
+              "aprovacao_pendente",
+              "parcela_liquidada",
+              "data_efetiva_futura",
+              "baixa_sem_principal",
+              "desconto_acima_do_principal",
+              "baixa_acima_do_saldo",
+              "conta_inexistente",
+              "conta_inativa",
+              "movimentacao_antes_do_corte",
+              "baixa_acima_do_aprovado",
+              "saldo_fora_do_limite"
             ],
             "content": {
               "application/json": {

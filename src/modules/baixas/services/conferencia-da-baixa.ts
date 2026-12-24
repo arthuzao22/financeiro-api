@@ -1,0 +1,101 @@
+import { Baixa } from '../../../domain/baixas/baixa.js';
+import { encargosAClassificar } from '../../../domain/baixas/funcoes-dos-encargos.js';
+import { exigirLiberadoParaBaixa } from '../../../domain/titulos/liberado-para-baixa.js';
+import { maquinaDoTitulo } from '../../../domain/titulos/titulo.maquina.js';
+import type { DataDeNegocio } from '../../../domain/valores/data-de-negocio.js';
+import type { Tx } from '../../../infra/db/banco.js';
+import { ErroConflito, ErroNaoEncontrado, ErroRegra } from '../../../shared/errors/index.js';
+import type { ContasParaLancamentoService } from '../../contas-financeiras/services/contas-para-lancamento.service.js';
+import type { ClassificacaoDoEncargo } from '../../movimentacoes/services/livro-da-baixa.service.js';
+import type { CategoriasPorFuncaoService } from '../../plano-de-contas/services/categorias-por-funcao.service.js';
+import type {
+  ParcelaParaBaixa,
+  TituloParaBaixa,
+  TituloSobBaixaService,
+} from '../../titulos/services/titulo-sob-baixa.service.js';
+import type { PedidoDeBaixa } from './pedido-de-baixa.js';
+
+export interface DependenciasDaConferencia {
+  readonly titulos: Pick<TituloSobBaixaService, 'travarParcelas'>;
+  readonly categorias: Pick<CategoriasPorFuncaoService, 'travar'>;
+  readonly contas: Pick<ContasParaLancamentoService, 'travar'>;
+}
+
+/** O pedido com o título dele já travado. */
+export interface BaixaAConferir {
+  readonly pedido: PedidoDeBaixa;
+  readonly titulo: TituloParaBaixa;
+  readonly hoje: DataDeNegocio;
+}
+
+/** Tudo conferido e travado (título → parcelas → categorias → conta), pronto para gravar. */
+export interface BaixaConferida extends BaixaAConferir {
+  readonly parcelas: readonly ParcelaParaBaixa[];
+  readonly parcela: ParcelaParaBaixa;
+  readonly baixa: Baixa;
+  readonly classificacoes: readonly ClassificacaoDoEncargo[];
+}
+
+function exigirTituloQueAceitaBaixa({ pedido, titulo }: BaixaAConferir): void {
+  const { versao, tipo, status } = titulo;
+  if (versao !== pedido.entrada.versao) throw new ErroConflito('estado_alterado', { versao });
+  if (tipo !== 'pagar') throw new ErroRegra('titulo_nao_e_a_pagar');
+  exigirLiberadoParaBaixa(status);
+  // Liquidado ou cancelado → 409 `transicao_invalida`, pela própria máquina.
+  maquinaDoTitulo.destino({
+    acao: 'liquidar',
+    estado: status,
+    contexto: { temBaixas: true },
+    ator: pedido.ator,
+    origem: 'sistema',
+  });
+}
+
+function parcelaDevida(parcelas: readonly ParcelaParaBaixa[], id: string): ParcelaParaBaixa {
+  const parcela = parcelas.find((outra) => outra.id === id);
+  if (parcela === undefined) throw new ErroNaoEncontrado('Parcela');
+  if (parcela.status === 'liquidada') throw new ErroRegra('parcela_liquidada');
+  return parcela;
+}
+
+/**
+ * As conferências da baixa que não dependem do limite aprovado (S6.4b). O limite fica com quem chama: vem
+ * depois das recusas da conta, para ninguém pedir aprovação de um pagamento que seria recusado por outro motivo.
+ */
+export class ConferenciaDaBaixa {
+  constructor(private readonly deps: DependenciasDaConferencia) {}
+
+  /**
+   * Recusas, nesta ordem: versão → tipo → aprovação e estado → parcela → `Baixa.registrar` → conta. As travas
+   * seguem a ordem global.
+   */
+  async conferir(tx: Tx, aConferir: BaixaAConferir): Promise<BaixaConferida> {
+    exigirTituloQueAceitaBaixa(aConferir);
+    const { pedido, titulo, hoje } = aConferir;
+    const { parcelaId, contaId, dataEfetiva: data, valorPago, multa, juros, desconto } = pedido.entrada;
+    const { organizacaoId } = pedido.ator;
+    const parcelas = await this.deps.titulos.travarParcelas(tx, { organizacaoId, id: titulo.id });
+    const parcela = parcelaDevida(parcelas, parcelaId);
+    const baixa = Baixa.registrar(parcela, { valorPago, encargos: { multa, juros, desconto }, data }, hoje);
+    const conferida = { ...aConferir, parcelas, parcela, baixa };
+    const classificacoes = await this.classificar(tx, conferida);
+    await this.deps.contas.travar(tx, { organizacaoId, contaId, data });
+    return { ...conferida, classificacoes };
+  }
+
+  /** Cada encargo maior que zero na categoria da função dele (D72 d), travada. */
+  private async classificar(
+    tx: Tx,
+    { pedido, titulo, baixa }: Omit<BaixaConferida, 'classificacoes'>,
+  ): Promise<ClassificacaoDoEncargo[]> {
+    const { organizacaoId } = pedido.ator;
+    const encargos = encargosAClassificar(titulo.tipo, baixa.alocacao);
+    const funcoes = encargos.map(({ funcao }) => funcao);
+    const categorias = await this.deps.categorias.travar(tx, { organizacaoId, funcoes });
+    return encargos.map(({ componente, funcao, valor }) => {
+      const categoriaId = categorias.get(funcao);
+      if (categoriaId === undefined) throw new Error(`Categoria de ${funcao} não veio travada.`);
+      return { componente, categoriaId, valor };
+    });
+  }
+}

@@ -1,0 +1,26 @@
+import { z } from 'zod';
+import { TituloSchema } from '../../titulos/openapi/titulos.respostas.js';
+import type { BaixaDto, BaixaRegistradaDto } from '../mappers/baixa.mapper.js';
+
+const DinheiroRespostaSchema = z
+  .string()
+  .meta({ pattern: '^(0|[1-9]\\d{0,12})\\.\\d{2}$' })
+  .describe('String decimal sem sinal com 2 casas (ex.: "1500.00")');
+
+const BaixaSchema = z.object({
+  id: z.uuid().describe('Id da movimentação no livro'),
+  parcelaId: z.uuid(),
+  contaId: z.uuid(),
+  dataEfetiva: z.iso.date(),
+  valorPago: DinheiroRespostaSchema.describe('O que saiu da conta'),
+  principal: DinheiroRespostaSchema.describe('valorPago − multa − juros + desconto; só ele abate a parcela'),
+  multa: DinheiroRespostaSchema,
+  juros: DinheiroRespostaSchema,
+  desconto: DinheiroRespostaSchema,
+}) satisfies z.ZodType<BaixaDto>;
+
+/** POST /titulos/:id/baixas. */
+export const BaixaRegistradaSchema = z.object({
+  baixa: BaixaSchema,
+  titulo: TituloSchema.describe('O título depois da baixa'),
+}) satisfies z.ZodType<BaixaRegistradaDto>;

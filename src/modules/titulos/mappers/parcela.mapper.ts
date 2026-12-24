@@ -7,7 +7,7 @@ import type { DataDeNegocio } from '../../../domain/valores/data-de-negocio.js';
 import { Dinheiro } from '../../../domain/valores/dinheiro.js';
 import type { DadosDaParcelaNaAgenda } from '../repositories/agenda-de-parcelas.repository.js';
 
-/** Uma parcela na agenda (`GET /parcelas`), com o essencial do título e as ações (D55 j). */
+/** Uma parcela na agenda (`GET /parcelas`), com o essencial do título e as ações (D55 j, S6.4b). */
 export interface ParcelaDaAgendaDto {
   readonly id: string;
   readonly numero: number;
@@ -41,7 +41,8 @@ function saldoDa(parcela: DadosDaParcelaNaAgenda): Dinheiro {
 /** Campo a campo. `hoje` (fuso da empresa) decide a vencida; o ator, as ações. */
 export class ParcelaMapper {
   paraDto(parcela: DadosDaParcelaNaAgenda, hoje: DataDeNegocio, ator: AtorDaTransicao): ParcelaDaAgendaDto {
-    const situacao = { statusDaParcela: parcela.status, statusDoTitulo: parcela.titulo.status };
+    const { tipo: tipoDoTitulo, status: statusDoTitulo } = parcela.titulo;
+    const situacao = { statusDaParcela: parcela.status, tipoDoTitulo, statusDoTitulo };
     return {
       id: parcela.id,
       numero: parcela.numero,

@@ -82,6 +82,45 @@ describe('VinculosDaEmpresaService.travarProprio', () => {
   });
 });
 
+describe('VinculosDaEmpresaService.exigirDoProprio', () => {
+  const PERMISSOES = ['baixas.registrar', 'titulos.ver'] as const;
+
+  async function exigir(lido: VinculoDaEmpresa | null, empresaAtiva = true): Promise<string[]> {
+    const passos: string[] = [];
+    const repositorio = new VinculosDaEmpresaRepository();
+    repositorio.travar = async () => Promise.resolve(void passos.push('trava'));
+    repositorio.obter = async () => {
+      passos.push('lê');
+      return Promise.resolve(lido);
+    };
+    repositorio.empresaAtiva = async () => Promise.resolve(empresaAtiva);
+    await new VinculosDaEmpresaService(repositorio).exigirDoProprio(txInerte(), ator, PERMISSOES);
+    return passos;
+  }
+
+  it('todas as permissões: trava uma vez e lê depois', async () => {
+    expect(await exigir(vinculo({ papel: 'financeiro' }))).toEqual(['trava', 'lê']);
+  });
+
+  it.each<[string, VinculoDaEmpresa | null, object]>([
+    ['sem vínculo', null, {}],
+    ['vínculo suspenso', vinculo({ papel: 'financeiro', ativo: false }), { permissao: PERMISSOES[0] }],
+    ['falta a primeira', vinculo({ papel: 'leitura' }), { permissao: PERMISSOES[0] }],
+    [
+      'falta a segunda',
+      vinculo({ papel: 'financeiro', permissoesNegadas: ['titulos.ver'] }),
+      { permissao: PERMISSOES[1] },
+    ],
+  ])('%s → 403 sem_permissao', async (_caso, lido, detalhes) => {
+    await expect(exigir(lido)).rejects.toMatchObject({ codigo: 'sem_permissao', detalhes });
+  });
+
+  it('empresa suspensa → 403 sem_permissao', async () => {
+    const lido = vinculo({ papel: 'financeiro' });
+    await expect(exigir(lido, false)).rejects.toMatchObject({ codigo: 'sem_permissao' });
+  });
+});
+
 describe('VinculosDaEmpresaService.administradoresComSuspensos', () => {
   it('só o papel admin_empresa, ativo ou suspenso, na empresa dada', async () => {
     const empresas: string[] = [];

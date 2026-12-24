@@ -245,7 +245,8 @@ export const ParcelaDaAgendaSchema = z.object({
   acoesPermitidas: z
     .array(z.enum(ACOES_DA_PARCELA_NO_PAINEL))
     .describe(
-      'agendar (titulos.editar; parcela aberta ou parcial de título aguardando aprovação, aberto ou rejeitado)',
+      'agendar (titulos.editar; parcela aberta ou parcial de título aguardando aprovação, aberto ou rejeitado); ' +
+        'baixar (baixas.registrar; parcela aberta ou parcial de título a pagar aberto: POST /titulos/{id}/baixas)',
     ),
 }) satisfies z.ZodType<ParcelaDaAgendaDto>;
 

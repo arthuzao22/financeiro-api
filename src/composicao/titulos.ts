@@ -18,6 +18,7 @@ import { ListagemDeTitulosRepository } from '../modules/titulos/repositories/lis
 import { ParcelasRepository } from '../modules/titulos/repositories/parcelas.repository.js';
 import { RateiosRepository } from '../modules/titulos/repositories/rateios.repository.js';
 import { ReferenciasDoTituloRepository } from '../modules/titulos/repositories/referencias-do-titulo.repository.js';
+import { TituloParaBaixaRepository } from '../modules/titulos/repositories/titulo-para-baixa.repository.js';
 import { TitulosRepository } from '../modules/titulos/repositories/titulos.repository.js';
 import { CategoriasAnaliticasAtivasRegra } from '../modules/titulos/regras/categorias-analiticas-ativas.regra.js';
 import { CentrosDeCustoAtivosRegra } from '../modules/titulos/regras/centros-de-custo-ativos.regra.js';
@@ -41,6 +42,7 @@ import {
 } from '../modules/titulos/services/reaplicacao-da-aprovacao.service.js';
 import { ReenvioDaAprovacaoService } from '../modules/titulos/services/reenvio-da-aprovacao.service.js';
 import { ParcelasService } from '../modules/titulos/services/parcelas.service.js';
+import { TituloSobBaixaService } from '../modules/titulos/services/titulo-sob-baixa.service.js';
 import { TitulosService, type DependenciasTitulos } from '../modules/titulos/services/titulos.service.js';
 import { IdDoAnexoValidator } from '../modules/titulos/validators/id-do-anexo.validator.js';
 import { IdDaParcelaValidator } from '../modules/titulos/validators/id-da-parcela.validator.js';
@@ -164,6 +166,16 @@ export function montarTitulos(
     anexo: new IdDoAnexoValidator(),
     listar: new ListarTitulosValidator(),
     totais: new TotaisDosTitulosValidator(),
+  });
+}
+
+/** O título e as parcelas como as baixas os usam (S6.4b). */
+export function montarTituloSobBaixa(): TituloSobBaixaService {
+  return new TituloSobBaixaService({
+    paraBaixa: new TituloParaBaixaRepository(),
+    titulos: new TitulosRepository(),
+    executor: montarExecutorDeTransicao(),
+    mapper: new TituloMapper(),
   });
 }
 

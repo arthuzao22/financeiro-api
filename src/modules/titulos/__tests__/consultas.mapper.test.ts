@@ -162,4 +162,19 @@ describe('ParcelaMapper', () => {
     );
     expect(mapper.paraDto(parcela('liquidada', '2027-03-20'), HOJE, OPERADOR).acoesPermitidas).toEqual([]);
   });
+
+  it.each<[Papel, string[]]>([
+    ['admin_empresa', ['agendar', 'baixar']],
+    ['financeiro', ['agendar', 'baixar']],
+    ['operador', ['agendar']],
+    ['aprovador', []],
+    ['leitura', []],
+  ])('S6.4b: acoesPermitidas do %s na parcela a pagar; a receber, sem baixar', (papel, esperadas) => {
+    const aReceber = parcela('parcial', '2027-03-20');
+    const aPagar = { ...aReceber, titulo: { ...aReceber.titulo, tipo: 'pagar' as const } };
+    expect(mapper.paraDto(aPagar, HOJE, atorCom(papel)).acoesPermitidas).toEqual(esperadas);
+    expect(mapper.paraDto(aReceber, HOJE, atorCom(papel)).acoesPermitidas).toEqual(
+      esperadas.filter((acao) => acao !== 'baixar'),
+    );
+  });
 });

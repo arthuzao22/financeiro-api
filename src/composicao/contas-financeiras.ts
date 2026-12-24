@@ -4,11 +4,17 @@ import { ContasController } from '../modules/contas-financeiras/controllers/cont
 import { ContaMapper } from '../modules/contas-financeiras/mappers/conta.mapper.js';
 import { ContasRepository } from '../modules/contas-financeiras/repositories/contas.repository.js';
 import { FusoDaEmpresaRepository } from '../modules/organizacoes/repositories/fuso-da-empresa.repository.js';
+import { ContasParaLancamentoService } from '../modules/contas-financeiras/services/contas-para-lancamento.service.js';
 import { ContasService } from '../modules/contas-financeiras/services/contas.service.js';
 import { IdDaContaValidator } from '../modules/contas-financeiras/validators/id-da-conta.validator.js';
 import { ListarContasValidator } from '../modules/contas-financeiras/validators/listar-contas.validator.js';
 import { UsoDasContasRepository } from '../modules/movimentacoes/repositories/uso-das-contas.repository.js';
 import type { Base } from './base.js';
+
+/** A conta de um lançamento no livro, conferida e travada (S6.4b). */
+export function montarContasParaLancamento(): ContasParaLancamentoService {
+  return new ContasParaLancamentoService(new ContasRepository());
+}
 
 /** /contas (S3.6). Quem diz se a conta tem uso é o livro (S6.3), pela porta `VerificadorDeUsoDaConta`. */
 export function montarContasFinanceiras(base: Pick<Base, 'banco'>): ContasController {

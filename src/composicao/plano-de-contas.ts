@@ -6,9 +6,11 @@ import { ModeloDaPlataformaController } from '../modules/plano-de-contas/control
 import { CategoriaMapper } from '../modules/plano-de-contas/mappers/categoria.mapper.js';
 import { LinhaDreMapper } from '../modules/plano-de-contas/mappers/linha-dre.mapper.js';
 import { ModeloMapper } from '../modules/plano-de-contas/mappers/modelo.mapper.js';
+import { CategoriasPorFuncaoRepository } from '../modules/plano-de-contas/repositories/categorias-por-funcao.repository.js';
 import { CategoriasRepository } from '../modules/plano-de-contas/repositories/categorias.repository.js';
 import { LinhasDreRepository } from '../modules/plano-de-contas/repositories/linhas-dre.repository.js';
 import { ModeloRepository } from '../modules/plano-de-contas/repositories/modelo.repository.js';
+import { CategoriasPorFuncaoService } from '../modules/plano-de-contas/services/categorias-por-funcao.service.js';
 import { CategoriasService } from '../modules/plano-de-contas/services/categorias.service.js';
 import { CopiaDoModeloService } from '../modules/plano-de-contas/services/copia-do-modelo.service.js';
 import { EstruturaDreService } from '../modules/plano-de-contas/services/estrutura-dre.service.js';
@@ -38,6 +40,11 @@ export function montarCopiaDoModelo(): CopiaDoModeloService {
     categorias: new CategoriasRepository(),
     auditor: new Auditor(),
   });
+}
+
+/** As categorias dos lançamentos automáticos, por função (S6.4b). */
+export function montarCategoriasPorFuncao(): CategoriasPorFuncaoService {
+  return new CategoriasPorFuncaoService(new CategoriasPorFuncaoRepository());
 }
 
 /** /categorias (S3.5): plano de contas da empresa ativa. */

@@ -2,6 +2,7 @@ import { Ator } from '../../../domain/permissoes/ator.js';
 import type { Papel, PermissaoDaEmpresa } from '../../../domain/permissoes/catalogo.js';
 import { ModulosAtivos } from '../../../domain/permissoes/modulos-ativos.js';
 import type { Tx } from '../../../infra/db/banco.js';
+import { ErroPermissao } from '../../../shared/errors/index.js';
 import type {
   VinculoDaEmpresa,
   VinculosDaEmpresaRepository,
@@ -109,5 +110,21 @@ export class VinculosDaEmpresaService {
     await this.vinculos.travar(tx, { organizacaoId, usuarioId });
     const vinculo = await this.vinculos.obter(tx, { organizacaoId, usuarioId });
     return vinculo === null ? null : pessoaDaEmpresa(vinculo, ator, permissao);
+  }
+
+  /**
+   * Como `travarProprio`, para várias permissões numa trava só e conferindo também se a empresa segue ativa
+   * (S6.4b: quem paga). Falta alguma, o vínculo ou a empresa → 403 `sem_permissao`.
+   */
+  async exigirDoProprio(tx: Tx, ator: Ator, permissoes: readonly PermissaoDaEmpresa[]): Promise<void> {
+    const { organizacaoId, usuarioId } = ator;
+    if (usuarioId === null) throw new ErroPermissao('sem_permissao');
+    await this.vinculos.travar(tx, { organizacaoId, usuarioId });
+    const vinculo = await this.vinculos.obter(tx, { organizacaoId, usuarioId });
+    if (vinculo === null || !(await this.vinculos.empresaAtiva(tx, organizacaoId))) {
+      throw new ErroPermissao('sem_permissao');
+    }
+    const falta = permissoes.find((permissao) => !pessoaDaEmpresa(vinculo, ator, permissao).pode);
+    if (falta !== undefined) throw new ErroPermissao('sem_permissao', { permissao: falta });
   }
 }

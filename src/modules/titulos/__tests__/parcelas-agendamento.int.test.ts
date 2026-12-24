@@ -48,7 +48,7 @@ describe('Agendar pelo service (D55, cenários A)', () => {
       contaPrevistaId: c.C2,
       vencida: false,
       versao: 2,
-      acoesPermitidas: ['agendar'],
+      acoesPermitidas: ['agendar', 'baixar'],
     });
     expect(await gravadaDa(p[0])).toEqual({
       parcela_versao: 2,

@@ -6,6 +6,7 @@ import { ROTAS_ARQUIVOS } from '../modules/arquivos/openapi/arquivos.openapi.js'
 import { ROTAS_ASSINATURAS } from '../modules/assinaturas/openapi/assinaturas.openapi.js';
 import { ROTAS_AUDITORIA } from '../modules/auditoria/openapi/auditoria.openapi.js';
 import { ROTAS_AUTH } from '../modules/auth/openapi/auth.openapi.js';
+import { ROTAS_BAIXAS } from '../modules/baixas/openapi/baixas.openapi.js';
 import { ROTAS_CADASTRO } from '../modules/cadastro/openapi/cadastro.openapi.js';
 import { ROTAS_CENTROS_DE_CUSTO } from '../modules/centros-de-custo/openapi/centros-de-custo.openapi.js';
 import { ROTAS_CONTAS } from '../modules/contas-financeiras/openapi/contas.openapi.js';
@@ -40,6 +41,7 @@ export const ROTAS_DOCUMENTADAS: readonly RotaDocumentada[] = [
   ...ROTAS_CENTROS_DE_CUSTO,
   ...ROTAS_TITULOS,
   ...ROTAS_PARCELAS,
+  ...ROTAS_BAIXAS,
   ...ROTAS_REGRAS_DE_APROVACAO,
   ...ROTAS_CONSULTAS_DE_APROVACAO,
   ...ROTAS_CENTRAL_DE_APROVACOES,

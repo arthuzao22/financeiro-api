@@ -1,0 +1,375 @@
+import { describe, expect, it } from 'vitest';
+import { Ator } from '../../../domain/permissoes/ator.js';
+import { ModulosAtivos } from '../../../domain/permissoes/modulos-ativos.js';
+import { parcelaAceitaBaixa } from '../../../domain/titulos/acoes-da-parcela.js';
+import { STATUS_DA_PARCELA } from '../../../domain/titulos/parcela.maquina.js';
+import { STATUS_DO_TITULO, TIPOS_DO_TITULO } from '../../../domain/titulos/titulo.maquina.js';
+import { RegraDeEncargos } from '../../../domain/titulos/regra-de-encargos.js';
+import { DataDeNegocio } from '../../../domain/valores/data-de-negocio.js';
+import { Dinheiro } from '../../../domain/valores/dinheiro.js';
+import { Percentual } from '../../../domain/valores/percentual.js';
+import type { RegistroDeAuditoria } from '../../../infra/auditoria/auditor.js';
+import { txInerte } from '../../../infra/db/__tests__/tx-inerte.js';
+import { Banco } from '../../../infra/db/banco.js';
+import { AppError, ErroPermissao, ErroRegra } from '../../../shared/errors/index.js';
+import type {
+  LancamentoDaBaixa,
+  MovimentacaoGravada,
+} from '../../movimentacoes/services/livro-da-baixa.service.js';
+import { titulo as dadosDoTitulo } from '../../titulos/__tests__/bancada-da-edicao.js';
+import { TituloMapper, type TituloDto } from '../../titulos/mappers/titulo.mapper.js';
+import type { ParcelaParaBaixa, TituloParaBaixa } from '../../titulos/services/titulo-sob-baixa.service.js';
+import { BaixaMapper, type BaixaRegistradaDto } from '../mappers/baixa.mapper.js';
+import { ROTAS_BAIXAS } from '../openapi/baixas.openapi.js';
+import { ConferenciaDaBaixa } from '../services/conferencia-da-baixa.js';
+import { chaveDoLivro, RegistroDeBaixaService } from '../services/registro-de-baixa.service.js';
+import type { EntradaRegistrarBaixa } from '../validators/registrar-baixa.validator.js';
+
+/** O service e a conferência reais; título, livro, contas e categorias falsos, anotando a ordem em `passos`. */
+
+const reais = (texto: string): Dinheiro => Dinheiro.deTexto(texto);
+const dia = (texto: string): DataDeNegocio => DataDeNegocio.deTexto(texto);
+
+const ATOR = Ator.doVinculo(
+  { usuarioId: 'caio', organizacaoId: 'empresa', papel: 'financeiro' },
+  ModulosAtivos.semAssinatura(),
+);
+const TITULO: TituloParaBaixa = {
+  id: 'titulo',
+  tipo: 'pagar',
+  status: 'aberto',
+  descricao: 'Aluguel',
+  aprovadoEm: new Date('2027-02-20T12:00:00Z'),
+  versao: 3,
+};
+const PARCELA: ParcelaParaBaixa = {
+  id: 'p1',
+  status: 'aberta',
+  valor: reais('1000.00'),
+  valorBaixado: Dinheiro.zero(),
+  vencimento: dia('2027-03-01'),
+  encargos: RegraDeEncargos.de({
+    multa: Percentual.deTexto('2'),
+    jurosAoMes: Percentual.deTexto('1'),
+    desconto: Dinheiro.zero(),
+    descontoAte: null,
+  }),
+  versao: 1,
+};
+/** B4 do parecer. */
+const ENTRADA: EntradaRegistrarBaixa = {
+  versao: 3,
+  parcelaId: 'p1',
+  contaId: 'conta',
+  dataEfetiva: dia('2027-03-11'),
+  valorPago: reais('1023.33'),
+  multa: reais('20.00'),
+  juros: reais('3.33'),
+  desconto: Dinheiro.zero(),
+};
+const GRAVADA: MovimentacaoGravada = {
+  id: 'mov',
+  tipo: 'pagamento',
+  contaId: 'conta',
+  dataEfetiva: ENTRADA.dataEfetiva,
+  valor: ENTRADA.valorPago,
+  descricao: 'Aluguel',
+  alocacoes: [
+    {
+      parcelaId: 'p1',
+      principal: reais('1000.00'),
+      multa: ENTRADA.multa,
+      juros: ENTRADA.juros,
+      desconto: ENTRADA.desconto,
+    },
+  ],
+};
+const ATE_A_CONTA = ['trava título', 'busca chave', 'trava parcelas', 'trava categorias', 'trava conta'];
+const VINCULO = 'trava vínculo';
+const GRAVACAO = ['lança', 'aplica', 'audita', 'relê', 'confere fechamento'];
+
+interface Cena {
+  readonly titulo?: Partial<TituloParaBaixa>;
+  readonly parcela?: Partial<ParcelaParaBaixa>;
+  readonly gravada?: MovimentacaoGravada;
+  readonly recusaDaConta?: string;
+  readonly perdeuPermissao?: boolean;
+  readonly agora?: string;
+}
+
+interface Montada {
+  readonly pagar: (mudancas?: Partial<EntradaRegistrarBaixa>) => Promise<BaixaRegistradaDto>;
+  readonly passos: readonly string[];
+  readonly lancamentos: readonly LancamentoDaBaixa[];
+  readonly auditorias: readonly RegistroDeAuditoria[];
+}
+
+/** O título relido, com a parcela `p1`. */
+function relido(): TituloDto {
+  return new TituloMapper().paraDto(dadosDoTitulo(), ATOR, dia('2027-03-11'));
+}
+
+function bancoInerte(): Banco {
+  const tx = txInerte();
+  const banco = new Banco('postgresql://inerte:1/nenhum');
+  banco.comTenant = async (_ator, trabalho) => trabalho(tx);
+  return banco;
+}
+
+type Dependencias = ConstructorParameters<typeof RegistroDeBaixaService>[0];
+type Anotar = (passo: string) => Promise<void>;
+
+function conferenciaDe(cena: Cena, anotar: Anotar): ConferenciaDaBaixa {
+  return new ConferenciaDaBaixa({
+    titulos: {
+      travarParcelas: async () => {
+        await anotar('trava parcelas');
+        // O repositório não traz as canceladas.
+        return [{ ...PARCELA, ...cena.parcela }].filter(({ status }) => status !== 'cancelada');
+      },
+    },
+    categorias: {
+      travar: async (_tx, { funcoes }) => {
+        await anotar('trava categorias');
+        return new Map(funcoes.map((funcao) => [funcao, `categoria ${funcao}`]));
+      },
+    },
+    contas: {
+      travar: async () => {
+        await anotar('trava conta');
+        if (cena.recusaDaConta !== undefined) throw new ErroRegra(cena.recusaDaConta);
+      },
+    },
+  });
+}
+
+function titulosDe(cena: Cena, anotar: Anotar): Dependencias['titulos'] {
+  return {
+    travar: async () => {
+      await anotar('trava título');
+      return { ...TITULO, ...cena.titulo };
+    },
+    aplicar: async () => anotar('aplica'),
+    reler: async () => {
+      await anotar('relê');
+      return relido();
+    },
+  };
+}
+
+function montar(cena: Cena = {}): Montada {
+  const passos: string[] = [];
+  const lancamentos: LancamentoDaBaixa[] = [];
+  const auditorias: RegistroDeAuditoria[] = [];
+  const anotar = async (passo: string): Promise<void> => Promise.resolve(void passos.push(passo));
+  const service = new RegistroDeBaixaService({
+    banco: bancoInerte(),
+    titulos: titulosDe(cena, anotar),
+    livro: {
+      buscarPorChave: async () => {
+        await anotar('busca chave');
+        return cena.gravada ?? null;
+      },
+      baixasDaParcela: async () => Promise.resolve([]),
+      lancar: async (_tx, lancamento) => {
+        lancamentos.push(lancamento);
+        await anotar('lança');
+        return 'mov';
+      },
+      conferirFechamento: async () => anotar('confere fechamento'),
+    },
+    conferencia: conferenciaDe(cena, anotar),
+    vinculos: {
+      exigirDoProprio: async () => {
+        await anotar(VINCULO);
+        if (cena.perdeuPermissao === true) throw new ErroPermissao();
+      },
+    },
+    fuso: { ler: async () => Promise.resolve('America/Sao_Paulo') },
+    auditor: {
+      registrar: async (_tx, registro) => {
+        auditorias.push(registro);
+        await anotar('audita');
+      },
+    },
+    mapper: new BaixaMapper(),
+    logger: { warn: () => undefined },
+    agora: () => new Date(cena.agora ?? '2027-03-20T12:00:00Z'),
+  });
+  const base = { ator: ATOR, tituloId: 'titulo', chave: 'chave-do-cliente' };
+  const origem = { ip: null, userAgent: null, requestId: 'req' };
+  return {
+    pagar: async (mudancas = {}) =>
+      service.registrar({ ...base, origem, entrada: { ...ENTRADA, ...mudancas } }),
+    passos,
+    lancamentos,
+    auditorias,
+  };
+}
+
+async function codigoDe(acao: Promise<unknown>): Promise<string> {
+  const erro: unknown = await acao.then(
+    () => null,
+    (motivo: unknown) => motivo,
+  );
+  return erro instanceof AppError ? erro.codigo : String(erro);
+}
+
+describe('RegistroDeBaixaService (S6.4b)', () => {
+  it('paga: a ordem das travas e das gravações, com a conferência por último', async () => {
+    const { pagar, passos, lancamentos } = montar();
+    const { baixa } = await pagar();
+    expect(passos).toEqual([...ATE_A_CONTA, VINCULO, ...GRAVACAO]);
+    expect(baixa).toEqual({
+      id: 'mov',
+      parcelaId: 'p1',
+      contaId: 'conta',
+      dataEfetiva: '2027-03-11',
+      valorPago: '1023.33',
+      principal: '1000.00',
+      multa: '20.00',
+      juros: '3.33',
+      desconto: '0.00',
+    });
+    expect(lancamentos).toMatchObject([
+      {
+        organizacaoId: 'empresa',
+        tipo: 'pagar',
+        parcelaId: 'p1',
+        contaId: 'conta',
+        descricao: 'Aluguel',
+        criadoPor: 'caio',
+        chaveIdempotencia: chaveDoLivro({ ator: ATOR, chave: 'chave-do-cliente' }),
+        classificacoes: [
+          { componente: 'juros', categoriaId: 'categoria juros_pagos', valor: ENTRADA.juros },
+          { componente: 'multa', categoriaId: 'categoria multa_paga', valor: ENTRADA.multa },
+        ],
+      },
+    ]);
+  });
+
+  it('D70 c: a auditoria leva o sugerido e o informado', async () => {
+    const { pagar, auditorias } = montar();
+    const ajuste = { valorPago: reais('1005.00'), multa: reais('5.00'), juros: Dinheiro.zero() };
+    await pagar({ ...ajuste, descricao: 'Março' });
+    expect(auditorias).toMatchObject([
+      {
+        acao: 'baixa.pagar',
+        entidadeId: 'mov',
+        depois: {
+          encargosSugeridos: { multa: '20.00', juros: '3.33', desconto: '0.00' },
+          encargosInformados: { multa: '5.00', juros: '0.00', desconto: '0.00' },
+          descricao: 'Março',
+        },
+      },
+    ]);
+  });
+
+  it('D1: hoje é o do fuso da empresa (02:59 UTC ainda é a véspera em São Paulo)', async () => {
+    const vespera = montar({ agora: '2027-03-11T02:59:00Z' });
+    expect(await codigoDe(vespera.pagar())).toBe('data_efetiva_futura');
+    const noDia = montar({ agora: '2027-03-11T03:00:00Z' });
+    expect((await noDia.pagar()).baixa.dataEfetiva).toBe('2027-03-11');
+  });
+
+  it('conta → permissão perdida → limite, nesta ordem, e nada é gravado', async () => {
+    const comExcesso = { valorPago: reais('1060.00'), multa: reais('60.00'), juros: Dinheiro.zero() };
+    const inativa = montar({ recusaDaConta: 'conta_inativa' });
+    expect(await codigoDe(inativa.pagar(comExcesso))).toBe('conta_inativa');
+    const ativa = montar();
+    expect(await codigoDe(ativa.pagar(comExcesso))).toBe('baixa_acima_do_aprovado');
+    const semPermissao = montar({ perdeuPermissao: true });
+    expect(await codigoDe(semPermissao.pagar(comExcesso))).toBe('sem_permissao');
+    const ateOVinculo = [...ATE_A_CONTA, VINCULO];
+    expect([inativa.passos, semPermissao.passos, ativa.passos]).toEqual([
+      ATE_A_CONTA,
+      ateOVinculo,
+      ateOVinculo,
+    ]);
+  });
+
+  it('D69 f: sem aprovação não há limite', async () => {
+    const { pagar } = montar({ titulo: { aprovadoEm: null } });
+    const { baixa } = await pagar({ valorPago: reais('1503.33'), multa: reais('500.00') });
+    expect(baixa.multa).toBe('500.00');
+  });
+
+  it.each<[string, Cena, Partial<EntradaRegistrarBaixa>]>([
+    ['estado_alterado', { titulo: { tipo: 'receber' } }, { versao: 2 }],
+    ['titulo_nao_e_a_pagar', { titulo: { tipo: 'receber', status: 'cancelado' } }, {}],
+    ['aprovacao_pendente', { titulo: { status: 'rejeitado' } }, {}],
+    ['transicao_invalida', { titulo: { status: 'liquidado' } }, {}],
+    ['nao_encontrado', {}, { parcelaId: 'outra' }],
+    ['parcela_liquidada', { parcela: { status: 'liquidada' } }, {}],
+  ])('%s antes de travar categoria e conta', async (codigo, cena, mudancas) => {
+    const { pagar, passos } = montar(cena);
+    expect(await codigoDe(pagar(mudancas))).toBe(codigo);
+    expect(passos).not.toContain('trava categorias');
+  });
+});
+
+const SITUACOES = TIPOS_DO_TITULO.flatMap((tipoDoTitulo) =>
+  STATUS_DO_TITULO.flatMap((statusDoTitulo) =>
+    STATUS_DA_PARCELA.map((statusDaParcela) => ({ tipoDoTitulo, statusDoTitulo, statusDaParcela })),
+  ),
+);
+
+describe('a ação baixar da parcela bate com o que a rota aceita', () => {
+  it.each(SITUACOES)('$tipoDoTitulo $statusDoTitulo, parcela $statusDaParcela', async (situacao) => {
+    const { tipoDoTitulo: tipo, statusDoTitulo, statusDaParcela } = situacao;
+    const { pagar, passos } = montar({
+      titulo: { tipo, status: statusDoTitulo },
+      parcela: { status: statusDaParcela },
+    });
+    await codigoDe(pagar());
+    expect(passos.includes('lança')).toBe(parcelaAceitaBaixa(situacao));
+  });
+});
+
+describe('a chave do livro que já pagou', () => {
+  it('o mesmo pedido, com o título já em outra versão: devolve a gravada e não grava nada', async () => {
+    const { pagar, passos } = montar({ gravada: GRAVADA, titulo: { status: 'liquidado', versao: 9 } });
+    expect((await pagar()).baixa).toMatchObject({ id: 'mov', principal: '1000.00' });
+    expect(passos).toEqual(['trava título', 'busca chave', VINCULO, 'relê']);
+  });
+
+  it.each<[string, Partial<EntradaRegistrarBaixa>]>([
+    ['parcela', { parcelaId: 'p2' }],
+    ['conta', { contaId: 'outra' }],
+    ['data', { dataEfetiva: dia('2027-03-10') }],
+    ['valor pago', { valorPago: reais('1023.32') }],
+    ['multa', { multa: reais('19.99') }],
+    ['juros', { juros: reais('3.34') }],
+    ['desconto', { desconto: reais('0.01') }],
+    ['descrição', { descricao: 'Outra' }],
+  ])('%s diferente → 409 idempotencia_conflito', async (_campo, mudancas) => {
+    expect(await codigoDe(montar({ gravada: GRAVADA }).pagar(mudancas))).toBe('idempotencia_conflito');
+  });
+
+  it('a descrição igual à do título e a versão nova são o mesmo pedido', async () => {
+    const { pagar } = montar({ gravada: GRAVADA });
+    expect((await pagar({ descricao: 'Aluguel', versao: 9 })).baixa.id).toBe('mov');
+  });
+
+  it('quem perdeu a permissão não recebe a baixa gravada', async () => {
+    const { pagar } = montar({ gravada: GRAVADA, perdeuPermissao: true });
+    expect(await codigoDe(pagar())).toBe('sem_permissao');
+  });
+
+  it('a chave é estável: mudar o valor faria uma repetição pagar de novo', () => {
+    const ator = Ator.doVinculo(
+      { usuarioId: 'u1', organizacaoId: 'empresa', papel: 'financeiro' },
+      ModulosAtivos.semAssinatura(),
+    );
+    expect(chaveDoLivro({ ator, chave: 'chave-0001' })).toBe(
+      '60822ce471a8b62f2dbccf5798addbcf2240c6b17f11328667327f539bcfc488',
+    );
+    expect(ROTAS_BAIXAS[0]?.operacao).toBe('baixas.registrar');
+  });
+
+  it('a parcela gravada não é do título da URL → 409', async () => {
+    const alocacoes = GRAVADA.alocacoes.map((alocacao) => ({ ...alocacao, parcelaId: 'alheia' }));
+    const { pagar } = montar({ gravada: { ...GRAVADA, alocacoes } });
+    expect(await codigoDe(pagar({ parcelaId: 'alheia' }))).toBe('idempotencia_conflito');
+  });
+});

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { AtorDaTransicao } from '../../estados/tipos.js';
 import type { Permissao } from '../../permissoes/catalogo.js';
-import { acoesDaParcela, parcelaAceitaAgendamento } from '../acoes-da-parcela.js';
+import { acoesDaParcela, parcelaAceitaAgendamento, parcelaAceitaBaixa } from '../acoes-da-parcela.js';
 import { STATUS_DA_PARCELA } from '../parcela.maquina.js';
-import { STATUS_DO_TITULO } from '../titulo.maquina.js';
+import { STATUS_DO_TITULO, TIPOS_DO_TITULO } from '../titulo.maquina.js';
 
 function atorCom(...permissoes: Permissao[]): AtorDaTransicao {
   return { usuarioId: 'u', pode: (permissao) => permissoes.includes(permissao) };
@@ -29,21 +29,37 @@ describe('D55 (b): parcelaAceitaAgendamento', () => {
   });
 });
 
-describe('D55 (j): acoesDaParcela', () => {
-  const aberta = { statusDaParcela: 'aberta', statusDoTitulo: 'aberto' } as const;
+describe('S6.4b: parcelaAceitaBaixa', () => {
+  const aceitas = new Set(['pagar/aberta/aberto', 'pagar/parcial/aberto']);
+  const comTipo = TIPOS_DO_TITULO.flatMap((tipoDoTitulo) =>
+    COMBINACOES.map((situacao) => ({ ...situacao, tipoDoTitulo })),
+  );
 
-  it('com titulos.editar e parcela agendável → agendar', () => {
-    expect(acoesDaParcela(aberta, atorCom('titulos.editar', 'titulos.ver'))).toEqual(['agendar']);
+  it.each(comTipo)('$tipoDoTitulo: parcela $statusDaParcela, título $statusDoTitulo', (situacao) => {
+    const chave = `${situacao.tipoDoTitulo}/${situacao.statusDaParcela}/${situacao.statusDoTitulo}`;
+    expect(parcelaAceitaBaixa(situacao)).toBe(aceitas.has(chave));
   });
+});
 
-  it('sem titulos.editar (leitura, aprovador) → vazia', () => {
+describe('D55 (j) e S6.4b: acoesDaParcela', () => {
+  const aberta = { statusDaParcela: 'aberta', statusDoTitulo: 'aberto', tipoDoTitulo: 'pagar' } as const;
+  const todas = atorCom('titulos.editar', 'baixas.registrar');
+
+  it('cada ação com a permissão dela', () => {
+    expect(acoesDaParcela(aberta, todas)).toEqual(['agendar', 'baixar']);
+    expect(acoesDaParcela(aberta, atorCom('titulos.editar', 'titulos.ver'))).toEqual(['agendar']);
+    expect(acoesDaParcela(aberta, atorCom('baixas.registrar', 'titulos.ver'))).toEqual(['baixar']);
     expect(acoesDaParcela(aberta, atorCom('titulos.ver', 'titulos.aprovar'))).toEqual([]);
   });
 
+  it('a receber ou aguardando aprovação → só agendar', () => {
+    expect(acoesDaParcela({ ...aberta, tipoDoTitulo: 'receber' }, todas)).toEqual(['agendar']);
+    expect(acoesDaParcela({ ...aberta, statusDoTitulo: 'aguardando_aprovacao' }, todas)).toEqual(['agendar']);
+  });
+
   it('parcela liquidada ou cancelada, ou título cancelado → vazia', () => {
-    const ator = atorCom('titulos.editar');
-    expect(acoesDaParcela({ statusDaParcela: 'liquidada', statusDoTitulo: 'aberto' }, ator)).toEqual([]);
-    expect(acoesDaParcela({ statusDaParcela: 'cancelada', statusDoTitulo: 'aberto' }, ator)).toEqual([]);
-    expect(acoesDaParcela({ statusDaParcela: 'aberta', statusDoTitulo: 'cancelado' }, ator)).toEqual([]);
+    expect(acoesDaParcela({ ...aberta, statusDaParcela: 'liquidada' }, todas)).toEqual([]);
+    expect(acoesDaParcela({ ...aberta, statusDaParcela: 'cancelada' }, todas)).toEqual([]);
+    expect(acoesDaParcela({ ...aberta, statusDoTitulo: 'cancelado' }, todas)).toEqual([]);
   });
 });
