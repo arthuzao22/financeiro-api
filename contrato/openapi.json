@@ -27859,7 +27859,7 @@
         "tags": [
           "Aprovações"
         ],
-        "summary": "Solicitações que quem está logado pode decidir agora, da mais antiga para a mais nova, por cursor. Ficam de fora as de título que a pessoa criou ou em que fez edição sensível, as de nível em que ela não é aprovadora e as que ela já decidiu. Filtros combinados com E. O id e a versao são da solicitação: vão em aprovar e rejeitar. Basta titulos.aprovar: descrição, fornecedor e valor aparecem mesmo sem titulos.ver.",
+        "summary": "Solicitações que quem está logado pode decidir agora, da mais antiga para a mais nova, por cursor. Traz a aprovação do título e o pedido de excesso de multa e juros de uma parcela (excesso preenchido). Ficam de fora as de título que a pessoa criou ou em que fez edição sensível, o excesso que ela pediu, as de nível em que ela não é aprovadora e as que ela já decidiu. Filtros combinados com E, sempre sobre o título, também no excesso. O id e a versao são da solicitação: vão em aprovar e rejeitar. Basta titulos.aprovar: descrição, fornecedor e valor aparecem mesmo sem titulos.ver.",
         "security": [
           {
             "cookieSessao": []
@@ -28083,6 +28083,75 @@
                             ],
                             "additionalProperties": false
                           },
+                          "excesso": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "parcela": {
+                                    "type": "object",
+                                    "properties": {
+                                      "id": {
+                                        "type": "string",
+                                        "format": "uuid",
+                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                      },
+                                      "numero": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "vencimento": {
+                                        "type": "string",
+                                        "format": "date",
+                                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                                      },
+                                      "valor": {
+                                        "type": "string",
+                                        "description": "String decimal"
+                                      }
+                                    },
+                                    "required": [
+                                      "id",
+                                      "numero",
+                                      "vencimento",
+                                      "valor"
+                                    ],
+                                    "additionalProperties": false,
+                                    "description": "A parcela a pagar, como está agora"
+                                  },
+                                  "previsto": {
+                                    "type": "string",
+                                    "description": "String decimal; multa e juros calculados pela regra do título"
+                                  },
+                                  "limite": {
+                                    "type": "string",
+                                    "description": "String decimal; multa e juros que se pagam sem este pedido"
+                                  },
+                                  "teto": {
+                                    "type": "string",
+                                    "description": "String decimal; soma de multa e juros da parcela que se pede para pagar"
+                                  },
+                                  "excesso": {
+                                    "type": "string",
+                                    "description": "String decimal; teto menos limite"
+                                  }
+                                },
+                                "required": [
+                                  "parcela",
+                                  "previsto",
+                                  "limite",
+                                  "teto",
+                                  "excesso"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "Só no pedido de excesso de multa e juros (motivo excesso_na_baixa); null na aprovação do título. previsto, limite, teto e excesso são os da hora do pedido: um pagamento posterior não os muda"
+                          },
                           "acoesPermitidas": {
                             "type": "array",
                             "items": {
@@ -28092,7 +28161,7 @@
                                 "rejeitar"
                               ]
                             },
-                            "description": "As duas se quem lê pode decidir agora (titulos.aprovar e a segregação da RN-08); senão, vazia"
+                            "description": "As duas se quem lê pode decidir agora (titulos.aprovar e a segregação da RN-08; no excesso, também não ter pedido); senão, vazia"
                           }
                         },
                         "required": [
@@ -28105,6 +28174,7 @@
                           "quantidadeDeNiveis",
                           "abertaEm",
                           "titulo",
+                          "excesso",
                           "acoesPermitidas"
                         ],
                         "additionalProperties": false
@@ -28205,7 +28275,7 @@
         "tags": [
           "Aprovações"
         ],
-        "summary": "Histórico de aprovação do título (:id é o do título): todas as solicitações, da última para a primeira, com a regra e os níveis como eram ao abrir e as decisões. Sem paginação; vazio se nunca precisou de aprovação. Continua visível com o módulo aprovacoes desligado; nesse caso acoesPermitidas vem vazia.",
+        "summary": "Histórico de aprovação do título (:id é o do título): todas as solicitações, da última para a primeira, com a regra e os níveis como eram ao abrir e as decisões, inclusive os pedidos de excesso de multa e juros das parcelas (excesso preenchido). Sem paginação; vazio se nunca precisou de aprovação. Continua visível com o módulo aprovacoes desligado; nesse caso acoesPermitidas vem vazia.",
         "security": [
           {
             "cookieSessao": []
@@ -28463,6 +28533,75 @@
                             "format": "date-time",
                             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                           },
+                          "excesso": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "parcela": {
+                                    "type": "object",
+                                    "properties": {
+                                      "id": {
+                                        "type": "string",
+                                        "format": "uuid",
+                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                      },
+                                      "numero": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "vencimento": {
+                                        "type": "string",
+                                        "format": "date",
+                                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                                      },
+                                      "valor": {
+                                        "type": "string",
+                                        "description": "String decimal"
+                                      }
+                                    },
+                                    "required": [
+                                      "id",
+                                      "numero",
+                                      "vencimento",
+                                      "valor"
+                                    ],
+                                    "additionalProperties": false,
+                                    "description": "A parcela a pagar, como está agora"
+                                  },
+                                  "previsto": {
+                                    "type": "string",
+                                    "description": "String decimal; multa e juros calculados pela regra do título"
+                                  },
+                                  "limite": {
+                                    "type": "string",
+                                    "description": "String decimal; multa e juros que se pagam sem este pedido"
+                                  },
+                                  "teto": {
+                                    "type": "string",
+                                    "description": "String decimal; soma de multa e juros da parcela que se pede para pagar"
+                                  },
+                                  "excesso": {
+                                    "type": "string",
+                                    "description": "String decimal; teto menos limite"
+                                  }
+                                },
+                                "required": [
+                                  "parcela",
+                                  "previsto",
+                                  "limite",
+                                  "teto",
+                                  "excesso"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "Só no pedido de excesso de multa e juros (motivo excesso_na_baixa); null na aprovação do título. previsto, limite, teto e excesso são os da hora do pedido: um pagamento posterior não os muda"
+                          },
                           "acoesPermitidas": {
                             "type": "array",
                             "items": {
@@ -28472,7 +28611,7 @@
                                 "rejeitar"
                               ]
                             },
-                            "description": "Só na pendente, e só se quem lê pode decidir agora (titulos.aprovar, módulo e RN-08)"
+                            "description": "Só na pendente, e só se quem lê pode decidir agora (titulos.aprovar, módulo e RN-08; no excesso, também não ter pedido)"
                           }
                         },
                         "required": [
@@ -28486,6 +28625,7 @@
                           "niveis",
                           "decisoes",
                           "abertaEm",
+                          "excesso",
                           "acoesPermitidas"
                         ],
                         "additionalProperties": false
@@ -28582,7 +28722,7 @@
         "tags": [
           "Aprovações"
         ],
-        "summary": "Aprova no nível atual. Faltando gente no nível, só registra; com o mínimo, avança; no último nível a solicitação fica aprovada e o título, aberto, com aprovadoEm do servidor. O :id e a versao são da solicitação, não do título. A empresa vem da sessão. Recusas, nesta ordem: versao diferente → 409 estado_alterado (detalhes.versao); solicitação já encerrada → 409 transicao_invalida; vínculo suspenso ou sem titulos.aprovar agora → 403 sem_permissao; quem criou o título → 403 aprovador_e_criador; quem fez edição sensível desde a última aprovação (ou desde a criação) → 403 aprovador_e_editor; quem não é aprovador do nível atual → 403 aprovador_fora_do_nivel; quem já decidiu nesta solicitação, em qualquer nível → 403 aprovador_ja_decidiu. Vale a regra como era ao abrir. Decisão é definitiva. Duas pessoas ao mesmo tempo: uma grava e a outra recebe 409, relê e decide. Limite próprio: 30 decisões por minuto por usuário na empresa ativa (429 limite_excedido). Com a assinatura vencida, a empresa decide o que ficou pendente; depois da última pendência o módulo desliga e repetir a mesma Idempotency-Key responde 403 modulo_inativo, embora a decisão esteja gravada: confira o título. Auditado em aprovacao.registrar_aprovacao, aprovacao.avancar_nivel ou aprovacao.aprovar e titulo.aprovar (RN-18).",
+        "summary": "Aprova no nível atual. Faltando gente no nível, só registra; com o mínimo, avança; no último nível a solicitação fica aprovada e o título, aberto, com aprovadoEm do servidor. No pedido de excesso de multa e juros (excesso preenchido), só a solicitação muda: o título continua aberto, na mesma versao. O :id e a versao são da solicitação, não do título. A empresa vem da sessão. Recusas, nesta ordem: versao diferente → 409 estado_alterado (detalhes.versao); solicitação já encerrada → 409 transicao_invalida; vínculo suspenso ou sem titulos.aprovar agora → 403 sem_permissao; quem criou o título → 403 aprovador_e_criador; quem fez edição sensível desde a última aprovação (ou desde a criação) → 403 aprovador_e_editor; no excesso, quem o pediu desde a última decisão da parcela → 403 aprovador_e_solicitante; quem não é aprovador do nível atual → 403 aprovador_fora_do_nivel; quem já decidiu nesta solicitação, em qualquer nível → 403 aprovador_ja_decidiu. Vale a regra como era ao abrir. Decisão é definitiva. Duas pessoas ao mesmo tempo: uma grava e a outra recebe 409, relê e decide. Limite próprio: 30 decisões por minuto por usuário na empresa ativa (429 limite_excedido). Com a assinatura vencida, a empresa decide o que ficou pendente; depois da última pendência o módulo desliga e repetir a mesma Idempotency-Key responde 403 modulo_inativo, embora a decisão esteja gravada: confira o histórico de aprovação do título. Auditado em aprovacao.registrar_aprovacao, aprovacao.avancar_nivel ou aprovacao.aprovar e, na aprovação do título, titulo.aprovar (RN-18).",
         "security": [
           {
             "cookieSessao": [],
@@ -28784,6 +28924,75 @@
                           ],
                           "additionalProperties": false
                         },
+                        "excesso": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "parcela": {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string",
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    },
+                                    "numero": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "vencimento": {
+                                      "type": "string",
+                                      "format": "date",
+                                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                                    },
+                                    "valor": {
+                                      "type": "string",
+                                      "description": "String decimal"
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "numero",
+                                    "vencimento",
+                                    "valor"
+                                  ],
+                                  "additionalProperties": false,
+                                  "description": "A parcela a pagar, como está agora"
+                                },
+                                "previsto": {
+                                  "type": "string",
+                                  "description": "String decimal; multa e juros calculados pela regra do título"
+                                },
+                                "limite": {
+                                  "type": "string",
+                                  "description": "String decimal; multa e juros que se pagam sem este pedido"
+                                },
+                                "teto": {
+                                  "type": "string",
+                                  "description": "String decimal; soma de multa e juros da parcela que se pede para pagar"
+                                },
+                                "excesso": {
+                                  "type": "string",
+                                  "description": "String decimal; teto menos limite"
+                                }
+                              },
+                              "required": [
+                                "parcela",
+                                "previsto",
+                                "limite",
+                                "teto",
+                                "excesso"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Só no pedido de excesso de multa e juros (motivo excesso_na_baixa); null na aprovação do título. previsto, limite, teto e excesso são os da hora do pedido: um pagamento posterior não os muda"
+                        },
                         "acoesPermitidas": {
                           "type": "array",
                           "items": {
@@ -28793,7 +29002,7 @@
                               "rejeitar"
                             ]
                           },
-                          "description": "As duas se quem lê pode decidir agora (titulos.aprovar e a segregação da RN-08); senão, vazia"
+                          "description": "As duas se quem lê pode decidir agora (titulos.aprovar e a segregação da RN-08; no excesso, também não ter pedido); senão, vazia"
                         }
                       },
                       "required": [
@@ -28806,6 +29015,7 @@
                         "quantidadeDeNiveis",
                         "abertaEm",
                         "titulo",
+                        "excesso",
                         "acoesPermitidas"
                       ],
                       "additionalProperties": false
@@ -28844,7 +29054,7 @@
             }
           },
           "403": {
-            "description": "Sem permissão (sem_permissao, csrf_invalido, sem_organizacao_ativa, modulo_inativo e códigos específicos). Códigos desta rota: sem_organizacao_ativa, sem_permissao, modulo_inativo, csrf_invalido, aprovador_e_criador, aprovador_e_editor, aprovador_fora_do_nivel, aprovador_ja_decidiu",
+            "description": "Sem permissão (sem_permissao, csrf_invalido, sem_organizacao_ativa, modulo_inativo e códigos específicos). Códigos desta rota: sem_organizacao_ativa, sem_permissao, modulo_inativo, csrf_invalido, aprovador_e_criador, aprovador_e_editor, aprovador_e_solicitante, aprovador_fora_do_nivel, aprovador_ja_decidiu",
             "x-codigos": [
               "sem_organizacao_ativa",
               "sem_permissao",
@@ -28852,6 +29062,7 @@
               "csrf_invalido",
               "aprovador_e_criador",
               "aprovador_e_editor",
+              "aprovador_e_solicitante",
               "aprovador_fora_do_nivel",
               "aprovador_ja_decidiu"
             ],
@@ -28937,7 +29148,7 @@
         "tags": [
           "Aprovações"
         ],
-        "summary": "Rejeita no nível atual: uma rejeição encerra a solicitação, e o título fica rejeitado. O :id e a versao são da solicitação, não do título. A empresa vem da sessão. Recusas, nesta ordem: versao diferente → 409 estado_alterado (detalhes.versao); solicitação já encerrada → 409 transicao_invalida; vínculo suspenso ou sem titulos.aprovar agora → 403 sem_permissao; quem criou o título → 403 aprovador_e_criador; quem fez edição sensível desde a última aprovação (ou desde a criação) → 403 aprovador_e_editor; quem não é aprovador do nível atual → 403 aprovador_fora_do_nivel; quem já decidiu nesta solicitação, em qualquer nível → 403 aprovador_ja_decidiu. Vale a regra como era ao abrir. Decisão é definitiva. Duas pessoas ao mesmo tempo: uma grava e a outra recebe 409, relê e decide. Limite próprio: 30 decisões por minuto por usuário na empresa ativa (429 limite_excedido). Com a assinatura vencida, a empresa decide o que ficou pendente; depois da última pendência o módulo desliga e repetir a mesma Idempotency-Key responde 403 modulo_inativo, embora a decisão esteja gravada: confira o título. Por último, justificativa ausente ou com menos de 10 caracteres → 422 justificativa_obrigatoria; mais de 500 → 400. Auditado em aprovacao.rejeitar e titulo.rejeitar, com a justificativa (RN-18).",
+        "summary": "Rejeita no nível atual: uma rejeição encerra a solicitação, e o título fica rejeitado. No pedido de excesso de multa e juros (excesso preenchido), só a solicitação muda: o título continua aberto. O :id e a versao são da solicitação, não do título. A empresa vem da sessão. Recusas, nesta ordem: versao diferente → 409 estado_alterado (detalhes.versao); solicitação já encerrada → 409 transicao_invalida; vínculo suspenso ou sem titulos.aprovar agora → 403 sem_permissao; quem criou o título → 403 aprovador_e_criador; quem fez edição sensível desde a última aprovação (ou desde a criação) → 403 aprovador_e_editor; no excesso, quem o pediu desde a última decisão da parcela → 403 aprovador_e_solicitante; quem não é aprovador do nível atual → 403 aprovador_fora_do_nivel; quem já decidiu nesta solicitação, em qualquer nível → 403 aprovador_ja_decidiu. Vale a regra como era ao abrir. Decisão é definitiva. Duas pessoas ao mesmo tempo: uma grava e a outra recebe 409, relê e decide. Limite próprio: 30 decisões por minuto por usuário na empresa ativa (429 limite_excedido). Com a assinatura vencida, a empresa decide o que ficou pendente; depois da última pendência o módulo desliga e repetir a mesma Idempotency-Key responde 403 modulo_inativo, embora a decisão esteja gravada: confira o histórico de aprovação do título. Por último, justificativa ausente ou com menos de 10 caracteres → 422 justificativa_obrigatoria; mais de 500 → 400. Auditado em aprovacao.rejeitar e, na rejeição do título, titulo.rejeitar, com a justificativa (RN-18).",
         "security": [
           {
             "cookieSessao": [],
@@ -29146,6 +29357,75 @@
                           ],
                           "additionalProperties": false
                         },
+                        "excesso": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "parcela": {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string",
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    },
+                                    "numero": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "vencimento": {
+                                      "type": "string",
+                                      "format": "date",
+                                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                                    },
+                                    "valor": {
+                                      "type": "string",
+                                      "description": "String decimal"
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "numero",
+                                    "vencimento",
+                                    "valor"
+                                  ],
+                                  "additionalProperties": false,
+                                  "description": "A parcela a pagar, como está agora"
+                                },
+                                "previsto": {
+                                  "type": "string",
+                                  "description": "String decimal; multa e juros calculados pela regra do título"
+                                },
+                                "limite": {
+                                  "type": "string",
+                                  "description": "String decimal; multa e juros que se pagam sem este pedido"
+                                },
+                                "teto": {
+                                  "type": "string",
+                                  "description": "String decimal; soma de multa e juros da parcela que se pede para pagar"
+                                },
+                                "excesso": {
+                                  "type": "string",
+                                  "description": "String decimal; teto menos limite"
+                                }
+                              },
+                              "required": [
+                                "parcela",
+                                "previsto",
+                                "limite",
+                                "teto",
+                                "excesso"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Só no pedido de excesso de multa e juros (motivo excesso_na_baixa); null na aprovação do título. previsto, limite, teto e excesso são os da hora do pedido: um pagamento posterior não os muda"
+                        },
                         "acoesPermitidas": {
                           "type": "array",
                           "items": {
@@ -29155,7 +29435,7 @@
                               "rejeitar"
                             ]
                           },
-                          "description": "As duas se quem lê pode decidir agora (titulos.aprovar e a segregação da RN-08); senão, vazia"
+                          "description": "As duas se quem lê pode decidir agora (titulos.aprovar e a segregação da RN-08; no excesso, também não ter pedido); senão, vazia"
                         }
                       },
                       "required": [
@@ -29168,6 +29448,7 @@
                         "quantidadeDeNiveis",
                         "abertaEm",
                         "titulo",
+                        "excesso",
                         "acoesPermitidas"
                       ],
                       "additionalProperties": false
@@ -29206,7 +29487,7 @@
             }
           },
           "403": {
-            "description": "Sem permissão (sem_permissao, csrf_invalido, sem_organizacao_ativa, modulo_inativo e códigos específicos). Códigos desta rota: sem_organizacao_ativa, sem_permissao, modulo_inativo, csrf_invalido, aprovador_e_criador, aprovador_e_editor, aprovador_fora_do_nivel, aprovador_ja_decidiu",
+            "description": "Sem permissão (sem_permissao, csrf_invalido, sem_organizacao_ativa, modulo_inativo e códigos específicos). Códigos desta rota: sem_organizacao_ativa, sem_permissao, modulo_inativo, csrf_invalido, aprovador_e_criador, aprovador_e_editor, aprovador_e_solicitante, aprovador_fora_do_nivel, aprovador_ja_decidiu",
             "x-codigos": [
               "sem_organizacao_ativa",
               "sem_permissao",
@@ -29214,6 +29495,7 @@
               "csrf_invalido",
               "aprovador_e_criador",
               "aprovador_e_editor",
+              "aprovador_e_solicitante",
               "aprovador_fora_do_nivel",
               "aprovador_ja_decidiu"
             ],
@@ -29312,7 +29594,7 @@
         "tags": [
           "Aprovações"
         ],
-        "summary": "Aprova de 1 a 50 solicitações de uma vez, tudo ou nada; cada uma como em POST /aprovacoes/{id}/aprovar. Só aprova: rejeitar pede justificativa por título. id e versao são da solicitação; id repetido → 400. Se alguma não pode ser aprovada → 422 lote_recusado e nada é gravado: detalhes.recusados traz todas as recusadas, na ordem do corpo, como { id, codigo, versao? }. O codigo é nao_encontrado, estado_alterado (com a versao atual), transicao_invalida, aprovador_e_criador, aprovador_e_editor, aprovador_fora_do_nivel, aprovador_ja_decidiu. O formato é o mesmo com um item só. Vínculo suspenso ou sem titulos.aprovar agora → 403 sem_permissao para o lote todo. A soma dos valores não muda a alçada: vale a regra de cada título. Responde as solicitações na ordem do corpo. O lote conta como uma decisão no limite de 30 por minuto (429 limite_excedido). Depois da última pendência de uma assinatura vencida, repetir a mesma Idempotency-Key responde 403 modulo_inativo. Auditado por título, como na aprovação individual (RN-18).",
+        "summary": "Aprova de 1 a 50 solicitações de uma vez, tudo ou nada; cada uma como em POST /aprovacoes/{id}/aprovar. Aceita juntos aprovações de título e pedidos de excesso de multa e juros. Só aprova: rejeitar pede justificativa por solicitação. id e versao são da solicitação; id repetido → 400. Se alguma não pode ser aprovada → 422 lote_recusado e nada é gravado: detalhes.recusados traz todas as recusadas, na ordem do corpo, como { id, codigo, versao? }. O codigo é nao_encontrado, estado_alterado (com a versao atual), transicao_invalida, aprovador_e_criador, aprovador_e_editor, aprovador_e_solicitante, aprovador_fora_do_nivel, aprovador_ja_decidiu. O formato é o mesmo com um item só. Vínculo suspenso ou sem titulos.aprovar agora → 403 sem_permissao para o lote todo. A soma dos valores não muda a alçada: vale a regra de cada solicitação. Responde as solicitações na ordem do corpo. O lote conta como uma decisão no limite de 30 por minuto (429 limite_excedido). Depois da última pendência de uma assinatura vencida, repetir a mesma Idempotency-Key responde 403 modulo_inativo. Auditado por solicitação, como na aprovação individual (RN-18).",
         "security": [
           {
             "cookieSessao": [],
@@ -29529,6 +29811,75 @@
                             ],
                             "additionalProperties": false
                           },
+                          "excesso": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "parcela": {
+                                    "type": "object",
+                                    "properties": {
+                                      "id": {
+                                        "type": "string",
+                                        "format": "uuid",
+                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                      },
+                                      "numero": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "vencimento": {
+                                        "type": "string",
+                                        "format": "date",
+                                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                                      },
+                                      "valor": {
+                                        "type": "string",
+                                        "description": "String decimal"
+                                      }
+                                    },
+                                    "required": [
+                                      "id",
+                                      "numero",
+                                      "vencimento",
+                                      "valor"
+                                    ],
+                                    "additionalProperties": false,
+                                    "description": "A parcela a pagar, como está agora"
+                                  },
+                                  "previsto": {
+                                    "type": "string",
+                                    "description": "String decimal; multa e juros calculados pela regra do título"
+                                  },
+                                  "limite": {
+                                    "type": "string",
+                                    "description": "String decimal; multa e juros que se pagam sem este pedido"
+                                  },
+                                  "teto": {
+                                    "type": "string",
+                                    "description": "String decimal; soma de multa e juros da parcela que se pede para pagar"
+                                  },
+                                  "excesso": {
+                                    "type": "string",
+                                    "description": "String decimal; teto menos limite"
+                                  }
+                                },
+                                "required": [
+                                  "parcela",
+                                  "previsto",
+                                  "limite",
+                                  "teto",
+                                  "excesso"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "Só no pedido de excesso de multa e juros (motivo excesso_na_baixa); null na aprovação do título. previsto, limite, teto e excesso são os da hora do pedido: um pagamento posterior não os muda"
+                          },
                           "acoesPermitidas": {
                             "type": "array",
                             "items": {
@@ -29538,7 +29889,7 @@
                                 "rejeitar"
                               ]
                             },
-                            "description": "As duas se quem lê pode decidir agora (titulos.aprovar e a segregação da RN-08); senão, vazia"
+                            "description": "As duas se quem lê pode decidir agora (titulos.aprovar e a segregação da RN-08; no excesso, também não ter pedido); senão, vazia"
                           }
                         },
                         "required": [
@@ -29551,6 +29902,7 @@
                           "quantidadeDeNiveis",
                           "abertaEm",
                           "titulo",
+                          "excesso",
                           "acoesPermitidas"
                         ],
                         "additionalProperties": false

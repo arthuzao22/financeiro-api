@@ -92,6 +92,7 @@ export const solicitacao = (
   decisoes: [],
   criadorId: 'caio',
   editoresSensiveisIds: [],
+  solicitantesIds: [],
   ...dados,
 });
 

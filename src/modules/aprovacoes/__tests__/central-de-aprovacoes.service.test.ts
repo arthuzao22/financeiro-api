@@ -19,7 +19,13 @@ import {
 import type { SolicitacaoLida } from '../repositories/solicitacoes.repository.js';
 import { TituloEmAprovacaoRepository } from '../repositories/titulo-em-aprovacao.repository.js';
 import { CentralDeAprovacoesService } from '../services/central-de-aprovacoes.service.js';
-import { ABERTA_EM, montarMotorDeTeste, nivelDe } from './bancada-das-decisoes.js';
+import {
+  ABERTA_EM,
+  EXCESSO_NO_PAINEL,
+  excessoPedidoPor,
+  montarMotorDeTeste,
+  nivelDe,
+} from './bancada-das-decisoes.js';
 
 const id = (final: number): string => `019b0000-0000-7000-8000-${String(final).padStart(12, '0')}`;
 const [ANA, BIA, CAIO, TITULO, REGRA] = [id(901), id(902), id(903), id(904), id(905)];
@@ -39,6 +45,7 @@ const solicitacao = (final: number, dados: Partial<SolicitacaoLida> = {}): Solic
   motivo: 'criacao',
   abertaEm: ABERTA_EM,
   alcada: { regra: { id: REGRA, nome: 'Marketing' }, niveis: NIVEIS, nivelAtual: 1 },
+  excesso: null,
   ...dados,
 });
 
@@ -209,12 +216,27 @@ describe('CentralDeAprovacoesService.historicoDo', () => {
   });
 
   it('excesso na baixa: aparece no histórico com o motivo dele e cabe no contrato', async () => {
-    const excesso = solicitacao(4, { status: 'aprovada', motivo: 'excesso_na_baixa' });
+    const motivo = 'excesso_na_baixa';
+    const encerrado = solicitacao(4, { status: 'aprovada', motivo, excesso: excessoPedidoPor(ANA) });
     const lido = await montar({
-      historico: [{ numero: 4, solicitacao: excesso, decisoes: [] }],
+      historico: [{ numero: 4, solicitacao: encerrado, decisoes: [] }, aberta],
     }).service.historicoDo(ana(), TITULO);
-    expect(lido).toMatchObject([{ numero: 4, status: 'aprovada', motivo: 'excesso_na_baixa' }]);
+    expect(lido).toMatchObject([
+      { numero: 4, status: 'aprovada', motivo, excesso: EXCESSO_NO_PAINEL, acoesPermitidas: [] },
+      { numero: 2, excesso: null },
+    ]);
     expect(SolicitacaoDoHistoricoSchema.array().parse(lido)).toEqual(lido);
+  });
+
+  it.each([
+    ['quem pediu o excesso não decide (D73)', [BIA, ANA], []],
+    ['quem não pediu decide', [BIA], ['aprovar', 'rejeitar']],
+  ])('%s', async (_caso, solicitantes, acoesPermitidas) => {
+    const pedido = solicitacao(5, { motivo: 'excesso_na_baixa', excesso: excessoPedidoPor(...solicitantes) });
+    const [lida] = await montar({
+      historico: [{ numero: 5, solicitacao: pedido, decisoes: [] }],
+    }).service.historicoDo(ana(), TITULO);
+    expect(lida?.acoesPermitidas).toEqual(acoesPermitidas);
   });
 
   it('título que nunca precisou de aprovação: vazio; de outra empresa: 404', async () => {

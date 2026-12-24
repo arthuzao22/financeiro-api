@@ -1,3 +1,4 @@
+import type { Express } from 'express';
 import request, { type Response } from 'supertest';
 import { expect } from 'vitest';
 import { z } from 'zod';
@@ -7,7 +8,7 @@ import {
   ultimaSolicitacao,
 } from '../../../infra/db/__tests__/cenario-de-aprovacoes.js';
 import { dono } from '../../../infra/db/__tests__/cenario-de-cadastros.js';
-import { entrar, type SessaoWeb } from '../../auth/__tests__/cenario-de-auth.js';
+import { entrar, novaApp, type SessaoWeb } from '../../auth/__tests__/cenario-de-auth.js';
 import { novaChave } from '../../auth/__tests__/cenario-de-senha.js';
 import {
   criarMembro,
@@ -73,7 +74,12 @@ export async function novaPessoa(cena: Cena, opcoes: OpcoesDoMembro = {}): Promi
 
 /** Empresa com uma regra a partir de R$ 5.000,00 e os níveis dados (padrão: um, qualquer um dos três). */
 export async function mesa(niveis: readonly Nivel[] = UM_NIVEL): Promise<Mesa> {
-  const cena = await cenaDaAlcada();
+  return mesaNa(novaApp(), niveis);
+}
+
+/** A mesma mesa num app que já existe: várias empresas dividem um pool só. */
+export async function mesaNa(app: Express, niveis: readonly Nivel[] = UM_NIVEL): Promise<Mesa> {
+  const cena = await cenaDaAlcada(app);
   const pessoas = { ana: await novaPessoa(cena), bia: await novaPessoa(cena), davi: await novaPessoa(cena) };
   const doRetrato = niveis.map(([quem, minimo = 1], i): NivelDoRetrato => {
     const ids = quem.map((nome) => pessoas[nome].usuarioId);

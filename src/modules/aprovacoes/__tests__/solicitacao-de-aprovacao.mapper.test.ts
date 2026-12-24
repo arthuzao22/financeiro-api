@@ -7,7 +7,13 @@ import {
   SolicitacaoDeAprovacaoMapper,
   type SolicitacaoVista,
 } from '../mappers/solicitacao-de-aprovacao.mapper.js';
-import { ABERTA_EM, montarMotorDeTeste, nivelDe } from './bancada-das-decisoes.js';
+import {
+  ABERTA_EM,
+  EXCESSO_NO_PAINEL,
+  excessoPedidoPor,
+  montarMotorDeTeste,
+  nivelDe,
+} from './bancada-das-decisoes.js';
 
 const id = (final: number): string => `019b0000-0000-7000-8000-00000000000${String(final)}`;
 const [SOLICITACAO, REGRA, TITULO, PESSOA, ANA, CAIO] = [id(1), id(2), id(3), id(4), id(5), id(6)];
@@ -21,6 +27,7 @@ function vista(emDecisao: Partial<SolicitacaoEmDecisao> = {}): SolicitacaoVista 
       status: 'pendente',
       motivo: 'alteracao',
       abertaEm: ABERTA_EM,
+      excesso: null,
     },
     alcada: { regra: { id: REGRA, nome: 'Marketing' }, niveis: NIVEIS, nivelAtual: 1 },
     emDecisao: {
@@ -30,6 +37,7 @@ function vista(emDecisao: Partial<SolicitacaoEmDecisao> = {}): SolicitacaoVista 
       decisoes: [],
       criadorId: CAIO,
       editoresSensiveisIds: [],
+      solicitantesIds: [],
       ...emDecisao,
     },
     titulo: {
@@ -66,22 +74,25 @@ describe('SolicitacaoDeAprovacaoMapper', () => {
         valorTotal: '9000.10',
         primeiroVencimento: '2027-03-10',
       },
+      excesso: null,
       acoesPermitidas: ['aprovar', 'rejeitar'],
     });
     expect(SolicitacaoDeAprovacaoSchema.parse(dto)).toEqual(dto);
   });
 
-  it('o motivo do excesso na baixa sai como foi lido e cabe no contrato', () => {
+  it('excesso na baixa: previsto, limite, teto e excesso no centavo, sem dizer quem pediu (D74 f)', () => {
     const base = vista();
-    const excesso = { ...base, solicitacao: { ...base.solicitacao, motivo: 'excesso_na_baixa' as const } };
-    const dto = mapper.paraDto(excesso, ana);
-    expect(dto).toStrictEqual({ ...mapper.paraDto(base, ana), motivo: 'excesso_na_baixa' });
+    const motivo = 'excesso_na_baixa' as const;
+    const solicitacao = { ...base.solicitacao, motivo, excesso: excessoPedidoPor(CAIO) };
+    const dto = mapper.paraDto({ ...base, solicitacao }, ana);
+    expect(dto).toStrictEqual({ ...mapper.paraDto(base, ana), motivo, excesso: EXCESSO_NO_PAINEL });
     expect(SolicitacaoDeAprovacaoSchema.parse(dto)).toEqual(dto);
   });
 
   it('sem titulos.aprovar, impedido ou encerrada: nenhuma ação', () => {
     expect(mapper.paraDto(vista(), { ...ana, pode: false }).acoesPermitidas).toEqual([]);
     expect(mapper.paraDto(vista({ editoresSensiveisIds: [ANA] }), ana).acoesPermitidas).toEqual([]);
+    expect(mapper.paraDto(vista({ solicitantesIds: [ANA] }), ana).acoesPermitidas).toEqual([]);
     expect(mapper.paraDto(vista({ status: 'aprovada' }), ana).acoesPermitidas).toEqual([]);
   });
 });

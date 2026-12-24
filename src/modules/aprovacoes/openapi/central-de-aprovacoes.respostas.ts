@@ -6,6 +6,7 @@ import {
   type SolicitacaoDeAprovacaoDto,
 } from '../mappers/solicitacao-de-aprovacao.mapper.js';
 import { MOTIVOS_DA_SOLICITACAO } from '../repositories/solicitacoes.repository.js';
+import { ExcessoSchema } from './excesso.respostas.js';
 
 // Resposta de /aprovacoes para o contrato. O `satisfies` quebra a compilação se o mapper passar a
 // devolver um campo obrigatório que o contrato não descreve.
@@ -31,9 +32,10 @@ export const SolicitacaoDeAprovacaoSchema = z.object({
   quantidadeDeNiveis: z.number().int(),
   abertaEm: z.iso.datetime(),
   titulo: TituloDaSolicitacaoSchema,
+  excesso: ExcessoSchema,
   acoesPermitidas: z
     .array(z.enum(ACOES_DA_SOLICITACAO_NO_PAINEL))
     .describe(
-      'As duas se quem lê pode decidir agora (titulos.aprovar e a segregação da RN-08); senão, vazia',
+      'As duas se quem lê pode decidir agora (titulos.aprovar e a segregação da RN-08; no excesso, também não ter pedido); senão, vazia',
     ),
 }) satisfies z.ZodType<SolicitacaoDeAprovacaoDto>;

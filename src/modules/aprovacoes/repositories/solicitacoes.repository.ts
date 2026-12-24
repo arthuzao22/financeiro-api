@@ -7,6 +7,8 @@ import {
 import { PAPEIS } from '../../../domain/permissoes/catalogo.js';
 import type { DadoAuditado } from '../../../infra/auditoria/auditor.js';
 import type { Tx } from '../../../infra/db/banco.js';
+import { Prisma } from '../../../infra/db/generated/client.js';
+import { EXCESSO, excessoDe, type ExcessoLido, LinhaDoExcesso, PARCELA_DO_EXCESSO } from './excesso-lido.js';
 
 /** O título dono da solicitação, na empresa ativa. */
 export interface TituloDaSolicitacao {
@@ -67,6 +69,8 @@ export interface SolicitacaoLida {
   readonly abertaEm: Date;
   /** `null` só na dispensa sem regra (D61 f); a pendente sempre tem. */
   readonly alcada: AlcadaDaSolicitacao | null;
+  /** Só no pedido de excesso de multa e juros; `null` na solicitação do título. */
+  readonly excesso: ExcessoLido | null;
 }
 
 const RetratoGravado = z.object({
@@ -91,8 +95,15 @@ export const LinhaDaSolicitacao = z.object({
   created_at: z.date(),
   nivel_atual: z.number().int().nullable(),
   regra_snapshot: RetratoGravado.nullable(),
+  excesso: LinhaDoExcesso.nullable(),
 });
 type LinhaDaSolicitacao = z.infer<typeof LinhaDaSolicitacao>;
+
+/** As colunas de `LinhaDaSolicitacao`, de `SOLICITACAO_COM_PARCELA`. */
+export const COLUNAS_DA_SOLICITACAO = Prisma.sql`s.id, s.versao, s.titulo_id, s.status, s.motivo, s.created_at,
+       s.nivel_atual, s.regra_snapshot, ${EXCESSO}`;
+/** A solicitação `s` e, no excesso, a parcela dela. */
+export const SOLICITACAO_COM_PARCELA = Prisma.sql`solicitacoes_aprovacao s ${PARCELA_DO_EXCESSO}`;
 
 function alcadaDe({ regra_snapshot, nivel_atual }: LinhaDaSolicitacao): AlcadaDaSolicitacao | null {
   if (regra_snapshot === null || nivel_atual === null) return null;
@@ -109,6 +120,7 @@ export function solicitacaoDe(linha: LinhaDaSolicitacao): SolicitacaoLida {
     motivo: linha.motivo,
     abertaEm: linha.created_at,
     alcada: alcadaDe(linha),
+    excesso: excessoDe(linha.excesso),
   };
 }
 
@@ -208,9 +220,9 @@ export class SolicitacoesRepository {
   /** As desta empresa, em qualquer ordem; a que falta não veio. */
   async ler(tx: Tx, { organizacaoId, ids }: IdsNaEmpresa): Promise<SolicitacaoLida[]> {
     const linhas = await tx.$queryRaw<unknown[]>`
-      SELECT id, versao, titulo_id, status, motivo, created_at, nivel_atual, regra_snapshot
-        FROM solicitacoes_aprovacao
-       WHERE organizacao_id = ${organizacaoId}::uuid AND id = ANY(${[...ids]}::uuid[])`;
+      SELECT ${COLUNAS_DA_SOLICITACAO}
+        FROM ${SOLICITACAO_COM_PARCELA}
+       WHERE s.organizacao_id = ${organizacaoId}::uuid AND s.id = ANY(${[...ids]}::uuid[])`;
     return z.array(LinhaDaSolicitacao).parse(linhas).map(solicitacaoDe);
   }
 }

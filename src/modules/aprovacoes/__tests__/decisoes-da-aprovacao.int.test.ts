@@ -68,6 +68,7 @@ describe('Aprovar (RN-09)', () => {
         valorTotal: '9000.00',
         primeiroVencimento: '2027-03-10',
       },
+      excesso: null,
       acoesPermitidas: [],
     });
     const depois = await tituloAgora(m, t.id);

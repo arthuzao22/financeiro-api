@@ -8,6 +8,7 @@ import { aprovou, motor, nivelDe, nivelDoPapel, pessoa, recusaDe, solicitacao } 
 const [ana, bia, caio, davi] = [pessoa('ana'), pessoa('bia'), pessoa('caio'), pessoa('davi')];
 const ANA_E_BIA = ['ana', 'bia'];
 const DOIS_NIVEIS_COM_AS_DUAS = [nivelDe(1, ANA_E_BIA), nivelDe(2, ANA_E_BIA)];
+const IMPEDIDA = { editoresSensiveisIds: ['ana'], solicitantesIds: ['ana'] };
 const NO_N2_POR_ANA = { nivelAtual: 2, decisoes: [aprovou('ana')] };
 
 describe('MotorDeAprovacao: quem não pode decidir (RN-08, D60 d)', () => {
@@ -49,6 +50,24 @@ describe('MotorDeAprovacao: quem não pode decidir (RN-08, D60 d)', () => {
       davi,
     ],
     [
+      'D73: Bia pediu o excesso',
+      'aprovador_e_solicitante',
+      solicitacao([nivelDe(1, ANA_E_BIA)], { solicitantesIds: ['bia'] }),
+      bia,
+    ],
+    [
+      'D74 d: Bia pediu e Davi refez o pedido: ela continua impedida',
+      'aprovador_e_solicitante',
+      solicitacao([nivelDe(1, ANA_E_BIA)], { solicitantesIds: ['bia', 'davi'] }),
+      bia,
+    ],
+    [
+      'D73: quem pediu também não decide no 2º nível',
+      'aprovador_e_solicitante',
+      solicitacao(DOIS_NIVEIS_COM_AS_DUAS, { ...NO_N2_POR_ANA, solicitantesIds: ['bia'] }),
+      bia,
+    ],
+    [
       'C32: Ana aprovou o N1 e tenta o N2',
       'aprovador_ja_decidiu',
       solicitacao(DOIS_NIVEIS_COM_AS_DUAS, NO_N2_POR_ANA),
@@ -85,18 +104,24 @@ describe('MotorDeAprovacao: quem não pode decidir (RN-08, D60 d)', () => {
     expect(motor.podeDecidir(pedido, aprovador)).toBe(false);
   });
 
-  it('ordem das recusas: criador → editor → fora do nível → já decidiu', () => {
+  it('ordem das recusas: criador → editor → solicitante → fora do nível → já decidiu', () => {
     const base = solicitacao([nivelDe(1, ['bia']), nivelDe(2, ['bia'])], NO_N2_POR_ANA);
     const codigo = (dados: Partial<SolicitacaoEmDecisao>): string =>
       recusaDe(() => motor.aprovar({ ...base, ...dados }, ana))[1];
-    expect(codigo({ criadorId: 'ana', editoresSensiveisIds: ['ana'] })).toBe('aprovador_e_criador');
-    expect(codigo({ editoresSensiveisIds: ['ana'] })).toBe('aprovador_e_editor');
+    expect(codigo({ ...IMPEDIDA, criadorId: 'ana' })).toBe('aprovador_e_criador');
+    expect(codigo(IMPEDIDA)).toBe('aprovador_e_editor');
+    expect(codigo({ solicitantesIds: ['ana'] })).toBe('aprovador_e_solicitante');
     expect(codigo({})).toBe('aprovador_fora_do_nivel');
     expect(codigo({ niveis: solicitacao(DOIS_NIVEIS_COM_AS_DUAS).niveis })).toBe('aprovador_ja_decidiu');
   });
 
   it('C28: Ana, que não editou, aprova normalmente', () => {
     const pedido = solicitacao([nivelDe(1, ANA_E_BIA)], { editoresSensiveisIds: ['bia'] });
+    expect(motor.aprovar(pedido, ana).acao).toBe('aprovar');
+  });
+
+  it('D73: Ana, que não pediu o excesso, aprova normalmente', () => {
+    const pedido = solicitacao([nivelDe(1, ANA_E_BIA)], { solicitantesIds: ['bia'] });
     expect(motor.aprovar(pedido, ana).acao).toBe('aprovar');
   });
 

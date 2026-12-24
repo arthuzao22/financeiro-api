@@ -653,7 +653,7 @@ Ao fechar uma parte com rotas: `contrato/openapi.json` regenerado e commitado + 
 | Domínio | `Baixa` (distribui o valor entre principal, juros, multa e desconto; RN-13), `ToleranciaDeBaixa` (D69), `Estorno`, `Transferencia` (par que soma zero) |
 | `baixas` (S6.4; orquestra, e nenhum módulo depende dele) | `BaixasController`; `RegistroDeBaixaService` (a transação da baixa), `ConferenciaDaBaixa` (a mesma para baixar e para pedir), `PedidoDeExcessoService` (S6.4e); `services/recusas-do-livro.ts`; validators `RegistrarBaixa`, `BaixaMultipla` (S6.6), `Estornar` (S6.7); `EstornosService` (S6.7); regra `MovimentacaoNaoConciliada`; composição em `src/composicao/baixas.ts`. Usa `titulos`, `movimentacoes`, `contas-financeiras`, `plano-de-contas`, `aprovacoes` e `organizacoes` |
 | Peças da baixa em outros lugares (S6.4a) | `movimentacoes`: `MovimentacoesRepository` (só INSERT; `inserir`, `buscarPorChave`), `AlocacoesRepository`, `ClassificacoesRepository`, `FechamentoDaBaixaRepository`; `titulos`: `titulo-para-baixa.repository.ts` (trava título e parcelas); `plano-de-contas`: `CategoriasPorFuncaoService` e o repository dele; `src/domain/baixas/funcoes-dos-encargos.ts`; `src/shared/http/chave-de-idempotencia.ts`; `src/infra/idempotencia/chave-derivada.ts` |
-| `aprovacoes` (S6.4c2 a S6.4e) | S6.4c2 (pronta): `MotivoDaSolicitacao` e `MOTIVOS_DA_SOLICITACAO` (`solicitacoes.repository.ts`, os da abertura mais `excesso_na_baixa`), usados nas leituras, nos mappers, nas respostas do contrato e no payload de `aprovacao.aberta`; `travarPendente`, `condicoes-da-rejeitada`, `titulos-no-destino` e `TitulosRepository.aprovacaoDo` ignoram as linhas com `parcela_id`. A fazer (S6.4d e e): guard `AprovadorNaoESolicitante`; `SolicitacoesService` ganha `abrirExcesso` e `encerrarExcessos`; `ToleranciaDeBaixa` passa a receber o teto |
+| `aprovacoes` (S6.4c2 a S6.4e) | S6.4c2 (pronta): `MotivoDaSolicitacao` e `MOTIVOS_DA_SOLICITACAO` (`solicitacoes.repository.ts`, os da abertura mais `excesso_na_baixa`), usados nas leituras, nos mappers, nas respostas do contrato e no payload de `aprovacao.aberta`; `travarPendente`, `condicoes-da-rejeitada`, `titulos-no-destino` e `TitulosRepository.aprovacaoDo` ignoram as linhas com `parcela_id`. S6.4d1 (pronta): ler e decidir o excesso (abaixo). A fazer (S6.4d2, d3 e e): `SolicitacoesService` ganha `abrirExcesso` e `encerrarExcessos`; `ToleranciaDeBaixa` passa a receber o teto |
 | `movimentacoes` | `MovimentacoesController`, `TransferenciasController`, `ContasExtratoController`; `MovimentacoesService` (tarifa, rendimento, ajuste com justificativa), `TransferenciasService`, `SaldosService`; `SaldosRepository` (lock das contas em ordem fixa, `saldo_atual`); `MovimentacaoMapper` |
 | Job | `ConferirSaldosJob` (diário: `saldo_atual` × livro) |
 
@@ -708,6 +708,16 @@ Regras de uso: `docs/02` §7 e §17.
 | `src/modules/movimentacoes/` | `LivroDaBaixaService.baixasPorParcela` (no lugar de `baixasDaParcela`) e `AlocacoesRepository.naoEstornadasPorParcela` |
 | `src/modules/titulos/` | `TituloSobBaixaService.rateioDo` e `TituloParaBaixaRepository.destinosDoRateio` |
 | `src/composicao/` | `montarRegistroDeBaixa` usa `montarAlcada` |
+
+**Como ficou (S6.4d1).** Ler e decidir o pedido de excesso, sem migration nem rota nova. `SolicitacaoLida` ganha `excesso` (`ExcessoLido` ou `null`), e o que muda entre os dois tipos vem de um mapa por assunto (`titulo` ou `excesso`).
+
+| Onde | Peça |
+| --- | --- |
+| `src/domain/aprovacoes/` | novos: `assunto-da-solicitacao.ts` (`AssuntoDaSolicitacao`, `assuntoDe`), `excesso-pedido.ts` (`ExcessoPedido`, `valorDoExcesso`) e `guards/aprovador-nao-e-solicitante.guard.ts` (`AprovadorNaoESolicitanteGuard`); `SolicitacaoEmDecisao.solicitantesIds`, usado também por `nivelBloqueado` |
+| `src/modules/aprovacoes/repositories/` | `excesso-lido.ts` (`ExcessoLido`, `LinhaDoExcesso`, `EXCESSO`, `PARCELA_DO_EXCESSO`, `excessoDe`); `solicitacoes.repository.ts` exporta `COLUNAS_DA_SOLICITACAO` e `SOLICITACAO_COM_PARCELA`, usados nas quatro leituras |
+| `src/modules/aprovacoes/services/` | `efeito-da-decisao.ts` (`EfeitoDaDecisao`, `EfeitosDaDecisao`), `mover-o-titulo.ts` (`MoverOTitulo`, que saiu do `ProcessoDaDecisao`), `so-a-solicitacao.ts` (`SoASolicitacao`, não muda nada fora da solicitação) e `decisao-aceita.ts` (`Autoria`, `SituacaoTravada`, `DecisaoAceita`) |
+| `src/modules/aprovacoes/mappers/` e `openapi/` | `excesso.mapper.ts` (`ExcessoDto`, `excessoDto`) e `excesso.respostas.ts` (`ExcessoSchema`) |
+| `src/composicao/aprovacoes.ts` | `efeitos: { titulo: MoverOTitulo, excesso: SoASolicitacao }` |
 
 ### P14 — Extratos e conciliação
 

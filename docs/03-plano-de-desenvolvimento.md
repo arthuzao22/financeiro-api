@@ -588,6 +588,15 @@ Se falhar, nada muda no banco. Marque a migration que falhou e rode de novo: `np
   - A decisão do excesso não move o título.
   - Central e aprovação em lote mostram o excesso, com previsto, limite, teto e excesso (D74 f).
   - Desligar o módulo também conta o excesso pendente: `src/modules/organizacoes/repositories/aprovacoes-pendentes.repository.ts:17` e `src/modules/aprovacoes/repositories/titulos-aguardando.repository.ts:43`, que hoje só olham o título em `aguardando_aprovacao`.
+  - Em três fatias, sem migration:
+  - [x] **S6.4d1 Ler e decidir.** Motor, segregação, central, histórico e lote. Pronto quando central, histórico, motor e banco dão a mesma resposta e o título fica idêntico.
+    - Como ficou: sem migration e sem rota nova. Aprovar, rejeitar, lote, central, resumo e histórico leem e decidem o pedido de excesso (`parcela_id` preenchido), e a decisão só muda a solicitação. 403 novo `aprovador_e_solicitante`, depois de criador e editor e antes do nível. A resposta ganha `excesso` (`null` nas do título). A conferência de quem sobra para decidir conta quem pediu como impedido. Contrato: `docs/02` §17; peças: `docs/04` P13.
+    - Testes: de unidade, `excesso-pedido.test.ts` (`src/domain/aprovacoes/__tests__/`) e casos novos no motor, no nível bloqueado, na central, nas decisões, no lote e no mapper; de integração, `leitores-com-excesso.int.test.ts` passa a esperar o excesso pendente na fila de quem decide, com `central-equivalencia` e `decisoes-da-aprovacao` ajustados; novos, pela rota: `decisoes-do-excesso`, `decisoes-do-excesso-corridas`, `lote-com-excesso` e `central-equivalencia-do-excesso` (`.int.test.ts`).
+    - Verificação: 4.320 unidade, 4.565 integração (178 arquivos).
+    - Revisões: código e segurança aprovaram, sem achado médio ou maior de segurança. QA: 6 quebras de propósito pegas, sem defeito.
+  - [ ] **S6.4d2 Encerrar e módulo.** Edição sensível e cancelamento encerram o pedido; módulo não desliga com pedido pendente. Pronto quando nenhum desses fluxos responde 500 e cada pedido encerrado tem auditoria.
+  - [ ] **S6.4d3 Avisos e lembrete.** Texto próprio do excesso; desfecho a quem fez o último pedido (D76 a). Pronto quando nenhum aviso de excesso diz "título aprovado" e, sem excesso, o e-mail sai igual ao de hoje.
+    - Da S6.4d1: até aqui, decidir um excesso ainda gera o aviso "título aprovado" ao criador, e o resumo do e-mail diário já conta o excesso.
 - [ ] **S6.4e Pedir o excesso e usar o teto.** `POST /titulos/:id/baixas/excesso` abre a solicitação com motivo `excesso_na_baixa`; a baixa passa a aceitar o teto aprovado. Só publicar com a S6.4c2 e a S6.4d no ar (acima).
   - Pronto quando: teto de R$ 60,00 aprovado paga R$ 60,00 de multa e juros e recusa R$ 70,00; a edição sensível derruba o teto e ele não volta com a nova aprovação; rejeitado, segue pagando dentro do limite; liquidar encerra o pedido; aprovação e baixa ao mesmo tempo nunca pagam acima do limite da hora.
   - Da D71: a aprovação do excesso libera um teto de multa e juros para aquela parcela; acima do teto, pede de novo.
@@ -595,7 +604,7 @@ Se falhar, nada muda no banco. Marque a migration que falhou e rode de novo: `np
   - Quem decide: a regra que se aplica hoje ao total do título; sem ela, ou com o módulo desligado, o retrato da última aprovada **fora do excesso** (D72 c).
   - Da S6.4c2: testar que o service escolhe a regra certa. O banco aceita qualquer regra ativa (ou, em título aprovado, a cópia do retrato da última aprovada).
   - O pedido faz as mesmas conferências da baixa, para não pedir aprovação de pagamento que seria recusado. Se a baixa passaria, recusa: não há o que aprovar. Vale também para título sem `aprovado_em` (D75).
-  - Novo pedido na parcela substitui o pendente; mesmo teto devolve o atual (D74 c). Sem justificativa obrigatória (D74 f).
+  - Novo pedido na parcela substitui o pendente; mesmo teto **e mesma regra** devolvem o atual (D74 c, D76 b). Sem justificativa obrigatória (D74 f).
 - [ ] **S6.4f Comprovante.** Migration 08e: `titulo_anexos` ligado à movimentação (D74 i). Anexar na baixa ou depois dela.
   - Pronto quando: o comprovante entra nos dois momentos e movimentação de outro título é recusada pelo banco.
   - Das revisões da S6.2a: a movimentação não aceita UPDATE, por isso o vínculo fica no anexo.

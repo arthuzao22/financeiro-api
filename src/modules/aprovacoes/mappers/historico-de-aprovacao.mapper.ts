@@ -8,6 +8,7 @@ import type {
 import type { Papel } from '../../../domain/permissoes/catalogo.js';
 import type { SolicitacaoDoHistorico } from '../repositories/central-de-aprovacoes.repository.js';
 import type { MotivoDaSolicitacao } from '../repositories/solicitacoes.repository.js';
+import { excessoDto, type ExcessoDto } from './excesso.mapper.js';
 import {
   acoesNaSolicitacao,
   type AcaoDaSolicitacaoNoPainel,
@@ -58,6 +59,8 @@ export interface SolicitacaoDoHistoricoDto {
   readonly niveis: readonly NivelDoHistoricoDto[];
   readonly decisoes: readonly DecisaoDoHistoricoDto[];
   readonly abertaEm: string;
+  /** `null` na aprovação do título. */
+  readonly excesso: ExcessoDto | null;
   readonly acoesPermitidas: readonly AcaoDaSolicitacaoNoPainel[];
 }
 
@@ -98,6 +101,7 @@ export class HistoricoDeAprovacaoMapper {
       niveis: alcada?.niveis.map((nivel) => nivelDto(nivel, nomes)) ?? [],
       decisoes: decisoesDto(historica, nomes),
       abertaEm: abertaEm.toISOString(),
+      excesso: excessoDto(solicitacao.excesso),
       acoesPermitidas: emDecisao === null ? [] : acoesNaSolicitacao(this.motor, emDecisao, leitor),
     };
   }

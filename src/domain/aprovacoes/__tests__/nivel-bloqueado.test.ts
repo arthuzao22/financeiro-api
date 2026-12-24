@@ -16,6 +16,7 @@ const situacao = (
   })),
   criadorId: 'caio',
   editoresSensiveisIds: [],
+  solicitantesIds: [],
   decisoes: [],
   ...outros,
 });
@@ -35,6 +36,26 @@ describe('nivelBloqueado (RN-08, D60 d)', () => {
     [
       'D64 n: Ana e Bia editaram e não resta ninguém',
       situacao([nivelDe(1, AB)], { editoresSensiveisIds: AB }),
+      1,
+    ],
+    [
+      'D74 d: Ana e Bia pediram o excesso e resta Davi',
+      situacao([nivelDe(1, [...AB, 'davi'])], { solicitantesIds: AB }),
+      null,
+    ],
+    ['D74 d: todos os aprovadores pediram', situacao([nivelDe(1, AB)], { solicitantesIds: AB }), 1],
+    [
+      'D73: quem pediu só faz falta no 2º nível',
+      situacao([nivelDe(1, AB), nivelDe(2, ['davi'])], { solicitantesIds: ['davi'] }),
+      2,
+    ],
+    [
+      'D73: impedidos se somam: Ana criou, Bia editou e Davi pediu',
+      situacao([nivelDe(1, [...AB, 'davi'])], {
+        criadorId: 'ana',
+        editoresSensiveisIds: ['bia'],
+        solicitantesIds: ['davi'],
+      }),
       1,
     ],
     ['C30: Ana sozinha nos dois níveis', situacao([nivelDe(1, ['ana']), nivelDe(2, ['ana'])]), 2],

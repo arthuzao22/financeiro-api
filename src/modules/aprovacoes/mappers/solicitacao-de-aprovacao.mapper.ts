@@ -9,13 +9,14 @@ import type {
   SolicitacaoLida,
 } from '../repositories/solicitacoes.repository.js';
 import type { ResumoDoTituloEmAprovacao } from '../repositories/titulo-em-aprovacao.repository.js';
+import { excessoDto, type ExcessoDto } from './excesso.mapper.js';
 
 export const ACOES_DA_SOLICITACAO_NO_PAINEL = ['aprovar', 'rejeitar'] as const;
 export type AcaoDaSolicitacaoNoPainel = (typeof ACOES_DA_SOLICITACAO_NO_PAINEL)[number];
 
 /** A solicitação com o que o motor precisa para dizer o que o leitor pode fazer. */
 export interface SolicitacaoVista {
-  readonly solicitacao: Pick<SolicitacaoLida, 'id' | 'versao' | 'status' | 'motivo' | 'abertaEm'>;
+  readonly solicitacao: Pick<SolicitacaoLida, 'id' | 'versao' | 'status' | 'motivo' | 'abertaEm' | 'excesso'>;
   readonly alcada: AlcadaDaSolicitacao;
   readonly emDecisao: SolicitacaoEmDecisao;
   readonly titulo: ResumoDoTituloEmAprovacao;
@@ -44,6 +45,8 @@ export interface SolicitacaoDeAprovacaoDto {
     readonly valorTotal: string;
     readonly primeiroVencimento: string;
   };
+  /** `null` na aprovação do título. */
+  readonly excesso: ExcessoDto | null;
   readonly acoesPermitidas: readonly AcaoDaSolicitacaoNoPainel[];
 }
 
@@ -83,6 +86,7 @@ export class SolicitacaoDeAprovacaoMapper {
       quantidadeDeNiveis: alcada.niveis.length,
       abertaEm: solicitacao.abertaEm.toISOString(),
       titulo: tituloDto(vista.titulo),
+      excesso: excessoDto(solicitacao.excesso),
       acoesPermitidas: acoesNaSolicitacao(this.motor, vista.emDecisao, leitor),
     };
   }

@@ -4,6 +4,7 @@ import { PAPEIS } from '../../../domain/permissoes/catalogo.js';
 import type { SolicitacaoDoHistoricoDto } from '../mappers/historico-de-aprovacao.mapper.js';
 import { ACOES_DA_SOLICITACAO_NO_PAINEL } from '../mappers/solicitacao-de-aprovacao.mapper.js';
 import { MOTIVOS_DA_SOLICITACAO } from '../repositories/solicitacoes.repository.js';
+import { ExcessoSchema } from './excesso.respostas.js';
 
 // Resposta de /titulos/:id/aprovacoes para o contrato. O `satisfies` quebra a compilação se o mapper
 // passar a devolver um campo obrigatório que o contrato não descreve.
@@ -42,7 +43,10 @@ export const SolicitacaoDoHistoricoSchema = z.object({
   niveis: z.array(NivelSchema).describe('Da regra como era ao abrir; vazia sem regra'),
   decisoes: z.array(DecisaoSchema).describe('Na ordem em que saíram'),
   abertaEm: z.iso.datetime(),
+  excesso: ExcessoSchema,
   acoesPermitidas: z
     .array(z.enum(ACOES_DA_SOLICITACAO_NO_PAINEL))
-    .describe('Só na pendente, e só se quem lê pode decidir agora (titulos.aprovar, módulo e RN-08)'),
+    .describe(
+      'Só na pendente, e só se quem lê pode decidir agora (titulos.aprovar, módulo e RN-08; no excesso, também não ter pedido)',
+    ),
 }) satisfies z.ZodType<SolicitacaoDoHistoricoDto>;

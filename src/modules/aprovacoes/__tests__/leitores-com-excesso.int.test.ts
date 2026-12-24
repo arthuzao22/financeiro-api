@@ -1,5 +1,6 @@
 // S6.4c2 (QA) · os leitores com um excesso de multa e juros gravado de verdade (D72, D74 d, D75): ele aparece
-// no histórico e nunca passa pela aprovação do título, nem na central, no reenvio ou no alcance das regras.
+// no histórico e, pendente, na fila de quem o decide (S6.4d1), e nunca passa pela aprovação do título, nem no
+// reenvio ou no alcance das regras.
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -37,7 +38,10 @@ import {
 } from '../../titulos/__tests__/apoio-de-reenvio.js';
 import { parcelaEm } from '../../titulos/__tests__/apoio-de-edicao.js';
 import type { Titulo } from '../../titulos/__tests__/cenario-de-titulos.js';
-import { CentralDeAprovacoesRepository } from '../repositories/central-de-aprovacoes.repository.js';
+import {
+  CentralDeAprovacoesRepository,
+  type ResumoDasPendentes,
+} from '../repositories/central-de-aprovacoes.repository.js';
 import { SolicitacoesRepository } from '../repositories/solicitacoes.repository.js';
 import { TitulosNoDestinoRepository } from '../repositories/titulos-no-destino.repository.js';
 import { historicoDe, idsNaCentral } from './apoio-da-central.js';
@@ -83,7 +87,7 @@ const davi = (): { usuarioId: string; papel: 'aprovador' } => ({
 });
 
 /** O que Davi, que decide o excesso, vê na central e no resumo diário. */
-async function filaDoDavi(): Promise<unknown> {
+async function filaDoDavi(): Promise<{ readonly ids: string[]; readonly resumo: ResumoDasPendentes }> {
   const consulta = { organizacaoId: m.ref.empresa, leitor: davi() };
   const resumo = await banco.comSistema(async (tx) =>
     new CentralDeAprovacoesRepository().resumir(tx, consulta),
@@ -103,7 +107,7 @@ const motivos = async (t: Titulo): Promise<unknown[]> =>
   (await historicoDe(m, m.davi, t.id)).map((s) => [s.numero, s.status, s.motivo, s.regra?.nome]);
 
 describe('excesso com número maior que o da normal aprovada', () => {
-  it('pendente e aprovado: o título, a central e o resumo não mudam; o histórico o mostra', async () => {
+  it('pendente, entra na fila de quem decide; aprovado, sai; o título não muda e o histórico o mostra', async () => {
     const t = await aprovadoPelaAna('9000.00');
     expect(t.aprovacao).toMatchObject({ situacao: 'aprovada', regra: { id: m.regra.id } });
     const fila = await filaDoDavi();
@@ -111,7 +115,9 @@ describe('excesso com número maior que o da normal aprovada', () => {
 
     const solicitacaoId = await pedidoDaBia(t, 2);
     expect(await tituloAgora(m, t.id)).toEqual(t);
-    expect(await filaDoDavi()).toEqual(fila);
+    const comExcessoPendente = await filaDoDavi();
+    expect(comExcessoPendente.ids).toEqual([...fila.ids, solicitacaoId]);
+    expect(comExcessoPendente.resumo.quantas).toBe(fila.resumo.quantas + 1);
     expect(await motivos(t)).toEqual([[2, 'pendente', 'excesso_na_baixa', 'Regra do excesso'], normal]);
 
     await aprovarPor({ organizacaoId: m.ref.empresa, solicitacaoId }, m.davi.usuarioId);

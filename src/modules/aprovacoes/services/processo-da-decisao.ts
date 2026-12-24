@@ -1,12 +1,10 @@
+import { assuntoDe } from '../../../domain/aprovacoes/assunto-da-solicitacao.js';
 import type { MotorDeAprovacao } from '../../../domain/aprovacoes/motor-de-aprovacao.js';
 import { maquinaDaSolicitacaoDeAprovacao } from '../../../domain/aprovacoes/solicitacao-aprovacao.maquina.js';
-import type { Ator } from '../../../domain/permissoes/ator.js';
-import { maquinaDoTitulo } from '../../../domain/titulos/titulo.maquina.js';
 import type { Tx } from '../../../infra/db/banco.js';
 import { novoUuidV7 } from '../../../infra/ids/uuid-v7.js';
 import type { ExecutorDeTransicao } from '../../../infra/transicoes/executor-de-transicao.js';
 import { ErroConflito, ErroPermissao, ErroTransicao } from '../../../shared/errors/index.js';
-import type { OrigemRequisicao } from '../../../shared/http/origem.js';
 import type { PessoaDaEmpresa } from '../../equipe/services/vinculos-da-empresa.service.js';
 import type {
   SolicitacaoDeAprovacaoDto,
@@ -18,12 +16,11 @@ import type {
   SolicitacaoLida,
   SolicitacoesRepository,
 } from '../repositories/solicitacoes.repository.js';
-import type {
-  TituloEmAprovacao,
-  TituloEmAprovacaoRepository,
-} from '../repositories/titulo-em-aprovacao.repository.js';
-import type { DecisaoPretendida, PassoDaDecisao } from './decisao-pretendida.js';
-import { alcadaDe, emDecisao, PERMISSAO_DE_APROVAR, type Situacao } from './situacao-da-solicitacao.js';
+import type { TituloEmAprovacaoRepository } from '../repositories/titulo-em-aprovacao.repository.js';
+import type { Autoria, DecisaoAceita, SituacaoTravada } from './decisao-aceita.js';
+import type { DecisaoPretendida } from './decisao-pretendida.js';
+import type { EfeitosDaDecisao } from './efeito-da-decisao.js';
+import { alcadaDe, emDecisao, PERMISSAO_DE_APROVAR } from './situacao-da-solicitacao.js';
 
 export interface DependenciasDoProcesso {
   readonly solicitacoes: SolicitacoesRepository;
@@ -32,25 +29,7 @@ export interface DependenciasDoProcesso {
   readonly motor: MotorDeAprovacao;
   readonly executor: ExecutorDeTransicao;
   readonly mapper: SolicitacaoDeAprovacaoMapper;
-  readonly agora: () => Date;
-}
-
-/** Quem decide e de onde (para a auditoria). */
-export interface Autoria {
-  readonly ator: Ator;
-  readonly origem: OrigemRequisicao;
-}
-
-/** Tudo lido depois das travas. */
-export interface SituacaoTravada extends Situacao {
-  readonly titulo: TituloEmAprovacao;
-}
-
-/** A decisão já aceita: só falta gravar. */
-export interface DecisaoAceita {
-  readonly situacao: SituacaoTravada;
-  readonly aprovador: PessoaDaEmpresa;
-  readonly passo: PassoDaDecisao;
+  readonly efeitos: EfeitosDaDecisao;
 }
 
 function exigirEmAberto({ versao, status }: SolicitacaoLida, pretendida: DecisaoPretendida): void {
@@ -116,8 +95,8 @@ export class ProcessoDaDecisao {
   }
 
   /**
-   * Decisão → solicitação → título, em comandos seguidos: o banco recusa qualquer escrita sensível
-   * entre aprovar a solicitação e abrir o título.
+   * Decisão → solicitação → efeito do assunto (só a aprovação do título muda o título), em comandos
+   * seguidos: o banco recusa qualquer escrita sensível entre aprovar a solicitação e abrir o título.
    */
   async gravar(tx: Tx, autoria: Autoria, aceita: DecisaoAceita): Promise<void> {
     const { situacao, aprovador, passo } = aceita;
@@ -130,7 +109,7 @@ export class ProcessoDaDecisao {
       justificativa: passo.justificativa,
     });
     await this.moverSolicitacao(tx, autoria, aceita);
-    if (passo.encerra) await this.moverTitulo(tx, autoria, aceita);
+    if (passo.encerra) await this.deps.efeitos[assuntoDe(situacao.solicitacao)].aplicar(tx, autoria, aceita);
   }
 
   /** Só depois da última gravação: daqui ao fim a conferência é por comando e recusaria a seguinte. */
@@ -179,27 +158,6 @@ export class ProcessoDaDecisao {
       requisicao: origem,
       ...(passo.justificativa === null ? {} : { justificativa: passo.justificativa }),
       ...(passo.proximoNivel === null ? {} : { campos: { nivel_atual: passo.proximoNivel } }),
-    });
-  }
-
-  /** `aprovado_em` é do relógio do servidor. Título em aprovação nunca tem baixa. */
-  private async moverTitulo(
-    tx: Tx,
-    { ator, origem }: Autoria,
-    { situacao, passo }: DecisaoAceita,
-  ): Promise<void> {
-    const { id, versao } = situacao.titulo;
-    await this.deps.executor.executar(tx, {
-      maquina: maquinaDoTitulo,
-      alvo: { tabela: 'titulos', id },
-      versao,
-      acao: passo.decisao,
-      contexto: { temBaixas: false },
-      ator,
-      origem: 'sistema',
-      requisicao: origem,
-      ...(passo.justificativa === null ? {} : { justificativa: passo.justificativa }),
-      ...(passo.decisao === 'aprovar' ? { campos: { aprovado_em: this.deps.agora() } } : {}),
     });
   }
 }

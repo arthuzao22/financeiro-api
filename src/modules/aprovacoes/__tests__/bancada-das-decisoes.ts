@@ -22,11 +22,14 @@ import {
 } from '../../equipe/repositories/vinculos-da-empresa.repository.js';
 import { VinculosDaEmpresaService } from '../../equipe/services/vinculos-da-empresa.service.js';
 import { SolicitacaoDeAprovacaoMapper } from '../mappers/solicitacao-de-aprovacao.mapper.js';
+import type { ExcessoLido } from '../repositories/excesso-lido.js';
 import { DecisoesRepository, type NovaDecisao } from '../repositories/decisoes.repository.js';
 import { SolicitacoesRepository } from '../repositories/solicitacoes.repository.js';
 import { TituloEmAprovacaoRepository } from '../repositories/titulo-em-aprovacao.repository.js';
 import { DecisoesService } from '../services/decisoes.service.js';
+import { MoverOTitulo } from '../services/mover-o-titulo.js';
 import { ProcessoDaDecisao } from '../services/processo-da-decisao.js';
+import { SoASolicitacao } from '../services/so-a-solicitacao.js';
 import { txInerte } from '../../../infra/db/__tests__/tx-inerte.js';
 
 /**
@@ -44,6 +47,34 @@ export const nivelDe = (ordem: number, aprovacoesMinimas: number, usuarioIds: st
   papel: null,
 });
 
+/** Pedido de excesso da parcela 1 (D74): previsto 23,33, limite 43,33 e teto 60,00. */
+export const excessoPedidoPor = (...solicitantesIds: string[]): ExcessoLido => ({
+  parcela: {
+    id: '019b0000-0000-7000-8000-000000000999',
+    numero: 1,
+    vencimento: '2026-12-10',
+    valor: Dinheiro.deTexto('1000.00'),
+  },
+  previsto: Dinheiro.deTexto('23.33'),
+  limite: Dinheiro.deTexto('43.33'),
+  teto: Dinheiro.deTexto('60.00'),
+  solicitantesIds,
+});
+
+/** `excessoPedidoPor` como sai na API. */
+export const EXCESSO_NO_PAINEL = {
+  parcela: {
+    id: '019b0000-0000-7000-8000-000000000999',
+    numero: 1,
+    vencimento: '2026-12-10',
+    valor: '1000.00',
+  },
+  previsto: '23.33',
+  limite: '43.33',
+  teto: '60.00',
+  excesso: '16.67',
+};
+
 /** Base: título de Caio, solicitação na versão 4, um nível com Ana. Quem decide é sempre Ana. */
 export interface CenaDaDecisao {
   readonly niveis?: readonly DadosDoNivel[];
@@ -52,6 +83,8 @@ export interface CenaDaDecisao {
   readonly decisoes?: readonly DecisaoRegistrada[];
   readonly criadorId?: string;
   readonly editores?: readonly string[];
+  /** Pedido de excesso, de título `aberto`; sem ele, é a aprovação do título. */
+  readonly excesso?: ExcessoLido;
   /** O vínculo de Ana relido na transação; `null` = sem vínculo. */
   readonly vinculo?: Partial<VinculoDaEmpresa> | null;
   readonly existe?: boolean;
@@ -84,7 +117,7 @@ function anotar(diario: Diario, passo: string): Promise<void> {
 
 function solicitacoesDe(diario: Diario, cena: CenaDaDecisao): SolicitacoesRepository {
   const repositorio = new SolicitacoesRepository();
-  const { niveis = [nivelDe(1, 1, ['ana'])], nivelAtual = 1, existe = true } = cena;
+  const { niveis = [nivelDe(1, 1, ['ana'])], nivelAtual = 1, existe = true, excesso = null } = cena;
   repositorio.titulosDonos = async () => Promise.resolve(existe ? ['titulo'] : []);
   repositorio.travar = async () => anotar(diario, 'trava solicitação');
   repositorio.ler = async () => {
@@ -97,13 +130,14 @@ function solicitacoesDe(diario: Diario, cena: CenaDaDecisao): SolicitacoesReposi
       versao,
       tituloId: 'titulo',
       status: statusDe(status),
-      motivo: 'criacao',
+      motivo: excesso === null ? 'criacao' : 'excesso_na_baixa',
       abertaEm: ABERTA_EM,
       alcada: {
         regra: { id: 'regra', nome: 'Marketing' },
         niveis,
         nivelAtual: typeof nivel_atual === 'number' ? nivel_atual : nivelAtual,
       },
+      excesso,
     } as const;
     return [solicitacao];
   };
@@ -200,20 +234,21 @@ export function montarBancada(cena: CenaDaDecisao = {}): Bancada {
     auditorias: [],
     gravadas: [],
     decisoes: [...decisoes],
-    titulo: { status: 'aguardando_aprovacao', versao: 7, campos: {} },
+    titulo: { status: cena.excesso === undefined ? 'aguardando_aprovacao' : 'aberto', versao: 7, campos: {} },
     solicitacao: { status, versao: 4, campos: {} },
   };
   const banco = new Banco('postgresql://inerte:1/nenhum');
   banco.comTenant = async (_ator, operacao) => operacao(txInerte());
   const motor = montarMotorDeTeste();
+  const executor = executorDe(diario);
   const processo = new ProcessoDaDecisao({
     solicitacoes: solicitacoesDe(diario, cena),
     decisoes: decisoesDe(diario),
     titulos: titulosDe(diario, cena),
     motor,
-    executor: executorDe(diario),
+    executor,
     mapper: new SolicitacaoDeAprovacaoMapper(motor),
-    agora: () => AGORA,
+    efeitos: { titulo: new MoverOTitulo(executor, () => AGORA), excesso: new SoASolicitacao() },
   });
   const service = new DecisoesService({ banco, processo, vinculos: vinculosDe(diario, cena) });
   const ator = Ator.doVinculo(

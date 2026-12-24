@@ -12,7 +12,7 @@ const ID = '01980000-0000-7000-8000-000000000001';
 async function lerMotivo(motivo: string): Promise<unknown> {
   const linha = {
     ...{ id: ID, versao: 1, titulo_id: ID, status: 'aprovada', motivo },
-    ...{ created_at: new Date(0), nivel_atual: null, regra_snapshot: null },
+    ...{ created_at: new Date(0), nivel_atual: null, regra_snapshot: null, excesso: null },
   };
   const tx = txInerte();
   Object.assign(tx, { $queryRaw: async () => Promise.resolve([linha]) });

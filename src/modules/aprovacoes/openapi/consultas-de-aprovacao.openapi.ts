@@ -21,8 +21,10 @@ const LISTAR_PENDENTES: RotaDocumentada = {
   permissao: 'titulos.aprovar',
   resumo: [
     'Solicitações que quem está logado pode decidir agora, da mais antiga para a mais nova, por cursor.',
-    'Ficam de fora as de título que a pessoa criou ou em que fez edição sensível, as de nível em que ela não é',
-    'aprovadora e as que ela já decidiu. Filtros combinados com E. O id e a versao são da solicitação: vão em',
+    'Traz a aprovação do título e o pedido de excesso de multa e juros de uma parcela (excesso preenchido).',
+    'Ficam de fora as de título que a pessoa criou ou em que fez edição sensível, o excesso que ela pediu, as de',
+    'nível em que ela não é aprovadora e as que ela já decidiu. Filtros combinados com E, sempre sobre o título,',
+    'também no excesso. O id e a versao são da solicitação: vão em',
     'aprovar e rejeitar. Basta titulos.aprovar: descrição, fornecedor e valor aparecem mesmo sem titulos.ver.',
   ].join(' '),
   regras: ['RN-06', 'RN-08', 'RN-09'],
@@ -41,7 +43,8 @@ const HISTORICO: RotaDocumentada = {
   permissao: 'titulos.ver',
   resumo: [
     'Histórico de aprovação do título (:id é o do título): todas as solicitações, da última para a primeira,',
-    'com a regra e os níveis como eram ao abrir e as decisões. Sem paginação; vazio se nunca precisou de',
+    'com a regra e os níveis como eram ao abrir e as decisões, inclusive os pedidos de excesso de multa e juros',
+    'das parcelas (excesso preenchido). Sem paginação; vazio se nunca precisou de',
     'aprovação. Continua visível com o módulo aprovacoes desligado; nesse caso acoesPermitidas vem vazia.',
   ].join(' '),
   regras: ['RN-08', 'RN-12'],

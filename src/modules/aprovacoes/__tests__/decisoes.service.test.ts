@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { AGORA, montarBancada, nivelDe, type Bancada, type CenaDaDecisao } from './bancada-das-decisoes.js';
+import {
+  AGORA,
+  EXCESSO_NO_PAINEL,
+  excessoPedidoPor,
+  montarBancada,
+  nivelDe,
+  type Bancada,
+  type CenaDaDecisao,
+} from './bancada-das-decisoes.js';
 
 const TRAVAS_E_LEITURAS = [
   'trava título',
@@ -122,13 +130,32 @@ describe('DecisoesService.rejeitar', () => {
   );
 });
 
+describe('DecisoesService: excesso de multa e juros (D73, D74)', () => {
+  it.each([
+    ['aprovar', 'aprovada', aprovar],
+    ['rejeitar', 'rejeitada', async (b: Bancada) => rejeitar(b, JUSTIFICATIVA)],
+  ] as const)('%s: só a solicitação muda; o título fica idêntico', async (acao, status, decidir) => {
+    const bancada = montarBancada({ excesso: excessoPedidoPor('bia') });
+    const dto = await decidir(bancada);
+    expect(dto).toMatchObject({ status, excesso: EXCESSO_NO_PAINEL, titulo: { status: 'aberto' } });
+    expect(bancada.passos.slice(TRAVAS_E_LEITURAS.length, -RELEITURA.length)).toEqual([
+      'INSERT decisão',
+      `solicitacoes_aprovacao → ${status}`,
+      'coerência',
+    ]);
+    expect(bancada.titulo).toEqual({ status: 'aberto', versao: 7, campos: {} });
+    expect(bancada.auditorias.map((registro) => registro.acao)).toEqual([`aprovacao.${acao}`]);
+  });
+});
+
 /** Cada cena tem o defeito da linha e todos os das linhas seguintes. */
 const JA_DECIDIU: CenaDaDecisao = {
   niveis: [nivelDe(1, 2, ['ana', 'bia'])],
   decisoes: [{ nivel: 1, usuarioId: 'ana', decisao: 'aprovar' }],
 };
 const FORA: CenaDaDecisao = { ...JA_DECIDIU, niveis: [nivelDe(1, 2, ['bia', 'davi'])] };
-const EDITOR: CenaDaDecisao = { ...FORA, editores: ['bia', 'ana'] };
+const SOLICITANTE: CenaDaDecisao = { ...FORA, excesso: excessoPedidoPor('ana', 'bia') };
+const EDITOR: CenaDaDecisao = { ...SOLICITANTE, editores: ['bia', 'ana'] };
 const CRIADOR: CenaDaDecisao = { ...EDITOR, criadorId: 'ana' };
 const SUSPENSO: CenaDaDecisao = { ...CRIADOR, vinculo: { ativo: false } };
 const ENCERRADA: CenaDaDecisao = { ...SUSPENSO, status: 'substituida' };
@@ -149,6 +176,7 @@ describe('DecisoesService: ordem das recusas, sem nenhuma escrita', () => {
     ['sem vínculo', { vinculo: null }, { codigo: 'sem_permissao' }],
     ['criador', CRIADOR, { status: 403, codigo: 'aprovador_e_criador' }],
     ['editor', EDITOR, { status: 403, codigo: 'aprovador_e_editor' }],
+    ['pediu o excesso', SOLICITANTE, { status: 403, codigo: 'aprovador_e_solicitante' }],
     ['fora do nível', FORA, { status: 403, codigo: 'aprovador_fora_do_nivel' }],
     ['já decidiu', JA_DECIDIU, { status: 403, codigo: 'aprovador_ja_decidiu' }],
   ])('%s', async (_caso, cena, recusa) => {

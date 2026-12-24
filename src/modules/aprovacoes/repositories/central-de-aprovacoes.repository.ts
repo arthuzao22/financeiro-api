@@ -6,7 +6,9 @@ import { Prisma } from '../../../infra/db/generated/client.js';
 import type { FiltrosDasPendentes } from '../validators/listar-aprovacoes.validator.js';
 import {
   type ChaveDaSolicitacao,
+  COLUNAS_DA_SOLICITACAO,
   LinhaDaSolicitacao,
+  SOLICITACAO_COM_PARCELA,
   solicitacaoDe,
   type SolicitacaoLida,
   type TituloDaSolicitacao,
@@ -113,23 +115,29 @@ const DECISOES = Prisma.sql`(SELECT coalesce(jsonb_agg(jsonb_build_object('nivel
       WHERE d.organizacao_id = s.organizacao_id AND d.solicitacao_id = s.id) AS decisoes`;
 
 /**
- * As mesmas recusas do `MotorDeAprovacao` (RN-08, D61 d, D64 n), em SQL para a paginação não furar:
- * criador, editor, nível atual pelo papel ou pela pessoa, e quem já decidiu. Mudou um guard, mude aqui.
+ * As mesmas recusas do `MotorDeAprovacao` (RN-08, D61 d, D64 n, D74 d), em SQL para a paginação não furar:
+ * criador, editor, quem pediu o excesso, nível atual pelo papel ou pela pessoa, e quem já decidiu. Mudou um
+ * guard, mude aqui.
  */
 function quePodeDecidir({ usuarioId, papel }: Aprovador): Prisma.Sql {
   const nivel = Prisma.sql`(s.regra_snapshot -> 'niveis' -> (s.nivel_atual - 1))`;
   return Prisma.sql`t.criado_por <> ${usuarioId}::uuid
     AND NOT (${usuarioId}::uuid = ANY(t.editores_sensiveis))
+    AND NOT (${usuarioId}::uuid = ANY(s.solicitantes))
     AND (${nivel} ->> 'papel' = ${papel} OR ${nivel} -> 'usuarioIds' @> to_jsonb(${usuarioId}::text))
     AND NOT EXISTS (SELECT 1 FROM aprovacao_decisoes m
                      WHERE m.organizacao_id = s.organizacao_id AND m.solicitacao_id = s.id
                        AND m.usuario_id = ${usuarioId}::uuid)`;
 }
 
-/** As pendentes `s` (com o título `t`) que o leitor pode decidir agora, na empresa. */
+/**
+ * As pendentes `s` (com o título `t`) que o leitor pode decidir agora, na empresa, do título e de excesso. O
+ * status do título não entra: o banco garante que a normal pendente é de título em aprovação, e a de excesso,
+ * de título aberto.
+ */
 function pendentesDo({ organizacaoId, leitor }: LeitorNaEmpresa): Prisma.Sql {
   return Prisma.sql`s.organizacao_id = ${organizacaoId}::uuid AND s.status = 'pendente'
-         AND t.status = 'aguardando_aprovacao' AND ${quePodeDecidir(leitor)}`;
+         AND ${quePodeDecidir(leitor)}`;
 }
 
 function porValor({ valorMinimo: de, valorMaximo: ate }: FiltrosDasPendentes): Prisma.Sql {
@@ -165,7 +173,7 @@ export class CentralDeAprovacoesRepository {
   async pendentes(tx: Tx, consulta: ConsultaDePendentes): Promise<PendenteLida[]> {
     const { filtros, quantos, apos } = consulta;
     const linhas = await tx.$queryRaw<unknown[]>`
-      SELECT s.id, s.versao, s.titulo_id, s.status, s.motivo, s.created_at, s.nivel_atual, s.regra_snapshot,
+      SELECT ${COLUNAS_DA_SOLICITACAO},
              to_char(s.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS aberta_em_texto,
              t.criado_por, t.editores_sensiveis,
              ${DECISOES},
@@ -173,7 +181,7 @@ export class CentralDeAprovacoesRepository {
                                 'pessoa_id', p.id, 'pessoa_nome', p.nome,
                                 'valor_total', t.valor_total::text,
                                 'primeiro_vencimento', ${PRIMEIRO_VENCIMENTO}) AS titulo
-        FROM solicitacoes_aprovacao s
+        FROM ${SOLICITACAO_COM_PARCELA}
         JOIN titulos t ON t.organizacao_id = s.organizacao_id AND t.id = s.titulo_id
         JOIN pessoas p ON p.organizacao_id = t.organizacao_id AND p.id = t.pessoa_id
        WHERE ${pendentesDo(consulta)}
@@ -203,9 +211,9 @@ export class CentralDeAprovacoesRepository {
   /** Em qualquer status; `null` se não é desta empresa. */
   async paraAvisos(tx: Tx, chave: ChaveDaSolicitacao): Promise<SolicitacaoParaAvisos | null> {
     const linhas = await tx.$queryRaw<unknown[]>`
-      SELECT s.id, s.versao, s.titulo_id, s.status, s.motivo, s.created_at, s.nivel_atual, s.regra_snapshot,
+      SELECT ${COLUNAS_DA_SOLICITACAO},
              t.descricao, t.criado_por, t.editores_sensiveis, ${DECISOES}
-        FROM solicitacoes_aprovacao s
+        FROM ${SOLICITACAO_COM_PARCELA}
         JOIN titulos t ON t.organizacao_id = s.organizacao_id AND t.id = s.titulo_id
        WHERE s.organizacao_id = ${chave.organizacaoId}::uuid AND s.id = ${chave.id}::uuid`;
     const [linha] = LinhasParaAvisos.parse(linhas);
@@ -221,7 +229,7 @@ export class CentralDeAprovacoesRepository {
   /** Todas as solicitações do título, da última para a primeira, com as decisões na ordem em que saíram. */
   async historico(tx: Tx, titulo: TituloDaSolicitacao): Promise<SolicitacaoDoHistorico[]> {
     const linhas = await tx.$queryRaw<unknown[]>`
-      SELECT s.id, s.versao, s.titulo_id, s.status, s.motivo, s.created_at, s.nivel_atual, s.regra_snapshot,
+      SELECT ${COLUNAS_DA_SOLICITACAO},
              s.numero,
              (SELECT coalesce(jsonb_agg(jsonb_build_object(
                         'nivel', d.nivel, 'usuarioId', d.usuario_id, 'decisao', d.decisao,
@@ -231,7 +239,7 @@ export class CentralDeAprovacoesRepository {
                         ORDER BY d.created_at, d.id), '[]'::jsonb)
                 FROM aprovacao_decisoes d
                WHERE d.organizacao_id = s.organizacao_id AND d.solicitacao_id = s.id) AS decisoes
-        FROM solicitacoes_aprovacao s
+        FROM ${SOLICITACAO_COM_PARCELA}
        WHERE s.organizacao_id = ${titulo.organizacaoId}::uuid AND s.titulo_id = ${titulo.tituloId}::uuid
        ORDER BY s.numero DESC`;
     return LinhasDoHistorico.parse(linhas).map((linha) => ({

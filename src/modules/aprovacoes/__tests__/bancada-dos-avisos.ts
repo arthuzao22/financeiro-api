@@ -80,6 +80,7 @@ export function lidaDe(cena: CenaDosAvisos): SolicitacaoParaAvisos {
       motivo: 'criacao',
       abertaEm: new Date('2026-12-22T12:00:00Z'),
       alcada: { regra: { id: 'regra', nome: 'Alçada' }, niveis: niveis.map(nivelDoRetrato), nivelAtual },
+      excesso: null,
     },
     decisoes: aprovaram.map(([nivel, quem]): DecisaoRegistrada => ({
       nivel,

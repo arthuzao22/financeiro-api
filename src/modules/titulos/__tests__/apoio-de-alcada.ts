@@ -1,3 +1,4 @@
+import type { Express } from 'express';
 import type { Response } from 'supertest';
 import { expect } from 'vitest';
 import {
@@ -22,8 +23,8 @@ export interface CenaDaAlcada extends Cena {
   readonly assinaturaId: string;
 }
 
-export async function cenaDaAlcada(): Promise<CenaDaAlcada> {
-  const app = novaApp();
+/** Empresa nova; com o `app` dado, várias empresas dividem um pool só. */
+export async function cenaDaAlcada(app: Express = novaApp()): Promise<CenaDaAlcada> {
   const ref = await referencias(app);
   const assinaturaId = await assinar({ organizacaoId: ref.empresa }, { modulos: ['aprovacoes'] });
   return { app, ref, assinaturaId };

@@ -27,6 +27,7 @@ export function avisosDaRegra(
     })),
     criadorId: null,
     editoresSensiveisIds: [],
+    solicitantesIds: [],
     decisoes: [],
   });
   return bloqueado === null ? [] : [{ codigo: 'nivel_sem_aprovadores_suficientes', nivel: bloqueado }];

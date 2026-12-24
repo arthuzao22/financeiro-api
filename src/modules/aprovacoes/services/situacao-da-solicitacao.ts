@@ -39,6 +39,7 @@ export function emDecisao({ solicitacao, titulo, decisoes }: Situacao): Solicita
     decisoes,
     criadorId: titulo.criadorId,
     editoresSensiveisIds: titulo.editoresSensiveisIds,
+    solicitantesIds: solicitacao.excesso?.solicitantesIds ?? [],
   };
 }
 

@@ -12,9 +12,12 @@ import { SolicitacaoDeAprovacaoMapper } from '../mappers/solicitacao-de-aprovaca
 import { DecisoesRepository } from '../repositories/decisoes.repository.js';
 import { SolicitacoesRepository } from '../repositories/solicitacoes.repository.js';
 import { TituloEmAprovacaoRepository } from '../repositories/titulo-em-aprovacao.repository.js';
+import type { SituacaoTravada } from '../services/decisao-aceita.js';
 import { DecisoesEmLoteService, TIMEOUT_DO_LOTE_MS } from '../services/decisoes-em-lote.service.js';
-import { ProcessoDaDecisao, type SituacaoTravada } from '../services/processo-da-decisao.js';
-import { ABERTA_EM, AGORA, montarMotorDeTeste, nivelDe } from './bancada-das-decisoes.js';
+import { MoverOTitulo } from '../services/mover-o-titulo.js';
+import { ProcessoDaDecisao } from '../services/processo-da-decisao.js';
+import { SoASolicitacao } from '../services/so-a-solicitacao.js';
+import { ABERTA_EM, excessoPedidoPor, montarMotorDeTeste, nivelDe } from './bancada-das-decisoes.js';
 
 // S5.5d · avaliação do lote com motor e vínculos reais; as consultas do processo são falsas, em memória.
 
@@ -25,6 +28,15 @@ interface CenaDoItem {
   readonly criadorId?: string;
   readonly editores?: readonly string[];
   readonly jaAprovou?: boolean;
+  /** Pedido de excesso, por estas pessoas. */
+  readonly pediram?: readonly string[];
+}
+
+function tipoDoPedido(
+  pediram: CenaDoItem['pediram'],
+): Pick<SituacaoTravada['solicitacao'], 'motivo' | 'excesso'> {
+  if (pediram === undefined) return { motivo: 'criacao', excesso: null };
+  return { motivo: 'excesso_na_baixa', excesso: excessoPedidoPor(...pediram) };
 }
 
 function situacaoDe(id: string, cena: CenaDoItem): SituacaoTravada {
@@ -37,9 +49,9 @@ function situacaoDe(id: string, cena: CenaDoItem): SituacaoTravada {
       versao,
       tituloId,
       status,
-      motivo: 'criacao',
       abertaEm: ABERTA_EM,
       alcada: { regra: { id: 'regra', nome: 'Marketing' }, niveis, nivelAtual: 1 },
+      ...tipoDoPedido(cena.pediram),
     },
     titulo: { id: tituloId, versao: 1, criadorId, editoresSensiveisIds: editores },
     decisoes: cena.jaAprovou === true ? [{ nivel: 1, usuarioId: 'ana', decisao: 'aprovar' }] : [],
@@ -49,14 +61,15 @@ function situacaoDe(id: string, cena: CenaDoItem): SituacaoTravada {
 function processoDe(cenas: Readonly<Record<string, CenaDoItem>>, passos: string[]): ProcessoDaDecisao {
   const anotar = async (passo: string): Promise<void> => Promise.resolve(void passos.push(passo));
   const motor = montarMotorDeTeste();
+  const executor = montarExecutorDeTransicao();
   const processo = new ProcessoDaDecisao({
     solicitacoes: new SolicitacoesRepository(),
     decisoes: new DecisoesRepository(),
     titulos: new TituloEmAprovacaoRepository(),
     motor,
-    executor: montarExecutorDeTransicao(),
+    executor,
     mapper: new SolicitacaoDeAprovacaoMapper(motor),
-    agora: () => AGORA,
+    efeitos: { titulo: new MoverOTitulo(executor, () => ABERTA_EM), excesso: new SoASolicitacao() },
   });
   processo.travar = async (_tx, { ids }) => anotar(`trava ${ids.join(' ')}`);
   processo.ler = async () => {
@@ -115,7 +128,7 @@ function montar(cenas: Readonly<Record<string, CenaDoItem>>, ativo = true): Mont
 
 describe('DecisoesEmLoteService.aprovar', () => {
   it('trava tudo, avalia tudo, grava na ordem do corpo e confere a coerência uma vez no fim', async () => {
-    const { aprovar, passos, contextos } = montar({ a: {}, b: {}, c: {} });
+    const { aprovar, passos, contextos } = montar({ a: {}, b: { pediram: ['bia'] }, c: {} });
     await aprovar('c', 'a', 'b');
     expect(passos).toEqual([
       'trava c a b',
@@ -139,10 +152,12 @@ describe('DecisoesEmLoteService.aprovar', () => {
       encerrada: { status: 'substituida' },
       criadora: { criadorId: 'ana' },
       editora: { editores: ['ana', 'bia'] },
+      solicitante: { pediram: ['ana', 'bia'] },
       fora: { aprovador: 'bia' },
       decidiu: { jaAprovou: true },
     });
-    const pedido = aprovar('fora', 'boa', 'velha', 'sumida', 'encerrada', 'criadora', 'editora', 'decidiu');
+    const recusaveis = ['velha', 'sumida', 'encerrada', 'criadora', 'editora', 'solicitante', 'decidiu'];
+    const pedido = aprovar('fora', 'boa', ...recusaveis);
     await expect(pedido).rejects.toMatchObject({
       status: 422,
       codigo: 'lote_recusado',
@@ -154,6 +169,7 @@ describe('DecisoesEmLoteService.aprovar', () => {
           { id: 'encerrada', codigo: 'transicao_invalida' },
           { id: 'criadora', codigo: 'aprovador_e_criador' },
           { id: 'editora', codigo: 'aprovador_e_editor' },
+          { id: 'solicitante', codigo: 'aprovador_e_solicitante' },
           { id: 'decidiu', codigo: 'aprovador_ja_decidiu' },
         ],
       },

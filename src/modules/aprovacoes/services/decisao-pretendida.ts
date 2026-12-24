@@ -12,7 +12,7 @@ export interface PassoDaDecisao {
   readonly nivelDecidido: number;
   /** Só ao avançar; `null` = o nível atual fica. */
   readonly proximoNivel: number | null;
-  /** Encerra a solicitação: o título acompanha, com a ação de `decisao`. */
+  /** Encerra a solicitação; o que muda fora dela é do `EfeitoDaDecisao`. */
   readonly encerra: boolean;
   readonly justificativa: string | null;
 }

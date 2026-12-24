@@ -19,6 +19,8 @@ export interface SolicitacaoEmDecisao {
   readonly criadorId: string;
   /** Todos os que fizeram edição sensível desde a última aprovação ou, sem nenhuma, desde a criação (D64 n). */
   readonly editoresSensiveisIds: readonly string[];
+  /** Quem pediu o excesso desde a última decisão da parcela (D74 d); vazia na solicitação do título. */
+  readonly solicitantesIds: readonly string[];
 }
 
 /** O que os guards de quem decide recebem. */

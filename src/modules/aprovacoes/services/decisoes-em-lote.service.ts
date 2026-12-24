@@ -8,13 +8,9 @@ import type {
 } from '../../equipe/services/vinculos-da-empresa.service.js';
 import type { SolicitacaoDeAprovacaoDto } from '../mappers/solicitacao-de-aprovacao.mapper.js';
 import type { EntradaAprovarEmLote, ItemDoLote } from '../validators/aprovar-em-lote.validator.js';
+import type { DecisaoAceita, SituacaoTravada } from './decisao-aceita.js';
 import { aprovacaoPretendida } from './decisao-pretendida.js';
-import {
-  exigirQuePossa,
-  type DecisaoAceita,
-  type ProcessoDaDecisao,
-  type SituacaoTravada,
-} from './processo-da-decisao.js';
+import { exigirQuePossa, type ProcessoDaDecisao } from './processo-da-decisao.js';
 import { PERMISSAO_DE_APROVAR } from './situacao-da-solicitacao.js';
 
 export interface DependenciasDoLote {

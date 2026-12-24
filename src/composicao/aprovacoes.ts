@@ -39,10 +39,12 @@ import {
 } from '../modules/aprovacoes/services/central-de-aprovacoes.service.js';
 import { DecisoesEmLoteService } from '../modules/aprovacoes/services/decisoes-em-lote.service.js';
 import { DecisoesService } from '../modules/aprovacoes/services/decisoes.service.js';
+import { MoverOTitulo } from '../modules/aprovacoes/services/mover-o-titulo.js';
 import { ProcessoDaDecisao } from '../modules/aprovacoes/services/processo-da-decisao.js';
 import { ReferenciasDasRegrasService } from '../modules/aprovacoes/services/referencias-das-regras.service.js';
 import { RegrasDeAprovacaoService } from '../modules/aprovacoes/services/regras-de-aprovacao.service.js';
 import { RetiradaDoModuloService } from '../modules/aprovacoes/services/retirada-do-modulo.service.js';
+import { SoASolicitacao } from '../modules/aprovacoes/services/so-a-solicitacao.js';
 import { SolicitacoesService } from '../modules/aprovacoes/services/solicitacoes.service.js';
 import { IdDaRegraDeAprovacaoValidator } from '../modules/aprovacoes/validators/id-da-regra-de-aprovacao.validator.js';
 import { IdDaSolicitacaoValidator } from '../modules/aprovacoes/validators/id-da-solicitacao.validator.js';
@@ -130,14 +132,15 @@ function montarDecisoes(
   { banco, titulos, vinculos, mapper }: PecasDaCentral,
   motor: MotorDeAprovacao,
 ): Pick<ServicosDaCentral, 'decisoes' | 'lote'> {
+  const executor = montarExecutorDeTransicao();
   const processo = new ProcessoDaDecisao({
     solicitacoes: new SolicitacoesRepository(),
     decisoes: new DecisoesRepository(),
     titulos,
     motor,
-    executor: montarExecutorDeTransicao(),
+    executor,
     mapper,
-    agora: () => new Date(),
+    efeitos: { titulo: new MoverOTitulo(executor, () => new Date()), excesso: new SoASolicitacao() },
   });
   const pecas = { banco, processo, vinculos };
   return { decisoes: new DecisoesService(pecas), lote: new DecisoesEmLoteService(pecas) };
