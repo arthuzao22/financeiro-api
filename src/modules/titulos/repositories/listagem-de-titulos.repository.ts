@@ -10,6 +10,7 @@ import { DataDeNegocio } from '../../../domain/valores/data-de-negocio.js';
 import { Dinheiro } from '../../../domain/valores/dinheiro.js';
 import type { Tx } from '../../../infra/db/banco.js';
 import { Prisma } from '../../../infra/db/generated/client.js';
+import { DADOS_DE_PAGAMENTO_MUDARAM } from './cadastro-alterado.sql.js';
 import { filtrosDosTitulos, type ConsultaFiltrada } from './filtros-dos-titulos.sql.js';
 
 /** Um título na lista, com os números das parcelas já somados no banco. */
@@ -28,6 +29,8 @@ export interface DadosDoResumo {
   readonly parcelasLiquidadas: number;
   readonly proximoVencimento: DataDeNegocio | null;
   readonly vencido: boolean;
+  /** Desde a primeira aprovação (D79), em qualquer tipo e status: o aviso é `cadastroAlterado`. */
+  readonly dadosDePagamentoMudaram: boolean;
   readonly criadoEm: Date;
   readonly versao: number;
 }
@@ -62,6 +65,7 @@ const LinhaDoResumo = z.object({
   valor_total: z.string(),
   criado_em: z.date(),
   versao: z.number().int(),
+  dados_de_pagamento_mudaram: z.boolean(),
   quantidade_de_parcelas: z.number().int(),
   parcelas_liquidadas: z.number().int(),
   valor_baixado: z.string(),
@@ -102,6 +106,7 @@ function resumoDe(linha: z.infer<typeof LinhaDoResumo>): DadosDoResumo {
     proximoVencimento:
       linha.proximo_vencimento === null ? null : DataDeNegocio.deTexto(linha.proximo_vencimento),
     vencido: linha.vencido,
+    dadosDePagamentoMudaram: linha.dados_de_pagamento_mudaram,
     criadoEm: linha.criado_em,
     versao: linha.versao,
   };
@@ -173,14 +178,15 @@ export class ListagemDeTitulosRepository {
       WITH pagina AS (
         SELECT t.id, t.organizacao_id, t.tipo, t.status, t.pessoa_id, p.nome AS pessoa_nome, t.descricao,
                t.documento_numero, to_char(t.competencia, 'YYYY-MM') AS competencia,
-               t.valor_total::text AS valor_total, t.created_at AS criado_em, t.versao
+               t.valor_total::text AS valor_total, t.created_at AS criado_em, t.versao,
+               ${DADOS_DE_PAGAMENTO_MUDARAM} AS dados_de_pagamento_mudaram
           FROM titulos t
           JOIN pessoas p ON p.organizacao_id = t.organizacao_id AND p.id = t.pessoa_id
          WHERE ${filtrosDosTitulos(consulta)} ${aposO(consulta.aposId)}
          ORDER BY t.id DESC
          LIMIT ${consulta.quantos})
       SELECT pg.id, pg.tipo, pg.status, pg.pessoa_id, pg.pessoa_nome, pg.descricao, pg.documento_numero,
-             pg.competencia, pg.valor_total, pg.criado_em, pg.versao, a.*
+             pg.competencia, pg.valor_total, pg.criado_em, pg.versao, pg.dados_de_pagamento_mudaram, a.*
         FROM pagina pg
        CROSS JOIN LATERAL (${numerosDoResumo(hoje)}) a
        ORDER BY pg.id DESC`;

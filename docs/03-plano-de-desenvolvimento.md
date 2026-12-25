@@ -678,7 +678,7 @@ Se falhar, nada muda no banco. Marque a migration que falhou e rode de novo: `np
     - Testes: `src/modules/baixas/__tests__/baixas-no-titulo.int.test.ts`; `src/domain/titulos/__tests__/acoes-da-baixa.test.ts`; `src/domain/baixas/__tests__/baixa.test.ts`; `src/modules/titulos/__tests__/titulo.mapper.test.ts` (`bancada-da-edicao.ts` e `retrato-da-edicao.test.ts`, mesma pasta, só ganharam `baixas: []`).
     - Verificação: 4.468 unidade, 4.935 integração (205 arquivos).
     - Revisões: código aprovou, com as contas refeitas à mão. 6 de 6 quebras de propósito pegas
-- [ ] **S6.4g Aviso de cadastro alterado.** Migration 08f. Avisa quem vai pagar; não bloqueia, e o título segue aprovado (D60 g, D74 j).
+- [x] **S6.4g Aviso de cadastro alterado.** Migration 08f. Avisa quem vai pagar; não bloqueia, e o título segue aprovado (D60 g, D74 j).
   - Pronto quando: trocar dados bancários, Pix, nome ou documento avisa; trocar telefone não; a troca simultânea à aprovação avisa.
   - Da D60 (g): avisar quando os dados bancários ou o Pix da pessoa mudaram depois da aprovação do título.
   - Da segurança da S5.4b: (b) incluir no aviso a troca de **nome ou documento** da pessoa, que hoje não reabre nem avisa; (c) quem paga usa a `linhaDigitavel` do título, não o PDF anexado; (d) ~~no banco, recusar a troca de `pessoa_id` e `linha_digitavel` em título `liquidado`, com baixa ou no `UPDATE` que o cancela~~ (resolvida na S6.2b).
@@ -696,7 +696,11 @@ Se falhar, nada muda no banco. Marque a migration que falhou e rode de novo: `np
     - Testes: `src/domain/titulos/__tests__/aviso-de-cadastro.test.ts`; `src/modules/baixas/__tests__/baixas-cadastro-alterado.int.test.ts`; `baixas.int.test.ts`, `registro-de-baixa.test.ts` e `baixa.mapper.test.ts` (mesma pasta); `src/modules/titulos/__tests__/titulo.mapper.test.ts` (`bancada-da-edicao.ts` e `retrato-da-edicao.test.ts`, mesma pasta, só ganharam o campo novo). QA: `titulos-cadastro-alterado.int.test.ts` (títulos), `baixas-cadastro-alterado-casos.int.test.ts` e o apoio `apoio-do-cadastro-alterado.ts` (baixas); 31 testes novos e todas as quebras de propósito pegas.
     - Verificação: 4.473 unidade, 5.003 integração (209 arquivos).
     - Revisões: segurança e código aprovaram. Acertos: descrições do contrato (avise se um dos dois campos for `true`; a repetição devolve a resposta guardada), guia do painel (ler o título antes de pagar) e a regra da baixa só em título aberto ou liquidado.
-  - [ ] **S6.4g3 Lista de títulos e agenda.** O mesmo booleano do detalhe na lista de títulos e na agenda de parcelas, sem consulta a mais por linha (D79 d).
+  - [x] **S6.4g3 Lista de títulos e agenda.** O mesmo booleano do detalhe na lista de títulos e na agenda de parcelas, sem consulta a mais por linha (D79 d).
+    - Como ficou: sem rota, migration, permissão, erro nem variável nova. `cadastroAlterado` em `GET /titulos` e no `titulo` de `GET /parcelas` e de `PATCH /parcelas/:id/agendamento`; contrato regenerado. Mesmo valor do detalhe, pelo tipo e status do título: a parcela já liquidada de um título ainda aberto sai `true`. Sem consulta a mais, filtro nem ordenação; plano conferido com 20 mil títulos, igual. Campos: `docs/02` §17; peças: `docs/04` P13.
+    - Testes (`src/modules/titulos/__tests__/`): `consultas.mapper.test.ts` (tipo e status, na lista e na agenda) e `titulos-cadastro-alterado-listas.int.test.ts` (lista, agenda e detalhe iguais, paginação, mesmos totais, agendamento, isolamento entre empresas e número de consultas). O `forcar` saiu de `titulos-cadastro-alterado.int.test.ts` para o apoio `src/modules/baixas/__tests__/apoio-do-cadastro-alterado.ts`.
+    - Verificação: 4.487 unidade, 5.007 integração (210 arquivos).
+    - Revisões: código aprovou, sem achado importante.
 - [ ] **S6.5 Receber.** Mesma rota (tipo receber) com encargos sugeridos pela regra do título (P-05) e ajuste auditado.
   - Prévia de encargos sugeridos e do limite, para pagar e receber: o painel não calcula e, sem ela, quem paga só descobre o limite pelo 422.
   - Antes de começar, perguntar a P-05: encargo só sugerido, e se há limite para o desconto ao receber.

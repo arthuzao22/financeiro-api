@@ -147,6 +147,14 @@ const AprovacaoDoTituloSchema = z.object({
   abertaEm: z.iso.datetime(),
 }) satisfies z.ZodType<AprovacaoDoTituloDto>;
 
+/** O aviso da D60 (g), o mesmo no título, na lista e na agenda. */
+const CadastroAlteradoSchema = z
+  .boolean()
+  .describe(
+    'true = nome, documento ou dados bancários da pessoa mudaram depois da primeira aprovação: confira ' +
+      'antes de pagar. Só avisa, não bloqueia. Sempre false fora do título a pagar, aberto e aprovado',
+  );
+
 export const TituloSchema = z.object({
   id: z.uuid(),
   tipo: z.enum(TIPOS_DO_TITULO),
@@ -178,12 +186,7 @@ export const TituloSchema = z.object({
       'foi cancelado ou se uma alteração posterior desfez a aprovação',
   ),
   aprovadoEm: z.iso.datetime().nullable(),
-  cadastroAlterado: z
-    .boolean()
-    .describe(
-      'true = nome, documento ou dados bancários da pessoa mudaram depois da primeira aprovação: confira antes ' +
-        'de pagar. Só avisa, não bloqueia. Sempre false fora do título a pagar, aberto e aprovado',
-    ),
+  cadastroAlterado: CadastroAlteradoSchema,
   canceladoMotivo: z.string().nullable(),
   criadoPor: z.uuid(),
   criadoEm: z.iso.datetime(),
@@ -251,6 +254,7 @@ export const ResumoDoTituloSchema = z.object({
     .nullable()
     .describe('Menor vencimento entre as parcelas aberta e parcial (pode ser passado); null sem elas'),
   vencido: z.boolean().describe('Alguma parcela aberta ou parcial venceu antes de hoje (fuso da empresa)'),
+  cadastroAlterado: CadastroAlteradoSchema,
   criadoEm: z.iso.datetime(),
   versao: z.number().int(),
   acoesPermitidas: AcoesDoTituloSchema,
@@ -303,6 +307,7 @@ export const ParcelaDaAgendaSchema = z.object({
       .number()
       .int()
       .describe('Parcelas não canceladas do título; no título cancelado, todas as dele'),
+    cadastroAlterado: CadastroAlteradoSchema,
   }),
   acoesPermitidas: z
     .array(z.enum(ACOES_DA_PARCELA_NO_PAINEL))

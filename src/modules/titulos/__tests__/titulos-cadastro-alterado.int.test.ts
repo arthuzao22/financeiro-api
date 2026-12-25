@@ -3,11 +3,7 @@
 import type { Response } from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { marcaDo } from '../../../infra/db/__tests__/cena-de-dados-de-pagamento.js';
-import {
-  comoDonoEmTransacao,
-  dono,
-  encerrarPools,
-} from '../../../infra/db/__tests__/cenario-de-cadastros.js';
+import { dono, encerrarPools } from '../../../infra/db/__tests__/cenario-de-cadastros.js';
 import { encerrarTudo, erroDe, novaApp } from '../../auth/__tests__/cenario-de-auth.js';
 import { obter } from '../../pessoas/__tests__/cenario-de-pessoas.js';
 import {
@@ -15,6 +11,7 @@ import {
   aprovado,
   aprovarNivel,
   comFornecedor,
+  forcar,
   lancar,
   type Mesa,
   mudarPessoa,
@@ -138,15 +135,6 @@ describe('D79 b, e, f: em que título', () => {
     await aprovarNivel(mesa, aguardando.id);
     expect(await situacao(mesa, aguardando.id)).toEqual(['aberto', false]);
   });
-
-  /** Grava um estado que os gatilhos não deixam nascer; eles voltam antes do COMMIT. */
-  async function forcar(id: string, mudanca: string, gatilhos: readonly string[]): Promise<void> {
-    await comoDonoEmTransacao(async (x) => {
-      for (const gatilho of gatilhos) await x.query(`alter table titulos disable trigger ${gatilho}`);
-      await x.query(`update titulos set ${mudanca} where id = $1`, [id]);
-      for (const gatilho of gatilhos) await x.query(`alter table titulos enable trigger ${gatilho}`);
-    });
-  }
 
   it('a receber e liquidado, mesmo aprovados e com o cadastro mudado → não avisam', async () => {
     const aReceber = await novoTitulo(mesa, { tipo: 'receber', aprovado: false });

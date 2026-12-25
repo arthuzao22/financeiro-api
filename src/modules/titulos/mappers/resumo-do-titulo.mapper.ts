@@ -1,5 +1,6 @@
 import type { Ator } from '../../../domain/permissoes/ator.js';
 import { acoesDoTitulo, type AcaoDoTituloNoPainel } from '../../../domain/titulos/acoes-do-titulo.js';
+import { cadastroAlterado } from '../../../domain/titulos/aviso-de-cadastro.js';
 import type { StatusDoTitulo, TipoDoTitulo } from '../../../domain/titulos/titulo.maquina.js';
 import { Dinheiro } from '../../../domain/valores/dinheiro.js';
 import type {
@@ -24,6 +25,7 @@ export interface ResumoDoTituloDto {
   readonly parcelasLiquidadas: number;
   readonly proximoVencimento: string | null;
   readonly vencido: boolean;
+  readonly cadastroAlterado: boolean;
   readonly criadoEm: string;
   readonly versao: number;
   readonly acoesPermitidas: readonly AcaoDoTituloNoPainel[];
@@ -80,6 +82,7 @@ export class ResumoDoTituloMapper {
       parcelasLiquidadas: dados.parcelasLiquidadas,
       proximoVencimento: dados.proximoVencimento?.paraTexto() ?? null,
       vencido: dados.vencido,
+      cadastroAlterado: cadastroAlterado({ ...dados, dadosMudaram: dados.dadosDePagamentoMudaram }),
       criadoEm: dados.criadoEm.toISOString(),
       versao: dados.versao,
       acoesPermitidas: acoesDoTitulo({ status: dados.status, temBaixas: !dados.valorBaixado.ehZero() }, ator),

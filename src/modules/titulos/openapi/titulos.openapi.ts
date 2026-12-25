@@ -132,7 +132,7 @@ const LISTAR: RotaDocumentada = {
     'Títulos a pagar e a receber da empresa ativa, do mais novo ao mais antigo (pelo id), por cursor.',
     FILTROS,
     'Cada título traz valor, baixado, saldo, parcelas (não canceladas) e liquidadas, próximo vencimento',
-    '(o menor entre as abertas e parciais, pode ser passado), vencido e acoesPermitidas.',
+    '(o menor entre as abertas e parciais, pode ser passado), vencido, cadastroAlterado e acoesPermitidas.',
   ].join(' '),
   acesso: 'sessao',
   modulo: 'contas_a_pagar',

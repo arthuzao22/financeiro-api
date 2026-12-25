@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Ator } from '../../../domain/permissoes/ator.js';
 import type { Papel } from '../../../domain/permissoes/catalogo.js';
 import { ModulosAtivos } from '../../../domain/permissoes/modulos-ativos.js';
+import type { StatusDoTitulo, TipoDoTitulo } from '../../../domain/titulos/titulo.maquina.js';
 import { Competencia } from '../../../domain/valores/competencia.js';
 import { DataDeNegocio } from '../../../domain/valores/data-de-negocio.js';
 import { Dinheiro } from '../../../domain/valores/dinheiro.js';
@@ -17,6 +18,8 @@ import type { DadosDoResumo } from '../repositories/listagem-de-titulos.reposito
 
 const ORG = '019b0000-0000-7000-8000-0000000000aa';
 const HOJE = DataDeNegocio.deTexto('2027-03-10');
+/** O `strict` de fora não alcança o objeto de dentro: sem isto, um campo cru do banco passaria. */
+const TituloEstrito = ParcelaDaAgendaSchema.shape.titulo.strict();
 const centavos = (valor: bigint): Dinheiro => Dinheiro.deCentavos(valor);
 
 function atorCom(papel: Papel): Ator {
@@ -42,10 +45,28 @@ function resumo(valorBaixado: bigint): DadosDoResumo {
     parcelasLiquidadas: 0,
     proximoVencimento: DataDeNegocio.deTexto('2027-03-09'),
     vencido: true,
+    dadosDePagamentoMudaram: false,
     criadoEm: new Date('2027-03-01T12:00:00.000Z'),
     versao: 1,
   };
 }
+
+/** `mudaram` é o que o banco diz; os casos são os mesmos na lista e na agenda. */
+interface CasoDoAviso {
+  readonly tipo: TipoDoTitulo;
+  readonly status: StatusDoTitulo;
+  readonly mudaram: boolean;
+  readonly avisa: boolean;
+}
+const CASOS_DO_AVISO: CasoDoAviso[] = [
+  { tipo: 'pagar', status: 'aberto', mudaram: true, avisa: true },
+  { tipo: 'pagar', status: 'aberto', mudaram: false, avisa: false },
+  { tipo: 'receber', status: 'aberto', mudaram: true, avisa: false },
+  { tipo: 'pagar', status: 'liquidado', mudaram: true, avisa: false },
+  { tipo: 'pagar', status: 'cancelado', mudaram: true, avisa: false },
+  { tipo: 'pagar', status: 'rejeitado', mudaram: true, avisa: false },
+  { tipo: 'pagar', status: 'aguardando_aprovacao', mudaram: true, avisa: false },
+];
 
 describe('ResumoDoTituloMapper', () => {
   const mapper = new ResumoDoTituloMapper();
@@ -67,6 +88,14 @@ describe('ResumoDoTituloMapper', () => {
     const daLeitura = mapper.paraDto(resumo(0n), atorCom('leitura'));
     expect({ ...daLeitura, acoesPermitidas: [] }).toEqual({ ...doAdmin, acoesPermitidas: [] });
     expect(daLeitura.acoesPermitidas).toEqual([]);
+  });
+
+  it.each(CASOS_DO_AVISO)('D79: $tipo $status, mudaram $mudaram → $avisa', (caso) => {
+    const { tipo, status, mudaram, avisa } = caso;
+    const dados = { ...resumo(0n), tipo, status, dadosDePagamentoMudaram: mudaram };
+    const dto = mapper.paraDto(dados, atorCom('leitura'));
+    expect(dto.cadastroAlterado).toBe(avisa);
+    expect(() => ResumoDoTituloSchema.strict().parse(dto)).not.toThrow();
   });
 
   it('totais: tipo ausente sai zerado; somas acima de 13 dígitos sem perder centavo', () => {
@@ -117,6 +146,7 @@ function parcela(status: DadosDaParcelaNaAgenda['status'], vencimento: string): 
       documentoNumero: 'NF 1',
       pessoa: { id: '019b0000-0000-7000-8000-000000000002', nome: 'Cliente Y' },
       quantidadeDeParcelas: 3,
+      dadosDePagamentoMudaram: false,
     },
   };
 }
@@ -161,6 +191,18 @@ describe('ParcelaMapper', () => {
       [],
     );
     expect(mapper.paraDto(parcela('liquidada', '2027-03-20'), HOJE, OPERADOR).acoesPermitidas).toEqual([]);
+  });
+
+  it.each(CASOS_DO_AVISO)('D79: $tipo $status, mudaram $mudaram → $avisa', (caso) => {
+    const { tipo, status, mudaram, avisa } = caso;
+    // O status da parcela não conta: a liquidada de um título aberto avisa como o detalhe dele.
+    for (const daParcela of ['aberta', 'parcial', 'liquidada', 'cancelada'] as const) {
+      const dados = parcela(daParcela, '2027-03-20');
+      const titulo = { ...dados.titulo, tipo, status, dadosDePagamentoMudaram: mudaram };
+      const dto = mapper.paraDto({ ...dados, titulo }, HOJE, OPERADOR);
+      expect(dto.titulo.cadastroAlterado).toBe(avisa);
+      expect(() => ParcelaDaAgendaSchema.extend({ titulo: TituloEstrito }).strict().parse(dto)).not.toThrow();
+    }
   });
 
   it.each<[Papel, string[]]>([

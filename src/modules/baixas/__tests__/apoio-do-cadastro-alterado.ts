@@ -3,7 +3,11 @@ import type { Express } from 'express';
 import { expect } from 'vitest';
 import { z } from 'zod';
 import { ultimaSolicitacao } from '../../../infra/db/__tests__/cenario-de-aprovacoes.js';
-import { dono, inserirPessoa } from '../../../infra/db/__tests__/cenario-de-cadastros.js';
+import {
+  comoDonoEmTransacao,
+  dono,
+  inserirPessoa,
+} from '../../../infra/db/__tests__/cenario-de-cadastros.js';
 import { entrar, type SessaoWeb } from '../../auth/__tests__/cenario-de-auth.js';
 import { agir, alterar, DetalhadaResposta, obter } from '../../pessoas/__tests__/cenario-de-pessoas.js';
 import { statusDe } from '../../titulos/__tests__/apoio-de-corridas.js';
@@ -93,6 +97,15 @@ export async function tituloAgora({ app, sessao, ...mesa }: Mesa, tituloId: stri
 export async function situacao(mesa: Mesa, tituloId: string): Promise<readonly [string, boolean]> {
   const { status, cadastroAlterado } = await tituloAgora(mesa, tituloId);
   return [status, cadastroAlterado];
+}
+
+/** Grava um estado que os gatilhos não deixam nascer; eles voltam antes do COMMIT. */
+export async function forcar(id: string, mudanca: string, gatilhos: readonly string[]): Promise<void> {
+  await comoDonoEmTransacao(async (x) => {
+    for (const gatilho of gatilhos) await x.query(`alter table titulos disable trigger ${gatilho}`);
+    await x.query(`update titulos set ${mudanca} where id = $1`, [id]);
+    for (const gatilho of gatilhos) await x.query(`alter table titulos enable trigger ${gatilho}`);
+  });
 }
 
 const Texto = z.string();

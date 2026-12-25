@@ -15176,7 +15176,7 @@
         "tags": [
           "Títulos"
         ],
-        "summary": "Títulos a pagar e a receber da empresa ativa, do mais novo ao mais antigo (pelo id), por cursor. Filtros combinados com E: tipo; situacao (padrão nao_cancelados; um status ou todos); vencidos (true: alguma parcela aberta ou parcial vencida antes de hoje no fuso da empresa; false: nenhuma, inclui liquidados); vencimentoDe/vencimentoAte (alguma parcela não cancelada vence no intervalo, inclusivo; no título cancelado, qualquer parcela); competenciaDe/competenciaAte (\"AAAA-MM\", inclusivos); pessoaId; categoriaId e centroDeCustoId (alguma linha do rateio, id exato, sem as filhas); busca (literal, sem curingas, na descrição, no número do documento e no nome ou nome fantasia da pessoa). Os valores são sempre do título inteiro: o período escolhe títulos, não recorta valores (para \"quanto vence em X\", use GET /parcelas). valorBaixado é o principal baixado, não o valor pago; são obrigações, não caixa (RN-01, RN-03). Títulos aguardando aprovação e rejeitados entram (ainda são obrigação). Cada título traz valor, baixado, saldo, parcelas (não canceladas) e liquidadas, próximo vencimento (o menor entre as abertas e parciais, pode ser passado), vencido e acoesPermitidas.",
+        "summary": "Títulos a pagar e a receber da empresa ativa, do mais novo ao mais antigo (pelo id), por cursor. Filtros combinados com E: tipo; situacao (padrão nao_cancelados; um status ou todos); vencidos (true: alguma parcela aberta ou parcial vencida antes de hoje no fuso da empresa; false: nenhuma, inclui liquidados); vencimentoDe/vencimentoAte (alguma parcela não cancelada vence no intervalo, inclusivo; no título cancelado, qualquer parcela); competenciaDe/competenciaAte (\"AAAA-MM\", inclusivos); pessoaId; categoriaId e centroDeCustoId (alguma linha do rateio, id exato, sem as filhas); busca (literal, sem curingas, na descrição, no número do documento e no nome ou nome fantasia da pessoa). Os valores são sempre do título inteiro: o período escolhe títulos, não recorta valores (para \"quanto vence em X\", use GET /parcelas). valorBaixado é o principal baixado, não o valor pago; são obrigações, não caixa (RN-01, RN-03). Títulos aguardando aprovação e rejeitados entram (ainda são obrigação). Cada título traz valor, baixado, saldo, parcelas (não canceladas) e liquidadas, próximo vencimento (o menor entre as abertas e parciais, pode ser passado), vencido, cadastroAlterado e acoesPermitidas.",
         "security": [
           {
             "cookieSessao": []
@@ -15455,6 +15455,10 @@
                             "type": "boolean",
                             "description": "Alguma parcela aberta ou parcial venceu antes de hoje (fuso da empresa)"
                           },
+                          "cadastroAlterado": {
+                            "type": "boolean",
+                            "description": "true = nome, documento ou dados bancários da pessoa mudaram depois da primeira aprovação: confira antes de pagar. Só avisa, não bloqueia. Sempre false fora do título a pagar, aberto e aprovado"
+                          },
                           "criadoEm": {
                             "type": "string",
                             "format": "date-time",
@@ -15496,6 +15500,7 @@
                           "parcelasLiquidadas",
                           "proximoVencimento",
                           "vencido",
+                          "cadastroAlterado",
                           "criadoEm",
                           "versao",
                           "acoesPermitidas"
@@ -25991,6 +25996,10 @@
                                 "minimum": -9007199254740991,
                                 "maximum": 9007199254740991,
                                 "description": "Parcelas não canceladas do título; no título cancelado, todas as dele"
+                              },
+                              "cadastroAlterado": {
+                                "type": "boolean",
+                                "description": "true = nome, documento ou dados bancários da pessoa mudaram depois da primeira aprovação: confira antes de pagar. Só avisa, não bloqueia. Sempre false fora do título a pagar, aberto e aprovado"
                               }
                             },
                             "required": [
@@ -26000,7 +26009,8 @@
                               "descricao",
                               "documentoNumero",
                               "pessoa",
-                              "quantidadeDeParcelas"
+                              "quantidadeDeParcelas",
+                              "cadastroAlterado"
                             ],
                             "additionalProperties": false
                           },
@@ -26364,6 +26374,10 @@
                               "minimum": -9007199254740991,
                               "maximum": 9007199254740991,
                               "description": "Parcelas não canceladas do título; no título cancelado, todas as dele"
+                            },
+                            "cadastroAlterado": {
+                              "type": "boolean",
+                              "description": "true = nome, documento ou dados bancários da pessoa mudaram depois da primeira aprovação: confira antes de pagar. Só avisa, não bloqueia. Sempre false fora do título a pagar, aberto e aprovado"
                             }
                           },
                           "required": [
@@ -26373,7 +26387,8 @@
                             "descricao",
                             "documentoNumero",
                             "pessoa",
-                            "quantidadeDeParcelas"
+                            "quantidadeDeParcelas",
+                            "cadastroAlterado"
                           ],
                           "additionalProperties": false
                         },
