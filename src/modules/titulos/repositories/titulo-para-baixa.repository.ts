@@ -12,6 +12,7 @@ import { DataDeNegocio } from '../../../domain/valores/data-de-negocio.js';
 import { Dinheiro } from '../../../domain/valores/dinheiro.js';
 import { Percentual } from '../../../domain/valores/percentual.js';
 import type { Tx } from '../../../infra/db/banco.js';
+import { Prisma } from '../../../infra/db/generated/client.js';
 import { DADOS_DE_PAGAMENTO_MUDARAM } from './cadastro-alterado.sql.js';
 import type { ChaveDoTitulo } from './titulos.repository.js';
 
@@ -82,25 +83,28 @@ function parcelaDe(linha: z.infer<typeof LinhaDaParcela>): ParcelaParaBaixa {
   };
 }
 
+const SEM_TRAVA = Prisma.empty;
+const TRAVA_DO_TITULO = Prisma.sql`FOR NO KEY UPDATE`;
+const TRAVA_DAS_PARCELAS = Prisma.sql`FOR UPDATE`;
+
 /**
- * O título e as parcelas como a baixa precisa, travados na ordem global (título → parcelas → contas). Trave o
- * título antes de ler as parcelas: `valor_baixado` lido sem a trava pode ser de antes de outra baixa.
+ * O título e as parcelas como a baixa precisa. `travar*`, para baixar, na ordem global (título → parcelas →
+ * contas): `valor_baixado` lido sem a trava pode ser de antes de outra baixa. `ler*`, para a prévia, é a
+ * mesma consulta sem a trava. Nos dois, o título antes das parcelas.
  */
 export class TituloParaBaixaRepository {
   /** `FOR NO KEY UPDATE`, a fila de edições, agendamentos e baixas; `null` se não é desta empresa. */
   async travarTitulo(tx: Tx, chave: ChaveDoTitulo): Promise<TituloParaBaixa | null> {
-    const linhas = await tx.$queryRaw<unknown[]>`
-      SELECT id, tipo, status, descricao, aprovado_em, versao FROM titulos
-       WHERE organizacao_id = ${chave.organizacaoId}::uuid AND id = ${chave.id}::uuid
-         FOR NO KEY UPDATE`;
-    const [linha] = LinhasDoTitulo.parse(linhas);
-    if (linha === undefined) return null;
-    const { aprovado_em: aprovadoEm, ...titulo } = linha;
-    return { ...titulo, aprovadoEm };
+    return this.buscarTitulo(tx, chave, TRAVA_DO_TITULO);
+  }
+
+  /** Sem esperar quem o travou; `null` se não é desta empresa. */
+  async lerTitulo(tx: Tx, chave: ChaveDoTitulo): Promise<TituloParaBaixa | null> {
+    return this.buscarTitulo(tx, chave, SEM_TRAVA);
   }
 
   /**
-   * D79. Comando separado, depois de travar o título: um JOIN na trava devolveria a pessoa de antes da
+   * D79. Comando separado, depois de travar ou ler o título: um JOIN na trava devolveria a pessoa de antes da
    * espera. A pessoa não é travada (inverteria a ordem global): a troca confirmada depois desta
    * leitura não aparece.
    */
@@ -111,22 +115,18 @@ export class TituloParaBaixaRepository {
         JOIN pessoas p ON p.organizacao_id = t.organizacao_id AND p.id = t.pessoa_id
        WHERE t.organizacao_id = ${chave.organizacaoId}::uuid AND t.id = ${chave.id}::uuid`;
     const [linha] = LinhasDoCadastro.parse(linhas);
-    if (linha === undefined) throw new Error('Título travado não encontrado na mesma transação.');
+    if (linha === undefined) throw new Error('Título já lido não encontrado na mesma transação.');
     return linha.mudaram;
   }
 
   /** As não canceladas, `FOR UPDATE` por id, inclusive as já liquidadas. */
   async travarParcelas(tx: Tx, titulo: ChaveDoTitulo): Promise<ParcelaParaBaixa[]> {
-    const linhas = await tx.$queryRaw<unknown[]>`
-      SELECT id, status, valor::text AS valor, valor_baixado::text AS valor_baixado,
-             vencimento::text AS vencimento, multa_pct::text AS multa_pct, juros_mes_pct::text AS juros_mes_pct,
-             desconto_valor::text AS desconto_valor, desconto_ate::text AS desconto_ate, versao
-        FROM parcelas
-       WHERE organizacao_id = ${titulo.organizacaoId}::uuid AND titulo_id = ${titulo.id}::uuid
-         AND status <> 'cancelada'
-       ORDER BY id
-         FOR UPDATE`;
-    return z.array(LinhaDaParcela).parse(linhas).map(parcelaDe);
+    return this.buscarParcelas(tx, titulo, TRAVA_DAS_PARCELAS);
+  }
+
+  /** As mesmas, sem esperar quem as travou. Leia o título antes. */
+  async lerParcelas(tx: Tx, titulo: ChaveDoTitulo): Promise<ParcelaParaBaixa[]> {
+    return this.buscarParcelas(tx, titulo, SEM_TRAVA);
   }
 
   /** Categoria e centro de cada linha do rateio. Só muda com o título travado. */
@@ -139,5 +139,37 @@ export class TituloParaBaixaRepository {
       categoriaId: linha.categoria_id,
       centroDeCustoId: linha.centro_custo_id,
     }));
+  }
+
+  private async buscarTitulo(
+    tx: Tx,
+    chave: ChaveDoTitulo,
+    trava: Prisma.Sql,
+  ): Promise<TituloParaBaixa | null> {
+    const linhas = await tx.$queryRaw<unknown[]>`
+      SELECT id, tipo, status, descricao, aprovado_em, versao FROM titulos
+       WHERE organizacao_id = ${chave.organizacaoId}::uuid AND id = ${chave.id}::uuid
+         ${trava}`;
+    const [linha] = LinhasDoTitulo.parse(linhas);
+    if (linha === undefined) return null;
+    const { aprovado_em: aprovadoEm, ...titulo } = linha;
+    return { ...titulo, aprovadoEm };
+  }
+
+  private async buscarParcelas(
+    tx: Tx,
+    titulo: ChaveDoTitulo,
+    trava: Prisma.Sql,
+  ): Promise<ParcelaParaBaixa[]> {
+    const linhas = await tx.$queryRaw<unknown[]>`
+      SELECT id, status, valor::text AS valor, valor_baixado::text AS valor_baixado,
+             vencimento::text AS vencimento, multa_pct::text AS multa_pct, juros_mes_pct::text AS juros_mes_pct,
+             desconto_valor::text AS desconto_valor, desconto_ate::text AS desconto_ate, versao
+        FROM parcelas
+       WHERE organizacao_id = ${titulo.organizacaoId}::uuid AND titulo_id = ${titulo.id}::uuid
+         AND status <> 'cancelada'
+       ORDER BY id
+         ${trava}`;
+    return z.array(LinhaDaParcela).parse(linhas).map(parcelaDe);
   }
 }

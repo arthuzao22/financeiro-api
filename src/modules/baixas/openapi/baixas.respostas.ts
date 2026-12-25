@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { TituloSchema } from '../../titulos/openapi/titulos.respostas.js';
 import type { BaixaDto, BaixaRegistradaDto } from '../mappers/baixa.mapper.js';
 
-const DinheiroRespostaSchema = z
+export const DinheiroRespostaSchema = z
   .string()
   .meta({ pattern: '^(0|[1-9]\\d{0,12})\\.\\d{2}$' })
   .describe('String decimal sem sinal com 2 casas (ex.: "1500.00")');

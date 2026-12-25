@@ -8,6 +8,7 @@ import {
 import type { DataDeNegocio } from '../valores/data-de-negocio.js';
 import type { Dinheiro } from '../valores/dinheiro.js';
 import { exigirDataEfetiva } from './data-efetiva.js';
+import { exigirDentroDoSaldo } from './saldo-da-parcela.js';
 
 /** O que o usuário informa: quanto andou na conta e quanto disso é encargo ou foi abatido. */
 export interface PagamentoInformado {
@@ -72,10 +73,7 @@ export class Baixa {
   private static conferir(principal: Dinheiro, desconto: Dinheiro, parcela: PrincipalDaParcela): void {
     if (principal.ehZero() || principal.ehNegativo()) throw new ErroRegra('baixa_sem_principal');
     if (desconto.maiorOuIgual(principal)) throw new ErroRegra('desconto_acima_do_principal');
-    const saldo = parcela.valor.subtrair(parcela.valorBaixado);
-    if (principal.maiorQue(saldo)) {
-      throw new ErroRegra('baixa_acima_do_saldo', { saldo: saldo.paraDecimal() });
-    }
+    exigirDentroDoSaldo(principal, parcela);
   }
 
   /** O validator já recusou o sinal: aqui é erro de programação (500). */

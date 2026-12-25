@@ -42,15 +42,23 @@ function quitaOTitulo({ parcelas, parcela, baixa }: BaixaNoTitulo): boolean {
   return baixa.situacao === 'liquidada' && outras.every(({ status }) => status === 'liquidada');
 }
 
+function exigirTitulo(titulo: TituloParaBaixa | null): TituloParaBaixa {
+  if (titulo === null) throw new ErroNaoEncontrado('Título');
+  return titulo;
+}
+
 /** O título e as parcelas como o módulo `baixas` os usa, sempre na transação de quem chama. */
 export class TituloSobBaixaService {
   constructor(private readonly deps: DependenciasDoTituloSobBaixa) {}
 
   /** `FOR NO KEY UPDATE`; inexistente ou de outra empresa → 404. */
   async travar(tx: Tx, chave: ChaveDoTitulo): Promise<TituloParaBaixa> {
-    const titulo = await this.deps.paraBaixa.travarTitulo(tx, chave);
-    if (titulo === null) throw new ErroNaoEncontrado('Título');
-    return titulo;
+    return exigirTitulo(await this.deps.paraBaixa.travarTitulo(tx, chave));
+  }
+
+  /** Só leitura, para a prévia (S6.5b); inexistente ou de outra empresa → 404. */
+  async ler(tx: Tx, chave: ChaveDoTitulo): Promise<TituloParaBaixa> {
+    return exigirTitulo(await this.deps.paraBaixa.lerTitulo(tx, chave));
   }
 
   /** As não canceladas, `FOR UPDATE` por id. Trave o título antes. */
@@ -58,8 +66,13 @@ export class TituloSobBaixaService {
     return this.deps.paraBaixa.travarParcelas(tx, chave);
   }
 
+  /** As não canceladas, só leitura. Leia o título antes: a `versao` dele denuncia a baixa no meio. */
+  async lerParcelas(tx: Tx, chave: ChaveDoTitulo): Promise<ParcelaParaBaixa[]> {
+    return this.deps.paraBaixa.lerParcelas(tx, chave);
+  }
+
   /**
-   * O aviso da baixa (D79), com o título como foi travado e a pessoa de agora. Trave o título antes. O título a
+   * O aviso da baixa e da prévia (D79), com o título já travado ou lido e a pessoa de agora. O título a
    * receber nunca avisa, então nem lê a pessoa.
    */
   async cadastroAlterado(tx: Tx, organizacaoId: string, titulo: TituloParaBaixa): Promise<boolean> {

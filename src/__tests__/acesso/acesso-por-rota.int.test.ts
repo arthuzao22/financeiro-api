@@ -180,15 +180,20 @@ describe('S1.9 · 404 entre empresas em toda rota com id de recurso', () => {
       const recurso = await fornecedor.criar(await criarEmpresa({ nome: 'Empresa B' }));
       const antes = await recurso.retrato();
       const credenciais = credenciaisDe(sessao);
-      const corpo = fornecedor.corpo ?? {};
+      const { corpo = {}, consulta = {} } = fornecedor;
 
-      const resposta = await chamar(app, rota, { credenciais, parametros: recurso.parametros, corpo });
+      const resposta = await chamar(app, rota, {
+        credenciais,
+        parametros: recurso.parametros,
+        corpo,
+        consulta,
+      });
 
       expect(resposta.status).toBe(404);
       expect(erroDe(resposta).codigo).toBe('nao_encontrado');
       expect(chavesDoCorpo(resposta)).toEqual(['erro']);
       expect(await recurso.retrato()).toEqual(antes);
-      const inexistente = await chamar(app, rota, { credenciais, corpo });
+      const inexistente = await chamar(app, rota, { credenciais, corpo, consulta });
       expect(erroSemRequestId(resposta), 'igual a um id que não existe').toEqual(
         erroSemRequestId(inexistente),
       );

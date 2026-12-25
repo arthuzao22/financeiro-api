@@ -804,7 +804,19 @@ Regras de uso: `docs/02` §7 e §17.
 | `src/modules/titulos/services/titulo-sob-baixa.service.ts` | `cadastroAlterado` devolve `false` a receber, sem ler a pessoa |
 | `src/domain/titulos/acoes-da-parcela.ts` | `parcelaAceitaBaixa` sem o tipo do título (saiu `SituacaoComTipo`) |
 
-A prévia da baixa (S6.5b1 e S6.5b2, `docs/03`) ainda não existe.
+**Como ficou (S6.5b1).** Prévia da baixa com os encargos sugeridos, só leitura; sem migration, permissão nem erro novo.
+
+| Onde | Peça |
+| --- | --- |
+| `src/domain/baixas/baixa-sugerida.ts` | `encargosSugeridos` (usada também por `retratoDaBaixa`) e `baixaSugerida`: data → saldo → encargos → `Baixa.registrar` |
+| `src/domain/baixas/saldo-da-parcela.ts` | `saldoDaParcela` e `exigirDentroDoSaldo`, tirada de `Baixa.conferir` |
+| `src/modules/titulos/` | `TituloParaBaixaRepository.lerTitulo` e `lerParcelas` (as consultas de `travar*`, sem a trava); `TituloSobBaixaService.ler` e `lerParcelas` |
+| `src/modules/baixas/services/` | `PreviaDaBaixaService`; `titulo-que-aceita-baixa.ts` (`exigirTituloQueAceitaBaixa` e `parcelaDevida`, tiradas de `conferencia-da-baixa.ts`, onde fica `exigirVersaoLida`) |
+| `src/modules/baixas/` | `PreviaDaBaixaValidator`, `PreviaDaBaixaMapper`, `openapi/previa-da-baixa.openapi.ts` e `previa-da-baixa.respostas.ts` (operação `baixas.previa`), rota em `baixas.routes.ts` |
+| `src/modules/baixas/controllers/baixas.controller.ts` | `previa`; o construtor recebe `{ servicos, validadores }` |
+| `src/composicao/baixas.ts` | `montarPrevia` |
+
+A prévia do limite ao pagar (S6.5b2, `docs/03`) ainda não existe.
 
 ### P14 — Extratos e conciliação
 

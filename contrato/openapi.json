@@ -26559,7 +26559,7 @@
         "tags": [
           "Baixas"
         ],
-        "summary": "Exige baixas.registrar e também titulos.ver (devolve o título): sem uma delas, 403 sem_permissao. Paga ou recebe uma parcela, inteira ou em parte: lança a saída (título a pagar) ou a entrada (a receber) na conta, abate a parcela e, na última, liquida o título. principal = valorPago − multa − juros + desconto; só ele abate a parcela. multa, juros e desconto ausentes valem 0.00; diferentes dos calculados pela regra da parcela são aceitos e ficam na auditoria. A conta pode ficar negativa. Ao receber, multa e juros não têm limite nem pedido de excesso; encargo omitido vale 0.00 (o calculado não é aplicado sozinho) e o que passa do saldo da parcela é recusado (baixa_acima_do_saldo). dataEfetiva pode ser anterior à aprovação do título. Recusas, nesta ordem: título inexistente → 404; Idempotency-Key já usada numa baixa com outros dados → 409 idempotencia_conflito (com os mesmos, 201 com a baixa já gravada e o título de agora); versao do título diferente → 409 estado_alterado (detalhes.versao); aguardando aprovação ou rejeitado → 422 aprovacao_pendente (detalhes.status); liquidado ou cancelado → 409 transicao_invalida (detalhes.de); parcela de outro título ou cancelada → 404; 422 parcela_liquidada; 422 data_efetiva_futura (detalhes.hoje, no fuso da empresa); 422 baixa_sem_principal; 422 desconto_acima_do_principal; 422 baixa_acima_do_saldo (detalhes.saldo); 422 conta_inexistente ou conta_inativa (detalhes.contaId); 422 movimentacao_antes_do_corte (detalhes.dataSaldoInicial); com comprovanteArquivoId, 422 arquivo_inexistente ou arquivo_nao_confirmado (detalhes.arquivoId), 422 arquivo_de_outra_categoria (detalhes.arquivoId e esperada) e 409 anexo_ja_vinculado (detalhes.anexoId) se o arquivo já é anexo ativo deste título; 403 sem_permissao se a permissão, o vínculo ou a empresa caiu no meio do pedido; 422 baixa_acima_do_aprovado (detalhes.limite, informado e excesso: multa e juros somados nas baixas da parcela), só no título que passou por aprovação: passam o previsto na regra da parcela mais 2% do principal pago ou R$ 50,00, o que for menor; 422 encargos_exigem_aprovacao (detalhes.limite, informado e excesso: multa e juros somados nas baixas da parcela; totalComEncargos: o valor do título mais multa e juros de todas as parcelas), só no título que não passou por aprovação, com o módulo de aprovações contratado e multa ou juros nesta baixa: o total não pode alcançar o valor mínimo da próxima regra de aprovação e, se uma regra já vale para o valor do título, multa e juros seguem o mesmo limite do título aprovado; nos dois limites de multa e juros vale o teto aprovado da parcela (titulo.parcelas[].excesso.tetoAprovado), se for maior: limite é o maior dos dois, nunca a soma, e as outras parcelas que estão dentro do teto delas não ocupam a faixa de aprovação, mas entram em totalComEncargos; nas duas recusas, POST /titulos/{id}/baixas/excesso pede a aprovação; 422 saldo_fora_do_limite. Liquidar a parcela cancela o pedido de excesso pendente dela, sem aviso; a baixa parcial o mantém. Recusa não grava nada. 409 baixa_ja_registrada: outra requisição com a mesma chave gravou no meio desta. Auditoria baixa.pagar ou baixa.receber. Nome, documento ou dados bancários da pessoa alterados depois da aprovação não recusam a baixa: voltam em cadastroAlterado e ficam na auditoria. Para avisar antes de pagar, leia cadastroAlterado em GET /titulos/{id}. Ao receber é sempre false. comprovanteArquivoId é opcional e entra na mesma transação, como anexo comprovante ligado à baixa (titulo.anexos[].movimentacaoId; auditoria titulo.anexar): arquivo inválido recusa a baixa inteira. Só pede as permissões desta rota, e o pedido de excesso não o recebe. Depois da baixa, use POST /titulos/{id}/anexos com movimentacaoId. Na chave já usada, um comprovante que nunca foi ligado à baixa → 409 idempotencia_conflito; pedido sem ele não é comparado, e a repetição nunca anexa. A resposta fica guardada com a Idempotency-Key: refazer depois de uma recusa exige chave nova. Repetir a mesma chave é só para quem não recebeu a resposta; com requisicao_em_andamento persistente, releia o título antes de usar outra chave, porque a baixa pode já ter sido gravada. Na repetição, versao não é comparada. Limite de escritas de títulos compartilhado (30 por minuto).",
+        "summary": "Exige baixas.registrar e também titulos.ver (devolve o título): sem uma delas, 403 sem_permissao. Paga ou recebe uma parcela, inteira ou em parte: lança a saída (título a pagar) ou a entrada (a receber) na conta, abate a parcela e, na última, liquida o título. principal = valorPago − multa − juros + desconto; só ele abate a parcela. multa, juros e desconto ausentes valem 0.00; diferentes dos calculados pela regra da parcela são aceitos e ficam na auditoria. A conta pode ficar negativa. Ao receber, multa e juros não têm limite nem pedido de excesso; encargo omitido vale 0.00 (o calculado não é aplicado sozinho) e o que passa do saldo da parcela é recusado (baixa_acima_do_saldo). dataEfetiva pode ser anterior à aprovação do título. Recusas, nesta ordem: título inexistente → 404; Idempotency-Key já usada numa baixa com outros dados → 409 idempotencia_conflito (com os mesmos, 201 com a baixa já gravada e o título de agora); versao do título diferente → 409 estado_alterado (detalhes.versao); aguardando aprovação ou rejeitado → 422 aprovacao_pendente (detalhes.status); liquidado ou cancelado → 409 transicao_invalida (detalhes.de); parcela de outro título ou cancelada → 404; 422 parcela_liquidada; 422 data_efetiva_futura (detalhes.hoje, no fuso da empresa); 422 baixa_sem_principal; 422 desconto_acima_do_principal; 422 baixa_acima_do_saldo (detalhes.saldo); 422 conta_inexistente ou conta_inativa (detalhes.contaId); 422 movimentacao_antes_do_corte (detalhes.dataSaldoInicial); com comprovanteArquivoId, 422 arquivo_inexistente ou arquivo_nao_confirmado (detalhes.arquivoId), 422 arquivo_de_outra_categoria (detalhes.arquivoId e esperada) e 409 anexo_ja_vinculado (detalhes.anexoId) se o arquivo já é anexo ativo deste título; 403 sem_permissao se a permissão, o vínculo ou a empresa caiu no meio do pedido; 422 baixa_acima_do_aprovado (detalhes.limite, informado e excesso: multa e juros somados nas baixas da parcela), só no título que passou por aprovação: passam o previsto na regra da parcela mais 2% do principal pago ou R$ 50,00, o que for menor; 422 encargos_exigem_aprovacao (detalhes.limite, informado e excesso: multa e juros somados nas baixas da parcela; totalComEncargos: o valor do título mais multa e juros de todas as parcelas), só no título que não passou por aprovação, com o módulo de aprovações contratado e multa ou juros nesta baixa: o total não pode alcançar o valor mínimo da próxima regra de aprovação e, se uma regra já vale para o valor do título, multa e juros seguem o mesmo limite do título aprovado; nos dois limites de multa e juros vale o teto aprovado da parcela (titulo.parcelas[].excesso.tetoAprovado), se for maior: limite é o maior dos dois, nunca a soma, e as outras parcelas que estão dentro do teto delas não ocupam a faixa de aprovação, mas entram em totalComEncargos; nas duas recusas, POST /titulos/{id}/baixas/excesso pede a aprovação; 422 saldo_fora_do_limite. Liquidar a parcela cancela o pedido de excesso pendente dela, sem aviso; a baixa parcial o mantém. Recusa não grava nada. 409 baixa_ja_registrada: outra requisição com a mesma chave gravou no meio desta. Auditoria baixa.pagar ou baixa.receber. Nome, documento ou dados bancários da pessoa alterados depois da aprovação não recusam a baixa: voltam em cadastroAlterado e ficam na auditoria. Antes de baixar, GET /titulos/{id}/baixas/previa traz a multa, os juros e o desconto sugeridos e também cadastroAlterado. Ao receber é sempre false. comprovanteArquivoId é opcional e entra na mesma transação, como anexo comprovante ligado à baixa (titulo.anexos[].movimentacaoId; auditoria titulo.anexar): arquivo inválido recusa a baixa inteira. Só pede as permissões desta rota, e o pedido de excesso não o recebe. Depois da baixa, use POST /titulos/{id}/anexos com movimentacaoId. Na chave já usada, um comprovante que nunca foi ligado à baixa → 409 idempotencia_conflito; pedido sem ele não é comparado, e a repetição nunca anexa. A resposta fica guardada com a Idempotency-Key: refazer depois de uma recusa exige chave nova. Repetir a mesma chave é só para quem não recebeu a resposta; com requisicao_em_andamento persistente, releia o título antes de usar outra chave, porque a baixa pode já ter sido gravada. Na repetição, versao não é comparada. Limite de escritas de títulos compartilhado (30 por minuto).",
         "security": [
           {
             "cookieSessao": [],
@@ -27688,6 +27688,264 @@
             "x-codigos": [
               "limite_indisponivel"
             ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/titulos/{id}/baixas/previa": {
+      "get": {
+        "operationId": "baixas.previa",
+        "tags": [
+          "Baixas"
+        ],
+        "summary": "Exige baixas.registrar e também titulos.ver: sem uma delas, 403 sem_permissao. Calcula a multa, os juros e o desconto de uma baixa, a pagar ou a receber, sem gravar nem reservar nada. Para baixar, reenvie em POST /titulos/{id}/baixas os campos versao, parcelaId, dataEfetiva, valorPago, multa, juros e desconto como vieram: encargo omitido lá vale 0.00. Se o título mudou depois da prévia, a baixa responde 409 estado_alterado: peça outra. Recusas, nesta ordem: título inexistente → 404; aguardando aprovação ou rejeitado → 422 aprovacao_pendente (detalhes.status); liquidado ou cancelado → 409 transicao_invalida (detalhes.de); parcela de outro título ou cancelada → 404; 422 parcela_liquidada; 422 data_efetiva_futura (detalhes.hoje); 422 baixa_acima_do_saldo (detalhes.saldo). Não confere a conta, a data de corte nem o saldo dela depois da baixa, o comprovante nem, ao pagar, o limite de multa e juros, que ainda não aparece aqui: a baixa pode ser recusada por eles.",
+        "security": [
+          {
+            "cookieSessao": []
+          }
+        ],
+        "x-permissao": "baixas.registrar",
+        "x-modulo": "contas_a_pagar",
+        "x-regras": [
+          "RN-01",
+          "RN-03",
+          "RN-06",
+          "RN-09",
+          "RN-13"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "parcelaId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "description": "Parcela do título, aberta ou parcial"
+            }
+          },
+          {
+            "name": "dataEfetiva",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "Quando o dinheiro sai ou entra, \"AAAA-MM-DD\": hoje (padrão) ou passado no fuso da empresa",
+              "type": "string",
+              "format": "date",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+            }
+          },
+          {
+            "name": "principal",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "Quanto abater da parcela, sem encargos. Maior que zero; padrão: o saldo",
+              "type": "string",
+              "pattern": "^(0|[1-9]\\d{0,12})(\\.\\d{1,2})?$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "object",
+                      "properties": {
+                        "versao": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "A do título nesta leitura; reenvie na baixa"
+                        },
+                        "parcelaId": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "dataEfetiva": {
+                          "type": "string",
+                          "format": "date",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                          "description": "A pedida ou, sem ela, hoje no fuso da empresa"
+                        },
+                        "saldo": {
+                          "type": "string",
+                          "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                          "description": "O que falta da parcela, antes desta baixa"
+                        },
+                        "principal": {
+                          "type": "string",
+                          "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                          "description": "O que esta baixa abate da parcela"
+                        },
+                        "multa": {
+                          "type": "string",
+                          "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                          "description": "Calculada pela regra da parcela"
+                        },
+                        "juros": {
+                          "type": "string",
+                          "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                          "description": "Calculados pela regra da parcela"
+                        },
+                        "desconto": {
+                          "type": "string",
+                          "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                          "description": "Só para quem quita a parcela inteira de uma vez, no prazo"
+                        },
+                        "valorPago": {
+                          "type": "string",
+                          "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                          "description": "principal + multa + juros − desconto"
+                        },
+                        "cadastroAlterado": {
+                          "type": "boolean",
+                          "description": "true = nome, documento ou dados bancários da pessoa mudaram depois da primeira aprovação do título: avise antes de pagar. Não impede a baixa. Sempre false ao receber"
+                        }
+                      },
+                      "required": [
+                        "versao",
+                        "parcelaId",
+                        "dataEfetiva",
+                        "saldo",
+                        "principal",
+                        "multa",
+                        "juros",
+                        "desconto",
+                        "valorPago",
+                        "cadastroAlterado"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos (validacao, json_invalido). Códigos desta rota: validacao",
+            "x-codigos": [
+              "validacao"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou sessão expirada (nao_autenticado). Códigos desta rota: nao_autenticado, sessao_invalida",
+            "x-codigos": [
+              "nao_autenticado",
+              "sessao_invalida"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão (sem_permissao, csrf_invalido, sem_organizacao_ativa, modulo_inativo e códigos específicos). Códigos desta rota: sem_organizacao_ativa, sem_permissao",
+            "x-codigos": [
+              "sem_organizacao_ativa",
+              "sem_permissao"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado, ou de outra empresa (nao_encontrado). Códigos desta rota: nao_encontrado",
+            "x-codigos": [
+              "nao_encontrado"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Estado alterado por outra requisição ou chave de idempotência reutilizada. Códigos desta rota: transicao_invalida",
+            "x-codigos": [
+              "transicao_invalida"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra de negócio recusou (regra_violada e códigos específicos). Códigos desta rota: aprovacao_pendente, parcela_liquidada, data_efetiva_futura, baixa_acima_do_saldo",
+            "x-codigos": [
+              "aprovacao_pendente",
+              "parcela_liquidada",
+              "data_efetiva_futura",
+              "baixa_acima_do_saldo"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas (limite_excedido). Códigos desta rota: limite_excedido",
+            "x-codigos": [
+              "limite_excedido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro interno (erro_interno); o detalhe fica no log com o requestId",
             "content": {
               "application/json": {
                 "schema": {

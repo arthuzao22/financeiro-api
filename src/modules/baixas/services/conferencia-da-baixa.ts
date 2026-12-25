@@ -1,10 +1,8 @@
 import { Baixa } from '../../../domain/baixas/baixa.js';
 import { encargosAClassificar } from '../../../domain/baixas/funcoes-dos-encargos.js';
-import { exigirLiberadoParaBaixa } from '../../../domain/titulos/liberado-para-baixa.js';
-import { maquinaDoTitulo } from '../../../domain/titulos/titulo.maquina.js';
 import type { DataDeNegocio } from '../../../domain/valores/data-de-negocio.js';
 import type { Tx } from '../../../infra/db/banco.js';
-import { ErroConflito, ErroNaoEncontrado, ErroRegra } from '../../../shared/errors/index.js';
+import { ErroConflito } from '../../../shared/errors/index.js';
 import type { ContasParaLancamentoService } from '../../contas-financeiras/services/contas-para-lancamento.service.js';
 import type { ClassificacaoDoEncargo } from '../../movimentacoes/services/livro-da-baixa.service.js';
 import type { CategoriasPorFuncaoService } from '../../plano-de-contas/services/categorias-por-funcao.service.js';
@@ -14,6 +12,7 @@ import type {
   TituloSobBaixaService,
 } from '../../titulos/services/titulo-sob-baixa.service.js';
 import type { PagamentoPretendido, PedidoDeBaixa } from './pedido-de-baixa.js';
+import { exigirTituloQueAceitaBaixa, parcelaDevida } from './titulo-que-aceita-baixa.js';
 
 export interface DependenciasDaConferencia {
   readonly titulos: Pick<TituloSobBaixaService, 'travarParcelas'>;
@@ -42,28 +41,6 @@ export function exigirVersaoLida({ pedido, titulo }: BaixaAConferir<PagamentoPre
   if (versao !== pedido.entrada.versao) throw new ErroConflito('estado_alterado', { versao });
 }
 
-function exigirTituloQueAceitaBaixa({
-  pedido,
-  titulo: { status },
-}: BaixaAConferir<PagamentoPretendido>): void {
-  exigirLiberadoParaBaixa(status);
-  // Liquidado ou cancelado → 409 `transicao_invalida`, pela própria máquina.
-  maquinaDoTitulo.destino({
-    acao: 'liquidar',
-    estado: status,
-    contexto: { temBaixas: true },
-    ator: pedido.ator,
-    origem: 'sistema',
-  });
-}
-
-function parcelaDevida(parcelas: readonly ParcelaParaBaixa[], id: string): ParcelaParaBaixa {
-  const parcela = parcelas.find((outra) => outra.id === id);
-  if (parcela === undefined) throw new ErroNaoEncontrado('Parcela');
-  if (parcela.status === 'liquidada') throw new ErroRegra('parcela_liquidada');
-  return parcela;
-}
-
 /**
  * As conferências da baixa que não dependem do limite aprovado (S6.4b), as mesmas para baixar e para pedir o
  * excesso (S6.4e3). O limite fica com quem chama: vem depois das recusas da conta, para ninguém pedir aprovação
@@ -81,8 +58,8 @@ export class ConferenciaDaBaixa {
     aConferir: BaixaAConferir<P>,
   ): Promise<BaixaConferida<P>> {
     exigirVersaoLida(aConferir);
-    exigirTituloQueAceitaBaixa(aConferir);
     const { pedido, titulo, hoje } = aConferir;
+    exigirTituloQueAceitaBaixa(titulo, pedido.ator);
     const { parcelaId, contaId, dataEfetiva: data, valorPago, multa, juros, desconto } = pedido.entrada;
     const { organizacaoId } = pedido.ator;
     const parcelas = await this.deps.titulos.travarParcelas(tx, { organizacaoId, id: titulo.id });

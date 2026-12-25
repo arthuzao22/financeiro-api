@@ -1,6 +1,11 @@
 // S6.4a · o título e as parcelas travados para a baixa: dados, isolamento e ordem das travas.
 import { afterAll, describe, expect, it } from 'vitest';
-import { dono, encerrarPools, esperarQuemEspera } from '../../../infra/db/__tests__/cenario-de-cadastros.js';
+import {
+  comoDonoEmTransacao,
+  dono,
+  encerrarPools,
+  esperarQuemEspera,
+} from '../../../infra/db/__tests__/cenario-de-cadastros.js';
 import {
   baixarParcela,
   completoDa,
@@ -36,6 +41,17 @@ async function travar(
   return banco.comTenant(ator, async (tx) => {
     const titulo = await repositorio.travarTitulo(tx, { organizacaoId, id });
     return { titulo, parcelas: await repositorio.travarParcelas(tx, { organizacaoId, id }) };
+  });
+}
+
+async function ler(
+  ator: EmpresaDeTitulos,
+  id: string,
+  organizacaoId = ator.organizacaoId,
+): Promise<Travados> {
+  return banco.comTenant(ator, async (tx) => {
+    const titulo = await repositorio.lerTitulo(tx, { organizacaoId, id });
+    return { titulo, parcelas: await repositorio.lerParcelas(tx, { organizacaoId, id }) };
   });
 }
 
@@ -96,6 +112,28 @@ describe('TituloParaBaixaRepository', () => {
     const { id } = await completoDa(outra);
     expect(await travar(minha, id)).toEqual({ titulo: null, parcelas: [] });
     expect(await travar(minha, id, outra.organizacaoId)).toEqual({ titulo: null, parcelas: [] });
+  });
+
+  it('sem a trava, lê o mesmo, não espera quem travou e não segura ninguém', async () => {
+    const empresa = await criarEmpresaDeTitulos();
+    const { id } = await quatro(empresa);
+    const travados = await travar(empresa, id);
+    await comoDonoEmTransacao(async (conexao) => {
+      await conexao.query('select 1 from titulos where id = $1 for update', [id]);
+      await conexao.query('select 1 from parcelas where titulo_id = $1 for update', [id]);
+      expect(await ler(empresa, id)).toEqual(travados);
+    });
+    const chave = { organizacaoId: empresa.organizacaoId, id };
+    await banco.comTenant(empresa, async (tx) => {
+      await repositorio.lerTitulo(tx, chave);
+      await repositorio.lerParcelas(tx, chave);
+      await dono.query('select 1 from titulos where id = $1 for update nowait', [id]);
+      await dono.query('select 1 from parcelas where titulo_id = $1 for update nowait', [id]);
+    });
+    expect(await ler(await criarEmpresaDeTitulos(), id, empresa.organizacaoId)).toEqual({
+      titulo: null,
+      parcelas: [],
+    });
   });
 
   it('trava o título antes das parcelas, e estas por id', async () => {

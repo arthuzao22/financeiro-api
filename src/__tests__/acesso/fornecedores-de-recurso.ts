@@ -30,6 +30,8 @@ export interface FornecedorDeRecurso {
   readonly padrao: RegExp;
   /** Corpo válido da escrita (a ação daria certo se o recurso fosse da empresa do ator). */
   readonly corpo?: object;
+  /** Consulta válida da leitura que exige uma. */
+  readonly consulta?: object;
   criar(organizacaoId: string): Promise<RecursoDeOutraEmpresa>;
 }
 
@@ -416,6 +418,11 @@ export const FORNECEDORES: readonly FornecedorDeRecurso[] = [
   {
     padrao: /^PUT \/titulos\/\{id\}\/nota-fiscal$/,
     corpo: { numero: '123', emitidaEm: '2026-01-05' },
+    criar: tituloDaEmpresa,
+  },
+  {
+    padrao: /^GET \/titulos\/\{id\}\/baixas\/previa$/,
+    consulta: { parcelaId: PAGAMENTO.parcelaId },
     criar: tituloDaEmpresa,
   },
   { padrao: /^POST \/titulos\/\{id\}\/baixas$/, corpo: PAGAMENTO, criar: tituloDaEmpresa },

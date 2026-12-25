@@ -164,6 +164,8 @@ export interface Credenciais {
 }
 
 export interface Chamada {
+  /** Parâmetros de consulta de uma leitura. */
+  readonly consulta?: object;
   readonly credenciais?: Credenciais;
   readonly parametros?: Readonly<Record<string, string>>;
   /** Corpo das escritas; padrão `{}` (o mínimo: a validação vem depois do `exigir`). */
@@ -200,7 +202,7 @@ export async function chamar(
     requisicaoDe(app, rota.metodo, caminhoReal(rota, chamada.parametros)),
     chamada.credenciais ?? {},
   );
-  if (!rota.escrita) return base;
+  if (!rota.escrita) return base.query(chamada.consulta ?? {});
   const comChave = rota.idempotente ? base.set('Idempotency-Key', `acesso-${novoUuidV7()}`) : base;
   return comChave.send(chamada.corpo ?? {});
 }

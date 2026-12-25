@@ -3,6 +3,7 @@ import { StatusHttp } from '../../../shared/http/status-http.js';
 import { RegistrarBaixaValidator } from '../validators/registrar-baixa.validator.js';
 import { BaixaRegistradaSchema } from './baixas.respostas.js';
 import { ROTA_PEDIR_EXCESSO } from './pedir-excesso.openapi.js';
+import { ROTA_PREVIA_DA_BAIXA } from './previa-da-baixa.openapi.js';
 
 const {
   REQUISICAO_INVALIDA,
@@ -50,7 +51,8 @@ const RESUMO = [
   'parcial o mantém. Recusa não grava nada. 409 baixa_ja_registrada: outra requisição com a mesma chave',
   'gravou no meio desta. Auditoria baixa.pagar ou baixa.receber. Nome, documento ou dados bancários da',
   'pessoa alterados depois da aprovação não recusam a baixa: voltam em cadastroAlterado e ficam na',
-  'auditoria. Para avisar antes de pagar, leia cadastroAlterado em GET /titulos/{id}. Ao receber é sempre',
+  'auditoria. Antes de baixar, GET /titulos/{id}/baixas/previa traz a multa, os juros e o desconto',
+  'sugeridos e também cadastroAlterado. Ao receber é sempre',
   'false. comprovanteArquivoId é opcional e entra na mesma transação, como anexo comprovante ligado à baixa',
   '(titulo.anexos[].movimentacaoId; auditoria titulo.anexar): arquivo inválido recusa a baixa inteira. Só',
   'pede as permissões desta rota, e o pedido de excesso não o recebe. Depois da baixa, use POST',
@@ -121,5 +123,5 @@ const REGISTRAR: RotaDocumentada = {
   },
 };
 
-/** Baixas de títulos, a pagar (S6.4b) e a receber (S6.5), e o pedido de excesso de multa e juros (S6.4e3). */
-export const ROTAS_BAIXAS: readonly RotaDocumentada[] = [REGISTRAR, ROTA_PEDIR_EXCESSO];
+/** Baixas a pagar (S6.4b) e a receber (S6.5), a prévia (S6.5b) e o pedido de excesso de encargos (S6.4e3). */
+export const ROTAS_BAIXAS: readonly RotaDocumentada[] = [REGISTRAR, ROTA_PREVIA_DA_BAIXA, ROTA_PEDIR_EXCESSO];
