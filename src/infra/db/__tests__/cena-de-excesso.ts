@@ -1,6 +1,7 @@
 // Cena do pedido de excesso de multa e juros (S6.4c2, migrations 08d a 08d-3; D71 a D75): título aberto de
 // R$ 100,00 com uma regra de um nível em que qualquer uma das pessoas decide, inclusive o criador (para
 // provar que a segregação o barra). Cada passo é uma transação de zflow_app, na sessão de quem age.
+import { expect } from 'vitest';
 import {
   type Cena,
   EM_APROVACAO,
@@ -87,6 +88,20 @@ export async function encerrarPor(
   status: 'cancelada' | 'substituida',
 ): Promise<void> {
   await na(c, usuarioId, async (x) => mudarSolicitacao(c.solicitacaoId, `status = '${status}'`, x));
+}
+
+/** Nem aprova nem rejeita o pedido. */
+export async function naoDecide(
+  c: SemPedido,
+  solicitacaoId: string,
+  recusa: { readonly quem: string; readonly por: object },
+): Promise<void> {
+  for (const decisao of ['aprovar', 'rejeitar']) {
+    const decidindo = na(c, recusa.quem, async (x) =>
+      decidir({ ...c, solicitacaoId, usuarioId: recusa.quem, decisao }, x),
+    );
+    await expect(decidindo, decisao).rejects.toMatchObject(recusa.por);
+  }
 }
 
 /** O título passa pela aprovação normal (solicitação 1, pela regra da cena), decidida por Ana. */

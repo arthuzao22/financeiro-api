@@ -939,7 +939,8 @@ model SolicitacaoAprovacao {
   /// Os da hora do pedido; o excesso é teto menos limite.
   limiteEncargos   Decimal?           @map("limite_encargos") @db.Decimal(15, 2)
   previstoEncargos Decimal?           @map("previsto_encargos") @db.Decimal(15, 2)
-  /// Quem pediu desde a última aprovação ou rejeição da parcela; o último é o deste pedido (D74 d).
+  /// Quem pediu desde a última aprovação ou rejeição da parcela, com os herdados das parcelas canceladas do
+  /// título (D76 e); o último é o deste pedido (D74 d).
   solicitantes     String[]           @default([]) @db.Uuid
   /// Uma edição sensível derrubou o teto aprovado. Só os gatilhos gravam.
   tetoDerrubadoEm  DateTime?          @map("teto_derrubado_em") @db.Timestamptz(6)

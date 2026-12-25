@@ -7,6 +7,7 @@ import {
   comTituloAprovado,
   DUAS_DE_50,
   encerrarPor,
+  naoDecide,
   pedir,
   refazer,
   rejeitarPor,
@@ -15,27 +16,13 @@ import {
   semPedido,
   solicitacoesDo,
 } from './cena-de-excesso.js';
-import { decidir, porPessoas, type RegraDoCenario, ultimaSolicitacao } from './cenario-de-aprovacoes.js';
+import { porPessoas, type RegraDoCenario, ultimaSolicitacao } from './cenario-de-aprovacoes.js';
 import { dono, encerrarPools } from './cenario-de-cadastros.js';
 import { baixarParcela, cancelarTitulo, completoDa, levarTituloA } from './cenario-de-titulos.js';
 
 afterAll(async () => {
   await encerrarPools();
 });
-
-/** Nem aprova nem rejeita o pedido. */
-async function naoDecide(
-  c: SemPedido,
-  solicitacaoId: string,
-  recusa: { readonly quem: string; readonly por: object },
-): Promise<void> {
-  for (const decisao of ['aprovar', 'rejeitar']) {
-    const decidindo = na(c, recusa.quem, async (x) =>
-      decidir({ ...c, solicitacaoId, usuarioId: recusa.quem, decisao }, x),
-    );
-    await expect(decidindo, decisao).rejects.toMatchObject(recusa.por);
-  }
-}
 
 describe('D74 d: quem pediu desde a última decisão da parcela não decide', () => {
   it('Ana pede, Bruno refaz, Ana pede de novo → nenhum dos dois decide; Davi decide', async () => {
