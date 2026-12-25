@@ -655,11 +655,15 @@ Se falhar, nada muda no banco. Marque a migration que falhou e rode de novo: `np
   - Conferido (S6.4f1): o gatilho anterior de `titulo_anexos` **não** protegia a coluna nova, porque comparava uma lista fechada de colunas. A 08e recriou `titulo_anexos_proteger()` com `movimentacao_id` na lista.
   - Em três fatias (D78):
   - [x] **S6.4f1 Banco.** Migration 08e `titulos_comprovantes`. Pronto quando o banco recusa movimentação de outro título, de outra empresa e estorno, e a API atual segue igual.
-    - Como ficou: migration `20261225040203_titulos_comprovantes` (tabela acima) e o `schema.prisma`; sem rota, código da API, contrato nem variável nova. A API ainda não usa a coluna. Banco: `docs/02` §4.2 e §5.9; peças: `docs/04` P13.
+    - Como ficou: migration `20261225040203_titulos_comprovantes` (tabela acima) e o `schema.prisma`; sem rota, código da API, contrato nem variável nova. Banco: `docs/02` §4.2 e §5.9; peças: `docs/04` P13.
     - Testes (`src/infra/db/__tests__/`): `titulos-comprovantes.int.test.ts` (a movimentação tem de ter pago o título; só `comprovante` se liga; a ligação não muda; datas do banco), `titulos-anexos.int.test.ts` (o que já valia para anexos e notas) e o apoio comum aos dois, `cenario-de-anexos.ts`.
     - Verificação: 4.449 unidade, 4.892 integração (200 arquivos).
     - Revisões: segurança e código aprovaram, só com achados baixos e testes a mais, já incluídos
-  - [ ] **S6.4f2 Anexar.** Na baixa (`comprovanteArquivoId`) e depois dela (`movimentacaoId` em `POST /titulos/:id/anexos`). Pronto quando o comprovante entra nos dois momentos e nenhuma recusa deixa pagamento sem o comprovante pedido.
+  - [x] **S6.4f2 Anexar.** Na baixa (`comprovanteArquivoId`) e depois dela (`movimentacaoId` em `POST /titulos/:id/anexos`). Pronto quando o comprovante entra nos dois momentos e nenhuma recusa deixa pagamento sem o comprovante pedido.
+    - Como ficou: sem rota, migration nem variável nova. `POST /titulos/:id/baixas` aceita `comprovanteArquivoId` (tudo ou nada); `POST /titulos/:id/anexos` aceita `movimentacaoId`; desvincular comprovante pede também `baixas.registrar`; `Titulo.anexos[].movimentacaoId`; auditoria com `movimentacaoId`; contrato regenerado. Erros novos `baixa_inexistente` e `baixa_com_comprovantes_demais`. Rotas: `docs/02` §17; peças: `docs/04` P13.
+    - Testes: `src/modules/baixas/__tests__/baixas-comprovante{,-ao-pagar,-depois,-corridas}.int.test.ts`, `registro-de-baixa.test.ts` e `baixas-calendario.int.test.ts` (mesma pasta); `src/modules/titulos/__tests__/anexar-arquivo.validator.test.ts` e `titulo.mapper.test.ts`; `src/domain/titulos/__tests__/anexos-do-titulo.test.ts`.
+    - Verificação: 4.457 unidade, 4.926 integração (204 arquivos).
+    - Revisões: segurança e código aprovaram; QA: 11 de 11 quebras de propósito pegas, sem defeito. Aceito (baixo): anexar ou tirar o comprovante depois usa a permissão lida no começo da requisição, como os anexos comuns; é auditado e não move dinheiro
   - [ ] **S6.4f3 Baixas no título.** `baixas[]` em `GET /titulos/:id`. Pronto quando só com o título se acha a baixa, anexa e tira o comprovante.
 - [ ] **S6.4g Aviso de cadastro alterado.** Migration 08f. Avisa quem vai pagar; não bloqueia, e o título segue aprovado (D60 g, D74 j).
   - Pronto quando: trocar dados bancários, Pix, nome ou documento avisa; trocar telefone não; a troca simultânea à aprovação avisa.

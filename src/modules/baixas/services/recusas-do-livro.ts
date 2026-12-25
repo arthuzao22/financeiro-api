@@ -20,9 +20,13 @@ export const CHECAGENS_DO_LIVRO: Traducoes = new Map([
   ],
 ]);
 
-/** A mesma baixa outra vez: não é corrida nem defeito, então não deixa aviso. */
+/**
+ * A mesma baixa outra vez: não é corrida nem defeito, então não deixa aviso. O comprovante repetido o service
+ * já recusa com o título travado; aqui é defesa.
+ */
 export const REPETIDOS_DO_LIVRO: Traducoes = new Map([
   ['movimentacoes_chave_idempotencia_uk', () => new ErroConflito('baixa_ja_registrada')],
+  ['titulo_anexos_ativo_uk', () => new ErroConflito('anexo_ja_vinculado')],
 ]);
 
 export interface GravacaoDaBaixa {

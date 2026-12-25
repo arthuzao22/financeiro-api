@@ -95,6 +95,8 @@ const TRAVA_REGRAS = ['lê rateio', 'trava módulo e regras', LE_BAIXAS, LE_TETO
 const TRAVA_PEDIDO = 'trava pedido de excesso';
 const ENCERRA_PEDIDO = 'encerra pedido de excesso';
 const VINCULO = 'trava vínculo';
+const CONFERE_ARQUIVO = 'confere arquivo';
+const ANEXA = 'anexa';
 const GRAVACAO = ['lança', 'aplica', 'audita', 'relê', 'confere fechamento'];
 
 interface Cena {
@@ -109,6 +111,9 @@ interface Cena {
   /** Há um pedido de excesso pendente na parcela. */
   readonly comPedido?: boolean;
   readonly perdeuPermissao?: boolean;
+  readonly recusaDoArquivo?: string;
+  /** Os arquivos que a baixa gravada já teve como comprovante. */
+  readonly jaLigados?: readonly string[];
   readonly agora?: string;
 }
 
@@ -216,6 +221,25 @@ function excessosDe(cena: Cena, anotar: Anotar): Dependencias['excessos'] {
   };
 }
 
+function comprovantesDe(cena: Cena, anotar: Anotar): Dependencias['comprovantes'] {
+  const chave = { organizacaoId: 'empresa', id: 'titulo' };
+  return {
+    conferir: async (_tx, arquivo) => {
+      expect(arquivo).toEqual({ chave, arquivoId: 'pdf' });
+      await anotar(CONFERE_ARQUIVO);
+      if (cena.recusaDoArquivo !== undefined) throw new ErroRegra(cena.recusaDoArquivo);
+    },
+    gravar: async (_tx, novo) => {
+      expect(novo).toMatchObject({ ator: ATOR, chave, arquivoId: 'pdf', movimentacaoId: 'mov' });
+      await anotar(ANEXA);
+    },
+    jaLigado: async (_tx, { chave: doTitulo, movimentacaoId, arquivoId }) => {
+      expect([doTitulo, movimentacaoId]).toEqual([chave, 'mov']);
+      return Promise.resolve((cena.jaLigados ?? []).includes(arquivoId));
+    },
+  };
+}
+
 function montar(cena: Cena = {}): Montada {
   const passos: string[] = [];
   const lancamentos: LancamentoDaBaixa[] = [];
@@ -237,6 +261,7 @@ function montar(cena: Cena = {}): Montada {
       conferirFechamento: async () => anotar('confere fechamento'),
     },
     conferencia: conferenciaDe(cena, anotar),
+    comprovantes: comprovantesDe(cena, anotar),
     limite: limiteDe(cena, anotar),
     excessos: excessosDe(cena, anotar),
     vinculos: {
@@ -397,6 +422,21 @@ describe('RegistroDeBaixaService (S6.4b)', () => {
     expect(await codigoDe(montar(cena).pagar(comMulta('60.01', '1060.01')))).toBe(codigo);
   });
 
+  it('D78 a: o comprovante é conferido entre a conta e o limite e gravado logo depois do livro', async () => {
+    const { pagar, passos } = montar();
+    await pagar({ comprovanteArquivoId: 'pdf' });
+    const [lanca, ...resto] = GRAVACAO;
+    const antes = [...ATE_A_CONTA, CONFERE_ARQUIVO, LE_BAIXAS, LE_TETOS, TRAVA_PEDIDO, VINCULO];
+    expect(passos).toEqual([...antes, lanca, ANEXA, ...resto]);
+  });
+
+  it('D78 a: arquivo inválido recusa a baixa inteira, antes do limite', async () => {
+    const { pagar, passos } = montar({ recusaDoArquivo: 'arquivo_inexistente' });
+    const acima = { valorPago: reais('1060.00'), multa: reais('60.00'), juros: Dinheiro.zero() };
+    expect(await codigoDe(pagar({ ...acima, comprovanteArquivoId: 'pdf' }))).toBe('arquivo_inexistente');
+    expect(passos).toEqual([...ATE_A_CONTA, CONFERE_ARQUIVO]);
+  });
+
   it('D74 e: liquidar encerra o pedido depois de gravar e antes da conferência do banco', async () => {
     const { pagar, passos } = montar({ comPedido: true });
     await pagar();
@@ -471,6 +511,16 @@ describe('a chave do livro que já pagou', () => {
   it('a descrição igual à do título e a versão nova são o mesmo pedido', async () => {
     const { pagar } = montar({ gravada: GRAVADA });
     expect((await pagar({ descricao: 'Aluguel', versao: 9 })).baixa.id).toBe('mov');
+  });
+
+  it('o comprovante só é o mesmo se já foi ligado à baixa; a repetição nunca anexa', async () => {
+    const comArquivo = { comprovanteArquivoId: 'pdf' };
+    const ligado = montar({ gravada: GRAVADA, jaLigados: ['pdf'] });
+    expect((await ligado.pagar(comArquivo)).baixa.id).toBe('mov');
+    const outro = montar({ gravada: GRAVADA, jaLigados: ['outro'] });
+    expect(await codigoDe(outro.pagar(comArquivo))).toBe('idempotencia_conflito');
+    expect((await outro.pagar()).baixa.id).toBe('mov');
+    expect([...ligado.passos, ...outro.passos]).not.toContain(ANEXA);
   });
 
   it('quem perdeu a permissão não recebe a baixa gravada', async () => {

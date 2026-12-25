@@ -9,6 +9,8 @@ export interface NovoAnexo {
   readonly chave: ChaveDoTitulo;
   readonly arquivoId: string;
   readonly tipo: TipoDeAnexo;
+  /** A baixa que o comprovante prova (D74 i); nulo no anexo comum. */
+  readonly movimentacaoId: string | null;
   readonly vinculadoPor: string;
 }
 
@@ -17,6 +19,17 @@ export interface AnexoAtivo {
   readonly id: string;
   readonly arquivoId: string;
   readonly tipo: TipoDeAnexo;
+  readonly movimentacaoId: string | null;
+}
+
+/** Uma baixa pelo id dela no livro, vista do título. */
+export interface BaixaDoTitulo {
+  readonly chave: ChaveDoTitulo;
+  readonly movimentacaoId: string;
+}
+
+export interface ArquivoDaBaixa extends BaixaDoTitulo {
+  readonly arquivoId: string;
 }
 
 export interface Desvinculo {
@@ -25,9 +38,15 @@ export interface Desvinculo {
   readonly desvinculadoPor: string;
 }
 
-const LinhaDoAnexoAtivo = z.object({ id: z.uuid(), arquivo_id: z.uuid(), tipo: z.enum(TIPOS_DE_ANEXO) });
+const LinhaDoAnexoAtivo = z.object({
+  id: z.uuid(),
+  arquivo_id: z.uuid(),
+  tipo: z.enum(TIPOS_DE_ANEXO),
+  movimentacao_id: z.uuid().nullable(),
+});
 const LinhaDoId = z.object({ id: z.uuid() });
 const LinhaDaContagem = z.object({ total: z.number().int() });
+const LinhaDaResposta = z.object({ sim: z.boolean() });
 
 /**
  * `titulo_anexos` (S4.8, D58 b): sempre com o título já travado pelo service. Nada é apagado (RN-05):
@@ -44,32 +63,68 @@ export class AnexosRepository {
     return z.array(LinhaDoId).parse(linhas)[0]?.id ?? null;
   }
 
-  /** Anexos ativos do título (teto da D58 i). */
+  /** Anexos ativos do título, sem os comprovantes de baixa (teto da D58 i; D78 e). */
   async contarAtivos(tx: Tx, chave: ChaveDoTitulo): Promise<number> {
     const linhas = await tx.$queryRaw<unknown[]>`
       SELECT count(*)::int AS total FROM titulo_anexos
        WHERE organizacao_id = ${chave.organizacaoId}::uuid AND titulo_id = ${chave.id}::uuid
-         AND desvinculado_em IS NULL`;
+         AND movimentacao_id IS NULL AND desvinculado_em IS NULL`;
     return z.array(LinhaDaContagem).parse(linhas)[0]?.total ?? 0;
+  }
+
+  /** Comprovantes ativos da baixa neste título (teto da D78 e). */
+  async contarComprovantes(tx: Tx, { chave, movimentacaoId }: BaixaDoTitulo): Promise<number> {
+    const linhas = await tx.$queryRaw<unknown[]>`
+      SELECT count(*)::int AS total FROM titulo_anexos
+       WHERE organizacao_id = ${chave.organizacaoId}::uuid AND titulo_id = ${chave.id}::uuid
+         AND movimentacao_id = ${movimentacaoId}::uuid AND desvinculado_em IS NULL`;
+    return z.array(LinhaDaContagem).parse(linhas)[0]?.total ?? 0;
+  }
+
+  /**
+   * A movimentação pagou uma parcela deste título: o mesmo critério do gatilho `titulo_anexos_movimentacao`.
+   * Parcela cancelada conta e baixa estornada também; estorno e transferência não têm alocação.
+   */
+  async pagouOTitulo(tx: Tx, { chave, movimentacaoId }: BaixaDoTitulo): Promise<boolean> {
+    const linhas = await tx.$queryRaw<unknown[]>`
+      SELECT EXISTS (
+        SELECT 1 FROM movimentacao_alocacoes a
+          JOIN parcelas p ON p.organizacao_id = a.organizacao_id AND p.id = a.parcela_id
+         WHERE a.organizacao_id = ${chave.organizacaoId}::uuid
+           AND a.movimentacao_id = ${movimentacaoId}::uuid AND p.titulo_id = ${chave.id}::uuid) AS sim`;
+    return z.array(LinhaDaResposta).parse(linhas)[0]?.sim ?? false;
+  }
+
+  /** O arquivo já foi ligado à baixa, mesmo que desvinculado depois. */
+  async jaLigado(tx: Tx, { chave, movimentacaoId, arquivoId }: ArquivoDaBaixa): Promise<boolean> {
+    const linhas = await tx.$queryRaw<unknown[]>`
+      SELECT EXISTS (
+        SELECT 1 FROM titulo_anexos
+         WHERE organizacao_id = ${chave.organizacaoId}::uuid AND titulo_id = ${chave.id}::uuid
+           AND movimentacao_id = ${movimentacaoId}::uuid AND arquivo_id = ${arquivoId}::uuid) AS sim`;
+    return z.array(LinhaDaResposta).parse(linhas)[0]?.sim ?? false;
   }
 
   async inserir(tx: Tx, novo: NovoAnexo): Promise<void> {
     const { chave } = novo;
     await tx.$executeRaw`
-      INSERT INTO titulo_anexos (id, organizacao_id, titulo_id, arquivo_id, tipo, vinculado_por)
+      INSERT INTO titulo_anexos (id, organizacao_id, titulo_id, arquivo_id, tipo, vinculado_por,
+                                 movimentacao_id)
       VALUES (${novo.id}::uuid, ${chave.organizacaoId}::uuid, ${chave.id}::uuid, ${novo.arquivoId}::uuid,
-              ${novo.tipo}, ${novo.vinculadoPor}::uuid)`;
+              ${novo.tipo}, ${novo.vinculadoPor}::uuid, ${novo.movimentacaoId}::uuid)`;
   }
 
   /** O anexo ativo deste título, `FOR UPDATE`; `null` se não existe, é de outro título ou já saiu. */
   async travarAtivo(tx: Tx, chave: ChaveDoTitulo, anexoId: string): Promise<AnexoAtivo | null> {
     const linhas = await tx.$queryRaw<unknown[]>`
-      SELECT id, arquivo_id, tipo FROM titulo_anexos
+      SELECT id, arquivo_id, tipo, movimentacao_id FROM titulo_anexos
        WHERE organizacao_id = ${chave.organizacaoId}::uuid AND titulo_id = ${chave.id}::uuid
          AND id = ${anexoId}::uuid AND desvinculado_em IS NULL
          FOR UPDATE`;
     const [linha] = z.array(LinhaDoAnexoAtivo).parse(linhas);
-    return linha === undefined ? null : { id: linha.id, arquivoId: linha.arquivo_id, tipo: linha.tipo };
+    if (linha === undefined) return null;
+    const { id, arquivo_id: arquivoId, tipo, movimentacao_id: movimentacaoId } = linha;
+    return { id, arquivoId, tipo, movimentacaoId };
   }
 
   /** `false` se outro pedido desvinculou antes (o `WHERE` evita o 42501 do gatilho). */

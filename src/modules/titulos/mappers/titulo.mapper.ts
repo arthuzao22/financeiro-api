@@ -63,6 +63,8 @@ export interface AnexoDoTituloDto {
   readonly id: string;
   readonly tipo: TipoDeAnexo;
   readonly arquivo: ArquivoDto;
+  /** A baixa (`baixa.id`) que o comprovante prova; nulo no anexo comum. */
+  readonly movimentacaoId: string | null;
   readonly vinculadoEm: string;
   readonly vinculadoPor: string;
 }
@@ -196,6 +198,7 @@ function anexoParaDto(anexo: DadosDoAnexo): AnexoDoTituloDto {
     id: anexo.id,
     tipo: anexo.tipo,
     arquivo: arquivoParaDto(anexo.arquivo),
+    movimentacaoId: anexo.movimentacaoId,
     vinculadoEm: anexo.vinculadoEm.toISOString(),
     vinculadoPor: anexo.vinculadoPor,
   };

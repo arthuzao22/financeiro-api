@@ -162,7 +162,7 @@ export function novaAppCom(subst: Substitutos): Express {
       centrosDeCusto: montarCentrosDeCusto(base),
       titulos: montarTitulos(base, arquivos),
       parcelas: montarParcelas(base),
-      baixas: montarBaixas(base),
+      baixas: montarBaixas(base, arquivos),
       regrasDeAprovacao: montarRegrasDeAprovacao(base),
       centralDeAprovacoes: montarCentralDeAprovacoes(base),
     },

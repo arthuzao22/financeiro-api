@@ -1,9 +1,11 @@
 // S6.4b · QA: "hoje" no fuso da empresa e viradas de dia, mês e ano, no Postgres real. A rota usa o relógio real;
 // as viradas usam o mesmo service montado com o relógio do teste.
 import { afterAll, describe, expect, it } from 'vitest';
+import { montarServicoDeArquivos } from '../../../composicao/arquivos.js';
 import { montarRegistroDeBaixa } from '../../../composicao/baixas.js';
 import { Ator } from '../../../domain/permissoes/ator.js';
 import { ModulosAtivos } from '../../../domain/permissoes/modulos-ativos.js';
+import { ArmazenamentoIndisponivel } from '../../../infra/armazenamento/armazenamento-indisponivel.js';
 import { dono, encerrarPools } from '../../../infra/db/__tests__/cenario-de-cadastros.js';
 import { criarLogger } from '../../../infra/logger.js';
 import { AppError } from '../../../shared/errors/index.js';
@@ -33,6 +35,7 @@ const mudarFuso = async (empresa: string, fuso: string): Promise<unknown> =>
   dono.query('update organizacoes set fuso = $2 where id = $1', [empresa, fuso]);
 
 const logger = criarLogger('silent');
+const arquivos = montarServicoDeArquivos({ banco }, new ArmazenamentoIndisponivel());
 
 interface NoRelogio {
   readonly agora: string;
@@ -52,7 +55,8 @@ async function pagarEm(cena: CenaDePagamento, titulo: TituloDaCena, quando: NoRe
     origem: { ip: null, userAgent: null, requestId: 'qa' },
   };
   try {
-    await montarRegistroDeBaixa({ banco, logger }, () => new Date(quando.agora)).registrar(pedido);
+    const relogio = (): Date => new Date(quando.agora);
+    await montarRegistroDeBaixa({ banco, logger }, arquivos, relogio).registrar(pedido);
     return 'pago';
   } catch (erro) {
     if (erro instanceof AppError) return erro.codigo;

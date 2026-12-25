@@ -10,6 +10,7 @@ import {
   type DependenciasDoRegistroDeBaixa,
   RegistroDeBaixaService,
 } from '../modules/baixas/services/registro-de-baixa.service.js';
+import type { ArquivosService } from '../modules/arquivos/services/arquivos.service.js';
 import type { LivroDaBaixaService } from '../modules/movimentacoes/services/livro-da-baixa.service.js';
 import { FusoDaEmpresaRepository } from '../modules/organizacoes/repositories/fuso-da-empresa.repository.js';
 import type { TituloSobBaixaService } from '../modules/titulos/services/titulo-sob-baixa.service.js';
@@ -20,7 +21,7 @@ import { montarContasParaLancamento } from './contas-financeiras.js';
 import { montarVinculosDaEmpresa } from './equipe.js';
 import { montarLivroDaBaixa } from './movimentacoes.js';
 import { montarCategoriasPorFuncao } from './plano-de-contas.js';
-import { montarTituloSobBaixa } from './titulos.js';
+import { montarComprovanteDaBaixa, montarTituloSobBaixa } from './titulos.js';
 
 type PecasComuns = Pick<
   DependenciasDoRegistroDeBaixa,
@@ -59,11 +60,13 @@ function montarPecas(base: Pick<Base, 'banco'>): PecasComuns {
 /** O relógio só é trocado nos testes. */
 export function montarRegistroDeBaixa(
   base: Pick<Base, 'banco' | 'logger'>,
+  arquivos: ArquivosService,
   agora: () => Date = () => new Date(),
 ): RegistroDeBaixaService {
   const { banco, logger } = base;
   return new RegistroDeBaixaService({
     ...montarPecas(base),
+    comprovantes: montarComprovanteDaBaixa(arquivos),
     banco,
     logger,
     auditor: new Auditor(),
@@ -83,10 +86,16 @@ function montarPedidoDeExcesso(base: Pick<Base, 'banco'>): PedidoDeExcessoServic
   });
 }
 
-/** /titulos/:id/baixas (S6.4b): pagar dentro do limite de multa e juros e pedir o que passa dele (S6.4e3). */
-export function montarBaixas(base: Pick<Base, 'banco' | 'logger'>): BaixasController {
+/**
+ * /titulos/:id/baixas (S6.4b): pagar dentro do limite de multa e juros e pedir o que passa dele (S6.4e3). O
+ * serviço de arquivos, para o comprovante (S6.4f2), é o mesmo do /arquivos.
+ */
+export function montarBaixas(
+  base: Pick<Base, 'banco' | 'logger'>,
+  arquivos: ArquivosService,
+): BaixasController {
   return new BaixasController(
-    montarRegistroDeBaixa(base),
+    montarRegistroDeBaixa(base, arquivos),
     montarPedidoDeExcesso(base),
     new IdDoTituloValidator(),
   );

@@ -125,7 +125,7 @@ function montarControllersDaEmpresa(base: Base, arquivos: ArquivosService): Cont
     centrosDeCusto: montarCentrosDeCusto(base),
     titulos: montarTitulos(base, arquivos),
     parcelas: montarParcelas(base),
-    baixas: montarBaixas(base),
+    baixas: montarBaixas(base, arquivos),
     regrasDeAprovacao: montarRegrasDeAprovacao(base),
     centralDeAprovacoes: montarCentralDeAprovacoes(base),
   };

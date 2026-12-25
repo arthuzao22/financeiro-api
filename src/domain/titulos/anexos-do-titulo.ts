@@ -4,8 +4,11 @@ import { ErroRegra } from '../../shared/errors/index.js';
 export const TIPOS_DE_ANEXO = ['nf', 'boleto', 'comprovante', 'outro'] as const;
 export type TipoDeAnexo = (typeof TIPOS_DE_ANEXO)[number];
 
-/** D58 (i): anexos ativos (não desvinculados) por título. Só o service confere. */
+/** D58 (i): anexos ativos por título, sem contar os comprovantes de baixa. Só o service confere. */
 export const MAXIMO_DE_ANEXOS_DO_TITULO = 50;
+
+/** D78 (e): comprovantes ativos por baixa, fora do teto do título. Só o service confere. */
+export const MAXIMO_DE_COMPROVANTES_DA_BAIXA = 5;
 
 const CONJUNTO_DE_TIPOS: ReadonlySet<string> = new Set(TIPOS_DE_ANEXO);
 
@@ -22,4 +25,11 @@ export function exigirEspacoParaAnexo(ativos: number): void {
   const total = ativos + 1;
   if (total <= MAXIMO_DE_ANEXOS_DO_TITULO) return;
   throw new ErroRegra('titulo_com_anexos_demais', { limite: MAXIMO_DE_ANEXOS_DO_TITULO, total });
+}
+
+/** D78 (e): com `ativos` comprovantes na baixa, cabe mais um? Senão 422 `baixa_com_comprovantes_demais`. */
+export function exigirEspacoParaComprovante(ativos: number): void {
+  const total = ativos + 1;
+  if (total <= MAXIMO_DE_COMPROVANTES_DA_BAIXA) return;
+  throw new ErroRegra('baixa_com_comprovantes_demais', { limite: MAXIMO_DE_COMPROVANTES_DA_BAIXA, total });
 }

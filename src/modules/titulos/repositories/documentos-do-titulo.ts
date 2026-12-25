@@ -10,6 +10,8 @@ export interface DadosDoAnexo {
   readonly id: string;
   readonly tipo: TipoDeAnexo;
   readonly arquivo: ArquivoGravado;
+  /** A baixa que o comprovante prova; nulo no anexo comum (D74 i). */
+  readonly movimentacaoId: string | null;
   readonly vinculadoEm: Date;
   readonly vinculadoPor: string;
 }
@@ -29,6 +31,7 @@ export interface DadosDaNotaFiscal extends NotaFiscal {
 export const LinhaDoAnexo = z.object({
   id: z.uuid(),
   tipo: z.enum(TIPOS_DE_ANEXO),
+  movimentacao_id: z.uuid().nullable(),
   vinculado_em: z.date(),
   vinculado_por: z.uuid(),
   arquivo_id: z.uuid(),
@@ -46,6 +49,7 @@ export function anexoDe(linha: z.infer<typeof LinhaDoAnexo>): DadosDoAnexo {
   return {
     id: linha.id,
     tipo: linha.tipo,
+    movimentacaoId: linha.movimentacao_id,
     vinculadoEm: linha.vinculado_em,
     vinculadoPor: linha.vinculado_por,
     arquivo: {

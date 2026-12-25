@@ -2,9 +2,10 @@ import type { AtorDaTransicao } from '../estados/tipos.js';
 import { maquinaDoTitulo, type StatusDoTitulo } from './titulo.maquina.js';
 
 /**
- * O que o painel pode oferecer para o título. `anexar` vale também para desvincular um anexo e
- * `registrar_nota_fiscal` para registrar ou corrigir a nota (S4.8, D58 k). `reaplicar_aprovacao` pede o id e
- * a versão da solicitação, que vêm do histórico.
+ * O que o painel pode oferecer para o título. `anexar` vale também para desvincular um anexo; no comprovante
+ * de baixa, os dois exigem também `baixas.registrar` (D78 c). `registrar_nota_fiscal` vale para registrar ou
+ * corrigir a nota (S4.8, D58 k). `reaplicar_aprovacao` pede o id e a versão da solicitação, que vêm do
+ * histórico.
  */
 export const ACOES_DO_TITULO_NO_PAINEL = [
   'editar',

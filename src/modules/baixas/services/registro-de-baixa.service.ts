@@ -14,6 +14,7 @@ import type {
   LivroDaBaixaService,
   MovimentacaoGravada,
 } from '../../movimentacoes/services/livro-da-baixa.service.js';
+import type { ComprovanteDaBaixaService } from '../../titulos/services/comprovante-da-baixa.service.js';
 import type { TituloSobBaixaService } from '../../titulos/services/titulo-sob-baixa.service.js';
 import type { BaixaMapper, BaixaRegistradaDto } from '../mappers/baixa.mapper.js';
 import { baixaRepetida } from './baixa-repetida.js';
@@ -33,6 +34,7 @@ export interface DependenciasDoRegistroDeBaixa {
   readonly titulos: Pick<TituloSobBaixaService, 'travar' | 'aplicar' | 'reler'>;
   readonly livro: Pick<LivroDaBaixaService, 'buscarPorChave' | 'lancar' | 'conferirFechamento'>;
   readonly conferencia: Pick<ConferenciaDaBaixa, 'conferir'>;
+  readonly comprovantes: Pick<ComprovanteDaBaixaService, 'conferir' | 'gravar' | 'jaLigado'>;
   readonly limite: Pick<LimiteDaBaixaService, 'preparar'>;
   readonly excessos: Pick<PedidosDeExcessoService, 'travarPendente' | 'encerrar'>;
   readonly vinculos: Pick<VinculosDaEmpresaService, 'exigirDoProprio'>;
@@ -58,12 +60,18 @@ export function chaveDoLivro({ ator, chave }: Pick<PedidoDeBaixa, 'ator' | 'chav
   return chaveDerivada({ usuarioId: ator.noBanco().usuarioId, operacao: OPERACAO, chave, perna: PERNA });
 }
 
+const tituloDo = ({ ator, tituloId }: PedidoDeBaixa): { organizacaoId: string; id: string } => ({
+  organizacaoId: ator.organizacaoId,
+  id: tituloId,
+});
+
 /**
  * Pagar uma parcela dentro do limite de multa e juros (`POST /titulos/:id/baixas`, S6.4b; RN-01, RN-04, RN-09,
- * RN-13, RN-18, D69, D70, D74 e, D75). Uma transação `comTenant`: título travado (404) → chave do livro, antes
- * da versão → `ConferenciaDaBaixa` → `LimiteDaBaixaService`, que só trava e lê → se liquida a parcela, o
- * pedido de excesso pendente dela → o próprio vínculo, a última trava (403) → recusa do limite → livro →
- * parcela → título → auditoria → encerra o pedido → conferências antecipadas.
+ * RN-13, RN-18, D69, D70, D74 e, D74 i, D75, D78). Uma transação `comTenant`: título travado (404) → chave do
+ * livro, antes da versão → `ConferenciaDaBaixa` → arquivo do comprovante, antes do limite para ninguém pedir
+ * aprovação de um pagamento que cairia por ele → `LimiteDaBaixaService`, que só trava e lê → se liquida a
+ * parcela, o pedido de excesso pendente dela → o próprio vínculo, a última trava (403) → recusa do limite →
+ * livro → comprovante → parcela → título → auditoria → encerra o pedido → conferências antecipadas.
  */
 export class RegistroDeBaixaService {
   constructor(private readonly deps: DependenciasDoRegistroDeBaixa) {}
@@ -86,7 +94,7 @@ export class RegistroDeBaixaService {
 
   /**
    * A chave já pagou. Mesmo pedido: a baixa gravada e o título de agora, sem gravar nem auditar. Outro conteúdo,
-   * ou a mesma parcela pedida na URL de outro título: 409, nunca sucesso.
+   * comprovante que nunca foi ligado a ela ou a mesma parcela na URL de outro título: 409, nunca sucesso.
    */
   private async repetir(
     tx: Tx,
@@ -100,11 +108,20 @@ export class RegistroDeBaixaService {
     if (baixa === null || !titulo.parcelas.some((parcela) => parcela.id === baixa.parcelaId)) {
       throw new ErroConflito('idempotencia_conflito');
     }
+    if (!(await this.mesmoComprovante(tx, pedido, baixa.id))) throw new ErroConflito('idempotencia_conflito');
     return this.deps.mapper.paraDto(baixa, titulo);
+  }
+
+  /** Sem arquivo no pedido não compara: o comprovante pode ter sido anexado depois. */
+  private async mesmoComprovante(tx: Tx, pedido: PedidoDeBaixa, movimentacaoId: string): Promise<boolean> {
+    const { comprovanteArquivoId: arquivoId } = pedido.entrada;
+    if (arquivoId === undefined) return true;
+    return this.deps.comprovantes.jaLigado(tx, { chave: tituloDo(pedido), movimentacaoId, arquivoId });
   }
 
   private async baixar(tx: Tx, aConferir: BaixaAConferir): Promise<BaixaRegistradaDto> {
     const conferida = await this.deps.conferencia.conferir(tx, aConferir);
+    await this.conferirComprovante(tx, aConferir.pedido);
     const { limite, anteriores } = await this.deps.limite.preparar(tx, conferida);
     const pendente = await this.travarPedidoAEncerrar(tx, conferida);
     await this.deps.vinculos.exigirDoProprio(tx, aConferir.pedido.ator, PERMISSOES);
@@ -122,6 +139,12 @@ export class RegistroDeBaixaService {
     );
   }
 
+  private async conferirComprovante(tx: Tx, pedido: PedidoDeBaixa): Promise<void> {
+    const { comprovanteArquivoId: arquivoId } = pedido.entrada;
+    if (arquivoId === undefined) return;
+    await this.deps.comprovantes.conferir(tx, { chave: tituloDo(pedido), arquivoId });
+  }
+
   /** Só a baixa que liquida a parcela encerra o pedido pendente dela (D74 e); a parcial o mantém (D77 f). */
   private async travarPedidoAEncerrar(
     tx: Tx,
@@ -132,7 +155,7 @@ export class RegistroDeBaixaService {
     return this.deps.excessos.travarPendente(tx, { organizacaoId, parcelaId: parcela.id });
   }
 
-  /** Livro → parcela → título → auditoria → pedido de excesso. Devolve o id no livro. */
+  /** Livro → comprovante → parcela → título → auditoria → pedido de excesso. Devolve o id no livro. */
   private async gravar(
     tx: Tx,
     conferida: BaixaConferida,
@@ -140,10 +163,19 @@ export class RegistroDeBaixaService {
   ): Promise<string> {
     const { ator, origem } = conferida.pedido;
     const id = await this.lancar(tx, conferida);
+    await this.anexarComprovante(tx, conferida.pedido, id);
     await this.deps.titulos.aplicar(tx, { ...conferida, ator, origem });
     await this.auditar(tx, id, conferida);
     if (pendente !== null) await this.deps.excessos.encerrar(tx, { pendente, ator, requisicao: origem });
     return id;
+  }
+
+  private async anexarComprovante(tx: Tx, pedido: PedidoDeBaixa, movimentacaoId: string): Promise<void> {
+    const { ator, origem, entrada } = pedido;
+    const { comprovanteArquivoId: arquivoId } = entrada;
+    if (arquivoId === undefined) return;
+    const chave = tituloDo(pedido);
+    await this.deps.comprovantes.gravar(tx, { ator, origem, chave, movimentacaoId, arquivoId });
   }
 
   private async lancar(tx: Tx, conferida: BaixaConferida): Promise<string> {

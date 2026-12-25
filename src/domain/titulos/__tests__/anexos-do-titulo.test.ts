@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   ehTipoDeAnexo,
   exigirEspacoParaAnexo,
+  exigirEspacoParaComprovante,
   MAXIMO_DE_ANEXOS_DO_TITULO,
   TIPOS_DE_ANEXO,
 } from '../anexos-do-titulo.js';
@@ -40,5 +41,15 @@ describe('D58: anexos do título', () => {
     });
     expect(erro.codigo).toBe('titulo_com_anexos_demais');
     expect(erro.detalhes).toEqual({ limite: 50, total: 51 });
+  });
+
+  it('D78 e: 4 comprovantes na baixa, cabe mais um; 5 → 422 com limite e total', () => {
+    expect(() => {
+      exigirEspacoParaComprovante(4);
+    }).not.toThrow();
+    const erro = capturarRegra(() => {
+      exigirEspacoParaComprovante(5);
+    });
+    expect([erro.codigo, erro.detalhes]).toEqual(['baixa_com_comprovantes_demais', { limite: 5, total: 6 }]);
   });
 });

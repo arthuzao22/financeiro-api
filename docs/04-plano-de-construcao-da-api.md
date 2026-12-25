@@ -756,7 +756,17 @@ Regras de uso: `docs/02` §7 e §17.
 | `src/modules/baixas/` | `PedidoDeExcessoService`, `PedirExcessoValidator`, `campos-do-pagamento.ts` (comum à baixa), `PedidoDeExcessoMapper`, `openapi/pedir-excesso.openapi.ts` e `pedido-de-excesso.respostas.ts`; `PagamentoPretendido` faz `ConferenciaDaBaixa` e `LimiteDaBaixaService` servirem às duas rotas |
 | `src/composicao/` | `montarAberturaDeExcesso` e `montarAlcada` com `RegraDoExcesso` (`aprovacoes.ts`); `montarBaixas` monta os dois services sobre as mesmas peças (`baixas.ts`) |
 
-**Como ficou (S6.4f1).** Só banco, sem classe, rota nem contrato. Migration `20261225040203_titulos_comprovantes`: `titulo_anexos.movimentacao_id` opcional (FK composta, `titulo_anexos_comprovante_ck`, índice parcial `titulo_anexos_movimentacao_ix`), gatilho `titulo_anexos_movimentacao`, `titulo_anexos_proteger()` recriada, INSERT por coluna e datas do banco. No `schema.prisma`, `TituloAnexo` ganhou `movimentacaoId` e a relação com `Movimentacao`; `createdAt` e `updatedAt` passaram a `dbgenerated()`. A API ainda não usa a coluna. Para a S6.4f2: na baixa com comprovante, gravar a alocação antes do anexo (o gatilho confere na hora). Regras: D78; banco: `docs/02` §5.9.
+**Como ficou (S6.4f1).** Só banco, sem classe, rota nem contrato. Migration `20261225040203_titulos_comprovantes`: `titulo_anexos.movimentacao_id` opcional (FK composta, `titulo_anexos_comprovante_ck`, índice parcial `titulo_anexos_movimentacao_ix`), gatilho `titulo_anexos_movimentacao`, `titulo_anexos_proteger()` recriada, INSERT por coluna e datas do banco. No `schema.prisma`, `TituloAnexo` ganhou `movimentacaoId` e a relação com `Movimentacao`; `createdAt` e `updatedAt` passaram a `dbgenerated()`. Regras: D78; banco: `docs/02` §5.9.
+
+**Como ficou (S6.4f2).** O comprovante na baixa e depois dela, sem rota nem migration nova.
+
+| Onde | Peça |
+| --- | --- |
+| `src/domain/titulos/anexos-do-titulo.ts` | `MAXIMO_DE_COMPROVANTES_DA_BAIXA = 5` e `exigirEspacoParaComprovante` |
+| `src/modules/titulos/services/` | `VinculoDeAnexo` (`conferir`, `gravar`, `desfazer`: arquivo, INSERT ou desvínculo e auditoria, na transação de quem chama), usado por `AnexosDoTituloService` (que fica com permissão, baixa e teto) e por `ComprovanteDaBaixaService` (`conferir`, `gravar`, `jaLigado`), a fronteira que o módulo `baixas` usa |
+| `src/modules/titulos/` | `AnexosRepository` ganha `contarComprovantes`, `pagouOTitulo` e `jaLigado` (`contarAtivos` passa a ignorar os comprovantes de baixa); `movimentacaoId` em `DadosDoAnexo`, `TituloMapper`, `retratoDoAnexo` e no contrato; `AnexarArquivoValidator` exige `tipo` `comprovante` com `movimentacaoId` |
+| `src/modules/baixas/` | `RegistrarBaixaValidator.comprovanteArquivoId`; `RegistroDeBaixaService` confere o arquivo antes do limite, grava o anexo logo depois do livro (o gatilho exige a alocação) e, na repetição da chave, confere `jaLigado`; `recusas-do-livro.ts` traduz `titulo_anexos_ativo_uk` |
+| `src/composicao/` | `montarComprovanteDaBaixa` (`titulos.ts`); `montarBaixas` e `montarRegistroDeBaixa` recebem o `ArquivosService` do `src/container.ts` |
 
 ### P14 — Extratos e conciliação
 

@@ -86,6 +86,13 @@ const AnexoDoTituloSchema = z.object({
   id: z.uuid().describe('Id do anexo (DELETE /titulos/{id}/anexos/{anexoId} desvincula)'),
   tipo: z.enum(TIPOS_DE_ANEXO),
   arquivo: ArquivoSchema,
+  movimentacaoId: z
+    .uuid()
+    .nullable()
+    .describe(
+      'A baixa (baixa.id) que o comprovante prova; null no anexo comum. Preenchido, desvincular exige ' +
+        'também baixas.registrar',
+    ),
   vinculadoEm: z.iso.datetime(),
   vinculadoPor: z.uuid(),
 }) satisfies z.ZodType<AnexoDoTituloDto>;
@@ -146,7 +153,8 @@ export const TituloSchema = z.object({
     .array(z.enum(ACOES_DO_TITULO_NO_PAINEL))
     .describe(
       'editar (titulos.editar, sem baixa), reenviar (rejeitado), cancelar (titulos.cancelar, sem baixa), ' +
-        'anexar (titulos.editar, não cancelado; vale para desvincular), registrar_nota_fiscal ' +
+        'anexar (titulos.editar, não cancelado; vale para desvincular; comprovante de baixa exige também ' +
+        'baixas.registrar), registrar_nota_fiscal ' +
         '(fiscal.registrar com o módulo fiscal, não cancelado) e reaplicar_aprovacao ' +
         '(aprovacoes.configurar com o módulo aprovacoes, aguardando aprovação)',
     ),
@@ -176,7 +184,8 @@ const AcoesDoTituloSchema = z
   .array(z.enum(ACOES_DO_TITULO_NO_PAINEL))
   .describe(
     'editar (titulos.editar, sem baixa), reenviar (rejeitado), cancelar (titulos.cancelar, sem baixa), ' +
-      'anexar (titulos.editar, não cancelado; vale para desvincular), registrar_nota_fiscal ' +
+      'anexar (titulos.editar, não cancelado; vale para desvincular; comprovante de baixa exige também ' +
+      'baixas.registrar), registrar_nota_fiscal ' +
       '(fiscal.registrar com o módulo fiscal, não cancelado) e reaplicar_aprovacao ' +
       '(aprovacoes.configurar com o módulo aprovacoes, aguardando aprovação)',
   );

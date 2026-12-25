@@ -172,7 +172,7 @@ export const depoisDe = (titulo: TituloDaCena, { titulo: { versao } }: Registrad
   versao,
 });
 
-/** Tudo que uma baixa pode mudar na empresa: título, parcelas, contas, livro, auditoria e outbox. */
+/** Tudo que uma baixa pode mudar na empresa: título, parcelas, contas, livro, anexos, auditoria e outbox. */
 export async function gravadoNa(cena: CenaDePagamento): Promise<unknown> {
   const { rows } = await dono.query<{ gravado: unknown }>(
     `select jsonb_build_object(
@@ -183,6 +183,8 @@ export async function gravadoNa(cena: CenaDePagamento): Promise<unknown> {
        'livro', (select count(*) from movimentacoes where organizacao_id = $1),
        'alocacoes', (select count(*) from movimentacao_alocacoes where organizacao_id = $1),
        'classificacoes', (select count(*) from movimentacao_classificacoes where organizacao_id = $1),
+       'anexos', (select jsonb_agg(to_jsonb(a) order by a.id) from titulo_anexos a
+                   where a.organizacao_id = $1),
        'auditorias', (select count(*) from auditoria_logs where organizacao_id = $1),
        'eventos', (select count(*) from eventos_outbox where organizacao_id = $1)) as gravado`,
     [cena.empresa],

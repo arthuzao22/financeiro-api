@@ -27,6 +27,7 @@ import type { ContextoDasReferencias } from '../modules/titulos/regras/contexto-
 import { PessoaAtivaRegra } from '../modules/titulos/regras/pessoa-ativa.regra.js';
 import type { ArquivosService } from '../modules/arquivos/services/arquivos.service.js';
 import { AnexosDoTituloService } from '../modules/titulos/services/anexos-do-titulo.service.js';
+import { ComprovanteDaBaixaService } from '../modules/titulos/services/comprovante-da-baixa.service.js';
 import { TransacaoDeDocumentos } from '../modules/titulos/services/documentos-do-titulo.js';
 import { NotaFiscalDoTituloService } from '../modules/titulos/services/nota-fiscal-do-titulo.service.js';
 import { AlcadaDaEdicaoService } from '../modules/titulos/services/alcada-da-edicao.service.js';
@@ -44,6 +45,7 @@ import { ReenvioDaAprovacaoService } from '../modules/titulos/services/reenvio-d
 import { ParcelasService } from '../modules/titulos/services/parcelas.service.js';
 import { TituloSobBaixaService } from '../modules/titulos/services/titulo-sob-baixa.service.js';
 import { TitulosService, type DependenciasTitulos } from '../modules/titulos/services/titulos.service.js';
+import { VinculoDeAnexo } from '../modules/titulos/services/vinculo-de-anexo.js';
 import { IdDoAnexoValidator } from '../modules/titulos/validators/id-do-anexo.validator.js';
 import { IdDaParcelaValidator } from '../modules/titulos/validators/id-da-parcela.validator.js';
 import { IdDoTituloValidator } from '../modules/titulos/validators/id-do-titulo.validator.js';
@@ -101,21 +103,37 @@ function escritaDeTitulos(base: Pick<Base, 'banco'>, titulos: TitulosRepository)
   };
 }
 
+function montarVinculoDeAnexo(arquivos: ArquivosService, anexos: AnexosRepository): VinculoDeAnexo {
+  return new VinculoDeAnexo({ anexos, arquivos, auditor: new Auditor(), novoId: () => novoUuidV7() });
+}
+
 /** Anexos e nota fiscal (S4.8, D58): a mesma transação e a fronteira com o módulo de arquivos. */
 function montarDocumentos(
   escrita: EscritaDeTitulos,
   arquivos: ArquivosService,
 ): Pick<ServicosDeTitulos, 'anexos' | 'notaFiscal'> {
-  const comum = {
-    transacao: new TransacaoDeDocumentos(escrita),
-    arquivos,
-    auditor: escrita.auditor,
-    novoId: () => novoUuidV7(),
-  };
+  const transacao = new TransacaoDeDocumentos(escrita);
+  const anexos = new AnexosRepository();
   return {
-    anexos: new AnexosDoTituloService({ ...comum, anexos: new AnexosRepository() }),
-    notaFiscal: new NotaFiscalDoTituloService({ ...comum, notas: new NotasFiscaisRepository() }),
+    anexos: new AnexosDoTituloService({
+      transacao,
+      anexos,
+      vinculo: montarVinculoDeAnexo(arquivos, anexos),
+    }),
+    notaFiscal: new NotaFiscalDoTituloService({
+      transacao,
+      arquivos,
+      auditor: escrita.auditor,
+      novoId: () => novoUuidV7(),
+      notas: new NotasFiscaisRepository(),
+    }),
   };
+}
+
+/** O comprovante enviado com o pagamento, como as baixas o usam (S6.4f2). */
+export function montarComprovanteDaBaixa(arquivos: ArquivosService): ComprovanteDaBaixaService {
+  const anexos = new AnexosRepository();
+  return new ComprovanteDaBaixaService({ vinculo: montarVinculoDeAnexo(arquivos, anexos), anexos });
 }
 
 /** Reaplicar a regra ao que aguarda (S5.5d) e reenviar o rejeitado (S5.7). */

@@ -7,10 +7,12 @@ export interface AnexoAuditado {
   readonly anexoId: string;
   readonly arquivoId: string;
   readonly tipo: TipoDeAnexo;
+  readonly movimentacaoId: string | null;
 }
 
-export function retratoDoAnexo(anexo: AnexoAuditado): Retrato {
-  return { anexoId: anexo.anexoId, arquivoId: anexo.arquivoId, tipo: anexo.tipo };
+/** `movimentacaoId` só no comprovante de baixa: o retrato do anexo comum segue como antes. */
+export function retratoDoAnexo({ anexoId, arquivoId, tipo, movimentacaoId }: AnexoAuditado): Retrato {
+  return { anexoId, arquivoId, tipo, ...(movimentacaoId === null ? {} : { movimentacaoId }) };
 }
 
 /** A nota fiscal na auditoria (D58 m), com a versão da nota: antes a anterior, depois a nova. */

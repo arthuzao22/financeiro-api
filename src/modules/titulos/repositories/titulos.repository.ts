@@ -417,9 +417,9 @@ export class TitulosRepository {
    */
   private async anexosDo(tx: Tx, chave: ChaveDoTitulo): Promise<DadosDoAnexo[]> {
     const linhas = await tx.$queryRaw<unknown[]>`
-      SELECT x.id, x.tipo, x.created_at AS vinculado_em, x.vinculado_por, a.id AS arquivo_id,
-             a.organizacao_id, a.chave_storage, a.mime, a.tamanho_bytes, a.categoria, a.enviado_por,
-             a.confirmado_em, a.created_at AS arquivo_criado_em
+      SELECT x.id, x.tipo, x.movimentacao_id, x.created_at AS vinculado_em, x.vinculado_por,
+             a.id AS arquivo_id, a.organizacao_id, a.chave_storage, a.mime, a.tamanho_bytes,
+             a.categoria, a.enviado_por, a.confirmado_em, a.created_at AS arquivo_criado_em
         FROM titulo_anexos x
         JOIN arquivos a ON a.organizacao_id = x.organizacao_id AND a.id = x.arquivo_id
        WHERE x.organizacao_id = ${chave.organizacaoId}::uuid AND x.titulo_id = ${chave.id}::uuid
