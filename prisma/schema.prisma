@@ -809,24 +809,28 @@ model TituloRateio {
 /// a ser vinculado depois de desvinculado (linha nova).
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model TituloAnexo {
-  id                     String    @id @db.Uuid
-  organizacaoId          String    @map("organizacao_id") @db.Uuid
-  tituloId               String    @map("titulo_id") @db.Uuid
-  arquivoId              String    @map("arquivo_id") @db.Uuid
+  id                     String        @id @db.Uuid
+  organizacaoId          String        @map("organizacao_id") @db.Uuid
+  tituloId               String        @map("titulo_id") @db.Uuid
+  arquivoId              String        @map("arquivo_id") @db.Uuid
   /// `nf`, `boleto`, `comprovante` ou `outro` (TIPOS_DE_ANEXO).
   tipo                   String
   /// Usuário do contexto no INSERT (outro só pelo sistema).
-  vinculadoPor           String    @map("vinculado_por") @db.Uuid
-  /// Preenchidos juntos, uma vez só.
-  desvinculadoEm         DateTime? @map("desvinculado_em") @db.Timestamptz(6)
-  desvinculadoPor        String?   @map("desvinculado_por") @db.Uuid
-  /// Vinculado em.
-  createdAt              DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt              DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
-  titulo                 Titulo    @relation(fields: [organizacaoId, tituloId], references: [organizacaoId, id], onDelete: NoAction, onUpdate: NoAction, map: "titulo_anexos_titulo_fk")
-  arquivo                Arquivo   @relation(fields: [organizacaoId, arquivoId], references: [organizacaoId, id], onDelete: NoAction, onUpdate: NoAction, map: "titulo_anexos_arquivo_fk")
-  vinculadoPorUsuario    Usuario   @relation("titulo_anexos_vinculado_por", fields: [vinculadoPor], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "titulo_anexos_vinculado_por_fk")
-  desvinculadoPorUsuario Usuario?  @relation("titulo_anexos_desvinculado_por", fields: [desvinculadoPor], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "titulo_anexos_desvinculado_por_fk")
+  vinculadoPor           String        @map("vinculado_por") @db.Uuid
+  /// A baixa que este comprovante prova (D74 i, D78). Só no INSERT; tem de ter pago este título.
+  movimentacaoId         String?       @map("movimentacao_id") @db.Uuid
+  /// Preenchidos juntos, uma vez só. A hora é a do banco (gatilho).
+  desvinculadoEm         DateTime?     @map("desvinculado_em") @db.Timestamptz(6)
+  desvinculadoPor        String?       @map("desvinculado_por") @db.Uuid
+  /// Vinculado em. As duas datas são só do banco: a aplicação não tem INSERT nelas, e com dbgenerated() o
+  /// Prisma não as envia. O UPDATE grava sempre o now() do banco em updated_at (gatilho).
+  createdAt              DateTime      @default(dbgenerated()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime      @default(dbgenerated()) @map("updated_at") @db.Timestamptz(6)
+  titulo                 Titulo        @relation(fields: [organizacaoId, tituloId], references: [organizacaoId, id], onDelete: NoAction, onUpdate: NoAction, map: "titulo_anexos_titulo_fk")
+  arquivo                Arquivo       @relation(fields: [organizacaoId, arquivoId], references: [organizacaoId, id], onDelete: NoAction, onUpdate: NoAction, map: "titulo_anexos_arquivo_fk")
+  movimentacao           Movimentacao? @relation(fields: [organizacaoId, movimentacaoId], references: [organizacaoId, id], onDelete: NoAction, onUpdate: NoAction, map: "titulo_anexos_movimentacao_fk")
+  vinculadoPorUsuario    Usuario       @relation("titulo_anexos_vinculado_por", fields: [vinculadoPor], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "titulo_anexos_vinculado_por_fk")
+  desvinculadoPorUsuario Usuario?      @relation("titulo_anexos_desvinculado_por", fields: [desvinculadoPor], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "titulo_anexos_desvinculado_por_fk")
 
   /// O mesmo arquivo uma vez só entre os anexos ativos do título (revínculo depois de desvincular).
   @@unique([organizacaoId, tituloId, arquivoId], map: "titulo_anexos_ativo_uk", where: raw("(desvinculado_em IS NULL)"))
@@ -834,6 +838,8 @@ model TituloAnexo {
   @@index([organizacaoId, tituloId, createdAt], map: "titulo_anexos_titulo_ix")
   /// Onde o arquivo está anexado (FK e varredura de órfãos, P-28).
   @@index([organizacaoId, arquivoId], map: "titulo_anexos_arquivo_ix")
+  /// Os comprovantes da baixa (FK).
+  @@index([organizacaoId, movimentacaoId], map: "titulo_anexos_movimentacao_ix", where: raw("(movimentacao_id IS NOT NULL)"))
   @@map("titulo_anexos")
 }
 
@@ -1015,6 +1021,7 @@ model Movimentacao {
   criadoPorUsuario  Usuario                     @relation(fields: [criadoPor], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "movimentacoes_criado_por_fk")
   alocacoes         MovimentacaoAlocacao[]
   classificacoes    MovimentacaoClassificacao[]
+  comprovantes      TituloAnexo[]
 
   /// Alvo das FKs compostas.
   @@unique([organizacaoId, id], map: "movimentacoes_organizacao_id_uk")

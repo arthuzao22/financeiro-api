@@ -8,10 +8,17 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, describe, expect, it } from 'vitest';
 import { comoApp, type ContextoApp, dono, encerrarPools, type Executor } from './cenario-de-cadastros.js';
 import {
+  anexoDe,
+  type ComTitulo,
+  daEmpresa,
+  desvincular,
+  empresaComTitulo,
+  inserirArquivo,
+} from './cenario-de-anexos.js';
+import {
   cancelarTitulo,
   criarEmpresaDeTitulos,
   criarUsuario,
-  type EmpresaDeTitulos,
   inserirTituloDa,
   levarTituloA,
 } from './cenario-de-titulos.js';
@@ -32,88 +39,6 @@ const SO_O_DESVINCULO = 'titulo_anexos: só o desvínculo muda';
 const ANEXO_EM_CANCELADO = 'titulo_anexos: título cancelado não aceita anexo';
 const NOTA_NAO_MUDA_DE_TITULO = 'notas_fiscais: a nota não muda de título';
 const NOTA_EM_CANCELADO = 'notas_fiscais: título cancelado não aceita nota fiscal';
-
-interface ComTitulo extends EmpresaDeTitulos {
-  readonly tituloId: string;
-}
-
-async function empresaComTitulo(): Promise<ComTitulo> {
-  const empresa = await criarEmpresaDeTitulos();
-  return { ...empresa, tituloId: await inserirTituloDa(empresa) };
-}
-
-const daEmpresa = (empresa: EmpresaDeTitulos, extra: ContextoApp = {}): ContextoApp => ({
-  organizacaoId: empresa.organizacaoId,
-  usuarioId: empresa.usuarioId,
-  ...extra,
-});
-
-/** Arquivo confirmado da empresa (gravado pelo dono; a categoria é conferida no service). */
-async function inserirArquivo(organizacaoId: string, categoria = 'anexo_titulo'): Promise<string> {
-  const id = randomUUID();
-  await dono.query(
-    `insert into arquivos (id, organizacao_id, chave_storage, mime, tamanho_bytes, categoria, confirmado_em)
-     values ($1, $2, $3, 'application/pdf', 1024, $4, now())`,
-    [id, organizacaoId, `org/${organizacaoId}/${id}`, categoria],
-  );
-  return id;
-}
-
-interface NovoAnexo {
-  readonly organizacaoId: string;
-  readonly tituloId: string;
-  readonly arquivoId: string;
-  readonly vinculadoPor: string;
-  readonly tipo?: string;
-  readonly desvinculadoEm?: string | null;
-  readonly desvinculadoPor?: string | null;
-}
-
-async function inserirAnexo(dados: NovoAnexo, executor: Executor = dono): Promise<string> {
-  const id = randomUUID();
-  await executor.query(
-    `insert into titulo_anexos (id, organizacao_id, titulo_id, arquivo_id, tipo, vinculado_por,
-                                desvinculado_em, desvinculado_por)
-     values ($1, $2, $3, $4, $5, $6, $7, $8)`,
-    [
-      id,
-      dados.organizacaoId,
-      dados.tituloId,
-      dados.arquivoId,
-      dados.tipo ?? 'nf',
-      dados.vinculadoPor,
-      dados.desvinculadoEm ?? null,
-      dados.desvinculadoPor ?? null,
-    ],
-  );
-  return id;
-}
-
-/** Anexo novo da empresa no título do cenário (arquivo próprio, se não vier um). */
-async function anexoDe(
-  base: ComTitulo,
-  dados: Partial<NovoAnexo> = {},
-  executor?: Executor,
-): Promise<string> {
-  const arquivoId = dados.arquivoId ?? (await inserirArquivo(base.organizacaoId));
-  const linha = {
-    organizacaoId: base.organizacaoId,
-    tituloId: base.tituloId,
-    vinculadoPor: base.usuarioId,
-    ...dados,
-    arquivoId,
-  };
-  return inserirAnexo(linha, executor);
-}
-
-async function desvincular(id: string, usuarioId: string, executor: Executor = dono): Promise<number> {
-  const r = await executor.query(
-    `update titulo_anexos set desvinculado_em = now(), desvinculado_por = $2, updated_at = now()
-      where id = $1`,
-    [id, usuarioId],
-  );
-  return r.rowCount ?? 0;
-}
 
 interface NovaNota {
   readonly organizacaoId: string;
@@ -290,13 +215,16 @@ describe('únicos', () => {
 });
 
 describe('gatilhos', () => {
-  it('anexo nasce vinculado (42501, até para o dono e o sistema)', async () => {
+  it('anexo nasce vinculado (42501: gatilho para o dono, GRANT para o sistema)', async () => {
     const base = await empresaComTitulo();
-    const desvinculado = { desvinculadoEm: '2026-12-19T12:00:00Z', desvinculadoPor: base.usuarioId };
+    const desvinculado = {
+      outras: { desvinculado_em: '2026-12-19T12:00:00Z', desvinculado_por: base.usuarioId },
+    };
     await expect(anexoDe(base, desvinculado)).rejects.toMatchObject(gatilho(NASCE_VINCULADO));
+    // Desde a 08e, zflow_app nem tem INSERT nessas colunas.
     await expect(
       comoApp({ sistema: true }, async (c) => anexoDe(base, desvinculado, c)),
-    ).rejects.toMatchObject(gatilho(NASCE_VINCULADO));
+    ).rejects.toMatchObject({ ...SEM_PERMISSAO, message: 'permission denied for table titulo_anexos' });
   });
 
   it('do anexo só o desvínculo muda (o dono também é recusado)', async () => {
@@ -596,11 +524,13 @@ describe('titulos_anexos: catálogo', () => {
       `select proname as nome, prosecdef as definer,
               has_function_privilege('zflow_app', oid, 'EXECUTE') as app
          from pg_proc
-        where proname in ('titulo_esta_cancelado', 'titulo_anexos_proteger', 'notas_fiscais_proteger')
+        where proname in ('titulo_esta_cancelado', 'titulo_anexos_proteger', 'titulo_anexos_movimentacao',
+                          'notas_fiscais_proteger')
         order by proname`,
     );
     expect(rows).toEqual([
       { nome: 'notas_fiscais_proteger', definer: true, app: false },
+      { nome: 'titulo_anexos_movimentacao', definer: true, app: false },
       { nome: 'titulo_anexos_proteger', definer: true, app: false },
       { nome: 'titulo_esta_cancelado', definer: true, app: false },
     ]);
