@@ -56,6 +56,7 @@ function dados(parcelas: readonly DadosDaParcela[]): DadosDoTitulo {
     valorTotal: Dinheiro.deCentavos(10000n),
     criadoPor: '019b0000-0000-7000-8000-00000000000a',
     aprovadoEm: null,
+    dadosDePagamentoMudaram: false,
     canceladoMotivo: null,
     criadoEm: new Date('2026-12-17T12:00:00.000Z'),
     versao: 1,
@@ -281,6 +282,15 @@ describe('TituloMapper', () => {
     expect(mapper.paraDto(base, atorCom('admin_empresa'), HOJE).aprovacao).toBeNull();
     const valendo = { ...base, aprovadoEm: new Date('2027-01-11T10:00:00.000Z') };
     expect(mapper.paraDto(valendo, atorCom('admin_empresa'), HOJE).aprovacao?.situacao).toBe('aprovada');
+  });
+
+  it('D79: cadastroAlterado sai só no título aberto, e o campo do banco não sai', () => {
+    const mudou = { ...dados([parcela(1, '2027-03-01')]), dadosDePagamentoMudaram: true };
+    const dto = mapper.paraDto(mudou, atorCom('leitura'), HOJE);
+    expect(TituloSchema.strict().parse(dto)).toEqual(dto);
+    expect(dto.cadastroAlterado).toBe(true);
+    const liquidado = mapper.paraDto({ ...mudou, status: 'liquidado' }, atorCom('leitura'), HOJE);
+    expect(liquidado.cadastroAlterado).toBe(false);
   });
 
   it('leitura: sem ações', () => {

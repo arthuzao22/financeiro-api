@@ -178,6 +178,12 @@ export const TituloSchema = z.object({
       'foi cancelado ou se uma alteração posterior desfez a aprovação',
   ),
   aprovadoEm: z.iso.datetime().nullable(),
+  cadastroAlterado: z
+    .boolean()
+    .describe(
+      'true = nome, documento ou dados bancários da pessoa mudaram depois da primeira aprovação: confira antes ' +
+        'de pagar. Só avisa, não bloqueia. Sempre false fora do título a pagar, aberto e aprovado',
+    ),
   canceladoMotivo: z.string().nullable(),
   criadoPor: z.uuid(),
   criadoEm: z.iso.datetime(),

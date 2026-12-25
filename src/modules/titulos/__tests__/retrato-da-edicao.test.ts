@@ -39,6 +39,7 @@ const ANTES: DadosDoTitulo = {
   valorTotal: Dinheiro.deCentavos(10000n),
   criadoPor: '019b0000-0000-7000-8000-000000000401',
   aprovadoEm: null,
+  dadosDePagamentoMudaram: false,
   canceladoMotivo: null,
   criadoEm: new Date('2026-12-18T12:00:00Z'),
   versao: 2,

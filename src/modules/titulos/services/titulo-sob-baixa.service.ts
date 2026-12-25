@@ -1,5 +1,6 @@
 import type { Baixa } from '../../../domain/baixas/baixa.js';
 import type { Ator } from '../../../domain/permissoes/ator.js';
+import { cadastroAlteradoNaBaixa } from '../../../domain/titulos/aviso-de-cadastro.js';
 import { maquinaDaParcela } from '../../../domain/titulos/parcela.maquina.js';
 import { maquinaDoTitulo } from '../../../domain/titulos/titulo.maquina.js';
 import type { DataDeNegocio } from '../../../domain/valores/data-de-negocio.js';
@@ -55,6 +56,13 @@ export class TituloSobBaixaService {
   /** As não canceladas, `FOR UPDATE` por id. Trave o título antes. */
   async travarParcelas(tx: Tx, chave: ChaveDoTitulo): Promise<ParcelaParaBaixa[]> {
     return this.deps.paraBaixa.travarParcelas(tx, chave);
+  }
+
+  /** O aviso da baixa (D79), com o título como foi travado e a pessoa de agora. Trave o título antes. */
+  async cadastroAlterado(tx: Tx, organizacaoId: string, titulo: TituloParaBaixa): Promise<boolean> {
+    const chave = { organizacaoId, id: titulo.id };
+    const dadosMudaram = await this.deps.paraBaixa.dadosDePagamentoMudaram(tx, chave);
+    return cadastroAlteradoNaBaixa({ ...titulo, dadosMudaram });
   }
 
   /** Categoria e centro de cada linha do rateio, para a alçada (D75). Trave o título antes. */

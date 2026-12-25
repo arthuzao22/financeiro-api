@@ -23,4 +23,12 @@ const BaixaSchema = z.object({
 export const BaixaRegistradaSchema = z.object({
   baixa: BaixaSchema,
   titulo: TituloSchema.describe('O título depois da baixa'),
+  cadastroAlterado: z
+    .boolean()
+    .describe(
+      'true = nome, documento ou dados bancários da pessoa mudaram depois da primeira aprovação do título. A ' +
+        'baixa foi gravada do mesmo jeito. Este fala da baixa que acabou de ser feita; o do titulo, do que ' +
+        'ainda falta pagar (false quando a baixa o liquida). Avise se qualquer um dos dois for true. A ' +
+        'repetição da chave devolve a resposta guardada; se ela já venceu, compara com o cadastro de agora',
+    ),
 }) satisfies z.ZodType<BaixaRegistradaDto>;

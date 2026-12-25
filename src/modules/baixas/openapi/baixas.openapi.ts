@@ -47,6 +47,8 @@ const RESUMO = [
   'saldo_fora_do_limite. Liquidar a parcela cancela o pedido de excesso pendente dela, sem aviso; a baixa',
   'parcial o mantém. Recusa não grava nada. 409 baixa_ja_registrada: outra requisição com a mesma chave',
   'gravou no meio desta. Auditoria baixa.pagar.',
+  'Nome, documento ou dados bancários da pessoa alterados depois da aprovação não recusam a baixa: voltam em',
+  'cadastroAlterado e ficam na auditoria. Para avisar antes de pagar, leia cadastroAlterado em GET /titulos/{id}.',
   'comprovanteArquivoId é opcional e entra na mesma transação, como anexo comprovante ligado à baixa',
   '(titulo.anexos[].movimentacaoId; auditoria titulo.anexar): arquivo inválido recusa a baixa inteira. Só',
   'pede as permissões desta rota, e o pedido de excesso não o recebe. Depois do pagamento, use POST',

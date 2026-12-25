@@ -6,6 +6,7 @@ import { valorPagoDa } from '../../../domain/baixas/baixa.js';
 import type { Ator } from '../../../domain/permissoes/ator.js';
 import { acoesDaBaixa, type AcaoDaBaixaNoPainel } from '../../../domain/titulos/acoes-da-baixa.js';
 import { acoesDoTitulo, type AcaoDoTituloNoPainel } from '../../../domain/titulos/acoes-do-titulo.js';
+import { cadastroAlterado } from '../../../domain/titulos/aviso-de-cadastro.js';
 import type { StatusDaParcela } from '../../../domain/titulos/parcela.maquina.js';
 import type { TipoDeAnexo } from '../../../domain/titulos/anexos-do-titulo.js';
 import { modoDoRateio, type ModoDoRateio } from '../../../domain/titulos/rateio.js';
@@ -132,6 +133,7 @@ export interface TituloDto {
   readonly notaFiscal: NotaFiscalDoTituloDto | null;
   readonly aprovacao: AprovacaoDoTituloDto | null;
   readonly aprovadoEm: string | null;
+  readonly cadastroAlterado: boolean;
   readonly canceladoMotivo: string | null;
   readonly criadoPor: string;
   readonly criadoEm: string;
@@ -292,7 +294,7 @@ function existenteParaDto(existente: ParcelaExistente, comTexto: boolean): Exist
 /** Campo a campo, nunca a linha do banco. `hoje` (fuso da empresa) decide a parcela vencida. */
 export class TituloMapper {
   paraDto(dados: DadosDoTitulo, ator: Ator, hoje: DataDeNegocio): TituloDto {
-    const { parcelas } = dados;
+    const { parcelas, dadosDePagamentoMudaram: dadosMudaram } = dados;
     const valorBaixado = somar(parcelas.map((parcela) => parcela.valorBaixado));
     return {
       id: dados.id,
@@ -313,6 +315,7 @@ export class TituloMapper {
       notaFiscal: notaParaDto(dados.notaFiscal),
       aprovacao: aprovacaoParaDto(dados),
       aprovadoEm: dados.aprovadoEm?.toISOString() ?? null,
+      cadastroAlterado: cadastroAlterado({ ...dados, dadosMudaram }),
       canceladoMotivo: dados.canceladoMotivo,
       criadoPor: dados.criadoPor,
       criadoEm: dados.criadoEm.toISOString(),

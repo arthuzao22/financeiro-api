@@ -13,9 +13,14 @@ function sugeridosPara({ parcela, baixa }: BaixaConferida): Encargos {
   return parcela.encargos.calcular(parcela, pagamento);
 }
 
+/** A baixa pronta para gravar, com o aviso de cadastro alterado (D79). */
+export interface BaixaAGravar extends BaixaConferida {
+  readonly cadastroAlterado: boolean;
+}
+
 /** `depois` da auditoria da baixa: encargo diferente do sugerido é ajuste e fica aqui (D70 c). */
-export function retratoDaBaixa(conferida: BaixaConferida): Record<string, DadoAuditado> {
-  const { pedido, titulo, parcela, baixa } = conferida;
+export function retratoDaBaixa(conferida: BaixaAGravar): Record<string, DadoAuditado> {
+  const { pedido, titulo, parcela, baixa, cadastroAlterado } = conferida;
   const { contaId, descricao } = pedido.entrada;
   return {
     tituloId: titulo.id,
@@ -23,6 +28,7 @@ export function retratoDaBaixa(conferida: BaixaConferida): Record<string, DadoAu
     contaId,
     dataEfetiva: baixa.data.paraTexto(),
     aprovadoEm: titulo.aprovadoEm?.toISOString() ?? null,
+    cadastroAlterado,
     valorPago: baixa.valorPago.paraDecimal(),
     principal: baixa.alocacao.principal.paraDecimal(),
     encargosSugeridos: emTexto(sugeridosPara(conferida)),

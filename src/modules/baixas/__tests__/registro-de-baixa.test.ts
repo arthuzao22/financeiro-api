@@ -95,6 +95,7 @@ const TRAVA_REGRAS = ['lê rateio', 'trava módulo e regras', LE_BAIXAS, LE_TETO
 const TRAVA_PEDIDO = 'trava pedido de excesso';
 const ENCERRA_PEDIDO = 'encerra pedido de excesso';
 const VINCULO = 'trava vínculo';
+const LE_CADASTRO = 'lê cadastro';
 const CONFERE_ARQUIVO = 'confere arquivo';
 const ANEXA = 'anexa';
 const GRAVACAO = ['lança', 'aplica', 'audita', 'relê', 'confere fechamento'];
@@ -111,6 +112,7 @@ interface Cena {
   /** Há um pedido de excesso pendente na parcela. */
   readonly comPedido?: boolean;
   readonly perdeuPermissao?: boolean;
+  readonly cadastroAlterado?: boolean;
   readonly recusaDoArquivo?: string;
   /** Os arquivos que a baixa gravada já teve como comprovante. */
   readonly jaLigados?: readonly string[];
@@ -168,6 +170,11 @@ function titulosDe(cena: Cena, anotar: Anotar): Dependencias['titulos'] {
     travar: async () => {
       await anotar('trava título');
       return { ...TITULO, ...cena.titulo };
+    },
+    cadastroAlterado: async (_tx, organizacaoId, { id }) => {
+      expect([organizacaoId, id]).toEqual(['empresa', 'titulo']);
+      await anotar(LE_CADASTRO);
+      return cena.cadastroAlterado ?? false;
     },
     aplicar: async () => anotar('aplica'),
     reler: async () => {
@@ -304,7 +311,15 @@ describe('RegistroDeBaixaService (S6.4b)', () => {
   it('paga: a ordem das travas e das gravações, com a conferência por último', async () => {
     const { pagar, passos, lancamentos } = montar();
     const { baixa } = await pagar();
-    expect(passos).toEqual([...ATE_A_CONTA, LE_BAIXAS, LE_TETOS, TRAVA_PEDIDO, VINCULO, ...GRAVACAO]);
+    expect(passos).toEqual([
+      ...ATE_A_CONTA,
+      LE_BAIXAS,
+      LE_TETOS,
+      TRAVA_PEDIDO,
+      VINCULO,
+      LE_CADASTRO,
+      ...GRAVACAO,
+    ]);
     expect(baixa).toEqual({
       id: 'mov',
       parcelaId: 'p1',
@@ -348,6 +363,16 @@ describe('RegistroDeBaixaService (S6.4b)', () => {
         },
       },
     ]);
+  });
+
+  it.each([true, false])('D79: cadastro alterado %s vai na resposta e na auditoria', async (sim) => {
+    const { pagar, passos, auditorias } = montar({ cadastroAlterado: sim });
+    const { baixa, cadastroAlterado } = await pagar();
+    expect([baixa.id, cadastroAlterado]).toEqual(['mov', sim]);
+    expect(auditorias).toMatchObject([{ acao: 'baixa.pagar', depois: { cadastroAlterado: sim } }]);
+    expect(passos.slice(-GRAVACAO.length)).toEqual(GRAVACAO);
+    const repetida = montar({ cadastroAlterado: sim, gravada: GRAVADA });
+    expect([(await repetida.pagar()).cadastroAlterado, repetida.auditorias]).toEqual([sim, []]);
   });
 
   it('D1: hoje é o do fuso da empresa (02:59 UTC ainda é a véspera em São Paulo)', async () => {
@@ -398,7 +423,7 @@ describe('RegistroDeBaixaService (S6.4b)', () => {
       faixas: { proxima: null, naFaixa: true },
     });
     await pagar({ valorPago: reais('1000.00'), multa: Dinheiro.zero(), juros: Dinheiro.zero() });
-    expect(passos).toEqual([...ATE_A_CONTA, TRAVA_PEDIDO, VINCULO, ...GRAVACAO]);
+    expect(passos).toEqual([...ATE_A_CONTA, TRAVA_PEDIDO, VINCULO, LE_CADASTRO, ...GRAVACAO]);
   });
 
   it('D75: sem aprovação e sem regra na empresa, não há limite', async () => {
@@ -427,7 +452,7 @@ describe('RegistroDeBaixaService (S6.4b)', () => {
     await pagar({ comprovanteArquivoId: 'pdf' });
     const [lanca, ...resto] = GRAVACAO;
     const antes = [...ATE_A_CONTA, CONFERE_ARQUIVO, LE_BAIXAS, LE_TETOS, TRAVA_PEDIDO, VINCULO];
-    expect(passos).toEqual([...antes, lanca, ANEXA, ...resto]);
+    expect(passos).toEqual([...antes, LE_CADASTRO, lanca, ANEXA, ...resto]);
   });
 
   it('D78 a: arquivo inválido recusa a baixa inteira, antes do limite', async () => {
@@ -453,7 +478,7 @@ describe('RegistroDeBaixaService (S6.4b)', () => {
   it('D77 f: a baixa parcial nem trava o pedido', async () => {
     const { pagar, passos } = montar({ comPedido: true });
     await pagar({ valorPago: reais('500.00'), multa: Dinheiro.zero(), juros: Dinheiro.zero() });
-    expect(passos).toEqual([...ATE_A_CONTA, LE_BAIXAS, LE_TETOS, VINCULO, ...GRAVACAO]);
+    expect(passos).toEqual([...ATE_A_CONTA, LE_BAIXAS, LE_TETOS, VINCULO, LE_CADASTRO, ...GRAVACAO]);
   });
 
   it.each<[string, Cena, Partial<EntradaRegistrarBaixa>]>([
@@ -492,7 +517,7 @@ describe('a chave do livro que já pagou', () => {
   it('o mesmo pedido, com o título já em outra versão: devolve a gravada e não grava nada', async () => {
     const { pagar, passos } = montar({ gravada: GRAVADA, titulo: { status: 'liquidado', versao: 9 } });
     expect((await pagar()).baixa).toMatchObject({ id: 'mov', principal: '1000.00' });
-    expect(passos).toEqual(['trava título', 'busca chave', VINCULO, 'relê']);
+    expect(passos).toEqual(['trava título', 'busca chave', VINCULO, 'relê', LE_CADASTRO]);
   });
 
   it.each<[string, Partial<EntradaRegistrarBaixa>]>([

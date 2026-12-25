@@ -543,7 +543,7 @@ Se falhar, nada muda no banco. Marque a migration que falhou e rode de novo: `np
 
 **Publicar a 08f (S6.4g1):**
 
-- **Ordem:** a 08f antes da API da S6.4g2. É compatível com a API anterior.
+- **Ordem:** a 08f antes da API da S6.4g2. É compatível com a API anterior. Sem a 08f, a API nova falha ao ler qualquer título (as colunas não existem).
 - **Quando:** em horário sem uso. `ACCESS EXCLUSIVE` em `titulos`, `aprovacao_decisoes` e `pessoas`, até o COMMIT: ler também espera. A própria migration fixa `lock_timeout` de 400 ms.
 - **Duração:** 3,6 s no ensaio local com 100 mil títulos. Não é medida de produção.
 - **Se não conseguir a trava:** nada muda. `npx prisma migrate resolve --rolled-back 20261225141812_aprovacoes_dados_de_pagamento` e publicar de novo.
@@ -690,8 +690,12 @@ Se falhar, nada muda no banco. Marque a migration que falhou e rode de novo: `np
     - Testes (`src/infra/db/__tests__/`): `aprovacoes-dados-de-pagamento.int.test.ts` e o apoio `cena-de-dados-de-pagamento.ts`. QA do banco: 36 testes, 8 de 8 quebras de propósito pegas.
     - Verificação: 4.468 unidade, 4.971 integração (206 arquivos).
     - Revisões: segurança e código aprovaram, sem achado que peça migration nova. Os baixos entraram: gatilhos ligados e recifragem testados, roteiro do `docs/02` §15.2 e P-54 ampliada.
-  - [ ] **S6.4g2 Título e baixa.** `Titulo.cadastroAlterado` e `BaixaRegistrada.cadastroAlterado`, com `cadastroAlterado` na auditoria de `baixa.pagar` (D79). Pronto quando o critério da S6.4g passa pela API e a baixa com aviso dá o mesmo sucesso.
+  - [x] **S6.4g2 Título e baixa.** `Titulo.cadastroAlterado` e `BaixaRegistrada.cadastroAlterado`, com `cadastroAlterado` na auditoria de `baixa.pagar` (D79). Pronto quando o critério da S6.4g passa pela API e a baixa com aviso dá o mesmo sucesso.
     - **Obrigatório:** o aviso filtra `status = 'aberto'`: título cancelado antes da 08f tem `aprovado_em` e marca nula.
+    - Como ficou: sem rota, migration, permissão, erro nem variável nova. `cadastroAlterado` no `Titulo` e na resposta da baixa, e na auditoria de `baixa.pagar`; contrato regenerado. Só avisa: mesmo 201, sem confirmação. Campo e fluxo do painel: `docs/02` §17; peças: `docs/04` P13.
+    - Testes: `src/domain/titulos/__tests__/aviso-de-cadastro.test.ts`; `src/modules/baixas/__tests__/baixas-cadastro-alterado.int.test.ts`; `baixas.int.test.ts`, `registro-de-baixa.test.ts` e `baixa.mapper.test.ts` (mesma pasta); `src/modules/titulos/__tests__/titulo.mapper.test.ts` (`bancada-da-edicao.ts` e `retrato-da-edicao.test.ts`, mesma pasta, só ganharam o campo novo). QA: `titulos-cadastro-alterado.int.test.ts` (títulos), `baixas-cadastro-alterado-casos.int.test.ts` e o apoio `apoio-do-cadastro-alterado.ts` (baixas); 31 testes novos e todas as quebras de propósito pegas.
+    - Verificação: 4.473 unidade, 5.003 integração (209 arquivos).
+    - Revisões: segurança e código aprovaram. Acertos: descrições do contrato (avise se um dos dois campos for `true`; a repetição devolve a resposta guardada), guia do painel (ler o título antes de pagar) e a regra da baixa só em título aberto ou liquidado.
   - [ ] **S6.4g3 Lista de títulos e agenda.** O mesmo booleano do detalhe na lista de títulos e na agenda de parcelas, sem consulta a mais por linha (D79 d).
 - [ ] **S6.5 Receber.** Mesma rota (tipo receber) com encargos sugeridos pela regra do título (P-05) e ajuste auditado.
   - Prévia de encargos sugeridos e do limite, para pagar e receber: o painel não calcula e, sem ela, quem paga só descobre o limite pelo 422.

@@ -68,6 +68,7 @@ export function titulo(campos: Partial<DadosDoTitulo> = {}): DadosDoTitulo {
     valorTotal: total,
     criadoPor: 'caio',
     aprovadoEm: null,
+    dadosDePagamentoMudaram: false,
     canceladoMotivo: null,
     criadoEm: T1,
     versao: 3,

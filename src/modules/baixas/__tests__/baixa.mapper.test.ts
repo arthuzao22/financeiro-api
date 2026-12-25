@@ -7,7 +7,7 @@ import { titulo as dadosDoTitulo } from '../../titulos/__tests__/bancada-da-edic
 import { TituloMapper } from '../../titulos/mappers/titulo.mapper.js';
 import { BaixaMapper } from '../mappers/baixa.mapper.js';
 
-it('BaixaMapper: valores em string decimal, data em texto e o título como veio', () => {
+it('BaixaMapper: valores em string decimal, data em texto, o título e o aviso como vieram', () => {
   const ator = Ator.doVinculo(
     { usuarioId: 'caio', organizacaoId: 'empresa', papel: 'financeiro' },
     ModulosAtivos.semAssinatura(),
@@ -22,8 +22,9 @@ it('BaixaMapper: valores em string decimal, data em texto e o título como veio'
   };
   const valorPago = Dinheiro.deCentavos(101_333n);
   const dados = { id: 'mov', parcelaId: 'p1', contaId: 'conta', dataEfetiva, valorPago, alocacao };
-  const dto = new BaixaMapper().paraDto(dados, titulo);
+  const dto = new BaixaMapper().paraDto(dados, titulo, true);
   expect(dto.titulo).toBe(titulo);
+  expect(dto.cadastroAlterado).toBe(true);
   expect(dto.baixa).toEqual({
     id: 'mov',
     parcelaId: 'p1',

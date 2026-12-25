@@ -19,6 +19,7 @@ import {
   LinhaDaBaixaDoTitulo,
   type DadosDaBaixaDoTitulo,
 } from './baixas-do-titulo.js';
+import { DADOS_DE_PAGAMENTO_MUDARAM } from './cadastro-alterado.sql.js';
 import {
   anexoDe,
   COLUNAS_DA_NOTA,
@@ -78,6 +79,8 @@ export interface DadosDoTitulo {
   readonly valorTotal: Dinheiro;
   readonly criadoPor: string;
   readonly aprovadoEm: Date | null;
+  /** Desde a primeira aprovação (D79), em qualquer tipo e status: o aviso é `cadastroAlterado`. */
+  readonly dadosDePagamentoMudaram: boolean;
   readonly canceladoMotivo: string | null;
   readonly criadoEm: Date;
   readonly versao: number;
@@ -172,6 +175,7 @@ const LinhaDoTitulo = z.object({
   valor_total: z.string(),
   criado_por: z.uuid(),
   aprovado_em: z.date().nullable(),
+  dados_de_pagamento_mudaram: z.boolean(),
   cancelado_motivo: z.string().nullable(),
   criado_em: z.date(),
   versao: z.number().int(),
@@ -251,6 +255,7 @@ function cabecalhoDe(linha: z.infer<typeof LinhaDoTitulo>): Cabecalho {
     valorTotal: Dinheiro.deTexto(linha.valor_total),
     criadoPor: linha.criado_por,
     aprovadoEm: linha.aprovado_em,
+    dadosDePagamentoMudaram: linha.dados_de_pagamento_mudaram,
     canceladoMotivo: linha.cancelado_motivo,
     criadoEm: linha.criado_em,
     versao: linha.versao,
@@ -374,7 +379,8 @@ export class TitulosRepository {
         SELECT t.id, t.tipo, t.status, t.pessoa_id, p.nome AS pessoa_nome, t.descricao,
                t.documento_numero, t.linha_digitavel, to_char(t.competencia, 'YYYY-MM') AS competencia,
                t.valor_total::text AS valor_total, t.criado_por, t.aprovado_em, t.cancelado_motivo,
-               t.created_at AS criado_em, t.versao
+               t.created_at AS criado_em, t.versao,
+               ${DADOS_DE_PAGAMENTO_MUDARAM} AS dados_de_pagamento_mudaram
           FROM titulos t
           JOIN pessoas p ON p.organizacao_id = t.organizacao_id AND p.id = t.pessoa_id
          WHERE t.organizacao_id = ${chave.organizacaoId}::uuid AND t.id = ${chave.id}::uuid`,

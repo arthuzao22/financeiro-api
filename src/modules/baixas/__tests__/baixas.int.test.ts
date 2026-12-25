@@ -133,6 +133,7 @@ describe('RN-13: pagar', () => {
           contaId: cena.contaId,
           dataEfetiva: '2026-12-11',
           aprovadoEm: '2026-12-05T12:00:00.000Z',
+          cadastroAlterado: false,
           valorPago: '1013.33',
           principal: '1000.00',
           encargosSugeridos: { multa: '20.00', juros: '3.33', desconto: '0.00' },
@@ -232,7 +233,7 @@ describe('repetir a chave nunca paga duas vezes', () => {
     const repetida = await pagar(cena, { titulo, corpo: parcial }, { chave });
 
     expect(repetida.headers['idempotent-replayed']).toBeUndefined();
-    expect(registradaDe(repetida)).toEqual({ baixa: primeira.baixa, titulo: segunda.titulo });
+    expect(registradaDe(repetida)).toEqual({ ...primeira, titulo: segunda.titulo });
     expect(await gravadoNa(cena)).toEqual(antes);
   });
 

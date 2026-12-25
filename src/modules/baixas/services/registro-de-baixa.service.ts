@@ -22,7 +22,7 @@ import type { BaixaAConferir, BaixaConferida, ConferenciaDaBaixa } from './confe
 import type { LimiteDaBaixaService } from './limite-da-baixa.service.js';
 import type { PedidoDeBaixa } from './pedido-de-baixa.js';
 import { traduzindoRecusasDoLivro } from './recusas-do-livro.js';
-import { retratoDaBaixa } from './retrato-da-baixa.js';
+import { retratoDaBaixa, type BaixaAGravar } from './retrato-da-baixa.js';
 
 /** O fuso (IANA) da empresa, para o "hoje". */
 export interface LeitorDoFuso {
@@ -31,7 +31,7 @@ export interface LeitorDoFuso {
 
 export interface DependenciasDoRegistroDeBaixa {
   readonly banco: Pick<Banco, 'comTenant'>;
-  readonly titulos: Pick<TituloSobBaixaService, 'travar' | 'aplicar' | 'reler'>;
+  readonly titulos: Pick<TituloSobBaixaService, 'travar' | 'cadastroAlterado' | 'aplicar' | 'reler'>;
   readonly livro: Pick<LivroDaBaixaService, 'buscarPorChave' | 'lancar' | 'conferirFechamento'>;
   readonly conferencia: Pick<ConferenciaDaBaixa, 'conferir'>;
   readonly comprovantes: Pick<ComprovanteDaBaixaService, 'conferir' | 'gravar' | 'jaLigado'>;
@@ -71,7 +71,8 @@ const tituloDo = ({ ator, tituloId }: PedidoDeBaixa): { organizacaoId: string; i
  * livro, antes da versão → `ConferenciaDaBaixa` → arquivo do comprovante, antes do limite para ninguém pedir
  * aprovação de um pagamento que cairia por ele → `LimiteDaBaixaService`, que só trava e lê → se liquida a
  * parcela, o pedido de excesso pendente dela → o próprio vínculo, a última trava (403) → recusa do limite →
- * livro → comprovante → parcela → título → auditoria → encerra o pedido → conferências antecipadas.
+ * aviso de cadastro alterado (D79) → livro → comprovante → parcela → título → auditoria → encerra o pedido →
+ * conferências antecipadas.
  */
 export class RegistroDeBaixaService {
   constructor(private readonly deps: DependenciasDoRegistroDeBaixa) {}
@@ -109,7 +110,8 @@ export class RegistroDeBaixaService {
       throw new ErroConflito('idempotencia_conflito');
     }
     if (!(await this.mesmoComprovante(tx, pedido, baixa.id))) throw new ErroConflito('idempotencia_conflito');
-    return this.deps.mapper.paraDto(baixa, titulo);
+    const cadastroAlterado = await this.deps.titulos.cadastroAlterado(tx, ator.organizacaoId, travado);
+    return this.deps.mapper.paraDto(baixa, titulo, cadastroAlterado);
   }
 
   /** Sem arquivo no pedido não compara: o comprovante pode ter sido anexado depois. */
@@ -128,7 +130,8 @@ export class RegistroDeBaixaService {
     const { pedido, hoje, titulo, parcela, baixa } = conferida;
     exigirDentroDoLimite(limite.conferir(anteriores, { ...baixa.alocacao, data: baixa.data }));
     const { ator, entrada } = pedido;
-    const id = await this.gravar(tx, conferida, pendente);
+    const cadastroAlterado = await this.deps.titulos.cadastroAlterado(tx, ator.organizacaoId, titulo);
+    const id = await this.gravar(tx, { ...conferida, cadastroAlterado }, pendente);
     const relido = await this.deps.titulos.reler(tx, { id: titulo.id, ator, hoje });
     await this.deps.livro.conferirFechamento(tx);
     const { data: dataEfetiva, valorPago, alocacao } = baixa;
@@ -136,6 +139,7 @@ export class RegistroDeBaixaService {
     return this.deps.mapper.paraDto(
       { id, parcelaId: parcela.id, contaId, dataEfetiva, valorPago, alocacao },
       relido,
+      cadastroAlterado,
     );
   }
 
@@ -158,7 +162,7 @@ export class RegistroDeBaixaService {
   /** Livro → comprovante → parcela → título → auditoria → pedido de excesso. Devolve o id no livro. */
   private async gravar(
     tx: Tx,
-    conferida: BaixaConferida,
+    conferida: BaixaAGravar,
     pendente: SolicitacaoTravada | null,
   ): Promise<string> {
     const { ator, origem } = conferida.pedido;
@@ -194,7 +198,7 @@ export class RegistroDeBaixaService {
     });
   }
 
-  private async auditar(tx: Tx, id: string, conferida: BaixaConferida): Promise<void> {
+  private async auditar(tx: Tx, id: string, conferida: BaixaAGravar): Promise<void> {
     const { ator, origem } = conferida.pedido;
     await this.deps.auditor.registrar(tx, {
       organizacaoId: ator.organizacaoId,

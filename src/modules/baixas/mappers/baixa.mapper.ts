@@ -29,10 +29,12 @@ export interface BaixaDto {
 export interface BaixaRegistradaDto {
   readonly baixa: BaixaDto;
   readonly titulo: TituloDto;
+  /** Na baixa que liquida, o do `titulo` já é false (D79). */
+  readonly cadastroAlterado: boolean;
 }
 
 export class BaixaMapper {
-  paraDto(dados: DadosDaBaixa, titulo: TituloDto): BaixaRegistradaDto {
+  paraDto(dados: DadosDaBaixa, titulo: TituloDto, cadastroAlterado: boolean): BaixaRegistradaDto {
     const { principal, multa, juros, desconto } = dados.alocacao;
     const baixa = {
       id: dados.id,
@@ -45,6 +47,6 @@ export class BaixaMapper {
       juros: juros.paraDecimal(),
       desconto: desconto.paraDecimal(),
     };
-    return { baixa, titulo };
+    return { baixa, titulo, cadastroAlterado };
   }
 }

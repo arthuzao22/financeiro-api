@@ -777,7 +777,16 @@ Regras de uso: `docs/02` §7 e §17.
 | `src/modules/titulos/repositories/` | `baixas-do-titulo.ts` (consulta, linha e `DadosDaBaixaDoTitulo`); `TitulosRepository.obterCompleto` passa a trazer `baixas` |
 | `src/modules/titulos/` | `TituloMapper` (`BaixaDoTituloDto`) e `BaixaDoTituloSchema` em `openapi/titulos.respostas.ts` |
 
-**Como ficou (S6.4g1).** Só banco (D79), sem classe, rota nem contrato. Migration `20261225141812_aprovacoes_dados_de_pagamento`: colunas `pessoas.versao_pagamento`, `aprovacao_decisoes.pessoa_versao_pagamento` e `titulos.pessoa_versao_aprovada`, cada uma com o seu gatilho (`docs/02` §5.10). Falta, na S6.4g2: a função pura `src/domain/titulos/aviso-de-cadastro.ts` (tipo, status e dados mudaram), `repositories/cadastro-alterado.sql.ts` no módulo `titulos`, e na baixa a leitura em comando separado, depois da trava do título (um `JOIN` no `FOR NO KEY UPDATE` devolveria a pessoa de antes da espera). Na S6.4g3: a lista de títulos e a agenda, pelo `JOIN` que já existe.
+**Como ficou (S6.4g1).** Só banco (D79), sem classe, rota nem contrato. Migration `20261225141812_aprovacoes_dados_de_pagamento`: colunas `pessoas.versao_pagamento`, `aprovacao_decisoes.pessoa_versao_pagamento` e `titulos.pessoa_versao_aprovada`, cada uma com o seu gatilho (`docs/02` §5.10). Na S6.4g3, falta a lista de títulos e a agenda, pelo `JOIN` que já existe.
+
+**Como ficou (S6.4g2).** Sem rota, migration nem erro novo (D79).
+
+| Onde | Peça |
+| --- | --- |
+| `src/domain/titulos/aviso-de-cadastro.ts` | `cadastroAlterado` (título a pagar e `aberto`) e `cadastroAlteradoNaBaixa` (a pagar e não `cancelado`) |
+| `src/modules/titulos/repositories/` | `cadastro-alterado.sql.ts` (`DADOS_DE_PAGAMENTO_MUDARAM`), usado em `TitulosRepository.obterCompleto` e em `TituloParaBaixaRepository.dadosDePagamentoMudaram`, comando separado depois da trava do título (um `JOIN` no `FOR NO KEY UPDATE` devolveria a pessoa de antes da espera) |
+| `src/modules/titulos/` | `TituloSobBaixaService.cadastroAlterado`, `TituloMapper` e `openapi/titulos.respostas.ts` |
+| `src/modules/baixas/` | `RegistroDeBaixaService`, `BaixaAGravar` (`services/retrato-da-baixa.ts`), `BaixaMapper` e `openapi/baixas.respostas.ts` |
 
 ### P14 — Extratos e conciliação
 

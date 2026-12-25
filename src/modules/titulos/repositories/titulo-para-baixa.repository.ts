@@ -12,6 +12,7 @@ import { DataDeNegocio } from '../../../domain/valores/data-de-negocio.js';
 import { Dinheiro } from '../../../domain/valores/dinheiro.js';
 import { Percentual } from '../../../domain/valores/percentual.js';
 import type { Tx } from '../../../infra/db/banco.js';
+import { DADOS_DE_PAGAMENTO_MUDARAM } from './cadastro-alterado.sql.js';
 import type { ChaveDoTitulo } from './titulos.repository.js';
 
 export interface TituloParaBaixa {
@@ -48,6 +49,8 @@ const LinhasDoTitulo = z.array(
     versao: z.number().int(),
   }),
 );
+
+const LinhasDoCadastro = z.array(z.object({ mudaram: z.boolean() }));
 
 const LinhaDaParcela = z.object({
   id: z.uuid(),
@@ -94,6 +97,22 @@ export class TituloParaBaixaRepository {
     if (linha === undefined) return null;
     const { aprovado_em: aprovadoEm, ...titulo } = linha;
     return { ...titulo, aprovadoEm };
+  }
+
+  /**
+   * D79. Comando separado, depois de travar o título: um JOIN na trava devolveria a pessoa de antes da
+   * espera. A pessoa não é travada (inverteria a ordem global): a troca confirmada depois desta
+   * leitura não aparece.
+   */
+  async dadosDePagamentoMudaram(tx: Tx, chave: ChaveDoTitulo): Promise<boolean> {
+    const linhas = await tx.$queryRaw<unknown[]>`
+      SELECT ${DADOS_DE_PAGAMENTO_MUDARAM} AS mudaram
+        FROM titulos t
+        JOIN pessoas p ON p.organizacao_id = t.organizacao_id AND p.id = t.pessoa_id
+       WHERE t.organizacao_id = ${chave.organizacaoId}::uuid AND t.id = ${chave.id}::uuid`;
+    const [linha] = LinhasDoCadastro.parse(linhas);
+    if (linha === undefined) throw new Error('Título travado não encontrado na mesma transação.');
+    return linha.mudaram;
   }
 
   /** As não canceladas, `FOR UPDATE` por id, inclusive as já liquidadas. */
