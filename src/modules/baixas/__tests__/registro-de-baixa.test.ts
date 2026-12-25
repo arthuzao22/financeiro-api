@@ -87,9 +87,13 @@ const GRAVADA: MovimentacaoGravada = {
   ],
 };
 const ATE_A_CONTA = ['trava título', 'busca chave', 'trava parcelas', 'trava categorias', 'trava conta'];
-/** Título aprovado: só as baixas da parcela. Sem aprovação e com encargo: o módulo e as regras antes delas. */
+/** Título aprovado: as baixas da parcela e os tetos. Sem aprovação e com encargo: antes, o módulo e as regras. */
 const LE_BAIXAS = 'lê baixas';
-const TRAVA_REGRAS = ['lê rateio', 'trava módulo e regras', LE_BAIXAS];
+const LE_TETOS = 'lê tetos';
+const TRAVA_REGRAS = ['lê rateio', 'trava módulo e regras', LE_BAIXAS, LE_TETOS];
+/** Só a baixa que liquida a parcela. */
+const TRAVA_PEDIDO = 'trava pedido de excesso';
+const ENCERRA_PEDIDO = 'encerra pedido de excesso';
 const VINCULO = 'trava vínculo';
 const GRAVACAO = ['lança', 'aplica', 'audita', 'relê', 'confere fechamento'];
 
@@ -100,6 +104,10 @@ interface Cena {
   readonly recusaDaConta?: string;
   /** Padrão: empresa sem regra de aprovação. */
   readonly faixas?: FaixasDoTitulo;
+  /** O teto de multa e juros que vale na parcela. */
+  readonly teto?: string;
+  /** Há um pedido de excesso pendente na parcela. */
+  readonly comPedido?: boolean;
   readonly perdeuPermissao?: boolean;
   readonly agora?: string;
 }
@@ -185,7 +193,27 @@ function limiteDe(cena: Cena, anotar: Anotar): LimiteDaBaixaService {
         return new Map();
       },
     },
+    excessos: {
+      tetosVigentes: async () => {
+        await anotar(LE_TETOS);
+        return new Map(cena.teto === undefined ? [] : [['p1', reais(cena.teto)]]);
+      },
+    },
   });
+}
+
+function excessosDe(cena: Cena, anotar: Anotar): Dependencias['excessos'] {
+  return {
+    travarPendente: async (_tx, parcela) => {
+      expect(parcela).toEqual({ organizacaoId: 'empresa', parcelaId: 'p1' });
+      await anotar(TRAVA_PEDIDO);
+      return cena.comPedido === true ? { id: 'pedido', versao: 1 } : null;
+    },
+    encerrar: async (_tx, { pendente, ator }) => {
+      expect([pendente.id, ator]).toEqual(['pedido', ATOR]);
+      await anotar(ENCERRA_PEDIDO);
+    },
+  };
 }
 
 function montar(cena: Cena = {}): Montada {
@@ -210,6 +238,7 @@ function montar(cena: Cena = {}): Montada {
     },
     conferencia: conferenciaDe(cena, anotar),
     limite: limiteDe(cena, anotar),
+    excessos: excessosDe(cena, anotar),
     vinculos: {
       exigirDoProprio: async () => {
         await anotar(VINCULO);
@@ -250,7 +279,7 @@ describe('RegistroDeBaixaService (S6.4b)', () => {
   it('paga: a ordem das travas e das gravações, com a conferência por último', async () => {
     const { pagar, passos, lancamentos } = montar();
     const { baixa } = await pagar();
-    expect(passos).toEqual([...ATE_A_CONTA, LE_BAIXAS, VINCULO, ...GRAVACAO]);
+    expect(passos).toEqual([...ATE_A_CONTA, LE_BAIXAS, LE_TETOS, TRAVA_PEDIDO, VINCULO, ...GRAVACAO]);
     expect(baixa).toEqual({
       id: 'mov',
       parcelaId: 'p1',
@@ -311,7 +340,7 @@ describe('RegistroDeBaixaService (S6.4b)', () => {
     expect(await codigoDe(ativa.pagar(comExcesso))).toBe('baixa_acima_do_aprovado');
     const semPermissao = montar({ perdeuPermissao: true });
     expect(await codigoDe(semPermissao.pagar(comExcesso))).toBe('sem_permissao');
-    const ateOVinculo = [...ATE_A_CONTA, LE_BAIXAS, VINCULO];
+    const ateOVinculo = [...ATE_A_CONTA, LE_BAIXAS, LE_TETOS, TRAVA_PEDIDO, VINCULO];
     expect([inativa.passos, semPermissao.passos, ativa.passos]).toEqual([
       ATE_A_CONTA,
       ateOVinculo,
@@ -330,7 +359,7 @@ describe('RegistroDeBaixaService (S6.4b)', () => {
     expect(await codigoDe(semPermissao.pagar())).toBe('sem_permissao');
     const ativa = montar(daCena);
     expect(await codigoDe(ativa.pagar())).toBe('encargos_exigem_aprovacao');
-    const ateOVinculo = [...ATE_A_CONTA, ...TRAVA_REGRAS, VINCULO];
+    const ateOVinculo = [...ATE_A_CONTA, ...TRAVA_REGRAS, TRAVA_PEDIDO, VINCULO];
     expect([inativa.passos, semPermissao.passos, ativa.passos]).toEqual([
       ATE_A_CONTA,
       ateOVinculo,
@@ -344,13 +373,47 @@ describe('RegistroDeBaixaService (S6.4b)', () => {
       faixas: { proxima: null, naFaixa: true },
     });
     await pagar({ valorPago: reais('1000.00'), multa: Dinheiro.zero(), juros: Dinheiro.zero() });
-    expect(passos).toEqual([...ATE_A_CONTA, VINCULO, ...GRAVACAO]);
+    expect(passos).toEqual([...ATE_A_CONTA, TRAVA_PEDIDO, VINCULO, ...GRAVACAO]);
   });
 
   it('D75: sem aprovação e sem regra na empresa, não há limite', async () => {
     const { pagar } = montar({ titulo: { aprovadoEm: null } });
     const { baixa } = await pagar({ valorPago: reais('1503.33'), multa: reais('500.00') });
     expect(baixa.multa).toBe('500.00');
+  });
+
+  it.each<[string, Partial<TituloParaBaixa>, string]>([
+    ['aprovado', {}, 'baixa_acima_do_aprovado'],
+    ['não aprovado', { aprovadoEm: null }, 'encargos_exigem_aprovacao'],
+  ])('D72 a: título %s, o teto aprovado da parcela libera até ele', async (...caso) => {
+    const [, titulo, codigo] = caso;
+    const cena: Cena = { titulo, teto: '60.00', faixas: { proxima: reais('1010.00'), naFaixa: false } };
+    const comMulta = (multa: string, valorPago: string): Partial<EntradaRegistrarBaixa> => ({
+      multa: reais(multa),
+      valorPago: reais(valorPago),
+      juros: Dinheiro.zero(),
+    });
+    expect((await montar(cena).pagar(comMulta('60.00', '1060.00'))).baixa.multa).toBe('60.00');
+    expect(await codigoDe(montar(cena).pagar(comMulta('60.01', '1060.01')))).toBe(codigo);
+  });
+
+  it('D74 e: liquidar encerra o pedido depois de gravar e antes da conferência do banco', async () => {
+    const { pagar, passos } = montar({ comPedido: true });
+    await pagar();
+    expect(passos.slice(passos.indexOf('lança'))).toEqual([
+      'lança',
+      'aplica',
+      'audita',
+      ENCERRA_PEDIDO,
+      'relê',
+      'confere fechamento',
+    ]);
+  });
+
+  it('D77 f: a baixa parcial nem trava o pedido', async () => {
+    const { pagar, passos } = montar({ comPedido: true });
+    await pagar({ valorPago: reais('500.00'), multa: Dinheiro.zero(), juros: Dinheiro.zero() });
+    expect(passos).toEqual([...ATE_A_CONTA, LE_BAIXAS, LE_TETOS, VINCULO, ...GRAVACAO]);
   });
 
   it.each<[string, Cena, Partial<EntradaRegistrarBaixa>]>([

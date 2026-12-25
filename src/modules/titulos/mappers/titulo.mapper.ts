@@ -14,6 +14,7 @@ import type { DataDeNegocio } from '../../../domain/valores/data-de-negocio.js';
 import { Dinheiro } from '../../../domain/valores/dinheiro.js';
 import { arquivoParaDto, type ArquivoDto } from '../../arquivos/mappers/arquivo.mapper.js';
 import type { DadosDaNotaFiscal, DadosDoAnexo } from '../repositories/documentos-do-titulo.js';
+import type { ExcessoDaParcela } from '../repositories/excesso-da-parcela.js';
 import type { ParcelaExistente } from '../repositories/parcelas.repository.js';
 import type {
   DadosDaLinhaDoRateio,
@@ -28,6 +29,12 @@ export interface EncargosDaParcelaDto {
   readonly descontoAte: string | null;
 }
 
+/** Multa e juros acima do limite que alguém aprovou, ou pediu, para a parcela (D72, D74). */
+export interface ExcessoDaParcelaDto {
+  readonly tetoAprovado: string | null;
+  readonly pendente: { readonly solicitacaoId: string; readonly teto: string } | null;
+}
+
 export interface ParcelaDto {
   readonly id: string;
   readonly numero: number;
@@ -40,6 +47,7 @@ export interface ParcelaDto {
   readonly contaPrevistaId: string | null;
   readonly status: StatusDaParcela;
   readonly encargos: EncargosDaParcelaDto;
+  readonly excesso: ExcessoDaParcelaDto;
   readonly versao: number;
 }
 
@@ -140,6 +148,14 @@ function saldoDa(parcela: DadosDaParcela): Dinheiro {
   return parcela.status === 'cancelada' ? Dinheiro.zero() : parcela.valor.subtrair(parcela.valorBaixado);
 }
 
+function excessoParaDto({ tetoAprovado, pendente }: ExcessoDaParcela): ExcessoDaParcelaDto {
+  return {
+    tetoAprovado: tetoAprovado?.paraDecimal() ?? null,
+    pendente:
+      pendente === null ? null : { solicitacaoId: pendente.solicitacaoId, teto: pendente.teto.paraDecimal() },
+  };
+}
+
 function parcelaParaDto(parcela: DadosDaParcela, hoje: DataDeNegocio): ParcelaDto {
   return {
     id: parcela.id,
@@ -158,6 +174,7 @@ function parcelaParaDto(parcela: DadosDaParcela, hoje: DataDeNegocio): ParcelaDt
       desconto: parcela.desconto.paraDecimal(),
       descontoAte: parcela.descontoAte?.paraTexto() ?? null,
     },
+    excesso: excessoParaDto(parcela.excesso),
     versao: parcela.versao,
   };
 }

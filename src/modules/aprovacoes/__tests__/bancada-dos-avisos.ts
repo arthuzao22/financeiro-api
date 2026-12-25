@@ -62,6 +62,8 @@ export interface CenaDosAvisos {
   readonly descricao?: string;
   /** Quem pediu o excesso, na ordem; sem isto, a solicitação é do título. */
   readonly pediram?: readonly Nome[];
+  /** Uma mudança do título derrubou o teto depois da aprovação. */
+  readonly tetoDerrubado?: boolean;
   /** O número da parcela do excesso (padrão 2). */
   readonly parcela?: number;
   /** Mudanças no vínculo de cada um; `null` tira a pessoa da empresa. */
@@ -76,12 +78,17 @@ const nivelDoRetrato = ([quem, aprovacoesMinimas = 1]: NivelDaCena, i: number): 
 });
 
 /** O motivo e o pedido de excesso, ou a solicitação do título. */
-function assuntoDa({ pediram, parcela = 2 }: CenaDosAvisos): Pick<SolicitacaoLida, 'motivo' | 'excesso'> {
+function assuntoDa(cena: CenaDosAvisos): Pick<SolicitacaoLida, 'motivo' | 'excesso'> {
+  const { pediram, parcela = 2, tetoDerrubado = false } = cena;
   if (pediram === undefined) return { motivo: 'criacao', excesso: null };
-  return { motivo: 'excesso_na_baixa', excesso: excessoDe(pediram, parcela) };
+  const tetoDerrubadoEm = tetoDerrubado ? '2026-12-23T12:00:00.000Z' : null;
+  return { motivo: 'excesso_na_baixa', excesso: { ...excessoDe(pediram, parcela), tetoDerrubadoEm } };
 }
 
-const excessoDe = (pediram: readonly Nome[], numero: number): NonNullable<SolicitacaoLida['excesso']> => ({
+const excessoDe = (
+  pediram: readonly Nome[],
+  numero: number,
+): Omit<NonNullable<SolicitacaoLida['excesso']>, 'tetoDerrubadoEm'> => ({
   parcela: { id: PARCELA, numero, vencimento: '2027-03-10', valor: Dinheiro.deTexto('9000.00') },
   previsto: Dinheiro.deTexto('90.00'),
   limite: Dinheiro.deTexto('120.00'),

@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { capturarRegra, centavos, data, pct } from '../../titulos/__tests__/apoio.js';
 import { RegraDeEncargos } from '../../titulos/regra-de-encargos.js';
 import type { BaixaDaParcela } from '../baixa-da-parcela.js';
+import { exigirDentroDoLimite } from '../limite-de-encargos.js';
+import { LimiteDoAprovado } from '../limite-do-aprovado.js';
 import { ToleranciaDeBaixa, type ConferenciaDaTolerancia } from '../tolerancia-de-baixa.js';
 
 const COM_REGRA = RegraDeEncargos.de({
@@ -102,16 +104,13 @@ describe('ToleranciaDeBaixa (D69)', () => {
     expect(tolerancia().conferir([], atual).excesso.centavos).toBe(1n);
   });
 
-  it('exigir: recusa com o excesso e deixa passar no limite', () => {
+  it('LimiteDoAprovado: recusa com o excesso, sem o total do título, e deixa passar no limite', () => {
+    const limite = new LimiteDoAprovado(tolerancia());
     const erro = capturarRegra(() => {
-      tolerancia().exigir([], baixa(100000, 4334));
+      exigirDentroDoLimite(limite.conferir([], baixa(100000, 4334)));
     });
-    expect(erro).toMatchObject({
-      codigo: 'baixa_acima_do_aprovado',
-      detalhes: { limite: '43.33', informado: '43.34', excesso: '0.01' },
-    });
-    expect(() => {
-      tolerancia().exigir([], baixa(100000, 4333));
-    }).not.toThrow();
+    expect(erro.codigo).toBe('baixa_acima_do_aprovado');
+    expect(erro.detalhes).toEqual({ limite: '43.33', informado: '43.34', excesso: '0.01' });
+    expect(limite.conferir([], baixa(100000, 4333))).toBeNull();
   });
 });

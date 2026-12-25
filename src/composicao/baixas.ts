@@ -6,7 +6,7 @@ import { LimiteDaBaixaService } from '../modules/baixas/services/limite-da-baixa
 import { RegistroDeBaixaService } from '../modules/baixas/services/registro-de-baixa.service.js';
 import { FusoDaEmpresaRepository } from '../modules/organizacoes/repositories/fuso-da-empresa.repository.js';
 import { IdDoTituloValidator } from '../modules/titulos/validators/id-do-titulo.validator.js';
-import { montarAlcada } from './aprovacoes.js';
+import { montarAlcada, montarPedidosDeExcesso } from './aprovacoes.js';
 import type { Base } from './base.js';
 import { montarContasParaLancamento } from './contas-financeiras.js';
 import { montarVinculosDaEmpresa } from './equipe.js';
@@ -21,6 +21,7 @@ export function montarRegistroDeBaixa(
 ): RegistroDeBaixaService {
   const titulos = montarTituloSobBaixa();
   const livro = montarLivroDaBaixa();
+  const excessos = montarPedidosDeExcesso();
   const conferencia = new ConferenciaDaBaixa({
     titulos,
     categorias: montarCategoriasPorFuncao(),
@@ -32,7 +33,8 @@ export function montarRegistroDeBaixa(
     titulos,
     livro,
     conferencia,
-    limite: new LimiteDaBaixaService({ alcada: montarAlcada(base), titulos, livro }),
+    limite: new LimiteDaBaixaService({ alcada: montarAlcada(base), titulos, livro, excessos }),
+    excessos,
     vinculos: montarVinculosDaEmpresa(),
     fuso: new FusoDaEmpresaRepository(),
     auditor: new Auditor(),

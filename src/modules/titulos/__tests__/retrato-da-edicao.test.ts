@@ -22,6 +22,7 @@ function parcela(id: string, numero: number, centavos: bigint): DadosDaParcela {
     jurosAoMes: Percentual.deTexto('0'),
     desconto: Dinheiro.zero(),
     descontoAte: null,
+    excesso: { tetoAprovado: null, pendente: null },
     versao: 1,
   };
 }

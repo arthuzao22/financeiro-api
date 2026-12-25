@@ -528,7 +528,7 @@ Se falhar, nada muda no banco. Marque a migration que falhou e rode de novo: `np
 - **Senha:** o Prisma passa a URL como argumento de um processo. Rode só no shell do serviço ou em máquina de uso exclusivo, sem `set -x`, sem `DEBUG=*` e sem colar a URL no comando.
 - **Ordem:** as migrations antes da API. Sem `parcelas_sem_excesso_pendente` no banco, toda baixa responde 500; para desfazer a 08d, volte a API antes.
 - **Garantia da 08d-3:** vale em READ COMMITTED, o único nível que a API usa.
-- **S6.4e:** encerrar o excesso pendente antes de `FechamentoDaBaixaRepository.conferir`; senão, liquidar a parcela responde 500.
+- **S6.4e (resolvido na S6.4e2):** encerrar o excesso pendente antes de `FechamentoDaBaixaRepository.conferir`; senão, liquidar a parcela responde 500.
 
 - [x] **S6.4a Peças sem rota.** Repositories do livro, leitura e trava da parcela para baixa, categoria por função e tradução dos erros do banco. Sem migration, rota nem contrato.
   - Como ficou (livro): `MovimentacoesRepository`, `AlocacoesRepository`, `ClassificacoesRepository` e `FechamentoDaBaixaRepository`. Nas classificações dos encargos, o centro de custo fica vazio.
@@ -613,7 +613,7 @@ Se falhar, nada muda no banco. Marque a migration que falhou e rode de novo: `np
   - Quem decide: a regra que se aplica hoje ao total do título **com encargos** (D75 e, D77 a, c e i); sem ela, ou com o módulo desligado, o retrato da última aprovada **fora do excesso** (D72 c).
   - Da S6.4c2: testar que o service escolhe a regra certa. O banco aceita qualquer regra ativa (ou, em título aprovado, a cópia do retrato da última aprovada).
   - Da S6.4d3 (testes): a rota publica `aprovacao.aberta` com o formato que o worker lê (`motivo`, `autorId`); hoje os testes põem o evento por SQL.
-  - Da S6.4d3 (textos): em "sem aprovador", acrescentar "ou corrija a regra e peça de novo" (D76 b), porque a rota passa a existir; rever "Refaça o pagamento" quando uma edição derrubar o teto antes da entrega do aviso.
+  - Da S6.4d3 (textos): em "sem aprovador", acrescentar "ou corrija a regra e peça de novo" (D76 b), porque a rota passa a existir; rever "Refaça o pagamento" quando uma edição derrubar o teto antes da entrega do aviso (resolvido na S6.4e2).
   - O pedido faz as mesmas conferências da baixa, para não pedir aprovação de pagamento que seria recusado. Se a baixa passaria, recusa: não há o que aprovar. Vale também para título sem `aprovado_em` (D75).
   - Novo pedido na parcela substitui o pendente; mesmo teto **e mesma regra** devolvem o atual (D74 c, D76 b). Sem justificativa obrigatória (D74 f).
   - Em três fatias, nesta ordem, para nunca existir pedido que não dê para usar ou encerrar (D77):
@@ -622,7 +622,11 @@ Se falhar, nada muda no banco. Marque a migration que falhou e rode de novo: `np
     - Testes: `aprovacoes-excesso-herdados.int.test.ts`, 27 casos (`src/infra/db/__tests__/`), com `aprovacoes-excesso-segregacao.int.test.ts` e `cena-de-excesso.ts` ajustados.
     - Verificação: 4.362 unidade, 4.719 integração (185 arquivos).
     - Revisões: segurança e código aprovaram, com os testes reforçados a pedido da revisão. QA: 7 de 8 quebras de propósito pegas; a oitava, tirar o filtro de empresa, é redundante com o de título
-  - [ ] **S6.4e2 Usar e encerrar.** A baixa aceita o teto aprovado e encerra o pedido ao liquidar. Pronto quando liquidar com pedido pendente não responde 500 e nada passa do limite da hora.
+  - [x] **S6.4e2 Usar e encerrar.** A baixa aceita o teto aprovado e encerra o pedido ao liquidar. Pronto quando liquidar com pedido pendente não responde 500 e nada passa do limite da hora.
+    - Como ficou: sem rota nem migration. A baixa aceita multa e juros até o maior entre o limite sem pedido e o teto aprovado e não derrubado da parcela (o maior, nunca a soma); no título não aprovado, a outra parcela dentro do teto dela só conta no total (D77 h). Liquidar cancela o pedido pendente na mesma transação, sem aviso; a baixa parcial mantém. Contrato: `titulo.parcelas[].excesso`, `excesso.tetoDerrubadoEm` e o texto da baixa. O aviso de aprovado não manda pagar quando o teto já caiu. Regras: `docs/02` §7 e §17; peças: `docs/04` P13.
+    - Testes: `limite-com-teto.test.ts` e `encargos-das-outras.test.ts` (`src/domain/baixas/__tests__/`), `pedidos-de-excesso.service.test.ts` (`src/modules/aprovacoes/__tests__/`), `registro-de-baixa.test.ts`, `baixas-com-teto.int.test.ts` e `baixas-teto-{casos,encerramento,corridas}.int.test.ts` (`src/modules/baixas/__tests__/`), `titulo.mapper.test.ts` (`src/modules/titulos/__tests__/`)
+    - Verificação: 4.393 unidade, 4.766 integração (189 arquivos).
+    - Revisões: segurança e código aprovaram, com as contas refeitas à mão. QA: 13 de 13 quebras de propósito pegas, sem defeito
   - [ ] **S6.4e3 Pedir.** A rota. Pronto quando recusa → pede → aprova → paga passa pela rota.
     - Da segurança da S6.4e1 (baixa), migration própria antes da rota: `zflow_app` não escolhe `created_at` nem `updated_at` de `solicitacoes_aprovacao` (INSERT por coluna; gatilho fixa `updated_at` ao encerrar o pedido e ao cancelar a parcela); `solicitantes` exige `array_lower = 1`.
     - Resíduo aceito da S6.4e1: Ana pediu na P1 e na P2; a edição que troca a P1 começou antes e ainda não travou o título; nesse instante outra pessoa abre e decide o pedido da P2. Ana fica livre só para um pedido posterior de outra pessoa na P2. O cabeçalho da 08d-4 diz que a dúvida só impede a mais; vale esta nota.

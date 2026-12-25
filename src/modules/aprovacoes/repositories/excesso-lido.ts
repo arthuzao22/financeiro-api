@@ -14,6 +14,8 @@ export interface ExcessoLido extends ExcessoPedido {
   };
   /** Todos que pediram desde a última decisão da parcela (D74 d); nenhum deles decide. */
   readonly solicitantesIds: readonly string[];
+  /** Quando uma mudança do título derrubou o teto aprovado (D72 b, D75 f); `null` = não caiu. */
+  readonly tetoDerrubadoEm: string | null;
 }
 
 export const LinhaDoExcesso = z.object({
@@ -25,6 +27,7 @@ export const LinhaDoExcesso = z.object({
   limite: z.string(),
   teto: z.string(),
   solicitantes: z.array(z.uuid()).min(1),
+  teto_derrubado_em: z.iso.datetime().nullable(),
 });
 
 /** A coluna `excesso` da solicitação `s` com a parcela `pe` (`PARCELA_DO_EXCESSO`); nula na do título. */
@@ -32,7 +35,9 @@ export const EXCESSO = Prisma.sql`CASE WHEN s.parcela_id IS NOT NULL THEN
          jsonb_build_object('parcela_id', s.parcela_id, 'numero', pe.numero, 'vencimento', pe.vencimento,
                             'valor', pe.valor::text, 'previsto', s.previsto_encargos::text,
                             'limite', s.limite_encargos::text, 'teto', s.teto_encargos::text,
-                            'solicitantes', s.solicitantes) END AS excesso`;
+                            'solicitantes', s.solicitantes,
+                            'teto_derrubado_em', to_char(s.teto_derrubado_em AT TIME ZONE 'UTC',
+                                                         'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')) END AS excesso`;
 
 export const PARCELA_DO_EXCESSO = Prisma.sql`LEFT JOIN parcelas pe
           ON pe.organizacao_id = s.organizacao_id AND pe.id = s.parcela_id`;
@@ -46,5 +51,6 @@ export function excessoDe(linha: z.infer<typeof LinhaDoExcesso> | null): Excesso
     limite: Dinheiro.deTexto(linha.limite),
     teto: Dinheiro.deTexto(linha.teto),
     solicitantesIds: linha.solicitantes,
+    tetoDerrubadoEm: linha.teto_derrubado_em,
   };
 }

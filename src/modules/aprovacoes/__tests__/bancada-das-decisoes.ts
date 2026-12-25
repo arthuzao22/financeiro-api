@@ -59,6 +59,7 @@ export const excessoPedidoPor = (...solicitantesIds: string[]): ExcessoLido => (
   limite: Dinheiro.deTexto('43.33'),
   teto: Dinheiro.deTexto('60.00'),
   solicitantesIds,
+  tetoDerrubadoEm: null,
 });
 
 /** `excessoPedidoPor` como sai na API. */
@@ -73,6 +74,7 @@ export const EXCESSO_NO_PAINEL = {
   limite: '43.33',
   teto: '60.00',
   excesso: '16.67',
+  tetoDerrubadoEm: null,
 };
 
 /** Base: título de Caio, solicitação na versão 4, um nível com Ana. Quem decide é sempre Ana. */

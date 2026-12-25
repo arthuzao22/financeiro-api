@@ -44,6 +44,8 @@ export interface ContextoDoAviso {
   readonly criador: PessoaDoAviso | null;
   /** Quem fez o último pedido de excesso; `null` na do título ou se não tem mais vínculo com a empresa. */
   readonly solicitante: PessoaDoAviso | null;
+  /** O teto do excesso já não vale: o título mudou depois da aprovação. Sempre `false` na do título. */
+  readonly tetoDerrubado: boolean;
 }
 
 export type PendenteEmDecisao = SolicitacaoEmDecisao & {

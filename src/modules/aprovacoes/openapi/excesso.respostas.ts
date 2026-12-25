@@ -16,6 +16,13 @@ export const ExcessoSchema = z
     limite: z.string().describe('String decimal; multa e juros que se pagam sem este pedido'),
     teto: z.string().describe('String decimal; soma de multa e juros da parcela que se pede para pagar'),
     excesso: z.string().describe('String decimal; teto menos limite'),
+    tetoDerrubadoEm: z.iso
+      .datetime()
+      .nullable()
+      .describe(
+        'Quando uma alteração ou o cancelamento do título derrubou o teto aprovado, que não volta a valer; ' +
+          'null se não caiu',
+      ),
   })
   .nullable()
   .describe(

@@ -9,10 +9,12 @@ import { AvisarRegraMudou } from '../modules/aprovacoes/eventos/avisar-regra-mud
 import {
   AvisoDeDesfecho,
   EXCESSO_APROVADO,
+  EXCESSO_APROVADO_SEM_TETO,
   EXCESSO_REJEITADO,
   TITULO_APROVADO,
   TITULO_REJEITADO,
 } from '../modules/aprovacoes/eventos/aviso-de-desfecho.js';
+import { AvisoDeExcessoAprovado } from '../modules/aprovacoes/eventos/aviso-de-excesso-aprovado.js';
 import { GravadorDeAvisos } from '../modules/aprovacoes/eventos/gravador-de-avisos.js';
 import { AvisoDeReaplicacao } from '../modules/aprovacoes/eventos/aviso-de-reaplicacao.js';
 import { AvisoPendente } from '../modules/aprovacoes/eventos/aviso-pendente.js';
@@ -46,6 +48,10 @@ export function montarAvisosPorAssunto(): AvisosPorAssunto {
   const doTitulo = new AvisoPendente(motor, TEXTOS_DO_TITULO);
   const doExcesso = new AvisoPendente(motor, TEXTOS_DO_EXCESSO);
   const semAprovador = montarAvisosSemAprovador();
+  const excessoAprovado = new AvisoDeExcessoAprovado(
+    new AvisoDeDesfecho(EXCESSO_APROVADO),
+    new AvisoDeDesfecho(EXCESSO_APROVADO_SEM_TETO),
+  );
   return {
     titulo: new Map([
       ['aberta', [doTitulo, semAprovador.titulo, new AvisoDeReaplicacao()]],
@@ -58,7 +64,7 @@ export function montarAvisosPorAssunto(): AvisosPorAssunto {
       ['aberta', [doExcesso, semAprovador.excesso]],
       ['registrar_aprovacao', [semAprovador.excesso]],
       ['avancar_nivel', [doExcesso, semAprovador.excesso]],
-      ['aprovar', [new AvisoDeDesfecho(EXCESSO_APROVADO)]],
+      ['aprovar', [excessoAprovado]],
       ['rejeitar', [new AvisoDeDesfecho(EXCESSO_REJEITADO)]],
     ]),
   };

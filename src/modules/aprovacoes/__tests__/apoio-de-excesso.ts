@@ -93,3 +93,14 @@ export async function deDuasParcelas(m: Cena, primeira: string, segunda: string)
     rateio: percentual([m.ref.categorias[0], '100']),
   });
 }
+
+export const SEM_EXCESSO: Titulo['parcelas'][number]['excesso'] = { tetoAprovado: null, pendente: null };
+
+/** O mesmo título, só com o `excesso` da primeira parcela diferente: nada mais muda com o pedido. */
+export function mudandoSoOExcesso(t: Titulo, excesso: Partial<typeof SEM_EXCESSO>): Titulo {
+  const primeira = parcelaEm(t, 0);
+  const parcelas = t.parcelas.map((p) =>
+    p.id === primeira.id ? { ...p, excesso: { ...SEM_EXCESSO, ...excesso } } : p,
+  );
+  return { ...t, parcelas };
+}

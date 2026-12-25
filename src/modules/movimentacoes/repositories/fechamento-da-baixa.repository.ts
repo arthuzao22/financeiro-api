@@ -2,7 +2,11 @@ import type { Tx } from '../../../infra/db/banco.js';
 import { Prisma } from '../../../infra/db/generated/client.js';
 import { identificador } from '../../../infra/db/sql.js';
 
-/** As conferências adiadas que a baixa dispara: o livro (08), `valor_baixado`, o título (06g, 08b) e o excesso (08d). */
+/**
+ * As conferências adiadas que a baixa dispara: o livro (08), `valor_baixado`, o título (06g, 08b) e o excesso (08d).
+ * Fora daqui, `solicitacoes_aprovacao_coerente`, que o encerramento do pedido dispara: roda no COMMIT, e cancelar o
+ * excesso pendente não muda o que ela confere.
+ */
 export const CONFERENCIAS_DA_BAIXA = [
   'movimentacoes_fecha',
   'movimentacao_alocacoes_fecha',

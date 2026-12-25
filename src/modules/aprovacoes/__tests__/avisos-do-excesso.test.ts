@@ -98,6 +98,22 @@ describe('quem é avisado do pedido de excesso', () => {
     ]);
   });
 
+  it('aprovado com o teto já derrubado: não manda pagar o valor aprovado', async () => {
+    const cena = { ...PEDIDO, status: 'aprovada', tetoDerrubado: true } satisfies CenaDosAvisos;
+    expect(await avisosDe(cena, mudou('aprovar'))).toEqual([
+      {
+        ...COMUM,
+        para: ['ana'],
+        dados: IDS,
+        tipo: 'excesso_aprovado',
+        titulo: 'Pedido de excesso de multa e juros aprovado: parcela 2 do título "Campanha"',
+        corpo:
+          'O pedido foi aprovado, mas o título mudou depois e o valor aprovado não vale mais. ' +
+          'Confira o título e, se preciso, peça de novo.',
+      },
+    ]);
+  });
+
   it.each<[string, NonNullable<CenaDosAvisos['vinculos']>]>([
     ['suspenso', { ana: SUSPENSO }],
     ['fora da empresa', { ana: null }],

@@ -22,6 +22,12 @@ import {
   type DadosDaNotaFiscal,
   type DadosDoAnexo,
 } from './documentos-do-titulo.js';
+import {
+  excessoDaParcelaDe,
+  excessosDoTitulo,
+  LinhaDoExcessoDaParcela,
+  type ExcessoDaParcela,
+} from './excesso-da-parcela.js';
 
 export interface DadosDaParcela {
   readonly id: string;
@@ -36,6 +42,7 @@ export interface DadosDaParcela {
   readonly jurosAoMes: Percentual;
   readonly desconto: Dinheiro;
   readonly descontoAte: DataDeNegocio | null;
+  readonly excesso: ExcessoDaParcela;
   readonly versao: number;
 }
 
@@ -162,7 +169,7 @@ const LinhaDoTitulo = z.object({
   versao: z.number().int(),
 });
 
-const LinhaDaParcela = z.object({
+const LinhaDaParcela = LinhaDoExcessoDaParcela.extend({
   id: z.uuid(),
   numero: z.number().int(),
   valor: z.string(),
@@ -203,6 +210,7 @@ function parcelaDe(linha: z.infer<typeof LinhaDaParcela>): DadosDaParcela {
     jurosAoMes: Percentual.deTexto(linha.juros_mes_pct),
     desconto: Dinheiro.deTexto(linha.desconto_valor),
     descontoAte: dataOuNulo(linha.desconto_ate),
+    excesso: excessoDaParcelaDe(linha),
     versao: linha.versao,
   };
 }
@@ -378,13 +386,15 @@ export class TitulosRepository {
 
   private async parcelasDo(tx: Tx, chave: ChaveDoTitulo): Promise<DadosDaParcela[]> {
     const linhas = await tx.$queryRaw<unknown[]>`
-      SELECT id, numero, valor::text AS valor, valor_baixado::text AS valor_baixado,
-             vencimento::text AS vencimento, data_programada::text AS data_programada,
-             conta_prevista_id, status, multa_pct::text AS multa_pct, juros_mes_pct::text AS juros_mes_pct,
-             desconto_valor::text AS desconto_valor, desconto_ate::text AS desconto_ate, versao
-        FROM parcelas
-       WHERE organizacao_id = ${chave.organizacaoId}::uuid AND titulo_id = ${chave.id}::uuid
-       ORDER BY numero, id`;
+      SELECT p.id, p.numero, p.valor::text AS valor, p.valor_baixado::text AS valor_baixado,
+             p.vencimento::text AS vencimento, p.data_programada::text AS data_programada,
+             p.conta_prevista_id, p.status, p.multa_pct::text AS multa_pct,
+             p.juros_mes_pct::text AS juros_mes_pct, p.desconto_valor::text AS desconto_valor,
+             p.desconto_ate::text AS desconto_ate, p.versao, x.teto_aprovado, x.pendente
+        FROM parcelas p
+        LEFT JOIN (${excessosDoTitulo(chave)}) x ON x.parcela_id = p.id
+       WHERE p.organizacao_id = ${chave.organizacaoId}::uuid AND p.titulo_id = ${chave.id}::uuid
+       ORDER BY p.numero, p.id`;
     return z.array(LinhaDaParcela).parse(linhas).map(parcelaDe);
   }
 

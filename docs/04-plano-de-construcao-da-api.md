@@ -651,9 +651,9 @@ Ao fechar uma parte com rotas: `contrato/openapi.json` regenerado e commitado + 
 | Camada | Classes |
 | --- | --- |
 | Domínio | `Baixa` (distribui o valor entre principal, juros, multa e desconto; RN-13), `ToleranciaDeBaixa` (D69), `Estorno`, `Transferencia` (par que soma zero) |
-| `baixas` (S6.4; orquestra, e nenhum módulo depende dele) | `BaixasController`; `RegistroDeBaixaService` (a transação da baixa), `ConferenciaDaBaixa` (a mesma para baixar e para pedir), `PedidoDeExcessoService` (S6.4e); `services/recusas-do-livro.ts`; validators `RegistrarBaixa`, `BaixaMultipla` (S6.6), `Estornar` (S6.7); `EstornosService` (S6.7); regra `MovimentacaoNaoConciliada`; composição em `src/composicao/baixas.ts`. Usa `titulos`, `movimentacoes`, `contas-financeiras`, `plano-de-contas`, `aprovacoes` e `organizacoes` |
+| `baixas` (S6.4; orquestra, e nenhum módulo depende dele) | `BaixasController`; `RegistroDeBaixaService` (a transação da baixa), `ConferenciaDaBaixa` (a mesma para baixar e para pedir), `PedidoDeExcessoService` (S6.4e3); `services/recusas-do-livro.ts`; validators `RegistrarBaixa`, `BaixaMultipla` (S6.6), `Estornar` (S6.7); `EstornosService` (S6.7); regra `MovimentacaoNaoConciliada`; composição em `src/composicao/baixas.ts`. Usa `titulos`, `movimentacoes`, `contas-financeiras`, `plano-de-contas`, `aprovacoes` e `organizacoes` |
 | Peças da baixa em outros lugares (S6.4a) | `movimentacoes`: `MovimentacoesRepository` (só INSERT; `inserir`, `buscarPorChave`), `AlocacoesRepository`, `ClassificacoesRepository`, `FechamentoDaBaixaRepository`; `titulos`: `titulo-para-baixa.repository.ts` (trava título e parcelas); `plano-de-contas`: `CategoriasPorFuncaoService` e o repository dele; `src/domain/baixas/funcoes-dos-encargos.ts`; `src/shared/http/chave-de-idempotencia.ts`; `src/infra/idempotencia/chave-derivada.ts` |
-| `aprovacoes` (S6.4c2 a S6.4e) | S6.4c2 (pronta): `MotivoDaSolicitacao` e `MOTIVOS_DA_SOLICITACAO` (`solicitacoes.repository.ts`, os da abertura mais `excesso_na_baixa`), usados nas leituras, nos mappers, nas respostas do contrato e no payload de `aprovacao.aberta`; `travarPendente`, `condicoes-da-rejeitada`, `titulos-no-destino` e `TitulosRepository.aprovacaoDo` ignoram as linhas com `parcela_id`. S6.4d1 (pronta): ler e decidir o excesso (abaixo). S6.4d2 (pronta): `SolicitacoesService.encerrarExcessos` (abaixo). S6.4d3 (pronta): avisos e lembrete do excesso (abaixo). A fazer (S6.4e): `SolicitacoesService` ganha `abrirExcesso`; `ToleranciaDeBaixa` passa a receber o teto |
+| `aprovacoes` (S6.4c2 a S6.4e) | S6.4c2 (pronta): `MotivoDaSolicitacao` e `MOTIVOS_DA_SOLICITACAO` (`solicitacoes.repository.ts`, os da abertura mais `excesso_na_baixa`), usados nas leituras, nos mappers, nas respostas do contrato e no payload de `aprovacao.aberta`; `travarPendente`, `condicoes-da-rejeitada`, `titulos-no-destino` e `TitulosRepository.aprovacaoDo` ignoram as linhas com `parcela_id`. S6.4d1 (pronta): ler e decidir o excesso (abaixo). S6.4d2 (pronta): `SolicitacoesService.encerrarExcessos` (abaixo). S6.4d3 (pronta): avisos e lembrete do excesso (abaixo). S6.4e2 (pronta): `PedidosDeExcessoService` (abaixo). A fazer (S6.4e3): abrir o pedido (`abrirExcesso`) |
 | `movimentacoes` | `MovimentacoesController`, `TransferenciasController`, `ContasExtratoController`; `MovimentacoesService` (tarifa, rendimento, ajuste com justificativa), `TransferenciasService`, `SaldosService`; `SaldosRepository` (lock das contas em ordem fixa, `saldo_atual`); `MovimentacaoMapper` |
 | Job | `ConferirSaldosJob` (diário: `saldo_atual` × livro) |
 
@@ -687,7 +687,7 @@ Regras de uso: `docs/02` §7.
 
 | Onde | Peça |
 | --- | --- |
-| `src/modules/baixas/` | `baixas.routes.ts`, `BaixasController`, `BaixaMapper`, `RegistrarBaixaValidator`, `openapi/`; em `services/`: `RegistroDeBaixaService` (a transação; recusa o limite preparado pelo `LimiteDaBaixaService`), `ConferenciaDaBaixa` (tudo que não depende do limite, separada dele para o pedido de excesso, S6.4e), `baixaRepetida`, `retratoDaBaixa`, `PedidoDeBaixa` |
+| `src/modules/baixas/` | `baixas.routes.ts`, `BaixasController`, `BaixaMapper`, `RegistrarBaixaValidator`, `openapi/`; em `services/`: `RegistroDeBaixaService` (a transação; recusa o limite preparado pelo `LimiteDaBaixaService`), `ConferenciaDaBaixa` (tudo que não depende do limite, separada dele para o pedido de excesso, S6.4e3), `baixaRepetida`, `retratoDaBaixa`, `PedidoDeBaixa` |
 | `src/modules/movimentacoes/services/livro-da-baixa.service.ts` | `LivroDaBaixaService`: `buscarPorChave`, `baixasPorParcela`, `lancar`, `conferirFechamento` |
 | `src/modules/titulos/services/titulo-sob-baixa.service.ts` | `TituloSobBaixaService`: `travar`, `travarParcelas`, `aplicar`, `reler` |
 | `src/modules/contas-financeiras/services/contas-para-lancamento.service.ts` | `ContasParaLancamentoService.travar` |
@@ -736,6 +736,16 @@ Regras de uso: `docs/02` §7 e §17.
 | `src/modules/aprovacoes/repositories/` | `CentralDeAprovacoesRepository.resumir` devolve também `porAssunto` (`PendentesPorAssunto`) |
 | `src/modules/aprovacoes/emails/` | `CartaDeLembrete` escreve títulos e pedidos de excesso em separado |
 | `src/composicao/` | `montarAvisosPorAssunto` (no lugar de `montarAvisosPorAcao`) e `montarAvisosSemAprovador`, usado também por `montarLembretesDeAprovacao` |
+
+**Como ficou (S6.4e2).** A baixa usa o teto aprovado e encerra o pedido ao liquidar, sem migration nem rota nova.
+
+| Onde | Peça |
+| --- | --- |
+| `src/domain/baixas/` | novos: `limite-com-teto.ts` (`LimiteComTeto`), `limite-do-aprovado.ts` (`LimiteDoAprovado`) e `encargos-das-outras.ts` (`separarPorTeto`, D77 h). `LimiteDeEncargos.conferir` devolve a violação ou `null`, e `exigirDentroDoLimite` faz a recusa (no lugar de `exigir`); `ToleranciaDeBaixa` deixa de implementar a porta; `LimiteSemAprovacao` recebe `EncargosDasOutras` |
+| `src/modules/aprovacoes/` | `PedidosDeExcessoService` (`tetosVigentes`, `travarPendente`, `encerrar`) e `PedidosDeExcessoRepository`; `ExcessoLido.tetoDerrubadoEm` e o mapper; `eventos/aviso-de-excesso-aprovado.ts` (`AvisoDeExcessoAprovado`), `EXCESSO_APROVADO_SEM_TETO` e `ContextoDoAviso.tetoDerrubado` |
+| `src/modules/baixas/services/` | `LimiteDaBaixaService` lê os tetos; `RegistroDeBaixaService` trava o pedido quando a baixa liquida e o encerra depois da auditoria |
+| `src/modules/titulos/` | `repositories/excesso-da-parcela.ts` (`excessosDoTitulo`), usado por `TitulosRepository`; `ParcelaDto.excesso` |
+| `src/composicao/` | `montarPedidosDeExcesso` (`aprovacoes.ts`), usado por `montarRegistroDeBaixa`; `montarAvisosPorAssunto` usa `AvisoDeExcessoAprovado` |
 
 ### P14 — Extratos e conciliação
 

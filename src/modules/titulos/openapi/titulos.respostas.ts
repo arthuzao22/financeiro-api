@@ -20,6 +20,7 @@ import type {
   AprovacaoDoTituloDto,
   DetalhesDaDuplicidade,
   EncargosDaParcelaDto,
+  ExcessoDaParcelaDto,
   LinhaDoRateioDto,
   NotaFiscalDoTituloDto,
   ParcelaDto,
@@ -46,6 +47,18 @@ const EncargosDaParcelaSchema = z.object({
   descontoAte: z.iso.date().nullable(),
 }) satisfies z.ZodType<EncargosDaParcelaDto>;
 
+const ExcessoDaParcelaSchema = z.object({
+  tetoAprovado: DinheiroRespostaSchema.nullable().describe(
+    'Maior teto aprovado que ainda vale para a soma de multa e juros das baixas da parcela, já contando o ' +
+      'que foi pago; null se nenhum. O limite da baixa é o maior entre ele e o limite sem aprovação, nunca a ' +
+      'soma',
+  ),
+  pendente: z
+    .object({ solicitacaoId: z.uuid(), teto: DinheiroRespostaSchema })
+    .nullable()
+    .describe('Pedido de excesso de multa e juros que aguarda decisão; ainda não muda o limite'),
+}) satisfies z.ZodType<ExcessoDaParcelaDto>;
+
 const ParcelaSchema = z.object({
   id: z.uuid(),
   numero: z.number().int().describe('1 a N pela ordem do vencimento'),
@@ -58,6 +71,7 @@ const ParcelaSchema = z.object({
   contaPrevistaId: z.uuid().nullable(),
   status: z.enum(STATUS_DA_PARCELA),
   encargos: EncargosDaParcelaSchema,
+  excesso: ExcessoDaParcelaSchema,
   versao: z.number().int(),
 }) satisfies z.ZodType<ParcelaDto>;
 

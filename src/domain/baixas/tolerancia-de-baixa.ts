@@ -1,9 +1,7 @@
-import { ErroRegra } from '../../shared/errors/index.js';
 import type { ParcelaDosEncargos, RegraDeEncargos } from '../titulos/regra-de-encargos.js';
 import { Dinheiro } from '../valores/dinheiro.js';
 import { Percentual } from '../valores/percentual.js';
 import { encargosDas, type BaixaDaParcela } from './baixa-da-parcela.js';
-import type { LimiteDeEncargos } from './limite-de-encargos.js';
 
 /** D69 (b): 2% do principal pago ou R$ 50,00, o que for menor. */
 const PERCENTUAL_TOLERADO = Percentual.deTexto('2');
@@ -26,10 +24,11 @@ const somar = (valores: readonly Dinheiro[]): Dinheiro =>
   valores.reduce((total, valor) => total.somar(valor), Dinheiro.zero());
 
 /**
- * Até quanto de multa e juros se paga sem nova aprovação (D69). Para título a pagar com `aprovado_em` e,
- * dentro de `LimiteSemAprovacao`, para o que já estava na faixa sem aprovação (D75 c): quem chama decide.
+ * Até quanto de multa e juros se paga sem nova aprovação (D69). Para título a pagar com `aprovado_em`
+ * (`LimiteDoAprovado`) e, dentro de `LimiteSemAprovacao`, para o que já estava na faixa sem aprovação
+ * (D75 c).
  */
-export class ToleranciaDeBaixa implements LimiteDeEncargos {
+export class ToleranciaDeBaixa {
   constructor(
     private readonly regra: RegraDeEncargos,
     private readonly parcela: ParcelaDosEncargos,
@@ -41,8 +40,9 @@ export class ToleranciaDeBaixa implements LimiteDeEncargos {
   }
 
   /**
-   * Depois de `Baixa.registrar`, que garante o principal entre zero e o saldo. `anteriores`: as baixas não estornadas da parcela. A baixa que não passa do previsto dela não tem
-   * excesso, mesmo que o estorno de outra tenha deixado a soma acima do limite.
+   * Depois de `Baixa.registrar`, que garante o principal entre zero e o saldo. `anteriores`: as baixas não
+   * estornadas da parcela. A baixa que não passa do previsto dela não tem excesso, mesmo que o estorno de outra
+   * tenha deixado a soma acima do limite.
    */
   conferir(anteriores: readonly BaixaDaParcela[], atual: BaixaDaParcela): ConferenciaDaTolerancia {
     const baixas = [...anteriores, atual];
@@ -54,17 +54,6 @@ export class ToleranciaDeBaixa implements LimiteDeEncargos {
       informado.menorOuIgual(limite) || encargosDas([atual]).menorOuIgual(this.previstoDe(atual));
     const excesso = dentro ? Dinheiro.zero() : informado.subtrair(limite);
     return { previsto, tolerancia, limite, informado, excesso };
-  }
-
-  /** Com excesso → 422 `baixa_acima_do_aprovado` com `detalhes { limite, informado, excesso }`. */
-  exigir(anteriores: readonly BaixaDaParcela[], atual: BaixaDaParcela): void {
-    const { limite, informado, excesso } = this.conferir(anteriores, atual);
-    if (excesso.ehZero()) return;
-    throw new ErroRegra('baixa_acima_do_aprovado', {
-      limite: limite.paraDecimal(),
-      informado: informado.paraDecimal(),
-      excesso: excesso.paraDecimal(),
-    });
   }
 
   /** O saldo da época muda com estornos e só interessa ao desconto: vai o valor da parcela. */

@@ -47,6 +47,7 @@ import {
   deDuasParcelas,
   type Encargos,
   jaAprovado,
+  mudandoSoOExcesso,
   nuncaAprovado,
   pedirExcesso,
   regraDoExcesso,
@@ -100,7 +101,7 @@ const CASOS = SITUACOES.flatMap(([situacao, criar]) =>
 );
 
 describe('Só a solicitação muda (D74)', () => {
-  it.each(CASOS)('$acao o excesso de título $situacao: o título fica idêntico', async (caso) => {
+  it.each(CASOS)('$acao o excesso de título $situacao: do título só muda o teto da parcela', async (caso) => {
     const p = await excessoDe(await caso.criar(m), [m.bia]);
     expect((await tituloAgora(m, p.t.id)).aprovadoEm !== null).toBe(caso.situacao === 'aprovado');
     const [gravado, auditadas] = [await gravadoDo(p.t.id), await auditoriasCompletas(p.t.id)];
@@ -110,7 +111,8 @@ describe('Só a solicitação muda (D74)', () => {
     expect(dto).toMatchObject({ id: p.id, status: caso.status, versao: 2, motivo: 'excesso_na_baixa' });
     expect([dto.titulo.status, dto.acoesPermitidas]).toEqual(['aberto', []]);
     expect(await gravadoDo(p.t.id)).toEqual(gravado);
-    expect(await tituloAgora(m, p.t.id)).toEqual(p.t);
+    const tetoAprovado = caso.acao === 'aprovar' ? '60.00' : null;
+    expect(await tituloAgora(m, p.t.id)).toEqual(mudandoSoOExcesso(p.t, { tetoAprovado }));
     const { justificativa } = caso;
     const daEva = { nivel: 1, por: eva.usuarioId, decisao: caso.acao, justificativa };
     expect(await decisoesDa(p.id)).toEqual([daEva]);
@@ -337,6 +339,7 @@ describe('Valores no centavo (D74 f)', () => {
       parcela: { id: parcelaEm(t, 1).id, numero: 2, vencimento: '2027-04-10', valor: daParcela },
       ...valores,
       excesso,
+      tetoDerrubadoEm: null,
     });
     const visto = [esperado(sozinho, valor), esperado(noLote, outroValor)];
 

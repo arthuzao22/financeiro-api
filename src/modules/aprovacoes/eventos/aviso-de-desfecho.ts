@@ -39,6 +39,14 @@ export const EXCESSO_APROVADO: Desfecho = {
     'Refaça o pagamento da parcela com a multa e os juros aprovados.',
 };
 
+/** O mesmo aviso quando o teto caiu antes da entrega: pagar o valor aprovado seria recusado. */
+export const EXCESSO_APROVADO_SEM_TETO: Desfecho = {
+  ...EXCESSO_APROVADO,
+  corpo:
+    'O pedido foi aprovado, mas o título mudou depois e o valor aprovado não vale mais. ' +
+    'Confira o título e, se preciso, peça de novo.',
+};
+
 /** Sem a justificativa, como no título. */
 export const EXCESSO_REJEITADO: Desfecho = {
   tipo: 'excesso_rejeitado',

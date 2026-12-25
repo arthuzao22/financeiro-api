@@ -77,6 +77,7 @@ function contextoDe({ lida, pessoas, gatilho }: SituacaoDoAviso): ContextoDoAvis
       })),
     criador: quemE(criadorId, pessoas),
     solicitante: quemE(excesso?.solicitantesIds.at(-1), pessoas),
+    tetoDerrubado: excesso !== null && excesso.tetoDerrubadoEm !== null,
   };
 }
 

@@ -1,9 +1,14 @@
+import { exigirDentroDoLimite } from '../../../domain/baixas/limite-de-encargos.js';
 import { DataDeNegocio } from '../../../domain/valores/data-de-negocio.js';
 import type { Auditor } from '../../../infra/auditoria/auditor.js';
 import type { Banco, Tx } from '../../../infra/db/banco.js';
 import { chaveDerivada } from '../../../infra/idempotencia/chave-derivada.js';
 import type { Logger } from '../../../infra/logger.js';
 import { ErroConflito } from '../../../shared/errors/index.js';
+import type {
+  PedidosDeExcessoService,
+  SolicitacaoTravada,
+} from '../../aprovacoes/services/pedidos-de-excesso.service.js';
 import type { VinculosDaEmpresaService } from '../../equipe/services/vinculos-da-empresa.service.js';
 import type {
   LivroDaBaixaService,
@@ -29,6 +34,7 @@ export interface DependenciasDoRegistroDeBaixa {
   readonly livro: Pick<LivroDaBaixaService, 'buscarPorChave' | 'lancar' | 'conferirFechamento'>;
   readonly conferencia: Pick<ConferenciaDaBaixa, 'conferir'>;
   readonly limite: Pick<LimiteDaBaixaService, 'preparar'>;
+  readonly excessos: Pick<PedidosDeExcessoService, 'travarPendente' | 'encerrar'>;
   readonly vinculos: Pick<VinculosDaEmpresaService, 'exigirDoProprio'>;
   readonly fuso: LeitorDoFuso;
   readonly auditor: Pick<Auditor, 'registrar'>;
@@ -54,9 +60,10 @@ export function chaveDoLivro({ ator, chave }: Pick<PedidoDeBaixa, 'ator' | 'chav
 
 /**
  * Pagar uma parcela dentro do limite de multa e juros (`POST /titulos/:id/baixas`, S6.4b; RN-01, RN-04, RN-09,
- * RN-13, RN-18, D69, D70, D75). Uma transação `comTenant`: título travado (404) → chave do livro, antes da
- * versão → `ConferenciaDaBaixa` → `LimiteDaBaixaService`, que só trava e lê → o próprio vínculo, a última trava
- * (403) → recusa do limite → livro → parcela → título → auditoria → conferências antecipadas.
+ * RN-13, RN-18, D69, D70, D74 e, D75). Uma transação `comTenant`: título travado (404) → chave do livro, antes
+ * da versão → `ConferenciaDaBaixa` → `LimiteDaBaixaService`, que só trava e lê → se liquida a parcela, o
+ * pedido de excesso pendente dela → o próprio vínculo, a última trava (403) → recusa do limite → livro →
+ * parcela → título → auditoria → encerra o pedido → conferências antecipadas.
  */
 export class RegistroDeBaixaService {
   constructor(private readonly deps: DependenciasDoRegistroDeBaixa) {}
@@ -99,13 +106,12 @@ export class RegistroDeBaixaService {
   private async baixar(tx: Tx, aConferir: BaixaAConferir): Promise<BaixaRegistradaDto> {
     const conferida = await this.deps.conferencia.conferir(tx, aConferir);
     const { limite, anteriores } = await this.deps.limite.preparar(tx, conferida);
+    const pendente = await this.travarPedidoAEncerrar(tx, conferida);
     await this.deps.vinculos.exigirDoProprio(tx, aConferir.pedido.ator, PERMISSOES);
     const { pedido, hoje, titulo, parcela, baixa } = conferida;
-    limite.exigir(anteriores, { ...baixa.alocacao, data: baixa.data });
-    const { ator, origem, entrada } = pedido;
-    const id = await this.lancar(tx, conferida);
-    await this.deps.titulos.aplicar(tx, { ...conferida, ator, origem });
-    await this.auditar(tx, id, conferida);
+    exigirDentroDoLimite(limite.conferir(anteriores, { ...baixa.alocacao, data: baixa.data }));
+    const { ator, entrada } = pedido;
+    const id = await this.gravar(tx, conferida, pendente);
     const relido = await this.deps.titulos.reler(tx, { id: titulo.id, ator, hoje });
     await this.deps.livro.conferirFechamento(tx);
     const { data: dataEfetiva, valorPago, alocacao } = baixa;
@@ -114,6 +120,30 @@ export class RegistroDeBaixaService {
       { id, parcelaId: parcela.id, contaId, dataEfetiva, valorPago, alocacao },
       relido,
     );
+  }
+
+  /** Só a baixa que liquida a parcela encerra o pedido pendente dela (D74 e); a parcial o mantém (D77 f). */
+  private async travarPedidoAEncerrar(
+    tx: Tx,
+    { pedido, parcela, baixa }: BaixaConferida,
+  ): Promise<SolicitacaoTravada | null> {
+    if (baixa.situacao !== 'liquidada') return null;
+    const { organizacaoId } = pedido.ator;
+    return this.deps.excessos.travarPendente(tx, { organizacaoId, parcelaId: parcela.id });
+  }
+
+  /** Livro → parcela → título → auditoria → pedido de excesso. Devolve o id no livro. */
+  private async gravar(
+    tx: Tx,
+    conferida: BaixaConferida,
+    pendente: SolicitacaoTravada | null,
+  ): Promise<string> {
+    const { ator, origem } = conferida.pedido;
+    const id = await this.lancar(tx, conferida);
+    await this.deps.titulos.aplicar(tx, { ...conferida, ator, origem });
+    await this.auditar(tx, id, conferida);
+    if (pendente !== null) await this.deps.excessos.encerrar(tx, { pendente, ator, requisicao: origem });
+    return id;
   }
 
   private async lancar(tx: Tx, conferida: BaixaConferida): Promise<string> {

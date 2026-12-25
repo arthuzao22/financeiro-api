@@ -8,6 +8,7 @@ import { RegraDeEncargos } from '../../titulos/regra-de-encargos.js';
 import type { TipoDoTitulo } from '../../titulos/titulo.maquina.js';
 import type { BaixaDaParcela } from '../baixa-da-parcela.js';
 import { Baixa } from '../baixa.js';
+import { exigirDentroDoLimite } from '../limite-de-encargos.js';
 import { LimiteSemAprovacao } from '../limite-sem-aprovacao.js';
 import { ToleranciaDeBaixa } from '../tolerancia-de-baixa.js';
 
@@ -25,6 +26,8 @@ interface Cena {
   readonly valor: number;
   /** O. */
   readonly outras?: number;
+  /** Encargos de outras parcelas dentro do teto aprovado delas. */
+  readonly cobertos?: number;
   /** Padrão: o título inteiro. */
   readonly parcela?: number;
   readonly multaPct?: string;
@@ -41,7 +44,15 @@ const baixa = (principal: number, encargos: number, em = EM_DIA): BaixaDaParcela
 });
 
 function limiteDe(cena: Cena): LimiteSemAprovacao {
-  const { valor, outras = 0, parcela = valor, multaPct = '0', jurosPct = '0', regras = [R1] } = cena;
+  const {
+    valor,
+    outras = 0,
+    cobertos = 0,
+    parcela = valor,
+    multaPct = '0',
+    jurosPct = '0',
+    regras = [R1],
+  } = cena;
   const encargos = RegraDeEncargos.de({
     multa: pct(multaPct),
     jurosAoMes: pct(jurosPct),
@@ -50,7 +61,7 @@ function limiteDe(cena: Cena): LimiteSemAprovacao {
   });
   return new LimiteSemAprovacao({
     valorDoTitulo: centavos(valor),
-    encargosDasOutras: centavos(outras),
+    encargosDasOutras: { contam: centavos(outras), cobertos: centavos(cobertos) },
     faixas: faixas.doTitulo(titulo(valor, { tipo: cena.tipo ?? 'pagar' }), regras),
     tolerancia: ToleranciaDeBaixa.da({ valor: centavos(parcela), vencimento: data(EM_DIA), encargos }),
   });
@@ -120,6 +131,7 @@ describe('LimiteSemAprovacao (D75)', () => {
     expect(conferir(DOZE, baixa(5000, 179999), anteriores)).toBeNull();
     const acima = limiteDe(DOZE).conferir(anteriores, baixa(5000, 180000));
     expect(acima).toEqual({
+      codigo: 'encargos_exigem_aprovacao',
       limite: centavos(379999),
       informado: centavos(380000),
       excesso: centavos(1),
@@ -137,6 +149,16 @@ describe('LimiteSemAprovacao (D75)', () => {
 
   it('as outras parcelas já passaram da faixa: limite zero', () => {
     expect(conferir({ ...DOZE, outras: 5000000 }, baixa(10000, 1))).toEqual([0n, 1n]);
+  });
+
+  it('D77 h: os cobertos por teto não ocupam a faixa, mas entram no total', () => {
+    const cena = { ...DOZE, cobertos: 5000000 };
+    expect(conferir(cena, baixa(10000, 379999))).toBeNull();
+    expect(limiteDe(cena).conferir([], baixa(10000, 380000))).toMatchObject({
+      limite: centavos(379999),
+      excesso: centavos(1),
+      totalComEncargos: centavos(5500000),
+    });
   });
 
   it('com as duas condições violadas vale o menor limite', () => {
@@ -167,10 +189,11 @@ describe('LimiteSemAprovacao (D75)', () => {
     expect(conferir({ valor: 10000, regras: inativas }, baixa(10000, 5000000))).toBeNull();
   });
 
-  it('exigir: 422 com os quatro valores em decimal; no limite, passa', () => {
+  it('acima do limite: 422 com os quatro valores em decimal; no limite, passa', () => {
     const limite = limiteDe({ valor: 10000 });
     const erro = capturarRegra(() => {
-      limite.exigir([], { ...baixa(10000, 4000000), juros: centavos(1000000) });
+      const atual = { ...baixa(10000, 4000000), juros: centavos(1000000) };
+      exigirDentroDoLimite(limite.conferir([], atual));
     });
     expect(erro).toMatchObject({
       codigo: 'encargos_exigem_aprovacao',
@@ -181,8 +204,6 @@ describe('LimiteSemAprovacao (D75)', () => {
         totalComEncargos: '50100.00',
       },
     });
-    expect(() => {
-      limite.exigir([], baixa(10000, 489999));
-    }).not.toThrow();
+    expect(limite.conferir([], baixa(10000, 489999))).toBeNull();
   });
 });

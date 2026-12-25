@@ -23,6 +23,7 @@ import { AncestraisDosDestinosRepository } from '../modules/aprovacoes/repositor
 import { CentralDeAprovacoesRepository } from '../modules/aprovacoes/repositories/central-de-aprovacoes.repository.js';
 import { DecisoesRepository } from '../modules/aprovacoes/repositories/decisoes.repository.js';
 import { DestinosDaRegraRepository } from '../modules/aprovacoes/repositories/destinos-da-regra.repository.js';
+import { PedidosDeExcessoRepository } from '../modules/aprovacoes/repositories/pedidos-de-excesso.repository.js';
 import { RegrasDeAprovacaoRepository } from '../modules/aprovacoes/repositories/regras-de-aprovacao.repository.js';
 import { SolicitacoesRepository } from '../modules/aprovacoes/repositories/solicitacoes.repository.js';
 import { TituloEmAprovacaoRepository } from '../modules/aprovacoes/repositories/titulo-em-aprovacao.repository.js';
@@ -40,6 +41,7 @@ import {
 import { DecisoesEmLoteService } from '../modules/aprovacoes/services/decisoes-em-lote.service.js';
 import { DecisoesService } from '../modules/aprovacoes/services/decisoes.service.js';
 import { MoverOTitulo } from '../modules/aprovacoes/services/mover-o-titulo.js';
+import { PedidosDeExcessoService } from '../modules/aprovacoes/services/pedidos-de-excesso.service.js';
 import { ProcessoDaDecisao } from '../modules/aprovacoes/services/processo-da-decisao.js';
 import { ReferenciasDasRegrasService } from '../modules/aprovacoes/services/referencias-das-regras.service.js';
 import { RegrasDeAprovacaoService } from '../modules/aprovacoes/services/regras-de-aprovacao.service.js';
@@ -71,6 +73,14 @@ export function montarSolicitacoes(executor: ExecutorDeTransicao): SolicitacoesS
     executor,
     auditor: new Auditor(),
     outbox: new OutboxPublisher(),
+  });
+}
+
+/** Os pedidos de excesso de multa e juros, para as baixas: o teto que vale e o pedido a encerrar (S6.4e2). */
+export function montarPedidosDeExcesso(): PedidosDeExcessoService {
+  return new PedidosDeExcessoService({
+    pedidos: new PedidosDeExcessoRepository(),
+    executor: montarExecutorDeTransicao(),
   });
 }
 

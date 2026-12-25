@@ -37,6 +37,7 @@ function parcela(numero: number, vencimento: string, baixado = 0n): DadosDaParce
     jurosAoMes: Percentual.deTexto('1'),
     desconto: Dinheiro.zero(),
     descontoAte: null,
+    excesso: { tetoAprovado: null, pendente: null },
     versao: 1,
   };
 }
@@ -89,6 +90,22 @@ const APROVACAO: DadosDaAprovacao = {
 };
 
 describe('TituloMapper', () => {
+  it('o teto aprovado e o pedido pendente de cada parcela saem em decimal, como no contrato', () => {
+    const solicitacaoId = '019b0000-0000-7000-8000-000000000701';
+    const teto = Dinheiro.deCentavos(6000n);
+    const pendente = { solicitacaoId, teto: Dinheiro.deCentavos(7000n) };
+    const parcelas = [
+      { ...parcela(1, '2027-02-01'), excesso: { tetoAprovado: teto, pendente } },
+      parcela(2, '2027-02-01'),
+    ];
+    const dto = mapper.paraDto(dados(parcelas), atorCom('admin_empresa'), HOJE);
+    expect(TituloSchema.parse(dto)).toEqual(dto);
+    expect(dto.parcelas.map(({ excesso }) => excesso)).toEqual([
+      { tetoAprovado: '60.00', pendente: { solicitacaoId, teto: '70.00' } },
+      { tetoAprovado: null, pendente: null },
+    ]);
+  });
+
   it('dinheiro em string, competência AAAA-MM, vencida pelo hoje da empresa; bate com o contrato', () => {
     const dto = mapper.paraDto(
       dados([parcela(1, '2027-01-31'), parcela(2, '2027-02-01')]),

@@ -47,6 +47,7 @@ import { TitulosNoDestinoRepository } from '../repositories/titulos-no-destino.r
 import { historicoDe, idsNaCentral } from './apoio-da-central.js';
 import { type MesaDaArvore, mesaDaArvore, naFolha, pendenteNaFolha } from './apoio-de-alcance.js';
 import { aprovar, ok, rejeitar, tituloAgora } from './apoio-de-decisoes.js';
+import { mudandoSoOExcesso } from './apoio-de-excesso.js';
 
 afterAll(async () => {
   await encerrarTudo();
@@ -107,21 +108,22 @@ const motivos = async (t: Titulo): Promise<unknown[]> =>
   (await historicoDe(m, m.davi, t.id)).map((s) => [s.numero, s.status, s.motivo, s.regra?.nome]);
 
 describe('excesso com número maior que o da normal aprovada', () => {
-  it('pendente, entra na fila de quem decide; aprovado, sai; o título não muda e o histórico o mostra', async () => {
+  it('pendente, entra na fila de quem decide; aprovado, sai; do título só muda o excesso e o histórico o mostra', async () => {
     const t = await aprovadoPelaAna('9000.00');
     expect(t.aprovacao).toMatchObject({ situacao: 'aprovada', regra: { id: m.regra.id } });
     const fila = await filaDoDavi();
     const normal = [1, 'aprovada', 'criacao', m.regra.nome];
 
     const solicitacaoId = await pedidoDaBia(t, 2);
-    expect(await tituloAgora(m, t.id)).toEqual(t);
+    const pendente = { solicitacaoId, teto: '60.00' };
+    expect(await tituloAgora(m, t.id)).toEqual(mudandoSoOExcesso(t, { pendente }));
     const comExcessoPendente = await filaDoDavi();
     expect(comExcessoPendente.ids).toEqual([...fila.ids, solicitacaoId]);
     expect(comExcessoPendente.resumo.quantas).toBe(fila.resumo.quantas + 1);
     expect(await motivos(t)).toEqual([[2, 'pendente', 'excesso_na_baixa', 'Regra do excesso'], normal]);
 
     await aprovarPor({ organizacaoId: m.ref.empresa, solicitacaoId }, m.davi.usuarioId);
-    expect(await tituloAgora(m, t.id)).toEqual(t);
+    expect(await tituloAgora(m, t.id)).toEqual(mudandoSoOExcesso(t, { tetoAprovado: '60.00' }));
     expect(await filaDoDavi()).toEqual(fila);
     expect(await motivos(t)).toEqual([[2, 'aprovada', 'excesso_na_baixa', 'Regra do excesso'], normal]);
   });
@@ -129,8 +131,8 @@ describe('excesso com número maior que o da normal aprovada', () => {
   it('D75: título que nunca passou por aprovação continua sem aprovação', async () => {
     const t = await naFolha(m, '4000.00');
     expect(t.aprovacao).toBeNull();
-    await pedidoDaBia(t, 1);
-    expect(await tituloAgora(m, t.id)).toEqual(t);
+    const pendente = { solicitacaoId: await pedidoDaBia(t, 1), teto: '60.00' };
+    expect(await tituloAgora(m, t.id)).toEqual(mudandoSoOExcesso(t, { pendente }));
     expect(await motivos(t)).toEqual([[1, 'pendente', 'excesso_na_baixa', 'Regra do excesso']]);
   });
 });
