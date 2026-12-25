@@ -514,8 +514,10 @@ describe('plataforma_planos: notificações', () => {
     ).rejects.toThrow(/row-level security/i);
     await banco.comSistema(async (tx) => tx.notificacao.createMany({ data: [nova] }));
 
+    // Um minuto atrás: o relógio do banco pode estar um pouco atrás do da máquina do teste.
+    const lidaEm = new Date(Date.now() - 60_000);
     const lidas = await banco.comTenant(ator, async (tx) =>
-      tx.notificacao.updateMany({ where: { id: nova.id }, data: { lidaEm: new Date() } }),
+      tx.notificacao.updateMany({ where: { id: nova.id }, data: { lidaEm } }),
     );
     expect(lidas.count).toBe(1);
     const reescrever = banco.comTenant(ator, async (tx) =>
