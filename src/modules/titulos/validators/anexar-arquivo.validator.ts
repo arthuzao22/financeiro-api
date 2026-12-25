@@ -26,7 +26,7 @@ export class AnexarArquivoValidator extends ValidadorEntrada<EntradaAnexarArquiv
       ),
       tipo: z.enum(TIPOS_DE_ANEXO).describe('Com movimentacaoId, só comprovante'),
       movimentacaoId: UuidSchema.optional().describe(
-        'A baixa deste título (baixa.id) que o comprovante prova; exige também baixas.registrar',
+        'A baixa deste título (baixas[].id) que o comprovante prova; exige também baixas.registrar',
       ),
     })
     .strict()

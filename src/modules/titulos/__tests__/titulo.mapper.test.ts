@@ -9,6 +9,7 @@ import { Percentual } from '../../../domain/valores/percentual.js';
 import { TituloMapper } from '../mappers/titulo.mapper.js';
 import { DetalhesDaDuplicidadeSchema, TituloSchema } from '../openapi/titulos.respostas.js';
 import type { DadosDaAprovacao } from '../repositories/aprovacao-do-titulo.js';
+import type { DadosDaBaixaDoTitulo } from '../repositories/baixas-do-titulo.js';
 import type { ParcelaExistente } from '../repositories/parcelas.repository.js';
 import type { DadosDaParcela, DadosDoTitulo } from '../repositories/titulos.repository.js';
 
@@ -59,6 +60,7 @@ function dados(parcelas: readonly DadosDaParcela[]): DadosDoTitulo {
     criadoEm: new Date('2026-12-17T12:00:00.000Z'),
     versao: 1,
     parcelas,
+    baixas: [],
     rateio: [
       {
         categoriaId: '019b0000-0000-7000-8000-000000000003',
@@ -89,7 +91,47 @@ const APROVACAO: DadosDaAprovacao = {
   abertaEm: new Date('2027-01-10T10:00:00.000Z'),
 };
 
+const BAIXA: DadosDaBaixaDoTitulo = {
+  id: '019b0000-0000-7000-8000-000000000801',
+  parcelaId: '019b0000-0000-7000-8000-000000000101',
+  contaId: '019b0000-0000-7000-8000-000000000901',
+  dataEfetiva: DataDeNegocio.deTexto('2027-01-20'),
+  alocacao: {
+    principal: Dinheiro.deCentavos(1000n),
+    multa: Dinheiro.deCentavos(20n),
+    juros: Dinheiro.deCentavos(3n),
+    desconto: Dinheiro.deCentavos(101n),
+  },
+  estornada: false,
+};
+
 describe('TituloMapper', () => {
+  it('S6.4f3: as baixas na ordem lida, com o pago da alocação; bate com o contrato', () => {
+    const outra = { ...BAIXA, id: '019b0000-0000-7000-8000-000000000800', estornada: true };
+    const comBaixas = { ...dados([parcela(1, '2027-02-01', 1000n)]), baixas: [BAIXA, outra] };
+    const dto = mapper.paraDto(comBaixas, atorCom('financeiro'), HOJE);
+    expect(TituloSchema.parse(dto)).toEqual(dto);
+    const esperada = {
+      id: BAIXA.id,
+      parcelaId: BAIXA.parcelaId,
+      contaId: BAIXA.contaId,
+      dataEfetiva: '2027-01-20',
+      valorPago: '9.22',
+      principal: '10.00',
+      multa: '0.20',
+      juros: '0.03',
+      desconto: '1.01',
+      estornada: false,
+      acoesPermitidas: ['anexar_comprovante'],
+    };
+    expect(dto.baixas).toEqual([esperada, { ...esperada, id: outra.id, estornada: true }]);
+    const doOperador = mapper.paraDto(comBaixas, atorCom('operador'), HOJE);
+    expect(doOperador.acoesPermitidas).toContain('anexar');
+    expect(doOperador.baixas.map(({ acoesPermitidas }) => acoesPermitidas)).toEqual([[], []]);
+    const cancelado = mapper.paraDto({ ...comBaixas, status: 'cancelado' }, atorCom('financeiro'), HOJE);
+    expect(cancelado.baixas.map(({ acoesPermitidas }) => acoesPermitidas)).toEqual([[], []]);
+  });
+
   it('o teto aprovado e o pedido pendente de cada parcela saem em decimal, como no contrato', () => {
     const solicitacaoId = '019b0000-0000-7000-8000-000000000701';
     const teto = Dinheiro.deCentavos(6000n);

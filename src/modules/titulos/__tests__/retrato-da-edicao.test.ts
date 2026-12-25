@@ -43,6 +43,7 @@ const ANTES: DadosDoTitulo = {
   criadoEm: new Date('2026-12-18T12:00:00Z'),
   versao: 2,
   parcelas: [parcela('019b0000-0000-7000-8000-00000000000a', 1, 10000n)],
+  baixas: [],
   rateio: [
     {
       categoriaId: CAT,

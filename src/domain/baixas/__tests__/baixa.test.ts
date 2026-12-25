@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { capturarRegra, centavos, data } from '../../titulos/__tests__/apoio.js';
-import { Baixa } from '../baixa.js';
+import { Baixa, valorPagoDa } from '../baixa.js';
 
 const HOJE = data('2027-03-31');
 
@@ -89,4 +89,15 @@ describe('Baixa (RN-13)', () => {
       expect(() => baixar(entrada)).toThrow('valor negativo');
     },
   );
+});
+
+describe('valorPagoDa (RN-13 ao contrário)', () => {
+  it.each<Entrada>([
+    { pago: 100000 },
+    { pago: 2334, multa: 2000, juros: 333 },
+    { pago: 1, desconto: 99999 },
+    { pago: 52323, multa: 2000, juros: 333, desconto: 1010 },
+  ])('a alocação devolve o valor pago: %o', (entrada) => {
+    expect(valorPagoDa(baixar(entrada).alocacao).paraDecimal()).toBe(centavos(entrada.pago).paraDecimal());
+  });
 });

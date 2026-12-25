@@ -2,7 +2,9 @@ import {
   situacaoDaAprovacao,
   type SituacaoDaAprovacao,
 } from '../../../domain/aprovacoes/situacao-da-aprovacao.js';
+import { valorPagoDa } from '../../../domain/baixas/baixa.js';
 import type { Ator } from '../../../domain/permissoes/ator.js';
+import { acoesDaBaixa, type AcaoDaBaixaNoPainel } from '../../../domain/titulos/acoes-da-baixa.js';
 import { acoesDoTitulo, type AcaoDoTituloNoPainel } from '../../../domain/titulos/acoes-do-titulo.js';
 import type { StatusDaParcela } from '../../../domain/titulos/parcela.maquina.js';
 import type { TipoDeAnexo } from '../../../domain/titulos/anexos-do-titulo.js';
@@ -13,6 +15,7 @@ import type { TipoDoTitulo } from '../../../domain/titulos/titulo.maquina.js';
 import type { DataDeNegocio } from '../../../domain/valores/data-de-negocio.js';
 import { Dinheiro } from '../../../domain/valores/dinheiro.js';
 import { arquivoParaDto, type ArquivoDto } from '../../arquivos/mappers/arquivo.mapper.js';
+import type { DadosDaBaixaDoTitulo } from '../repositories/baixas-do-titulo.js';
 import type { DadosDaNotaFiscal, DadosDoAnexo } from '../repositories/documentos-do-titulo.js';
 import type { ExcessoDaParcela } from '../repositories/excesso-da-parcela.js';
 import type { ParcelaExistente } from '../repositories/parcelas.repository.js';
@@ -51,6 +54,23 @@ export interface ParcelaDto {
   readonly versao: number;
 }
 
+/** O que uma baixa pagou de uma parcela deste título, com o `anexar_comprovante` dela (D78 c, h). */
+export interface BaixaDoTituloDto {
+  /** O id da movimentação; com `parcelaId`, identifica a linha. */
+  readonly id: string;
+  readonly parcelaId: string;
+  readonly contaId: string;
+  readonly dataEfetiva: string;
+  /** Da alocação neste título, não o valor da movimentação. */
+  readonly valorPago: string;
+  readonly principal: string;
+  readonly multa: string;
+  readonly juros: string;
+  readonly desconto: string;
+  readonly estornada: boolean;
+  readonly acoesPermitidas: readonly AcaoDaBaixaNoPainel[];
+}
+
 export interface LinhaDoRateioDto {
   readonly categoriaId: string;
   readonly centroDeCustoId: string | null;
@@ -63,7 +83,7 @@ export interface AnexoDoTituloDto {
   readonly id: string;
   readonly tipo: TipoDeAnexo;
   readonly arquivo: ArquivoDto;
-  /** A baixa (`baixa.id`) que o comprovante prova; nulo no anexo comum. */
+  /** A baixa (`baixas[].id`) que o comprovante prova; nulo no anexo comum. */
   readonly movimentacaoId: string | null;
   readonly vinculadoEm: string;
   readonly vinculadoPor: string;
@@ -106,6 +126,7 @@ export interface TituloDto {
   readonly valorBaixado: string;
   readonly saldo: string;
   readonly parcelas: readonly ParcelaDto[];
+  readonly baixas: readonly BaixaDoTituloDto[];
   readonly rateio: { readonly modo: ModoDoRateio; readonly linhas: readonly LinhaDoRateioDto[] };
   readonly anexos: readonly AnexoDoTituloDto[];
   readonly notaFiscal: NotaFiscalDoTituloDto | null;
@@ -178,6 +199,26 @@ function parcelaParaDto(parcela: DadosDaParcela, hoje: DataDeNegocio): ParcelaDt
     },
     excesso: excessoParaDto(parcela.excesso),
     versao: parcela.versao,
+  };
+}
+
+function baixaParaDto(
+  baixa: DadosDaBaixaDoTitulo,
+  acoesPermitidas: readonly AcaoDaBaixaNoPainel[],
+): BaixaDoTituloDto {
+  const { principal, multa, juros, desconto } = baixa.alocacao;
+  return {
+    id: baixa.id,
+    parcelaId: baixa.parcelaId,
+    contaId: baixa.contaId,
+    dataEfetiva: baixa.dataEfetiva.paraTexto(),
+    valorPago: valorPagoDa(baixa.alocacao).paraDecimal(),
+    principal: principal.paraDecimal(),
+    multa: multa.paraDecimal(),
+    juros: juros.paraDecimal(),
+    desconto: desconto.paraDecimal(),
+    estornada: baixa.estornada,
+    acoesPermitidas,
   };
 }
 
@@ -266,6 +307,7 @@ export class TituloMapper {
       valorBaixado: valorBaixado.paraDecimal(),
       saldo: somar(parcelas.map(saldoDa)).paraDecimal(),
       parcelas: parcelas.map((parcela) => parcelaParaDto(parcela, hoje)),
+      baixas: dados.baixas.map((baixa) => baixaParaDto(baixa, acoesDaBaixa(dados.status, ator))),
       rateio: rateioParaDto(dados.rateio),
       anexos: dados.anexos.map(anexoParaDto),
       notaFiscal: notaParaDto(dados.notaFiscal),

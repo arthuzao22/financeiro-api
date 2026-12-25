@@ -14,6 +14,12 @@ import type { Tx } from '../../../infra/db/banco.js';
 import { Prisma } from '../../../infra/db/generated/client.js';
 import { aprovacaoDe, LinhaDaAprovacao, type DadosDaAprovacao } from './aprovacao-do-titulo.js';
 import {
+  baixaDoTituloDe,
+  baixasDoTitulo,
+  LinhaDaBaixaDoTitulo,
+  type DadosDaBaixaDoTitulo,
+} from './baixas-do-titulo.js';
+import {
   anexoDe,
   COLUNAS_DA_NOTA,
   LinhaDaNota,
@@ -57,8 +63,8 @@ export interface DadosDaLinhaDoRateio {
 }
 
 /**
- * O título com parcelas (canceladas inclusive, por número), rateio, anexos ativos (por vínculo), nota
- * fiscal e a última solicitação de aprovação, como gravado.
+ * O título com parcelas (canceladas inclusive, por número), baixas, rateio, anexos ativos (por vínculo),
+ * nota fiscal e a última solicitação de aprovação, como gravado.
  */
 export interface DadosDoTitulo {
   readonly id: string;
@@ -76,6 +82,8 @@ export interface DadosDoTitulo {
   readonly criadoEm: Date;
   readonly versao: number;
   readonly parcelas: readonly DadosDaParcela[];
+  /** Uma por alocação, estornadas inclusive, por data efetiva e id (D78 h). */
+  readonly baixas: readonly DadosDaBaixaDoTitulo[];
   readonly rateio: readonly DadosDaLinhaDoRateio[];
   readonly anexos: readonly DadosDoAnexo[];
   readonly notaFiscal: DadosDaNotaFiscal | null;
@@ -225,7 +233,10 @@ function linhaDoRateioDe(linha: z.infer<typeof LinhaDoRateio>): DadosDaLinhaDoRa
   };
 }
 
-type Cabecalho = Omit<DadosDoTitulo, 'parcelas' | 'rateio' | 'anexos' | 'notaFiscal' | 'aprovacao'>;
+type Cabecalho = Omit<
+  DadosDoTitulo,
+  'parcelas' | 'baixas' | 'rateio' | 'anexos' | 'notaFiscal' | 'aprovacao'
+>;
 
 function cabecalhoDe(linha: z.infer<typeof LinhaDoTitulo>): Cabecalho {
   return {
@@ -354,8 +365,8 @@ export class TitulosRepository {
   }
 
   /**
-   * O título com parcelas, rateio, anexos ativos, nota fiscal e aprovação; `null` se não é desta empresa.
-   * Uma consulta por parte, todas pela chave do título (sem N+1).
+   * O título com parcelas, baixas, rateio, anexos ativos, nota fiscal e aprovação; `null` se não é desta
+   * empresa. Uma consulta por parte, todas pela chave do título (sem N+1).
    */
   async obterCompleto(tx: Tx, chave: ChaveDoTitulo): Promise<DadosDoTitulo | null> {
     const [cabecalho] = z.array(LinhaDoTitulo).parse(
@@ -370,11 +381,12 @@ export class TitulosRepository {
     );
     if (cabecalho === undefined) return null;
     const parcelas = await this.parcelasDo(tx, chave);
+    const baixas = await this.baixasDo(tx, chave);
     const rateio = await this.rateioDo(tx, chave);
     const anexos = await this.anexosDo(tx, chave);
     const notaFiscal = await this.notaDo(tx, chave);
     const aprovacao = await this.aprovacaoDo(tx, chave);
-    return { ...cabecalhoDe(cabecalho), parcelas, rateio, anexos, notaFiscal, aprovacao };
+    return { ...cabecalhoDe(cabecalho), parcelas, baixas, rateio, anexos, notaFiscal, aprovacao };
   }
 
   /** `obterCompleto` do título travado nesta transação: sumir seria defeito nosso. */
@@ -396,6 +408,11 @@ export class TitulosRepository {
        WHERE p.organizacao_id = ${chave.organizacaoId}::uuid AND p.titulo_id = ${chave.id}::uuid
        ORDER BY p.numero, p.id`;
     return z.array(LinhaDaParcela).parse(linhas).map(parcelaDe);
+  }
+
+  private async baixasDo(tx: Tx, chave: ChaveDoTitulo): Promise<DadosDaBaixaDoTitulo[]> {
+    const linhas = await tx.$queryRaw<unknown[]>(baixasDoTitulo(chave));
+    return z.array(LinhaDaBaixaDoTitulo).parse(linhas).map(baixaDoTituloDe);
   }
 
   /** Na ordem do corpo: os ids das linhas nascem em ordem crescente (`RateiosRepository`). */

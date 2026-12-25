@@ -184,8 +184,8 @@ const OBTER: RotaDocumentada = {
   operacao: 'titulos.obter',
   tag: TAG,
   resumo:
-    'Um título da empresa ativa com parcelas (canceladas inclusive, por número), rateio, anexos ativos, ' +
-    'notaFiscal (mesmo sem o módulo fiscal), aprovacao e acoesPermitidas: ' +
+    'Um título da empresa ativa com parcelas (canceladas inclusive, por número), baixas, rateio, ' +
+    'anexos ativos, notaFiscal (mesmo sem o módulo fiscal), aprovacao e acoesPermitidas: ' +
     'o mesmo formato da criação. Título de outra empresa → 404 nao_encontrado.',
   acesso: 'sessao',
   modulo: 'contas_a_pagar',

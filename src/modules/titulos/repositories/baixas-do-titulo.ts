@@ -1,0 +1,63 @@
+import { z } from 'zod';
+import type { Alocacao } from '../../../domain/baixas/baixa.js';
+import { DataDeNegocio } from '../../../domain/valores/data-de-negocio.js';
+import { Dinheiro } from '../../../domain/valores/dinheiro.js';
+import { Prisma } from '../../../infra/db/generated/client.js';
+
+/** O que uma movimentação pagou de uma parcela do título (D78 h). */
+export interface DadosDaBaixaDoTitulo {
+  /** O id da movimentação: repete-se se ela pagou mais de uma parcela do título. */
+  readonly id: string;
+  readonly parcelaId: string;
+  readonly contaId: string;
+  readonly dataEfetiva: DataDeNegocio;
+  readonly alocacao: Alocacao;
+  readonly estornada: boolean;
+}
+
+export const LinhaDaBaixaDoTitulo = z.object({
+  id: z.uuid(),
+  parcela_id: z.uuid(),
+  conta_id: z.uuid(),
+  data_efetiva: z.string(),
+  principal: z.string(),
+  multa: z.string(),
+  juros: z.string(),
+  desconto: z.string(),
+  estornada: z.boolean(),
+});
+
+/**
+ * As baixas do título, uma linha por alocação, estornadas e de parcela cancelada inclusive. O estorno não
+ * aparece porque não tem alocação. É projeção, como os anexos: nenhuma regra do livro é decidida aqui.
+ */
+export const baixasDoTitulo = (titulo: {
+  readonly organizacaoId: string;
+  readonly id: string;
+}): Prisma.Sql => Prisma.sql`
+  SELECT m.id, a.parcela_id, m.conta_id, m.data_efetiva::text AS data_efetiva,
+         a.principal::text AS principal, a.multa::text AS multa, a.juros::text AS juros,
+         a.desconto::text AS desconto,
+         EXISTS (SELECT 1 FROM movimentacoes e
+                  WHERE e.organizacao_id = m.organizacao_id AND e.estorno_de_id = m.id) AS estornada
+    FROM parcelas p
+    JOIN movimentacao_alocacoes a ON a.organizacao_id = p.organizacao_id AND a.parcela_id = p.id
+    JOIN movimentacoes m ON m.organizacao_id = a.organizacao_id AND m.id = a.movimentacao_id
+   WHERE p.organizacao_id = ${titulo.organizacaoId}::uuid AND p.titulo_id = ${titulo.id}::uuid
+   ORDER BY m.data_efetiva, m.id, p.numero, p.id`;
+
+export function baixaDoTituloDe(linha: z.infer<typeof LinhaDaBaixaDoTitulo>): DadosDaBaixaDoTitulo {
+  return {
+    id: linha.id,
+    parcelaId: linha.parcela_id,
+    contaId: linha.conta_id,
+    dataEfetiva: DataDeNegocio.deTexto(linha.data_efetiva),
+    alocacao: {
+      principal: Dinheiro.deTexto(linha.principal),
+      multa: Dinheiro.deTexto(linha.multa),
+      juros: Dinheiro.deTexto(linha.juros),
+      desconto: Dinheiro.deTexto(linha.desconto),
+    },
+    estornada: linha.estornada,
+  };
+}

@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { ArquivoSchema } from '../../arquivos/openapi/arquivos.respostas.js';
 import { TIPOS_DE_ANEXO } from '../../../domain/titulos/anexos-do-titulo.js';
 import { SITUACOES_DA_APROVACAO } from '../../../domain/aprovacoes/situacao-da-aprovacao.js';
+import { ACOES_DA_BAIXA_NO_PAINEL } from '../../../domain/titulos/acoes-da-baixa.js';
 import { ACOES_DA_PARCELA_NO_PAINEL } from '../../../domain/titulos/acoes-da-parcela.js';
 import { ACOES_DO_TITULO_NO_PAINEL } from '../../../domain/titulos/acoes-do-titulo.js';
 import { TIPOS_DE_LINHA_DIGITAVEL } from '../../../domain/titulos/dados-da-linha.js';
@@ -18,6 +19,7 @@ import type {
 import type {
   AnexoDoTituloDto,
   AprovacaoDoTituloDto,
+  BaixaDoTituloDto,
   DetalhesDaDuplicidade,
   EncargosDaParcelaDto,
   ExcessoDaParcelaDto,
@@ -75,6 +77,31 @@ const ParcelaSchema = z.object({
   versao: z.number().int(),
 }) satisfies z.ZodType<ParcelaDto>;
 
+const BaixaDoTituloSchema = z.object({
+  id: z
+    .uuid()
+    .describe(
+      'Id da movimentação no livro: é o movimentacaoId de POST /titulos/{id}/anexos e de anexos[]. ' +
+        'Repete-se quando a mesma baixa pagou mais de uma parcela do título; a linha é id + parcelaId',
+    ),
+  parcelaId: z.uuid(),
+  contaId: z.uuid(),
+  dataEfetiva: z.iso.date(),
+  valorPago: DinheiroRespostaSchema.describe(
+    'principal + multa + juros − desconto: o que a baixa pagou desta parcela, não o valor da movimentação',
+  ),
+  principal: DinheiroRespostaSchema.describe('Só ele abate a parcela'),
+  multa: DinheiroRespostaSchema,
+  juros: DinheiroRespostaSchema,
+  desconto: DinheiroRespostaSchema,
+  estornada: z.boolean().describe('A baixa foi desfeita: não conta no valorBaixado, mas aceita comprovante'),
+  acoesPermitidas: z
+    .array(z.enum(ACOES_DA_BAIXA_NO_PAINEL))
+    .describe(
+      'anexar_comprovante (titulos.editar e baixas.registrar, título não cancelado; vale para anexar e tirar)',
+    ),
+}) satisfies z.ZodType<BaixaDoTituloDto>;
+
 const LinhaDoRateioSchema = z.object({
   categoriaId: z.uuid(),
   centroDeCustoId: z.uuid().nullable(),
@@ -90,7 +117,7 @@ const AnexoDoTituloSchema = z.object({
     .uuid()
     .nullable()
     .describe(
-      'A baixa (baixa.id) que o comprovante prova; null no anexo comum. Preenchido, desvincular exige ' +
+      'A baixa (baixas[].id) que o comprovante prova; null no anexo comum. Preenchido, desvincular exige ' +
         'também baixas.registrar',
     ),
   vinculadoEm: z.iso.datetime(),
@@ -133,6 +160,12 @@ export const TituloSchema = z.object({
   valorBaixado: DinheiroRespostaSchema,
   saldo: DinheiroRespostaSchema,
   parcelas: z.array(ParcelaSchema).describe('Canceladas inclusive, por número'),
+  baixas: z
+    .array(BaixaDoTituloSchema)
+    .describe(
+      'O que cada baixa pagou de cada parcela, por dataEfetiva e id. Inclui as estornadas e as de parcela ' +
+        'cancelada; o estorno em si não aparece',
+    ),
   rateio: z.object({ modo: z.enum(MODOS_DO_RATEIO), linhas: z.array(LinhaDoRateioSchema) }),
   anexos: z
     .array(AnexoDoTituloSchema)

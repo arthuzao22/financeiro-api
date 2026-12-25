@@ -50,7 +50,7 @@ const ANEXAR: RotaDocumentada = {
   resumo: [
     'Exige titulos.editar e também titulos.ver (devolve o título completo). Liga ao título um arquivo já',
     'enviado e confirmado (POST /arquivos/envios e /arquivos/{id}/confirmar) da categoria anexo_titulo,',
-    'com o tipo (nf, boleto, comprovante, outro). Com movimentacaoId (o baixa.id de uma baixa deste título),',
+    'com o tipo (nf, boleto, comprovante, outro). Com movimentacaoId (o baixas[].id do próprio título),',
     'é o comprovante dela: exige também baixas.registrar (403 sem_permissao, antes de procurar o título), o',
     'tipo tem de ser comprovante (400 validacao) e o arquivo, da categoria anexo_baixa; baixa estornada',
     'aceita; movimentação que não pagou este título, seja qual for o motivo → 422 baixa_inexistente',

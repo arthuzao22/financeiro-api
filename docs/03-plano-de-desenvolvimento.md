@@ -649,10 +649,11 @@ Se falhar, nada muda no banco. Marque a migration que falhou e rode de novo: `np
     - Revisões: segurança e código aprovaram a rota, com as contas refeitas à mão; a segurança pediu a 08d-6 e a reconferiu. QA: 12 de 12 quebras de propósito pegas, sem defeito
   - Como ficou (S6.4e): as três fatias abaixo. A rota abre o pedido, a decisão é a da S6.4d, a baixa usa o teto e a liquidação encerra o pendente; recusa → pede → aprova → paga passa pela API.
   - Publicação: e1 e e2 no ar antes da e3; depois do primeiro pedido gravado, não voltar para antes da e2.
-- [ ] **S6.4f Comprovante.** Migration 08e: `titulo_anexos` ligado à movimentação (D74 i). Anexar na baixa ou depois dela.
+- [x] **S6.4f Comprovante.** Migration 08e: `titulo_anexos` ligado à movimentação (D74 i). Anexar na baixa ou depois dela.
   - Pronto quando: o comprovante entra nos dois momentos e movimentação de outro título é recusada pelo banco.
   - Das revisões da S6.2a: a movimentação não aceita UPDATE, por isso o vínculo fica no anexo.
   - Conferido (S6.4f1): o gatilho anterior de `titulo_anexos` **não** protegia a coluna nova, porque comparava uma lista fechada de colunas. A 08e recriou `titulo_anexos_proteger()` com `movimentacao_id` na lista.
+  - Como ficou (S6.4f): as três fatias abaixo. O comprovante entra ao pagar ou depois, o banco recusa movimentação de outro título e o `Titulo` lista as baixas, para achar a qual anexar.
   - Em três fatias (D78):
   - [x] **S6.4f1 Banco.** Migration 08e `titulos_comprovantes`. Pronto quando o banco recusa movimentação de outro título, de outra empresa e estorno, e a API atual segue igual.
     - Como ficou: migration `20261225040203_titulos_comprovantes` (tabela acima) e o `schema.prisma`; sem rota, código da API, contrato nem variável nova. Banco: `docs/02` §4.2 e §5.9; peças: `docs/04` P13.
@@ -664,7 +665,11 @@ Se falhar, nada muda no banco. Marque a migration que falhou e rode de novo: `np
     - Testes: `src/modules/baixas/__tests__/baixas-comprovante{,-ao-pagar,-depois,-corridas}.int.test.ts`, `registro-de-baixa.test.ts` e `baixas-calendario.int.test.ts` (mesma pasta); `src/modules/titulos/__tests__/anexar-arquivo.validator.test.ts` e `titulo.mapper.test.ts`; `src/domain/titulos/__tests__/anexos-do-titulo.test.ts`.
     - Verificação: 4.457 unidade, 4.926 integração (204 arquivos).
     - Revisões: segurança e código aprovaram; QA: 11 de 11 quebras de propósito pegas, sem defeito. Aceito (baixo): anexar ou tirar o comprovante depois usa a permissão lida no começo da requisição, como os anexos comuns; é auditado e não move dinheiro
-  - [ ] **S6.4f3 Baixas no título.** `baixas[]` em `GET /titulos/:id`. Pronto quando só com o título se acha a baixa, anexa e tira o comprovante.
+  - [x] **S6.4f3 Baixas no título.** `baixas[]` em `GET /titulos/:id`. Pronto quando só com o título se acha a baixa, anexa e tira o comprovante.
+    - Como ficou: sem rota, migration, permissão, erro nem variável nova. O `Titulo` (em toda rota que o devolve completo; listagens iguais) ganhou `baixas[]`, uma linha por alocação, com as estornadas e a ação `anexar_comprovante`; contrato regenerado. Campo e fluxo do painel: `docs/02` §17; peças: `docs/04` P13.
+    - Testes: `src/modules/baixas/__tests__/baixas-no-titulo.int.test.ts`; `src/domain/titulos/__tests__/acoes-da-baixa.test.ts`; `src/domain/baixas/__tests__/baixa.test.ts`; `src/modules/titulos/__tests__/titulo.mapper.test.ts` (`bancada-da-edicao.ts` e `retrato-da-edicao.test.ts`, mesma pasta, só ganharam `baixas: []`).
+    - Verificação: 4.468 unidade, 4.935 integração (205 arquivos).
+    - Revisões: código aprovou, com as contas refeitas à mão. 6 de 6 quebras de propósito pegas
 - [ ] **S6.4g Aviso de cadastro alterado.** Migration 08f. Avisa quem vai pagar; não bloqueia, e o título segue aprovado (D60 g, D74 j).
   - Pronto quando: trocar dados bancários, Pix, nome ou documento avisa; trocar telefone não; a troca simultânea à aprovação avisa.
   - Da D60 (g): avisar quando os dados bancários ou o Pix da pessoa mudaram depois da aprovação do título.

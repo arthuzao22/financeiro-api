@@ -21,6 +21,10 @@ export interface Alocacao extends Encargos {
   readonly principal: Dinheiro;
 }
 
+/** O inverso da conta da RN-13: o que a alocação tirou da conta (ou pôs nela). */
+export const valorPagoDa = ({ principal, multa, juros, desconto }: Alocacao): Dinheiro =>
+  principal.somar(multa).somar(juros).subtrair(desconto);
+
 interface DadosDaBaixa extends PrincipalDaParcela {
   readonly alocacao: Alocacao;
   readonly valorPago: Dinheiro;

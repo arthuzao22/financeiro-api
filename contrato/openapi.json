@@ -16252,6 +16252,89 @@
                           },
                           "description": "Canceladas inclusive, por número"
                         },
+                        "baixas": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                "description": "Id da movimentação no livro: é o movimentacaoId de POST /titulos/{id}/anexos e de anexos[]. Repete-se quando a mesma baixa pagou mais de uma parcela do título; a linha é id + parcelaId"
+                              },
+                              "parcelaId": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "contaId": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "dataEfetiva": {
+                                "type": "string",
+                                "format": "date",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                              },
+                              "valorPago": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                "description": "principal + multa + juros − desconto: o que a baixa pagou desta parcela, não o valor da movimentação"
+                              },
+                              "principal": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                "description": "Só ele abate a parcela"
+                              },
+                              "multa": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                "description": "String decimal sem sinal com 2 casas (ex.: \"1500.00\")"
+                              },
+                              "juros": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                "description": "String decimal sem sinal com 2 casas (ex.: \"1500.00\")"
+                              },
+                              "desconto": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                "description": "String decimal sem sinal com 2 casas (ex.: \"1500.00\")"
+                              },
+                              "estornada": {
+                                "type": "boolean",
+                                "description": "A baixa foi desfeita: não conta no valorBaixado, mas aceita comprovante"
+                              },
+                              "acoesPermitidas": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "enum": [
+                                    "anexar_comprovante"
+                                  ]
+                                },
+                                "description": "anexar_comprovante (titulos.editar e baixas.registrar, título não cancelado; vale para anexar e tirar)"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "parcelaId",
+                              "contaId",
+                              "dataEfetiva",
+                              "valorPago",
+                              "principal",
+                              "multa",
+                              "juros",
+                              "desconto",
+                              "estornada",
+                              "acoesPermitidas"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "O que cada baixa pagou de cada parcela, por dataEfetiva e id. Inclui as estornadas e as de parcela cancelada; o estorno em si não aparece"
+                        },
                         "rateio": {
                           "type": "object",
                           "properties": {
@@ -16421,7 +16504,7 @@
                                     "type": "null"
                                   }
                                 ],
-                                "description": "A baixa (baixa.id) que o comprovante prova; null no anexo comum. Preenchido, desvincular exige também baixas.registrar"
+                                "description": "A baixa (baixas[].id) que o comprovante prova; null no anexo comum. Preenchido, desvincular exige também baixas.registrar"
                               },
                               "vinculadoEm": {
                                 "type": "string",
@@ -16666,6 +16749,7 @@
                         "valorBaixado",
                         "saldo",
                         "parcelas",
+                        "baixas",
                         "rateio",
                         "anexos",
                         "notaFiscal",
@@ -17138,7 +17222,7 @@
         "tags": [
           "Títulos"
         ],
-        "summary": "Um título da empresa ativa com parcelas (canceladas inclusive, por número), rateio, anexos ativos, notaFiscal (mesmo sem o módulo fiscal), aprovacao e acoesPermitidas: o mesmo formato da criação. Título de outra empresa → 404 nao_encontrado.",
+        "summary": "Um título da empresa ativa com parcelas (canceladas inclusive, por número), baixas, rateio, anexos ativos, notaFiscal (mesmo sem o módulo fiscal), aprovacao e acoesPermitidas: o mesmo formato da criação. Título de outra empresa → 404 nao_encontrado.",
         "security": [
           {
             "cookieSessao": []
@@ -17438,6 +17522,89 @@
                           },
                           "description": "Canceladas inclusive, por número"
                         },
+                        "baixas": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                "description": "Id da movimentação no livro: é o movimentacaoId de POST /titulos/{id}/anexos e de anexos[]. Repete-se quando a mesma baixa pagou mais de uma parcela do título; a linha é id + parcelaId"
+                              },
+                              "parcelaId": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "contaId": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "dataEfetiva": {
+                                "type": "string",
+                                "format": "date",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                              },
+                              "valorPago": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                "description": "principal + multa + juros − desconto: o que a baixa pagou desta parcela, não o valor da movimentação"
+                              },
+                              "principal": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                "description": "Só ele abate a parcela"
+                              },
+                              "multa": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                "description": "String decimal sem sinal com 2 casas (ex.: \"1500.00\")"
+                              },
+                              "juros": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                "description": "String decimal sem sinal com 2 casas (ex.: \"1500.00\")"
+                              },
+                              "desconto": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                "description": "String decimal sem sinal com 2 casas (ex.: \"1500.00\")"
+                              },
+                              "estornada": {
+                                "type": "boolean",
+                                "description": "A baixa foi desfeita: não conta no valorBaixado, mas aceita comprovante"
+                              },
+                              "acoesPermitidas": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "enum": [
+                                    "anexar_comprovante"
+                                  ]
+                                },
+                                "description": "anexar_comprovante (titulos.editar e baixas.registrar, título não cancelado; vale para anexar e tirar)"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "parcelaId",
+                              "contaId",
+                              "dataEfetiva",
+                              "valorPago",
+                              "principal",
+                              "multa",
+                              "juros",
+                              "desconto",
+                              "estornada",
+                              "acoesPermitidas"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "O que cada baixa pagou de cada parcela, por dataEfetiva e id. Inclui as estornadas e as de parcela cancelada; o estorno em si não aparece"
+                        },
                         "rateio": {
                           "type": "object",
                           "properties": {
@@ -17607,7 +17774,7 @@
                                     "type": "null"
                                   }
                                 ],
-                                "description": "A baixa (baixa.id) que o comprovante prova; null no anexo comum. Preenchido, desvincular exige também baixas.registrar"
+                                "description": "A baixa (baixas[].id) que o comprovante prova; null no anexo comum. Preenchido, desvincular exige também baixas.registrar"
                               },
                               "vinculadoEm": {
                                 "type": "string",
@@ -17852,6 +18019,7 @@
                         "valorBaixado",
                         "saldo",
                         "parcelas",
+                        "baixas",
                         "rateio",
                         "anexos",
                         "notaFiscal",
@@ -18624,6 +18792,89 @@
                           },
                           "description": "Canceladas inclusive, por número"
                         },
+                        "baixas": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                "description": "Id da movimentação no livro: é o movimentacaoId de POST /titulos/{id}/anexos e de anexos[]. Repete-se quando a mesma baixa pagou mais de uma parcela do título; a linha é id + parcelaId"
+                              },
+                              "parcelaId": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "contaId": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "dataEfetiva": {
+                                "type": "string",
+                                "format": "date",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                              },
+                              "valorPago": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                "description": "principal + multa + juros − desconto: o que a baixa pagou desta parcela, não o valor da movimentação"
+                              },
+                              "principal": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                "description": "Só ele abate a parcela"
+                              },
+                              "multa": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                "description": "String decimal sem sinal com 2 casas (ex.: \"1500.00\")"
+                              },
+                              "juros": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                "description": "String decimal sem sinal com 2 casas (ex.: \"1500.00\")"
+                              },
+                              "desconto": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                "description": "String decimal sem sinal com 2 casas (ex.: \"1500.00\")"
+                              },
+                              "estornada": {
+                                "type": "boolean",
+                                "description": "A baixa foi desfeita: não conta no valorBaixado, mas aceita comprovante"
+                              },
+                              "acoesPermitidas": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "enum": [
+                                    "anexar_comprovante"
+                                  ]
+                                },
+                                "description": "anexar_comprovante (titulos.editar e baixas.registrar, título não cancelado; vale para anexar e tirar)"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "parcelaId",
+                              "contaId",
+                              "dataEfetiva",
+                              "valorPago",
+                              "principal",
+                              "multa",
+                              "juros",
+                              "desconto",
+                              "estornada",
+                              "acoesPermitidas"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "O que cada baixa pagou de cada parcela, por dataEfetiva e id. Inclui as estornadas e as de parcela cancelada; o estorno em si não aparece"
+                        },
                         "rateio": {
                           "type": "object",
                           "properties": {
@@ -18793,7 +19044,7 @@
                                     "type": "null"
                                   }
                                 ],
-                                "description": "A baixa (baixa.id) que o comprovante prova; null no anexo comum. Preenchido, desvincular exige também baixas.registrar"
+                                "description": "A baixa (baixas[].id) que o comprovante prova; null no anexo comum. Preenchido, desvincular exige também baixas.registrar"
                               },
                               "vinculadoEm": {
                                 "type": "string",
@@ -19038,6 +19289,7 @@
                         "valorBaixado",
                         "saldo",
                         "parcelas",
+                        "baixas",
                         "rateio",
                         "anexos",
                         "notaFiscal",
@@ -19551,6 +19803,89 @@
                           },
                           "description": "Canceladas inclusive, por número"
                         },
+                        "baixas": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                "description": "Id da movimentação no livro: é o movimentacaoId de POST /titulos/{id}/anexos e de anexos[]. Repete-se quando a mesma baixa pagou mais de uma parcela do título; a linha é id + parcelaId"
+                              },
+                              "parcelaId": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "contaId": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "dataEfetiva": {
+                                "type": "string",
+                                "format": "date",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                              },
+                              "valorPago": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                "description": "principal + multa + juros − desconto: o que a baixa pagou desta parcela, não o valor da movimentação"
+                              },
+                              "principal": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                "description": "Só ele abate a parcela"
+                              },
+                              "multa": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                "description": "String decimal sem sinal com 2 casas (ex.: \"1500.00\")"
+                              },
+                              "juros": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                "description": "String decimal sem sinal com 2 casas (ex.: \"1500.00\")"
+                              },
+                              "desconto": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                "description": "String decimal sem sinal com 2 casas (ex.: \"1500.00\")"
+                              },
+                              "estornada": {
+                                "type": "boolean",
+                                "description": "A baixa foi desfeita: não conta no valorBaixado, mas aceita comprovante"
+                              },
+                              "acoesPermitidas": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "enum": [
+                                    "anexar_comprovante"
+                                  ]
+                                },
+                                "description": "anexar_comprovante (titulos.editar e baixas.registrar, título não cancelado; vale para anexar e tirar)"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "parcelaId",
+                              "contaId",
+                              "dataEfetiva",
+                              "valorPago",
+                              "principal",
+                              "multa",
+                              "juros",
+                              "desconto",
+                              "estornada",
+                              "acoesPermitidas"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "O que cada baixa pagou de cada parcela, por dataEfetiva e id. Inclui as estornadas e as de parcela cancelada; o estorno em si não aparece"
+                        },
                         "rateio": {
                           "type": "object",
                           "properties": {
@@ -19720,7 +20055,7 @@
                                     "type": "null"
                                   }
                                 ],
-                                "description": "A baixa (baixa.id) que o comprovante prova; null no anexo comum. Preenchido, desvincular exige também baixas.registrar"
+                                "description": "A baixa (baixas[].id) que o comprovante prova; null no anexo comum. Preenchido, desvincular exige também baixas.registrar"
                               },
                               "vinculadoEm": {
                                 "type": "string",
@@ -19965,6 +20300,7 @@
                         "valorBaixado",
                         "saldo",
                         "parcelas",
+                        "baixas",
                         "rateio",
                         "anexos",
                         "notaFiscal",
@@ -20457,6 +20793,89 @@
                           },
                           "description": "Canceladas inclusive, por número"
                         },
+                        "baixas": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                "description": "Id da movimentação no livro: é o movimentacaoId de POST /titulos/{id}/anexos e de anexos[]. Repete-se quando a mesma baixa pagou mais de uma parcela do título; a linha é id + parcelaId"
+                              },
+                              "parcelaId": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "contaId": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "dataEfetiva": {
+                                "type": "string",
+                                "format": "date",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                              },
+                              "valorPago": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                "description": "principal + multa + juros − desconto: o que a baixa pagou desta parcela, não o valor da movimentação"
+                              },
+                              "principal": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                "description": "Só ele abate a parcela"
+                              },
+                              "multa": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                "description": "String decimal sem sinal com 2 casas (ex.: \"1500.00\")"
+                              },
+                              "juros": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                "description": "String decimal sem sinal com 2 casas (ex.: \"1500.00\")"
+                              },
+                              "desconto": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                "description": "String decimal sem sinal com 2 casas (ex.: \"1500.00\")"
+                              },
+                              "estornada": {
+                                "type": "boolean",
+                                "description": "A baixa foi desfeita: não conta no valorBaixado, mas aceita comprovante"
+                              },
+                              "acoesPermitidas": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "enum": [
+                                    "anexar_comprovante"
+                                  ]
+                                },
+                                "description": "anexar_comprovante (titulos.editar e baixas.registrar, título não cancelado; vale para anexar e tirar)"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "parcelaId",
+                              "contaId",
+                              "dataEfetiva",
+                              "valorPago",
+                              "principal",
+                              "multa",
+                              "juros",
+                              "desconto",
+                              "estornada",
+                              "acoesPermitidas"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "O que cada baixa pagou de cada parcela, por dataEfetiva e id. Inclui as estornadas e as de parcela cancelada; o estorno em si não aparece"
+                        },
                         "rateio": {
                           "type": "object",
                           "properties": {
@@ -20626,7 +21045,7 @@
                                     "type": "null"
                                   }
                                 ],
-                                "description": "A baixa (baixa.id) que o comprovante prova; null no anexo comum. Preenchido, desvincular exige também baixas.registrar"
+                                "description": "A baixa (baixas[].id) que o comprovante prova; null no anexo comum. Preenchido, desvincular exige também baixas.registrar"
                               },
                               "vinculadoEm": {
                                 "type": "string",
@@ -20871,6 +21290,7 @@
                         "valorBaixado",
                         "saldo",
                         "parcelas",
+                        "baixas",
                         "rateio",
                         "anexos",
                         "notaFiscal",
@@ -21358,6 +21778,89 @@
                           },
                           "description": "Canceladas inclusive, por número"
                         },
+                        "baixas": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                "description": "Id da movimentação no livro: é o movimentacaoId de POST /titulos/{id}/anexos e de anexos[]. Repete-se quando a mesma baixa pagou mais de uma parcela do título; a linha é id + parcelaId"
+                              },
+                              "parcelaId": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "contaId": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "dataEfetiva": {
+                                "type": "string",
+                                "format": "date",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                              },
+                              "valorPago": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                "description": "principal + multa + juros − desconto: o que a baixa pagou desta parcela, não o valor da movimentação"
+                              },
+                              "principal": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                "description": "Só ele abate a parcela"
+                              },
+                              "multa": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                "description": "String decimal sem sinal com 2 casas (ex.: \"1500.00\")"
+                              },
+                              "juros": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                "description": "String decimal sem sinal com 2 casas (ex.: \"1500.00\")"
+                              },
+                              "desconto": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                "description": "String decimal sem sinal com 2 casas (ex.: \"1500.00\")"
+                              },
+                              "estornada": {
+                                "type": "boolean",
+                                "description": "A baixa foi desfeita: não conta no valorBaixado, mas aceita comprovante"
+                              },
+                              "acoesPermitidas": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "enum": [
+                                    "anexar_comprovante"
+                                  ]
+                                },
+                                "description": "anexar_comprovante (titulos.editar e baixas.registrar, título não cancelado; vale para anexar e tirar)"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "parcelaId",
+                              "contaId",
+                              "dataEfetiva",
+                              "valorPago",
+                              "principal",
+                              "multa",
+                              "juros",
+                              "desconto",
+                              "estornada",
+                              "acoesPermitidas"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "O que cada baixa pagou de cada parcela, por dataEfetiva e id. Inclui as estornadas e as de parcela cancelada; o estorno em si não aparece"
+                        },
                         "rateio": {
                           "type": "object",
                           "properties": {
@@ -21527,7 +22030,7 @@
                                     "type": "null"
                                   }
                                 ],
-                                "description": "A baixa (baixa.id) que o comprovante prova; null no anexo comum. Preenchido, desvincular exige também baixas.registrar"
+                                "description": "A baixa (baixas[].id) que o comprovante prova; null no anexo comum. Preenchido, desvincular exige também baixas.registrar"
                               },
                               "vinculadoEm": {
                                 "type": "string",
@@ -21772,6 +22275,7 @@
                         "valorBaixado",
                         "saldo",
                         "parcelas",
+                        "baixas",
                         "rateio",
                         "anexos",
                         "notaFiscal",
@@ -22183,7 +22687,7 @@
         "tags": [
           "Títulos"
         ],
-        "summary": "Exige titulos.editar e também titulos.ver (devolve o título completo). Liga ao título um arquivo já enviado e confirmado (POST /arquivos/envios e /arquivos/{id}/confirmar) da categoria anexo_titulo, com o tipo (nf, boleto, comprovante, outro). Com movimentacaoId (o baixa.id de uma baixa deste título), é o comprovante dela: exige também baixas.registrar (403 sem_permissao, antes de procurar o título), o tipo tem de ser comprovante (400 validacao) e o arquivo, da categoria anexo_baixa; baixa estornada aceita; movimentação que não pagou este título, seja qual for o motivo → 422 baixa_inexistente (detalhes.movimentacaoId). Um anexo já posto sem movimentacaoId não é ligado a uma baixa depois. Arquivo inexistente ou de outra empresa → 422 arquivo_inexistente (detalhes.arquivoId); pendente → 422 arquivo_nao_confirmado (detalhes.arquivoId); outra categoria → 422 arquivo_de_outra_categoria (detalhes.arquivoId, detalhes.esperada). O mesmo arquivo já anexado e ativo, mesmo que em outra baixa do título → 409 anexo_ja_vinculado (detalhes.anexoId); depois de desvinculado, pode voltar. Até 50 anexos ativos sem baixa por título (422 titulo_com_anexos_demais) e até 5 comprovantes ativos por baixa (422 baixa_com_comprovantes_demais), os dois com detalhes.limite e detalhes.total. Refazer depois de uma recusa exige Idempotency-Key nova. Vale em título aguardando aprovação, aberto, rejeitado e liquidado; cancelado → 422 titulo_cancelado (RN-05). Não muda a versão do título. Limite de escritas de títulos compartilhado (30 por minuto). Auditado em titulo.anexar (depois: anexoId, arquivoId, tipo e, no comprovante de baixa, movimentacaoId), na mesma transação (RN-18).",
+        "summary": "Exige titulos.editar e também titulos.ver (devolve o título completo). Liga ao título um arquivo já enviado e confirmado (POST /arquivos/envios e /arquivos/{id}/confirmar) da categoria anexo_titulo, com o tipo (nf, boleto, comprovante, outro). Com movimentacaoId (o baixas[].id do próprio título), é o comprovante dela: exige também baixas.registrar (403 sem_permissao, antes de procurar o título), o tipo tem de ser comprovante (400 validacao) e o arquivo, da categoria anexo_baixa; baixa estornada aceita; movimentação que não pagou este título, seja qual for o motivo → 422 baixa_inexistente (detalhes.movimentacaoId). Um anexo já posto sem movimentacaoId não é ligado a uma baixa depois. Arquivo inexistente ou de outra empresa → 422 arquivo_inexistente (detalhes.arquivoId); pendente → 422 arquivo_nao_confirmado (detalhes.arquivoId); outra categoria → 422 arquivo_de_outra_categoria (detalhes.arquivoId, detalhes.esperada). O mesmo arquivo já anexado e ativo, mesmo que em outra baixa do título → 409 anexo_ja_vinculado (detalhes.anexoId); depois de desvinculado, pode voltar. Até 50 anexos ativos sem baixa por título (422 titulo_com_anexos_demais) e até 5 comprovantes ativos por baixa (422 baixa_com_comprovantes_demais), os dois com detalhes.limite e detalhes.total. Refazer depois de uma recusa exige Idempotency-Key nova. Vale em título aguardando aprovação, aberto, rejeitado e liquidado; cancelado → 422 titulo_cancelado (RN-05). Não muda a versão do título. Limite de escritas de títulos compartilhado (30 por minuto). Auditado em titulo.anexar (depois: anexoId, arquivoId, tipo e, no comprovante de baixa, movimentacaoId), na mesma transação (RN-18).",
         "security": [
           {
             "cookieSessao": [],
@@ -22243,7 +22747,7 @@
                     "description": "Com movimentacaoId, só comprovante"
                   },
                   "movimentacaoId": {
-                    "description": "A baixa deste título (baixa.id) que o comprovante prova; exige também baixas.registrar",
+                    "description": "A baixa deste título (baixas[].id) que o comprovante prova; exige também baixas.registrar",
                     "type": "string",
                     "format": "uuid",
                     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
@@ -22536,6 +23040,89 @@
                           },
                           "description": "Canceladas inclusive, por número"
                         },
+                        "baixas": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                "description": "Id da movimentação no livro: é o movimentacaoId de POST /titulos/{id}/anexos e de anexos[]. Repete-se quando a mesma baixa pagou mais de uma parcela do título; a linha é id + parcelaId"
+                              },
+                              "parcelaId": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "contaId": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "dataEfetiva": {
+                                "type": "string",
+                                "format": "date",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                              },
+                              "valorPago": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                "description": "principal + multa + juros − desconto: o que a baixa pagou desta parcela, não o valor da movimentação"
+                              },
+                              "principal": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                "description": "Só ele abate a parcela"
+                              },
+                              "multa": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                "description": "String decimal sem sinal com 2 casas (ex.: \"1500.00\")"
+                              },
+                              "juros": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                "description": "String decimal sem sinal com 2 casas (ex.: \"1500.00\")"
+                              },
+                              "desconto": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                "description": "String decimal sem sinal com 2 casas (ex.: \"1500.00\")"
+                              },
+                              "estornada": {
+                                "type": "boolean",
+                                "description": "A baixa foi desfeita: não conta no valorBaixado, mas aceita comprovante"
+                              },
+                              "acoesPermitidas": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "enum": [
+                                    "anexar_comprovante"
+                                  ]
+                                },
+                                "description": "anexar_comprovante (titulos.editar e baixas.registrar, título não cancelado; vale para anexar e tirar)"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "parcelaId",
+                              "contaId",
+                              "dataEfetiva",
+                              "valorPago",
+                              "principal",
+                              "multa",
+                              "juros",
+                              "desconto",
+                              "estornada",
+                              "acoesPermitidas"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "O que cada baixa pagou de cada parcela, por dataEfetiva e id. Inclui as estornadas e as de parcela cancelada; o estorno em si não aparece"
+                        },
                         "rateio": {
                           "type": "object",
                           "properties": {
@@ -22705,7 +23292,7 @@
                                     "type": "null"
                                   }
                                 ],
-                                "description": "A baixa (baixa.id) que o comprovante prova; null no anexo comum. Preenchido, desvincular exige também baixas.registrar"
+                                "description": "A baixa (baixas[].id) que o comprovante prova; null no anexo comum. Preenchido, desvincular exige também baixas.registrar"
                               },
                               "vinculadoEm": {
                                 "type": "string",
@@ -22950,6 +23537,7 @@
                         "valorBaixado",
                         "saldo",
                         "parcelas",
+                        "baixas",
                         "rateio",
                         "anexos",
                         "notaFiscal",
@@ -23426,6 +24014,89 @@
                           },
                           "description": "Canceladas inclusive, por número"
                         },
+                        "baixas": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                "description": "Id da movimentação no livro: é o movimentacaoId de POST /titulos/{id}/anexos e de anexos[]. Repete-se quando a mesma baixa pagou mais de uma parcela do título; a linha é id + parcelaId"
+                              },
+                              "parcelaId": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "contaId": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "dataEfetiva": {
+                                "type": "string",
+                                "format": "date",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                              },
+                              "valorPago": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                "description": "principal + multa + juros − desconto: o que a baixa pagou desta parcela, não o valor da movimentação"
+                              },
+                              "principal": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                "description": "Só ele abate a parcela"
+                              },
+                              "multa": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                "description": "String decimal sem sinal com 2 casas (ex.: \"1500.00\")"
+                              },
+                              "juros": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                "description": "String decimal sem sinal com 2 casas (ex.: \"1500.00\")"
+                              },
+                              "desconto": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                "description": "String decimal sem sinal com 2 casas (ex.: \"1500.00\")"
+                              },
+                              "estornada": {
+                                "type": "boolean",
+                                "description": "A baixa foi desfeita: não conta no valorBaixado, mas aceita comprovante"
+                              },
+                              "acoesPermitidas": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "enum": [
+                                    "anexar_comprovante"
+                                  ]
+                                },
+                                "description": "anexar_comprovante (titulos.editar e baixas.registrar, título não cancelado; vale para anexar e tirar)"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "parcelaId",
+                              "contaId",
+                              "dataEfetiva",
+                              "valorPago",
+                              "principal",
+                              "multa",
+                              "juros",
+                              "desconto",
+                              "estornada",
+                              "acoesPermitidas"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "O que cada baixa pagou de cada parcela, por dataEfetiva e id. Inclui as estornadas e as de parcela cancelada; o estorno em si não aparece"
+                        },
                         "rateio": {
                           "type": "object",
                           "properties": {
@@ -23595,7 +24266,7 @@
                                     "type": "null"
                                   }
                                 ],
-                                "description": "A baixa (baixa.id) que o comprovante prova; null no anexo comum. Preenchido, desvincular exige também baixas.registrar"
+                                "description": "A baixa (baixas[].id) que o comprovante prova; null no anexo comum. Preenchido, desvincular exige também baixas.registrar"
                               },
                               "vinculadoEm": {
                                 "type": "string",
@@ -23840,6 +24511,7 @@
                         "valorBaixado",
                         "saldo",
                         "parcelas",
+                        "baixas",
                         "rateio",
                         "anexos",
                         "notaFiscal",
@@ -24360,6 +25032,89 @@
                           },
                           "description": "Canceladas inclusive, por número"
                         },
+                        "baixas": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                "description": "Id da movimentação no livro: é o movimentacaoId de POST /titulos/{id}/anexos e de anexos[]. Repete-se quando a mesma baixa pagou mais de uma parcela do título; a linha é id + parcelaId"
+                              },
+                              "parcelaId": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "contaId": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "dataEfetiva": {
+                                "type": "string",
+                                "format": "date",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                              },
+                              "valorPago": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                "description": "principal + multa + juros − desconto: o que a baixa pagou desta parcela, não o valor da movimentação"
+                              },
+                              "principal": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                "description": "Só ele abate a parcela"
+                              },
+                              "multa": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                "description": "String decimal sem sinal com 2 casas (ex.: \"1500.00\")"
+                              },
+                              "juros": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                "description": "String decimal sem sinal com 2 casas (ex.: \"1500.00\")"
+                              },
+                              "desconto": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                "description": "String decimal sem sinal com 2 casas (ex.: \"1500.00\")"
+                              },
+                              "estornada": {
+                                "type": "boolean",
+                                "description": "A baixa foi desfeita: não conta no valorBaixado, mas aceita comprovante"
+                              },
+                              "acoesPermitidas": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "enum": [
+                                    "anexar_comprovante"
+                                  ]
+                                },
+                                "description": "anexar_comprovante (titulos.editar e baixas.registrar, título não cancelado; vale para anexar e tirar)"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "parcelaId",
+                              "contaId",
+                              "dataEfetiva",
+                              "valorPago",
+                              "principal",
+                              "multa",
+                              "juros",
+                              "desconto",
+                              "estornada",
+                              "acoesPermitidas"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "O que cada baixa pagou de cada parcela, por dataEfetiva e id. Inclui as estornadas e as de parcela cancelada; o estorno em si não aparece"
+                        },
                         "rateio": {
                           "type": "object",
                           "properties": {
@@ -24529,7 +25284,7 @@
                                     "type": "null"
                                   }
                                 ],
-                                "description": "A baixa (baixa.id) que o comprovante prova; null no anexo comum. Preenchido, desvincular exige também baixas.registrar"
+                                "description": "A baixa (baixas[].id) que o comprovante prova; null no anexo comum. Preenchido, desvincular exige também baixas.registrar"
                               },
                               "vinculadoEm": {
                                 "type": "string",
@@ -24774,6 +25529,7 @@
                         "valorBaixado",
                         "saldo",
                         "parcelas",
+                        "baixas",
                         "rateio",
                         "anexos",
                         "notaFiscal",
@@ -26209,6 +26965,89 @@
                               },
                               "description": "Canceladas inclusive, por número"
                             },
+                            "baixas": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                    "description": "Id da movimentação no livro: é o movimentacaoId de POST /titulos/{id}/anexos e de anexos[]. Repete-se quando a mesma baixa pagou mais de uma parcela do título; a linha é id + parcelaId"
+                                  },
+                                  "parcelaId": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  },
+                                  "contaId": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  },
+                                  "dataEfetiva": {
+                                    "type": "string",
+                                    "format": "date",
+                                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                                  },
+                                  "valorPago": {
+                                    "type": "string",
+                                    "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                    "description": "principal + multa + juros − desconto: o que a baixa pagou desta parcela, não o valor da movimentação"
+                                  },
+                                  "principal": {
+                                    "type": "string",
+                                    "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                    "description": "Só ele abate a parcela"
+                                  },
+                                  "multa": {
+                                    "type": "string",
+                                    "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                    "description": "String decimal sem sinal com 2 casas (ex.: \"1500.00\")"
+                                  },
+                                  "juros": {
+                                    "type": "string",
+                                    "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                    "description": "String decimal sem sinal com 2 casas (ex.: \"1500.00\")"
+                                  },
+                                  "desconto": {
+                                    "type": "string",
+                                    "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                    "description": "String decimal sem sinal com 2 casas (ex.: \"1500.00\")"
+                                  },
+                                  "estornada": {
+                                    "type": "boolean",
+                                    "description": "A baixa foi desfeita: não conta no valorBaixado, mas aceita comprovante"
+                                  },
+                                  "acoesPermitidas": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "enum": [
+                                        "anexar_comprovante"
+                                      ]
+                                    },
+                                    "description": "anexar_comprovante (titulos.editar e baixas.registrar, título não cancelado; vale para anexar e tirar)"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "parcelaId",
+                                  "contaId",
+                                  "dataEfetiva",
+                                  "valorPago",
+                                  "principal",
+                                  "multa",
+                                  "juros",
+                                  "desconto",
+                                  "estornada",
+                                  "acoesPermitidas"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "description": "O que cada baixa pagou de cada parcela, por dataEfetiva e id. Inclui as estornadas e as de parcela cancelada; o estorno em si não aparece"
+                            },
                             "rateio": {
                               "type": "object",
                               "properties": {
@@ -26378,7 +27217,7 @@
                                         "type": "null"
                                       }
                                     ],
-                                    "description": "A baixa (baixa.id) que o comprovante prova; null no anexo comum. Preenchido, desvincular exige também baixas.registrar"
+                                    "description": "A baixa (baixas[].id) que o comprovante prova; null no anexo comum. Preenchido, desvincular exige também baixas.registrar"
                                   },
                                   "vinculadoEm": {
                                     "type": "string",
@@ -26623,6 +27462,7 @@
                             "valorBaixado",
                             "saldo",
                             "parcelas",
+                            "baixas",
                             "rateio",
                             "anexos",
                             "notaFiscal",

@@ -768,6 +768,15 @@ Regras de uso: `docs/02` §7 e §17.
 | `src/modules/baixas/` | `RegistrarBaixaValidator.comprovanteArquivoId`; `RegistroDeBaixaService` confere o arquivo antes do limite, grava o anexo logo depois do livro (o gatilho exige a alocação) e, na repetição da chave, confere `jaLigado`; `recusas-do-livro.ts` traduz `titulo_anexos_ativo_uk` |
 | `src/composicao/` | `montarComprovanteDaBaixa` (`titulos.ts`); `montarBaixas` e `montarRegistroDeBaixa` recebem o `ArquivosService` do `src/container.ts` |
 
+**Como ficou (S6.4f3).** As baixas no título, sem rota, migration nem composição nova.
+
+| Onde | Peça |
+| --- | --- |
+| `src/domain/titulos/acoes-da-baixa.ts` | `acoesDaBaixa` e `ACOES_DA_BAIXA_NO_PAINEL` (`anexar_comprovante`) |
+| `src/domain/baixas/baixa.ts` | `valorPagoDa(alocacao)` |
+| `src/modules/titulos/repositories/` | `baixas-do-titulo.ts` (consulta, linha e `DadosDaBaixaDoTitulo`); `TitulosRepository.obterCompleto` passa a trazer `baixas` |
+| `src/modules/titulos/` | `TituloMapper` (`BaixaDoTituloDto`) e `BaixaDoTituloSchema` em `openapi/titulos.respostas.ts` |
+
 ### P14 — Extratos e conciliação
 
 | Camada | Classes |

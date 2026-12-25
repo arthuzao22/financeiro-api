@@ -89,6 +89,7 @@ export function titulo(campos: Partial<DadosDoTitulo> = {}): DadosDoTitulo {
         versao: 1,
       },
     ],
+    baixas: [],
     rateio: [
       {
         categoriaId: 'aluguel',
