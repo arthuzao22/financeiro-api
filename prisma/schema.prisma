@@ -623,6 +623,8 @@ model Pessoa {
   /// AES-256-GCM na aplicação (JSON com banco, agência, conta e Pix), formato `v1:<iv>:<tag>:<dado>`
   /// em base64url sem preenchimento: IV de 12 bytes (16 caracteres), tag de 16 bytes (22 caracteres).
   dadosBancariosCifrados String?     @map("dados_bancarios_cifrados")
+  /// Quantas vezes nome, documento ou dados bancários mudaram, a partir de 1. Só o gatilho grava (S6.4g).
+  versaoPagamento        Int         @default(1) @map("versao_pagamento")
   ativo                  Boolean     @default(true)
   versao                 Int         @default(1)
   createdAt              DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -699,6 +701,9 @@ model Titulo {
   criadoPor             String                 @map("criado_por") @db.Uuid
   /// Só em aberto, liquidado ou cancelado (a volta para aprovação zera).
   aprovadoEm            DateTime?              @map("aprovado_em") @db.Timestamptz(6)
+  /// `versao_pagamento` da pessoa na primeira aprovação do ciclo que valeu. Só o gatilho grava; nula sem
+  /// aprovação. Diferente da atual = cadastro alterado depois de aprovado (S6.4g).
+  pessoaVersaoAprovada  Int?                   @map("pessoa_versao_aprovada")
   /// Quem fez edição sensível desde a última aprovação, ou desde a criação (D64 n): não decide a aprovação.
   editoresSensiveis     String[]               @default([]) @map("editores_sensiveis") @db.Uuid
   /// Preenchido se e só se `cancelado`.
@@ -968,16 +973,18 @@ model SolicitacaoAprovacao {
 /// Decisão de um aprovador (RN-08, RN-12): imutável, uma por pessoa e solicitação.
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model AprovacaoDecisao {
-  id            String               @id @db.Uuid
-  organizacaoId String               @map("organizacao_id") @db.Uuid
-  solicitacaoId String               @map("solicitacao_id") @db.Uuid
-  nivel         Int
-  usuarioId     String               @map("usuario_id") @db.Uuid
-  decisao       String
-  justificativa String?
-  createdAt     DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
-  solicitacao   SolicitacaoAprovacao @relation(fields: [organizacaoId, solicitacaoId], references: [organizacaoId, id], onDelete: NoAction, onUpdate: NoAction, map: "aprovacao_decisoes_solicitacao_fk")
-  vinculo       OrganizacaoUsuario   @relation(fields: [organizacaoId, usuarioId], references: [organizacaoId, usuarioId], onDelete: NoAction, onUpdate: NoAction, map: "aprovacao_decisoes_vinculo_fk")
+  id                    String               @id @db.Uuid
+  organizacaoId         String               @map("organizacao_id") @db.Uuid
+  solicitacaoId         String               @map("solicitacao_id") @db.Uuid
+  nivel                 Int
+  usuarioId             String               @map("usuario_id") @db.Uuid
+  decisao               String
+  justificativa         String?
+  /// `versao_pagamento` da pessoa do título na hora da decisão. Só o gatilho grava; nula = antes da 08f.
+  pessoaVersaoPagamento Int?                 @map("pessoa_versao_pagamento")
+  createdAt             DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  solicitacao           SolicitacaoAprovacao @relation(fields: [organizacaoId, solicitacaoId], references: [organizacaoId, id], onDelete: NoAction, onUpdate: NoAction, map: "aprovacao_decisoes_solicitacao_fk")
+  vinculo               OrganizacaoUsuario   @relation(fields: [organizacaoId, usuarioId], references: [organizacaoId, usuarioId], onDelete: NoAction, onUpdate: NoAction, map: "aprovacao_decisoes_vinculo_fk")
 
   @@unique([organizacaoId, solicitacaoId, usuarioId], map: "aprovacao_decisoes_pessoa_uk")
   @@map("aprovacao_decisoes")

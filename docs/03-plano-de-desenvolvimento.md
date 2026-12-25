@@ -95,7 +95,7 @@ Cada migration nasce com `npm run db:migrate:criar -- --name <nome>` e é comple
 | 08d-5 | `aprovacoes_datas_do_banco` (`20261225022008_aprovacoes_datas_do_banco`) | S6.4e3 | `zflow_app` não envia `created_at`, `updated_at` nem `teto_derrubado_em` no INSERT de `solicitacoes_aprovacao` (GRANT por coluna); gatilhos gravam `updated_at` ao mudar o pedido pendente e ao cancelar a parcela; CHECK `array_lower(solicitantes, 1) = 1`. `ACCESS EXCLUSIVE` em `solicitacoes_aprovacao`, com `lock_timeout` de 400 ms; compatível com a API anterior. **No ar antes da rota** |
 | 08d-6 | `aprovacoes_datas_do_relogio` (`20261225030007_aprovacoes_datas_do_relogio`) | S6.4e3 | Só funções: a data gravada pelos dois gatilhos passa de `now()` para `clock_timestamp()`. Não trava tabela nem muda dado. **No ar junto com a 08d-5** |
 | 08e | `titulos_comprovantes` (`20261225040203_titulos_comprovantes`) | S6.4f1 | `titulo_anexos.movimentacao_id` opcional (FK composta, só em `comprovante`, não muda), gatilho `titulo_anexos_movimentacao` (a movimentação pagou o título), INSERT por coluna, `desvinculado_em` e `updated_at` gravados pelo banco, índice parcial |
-| 08f | a definir (aviso de cadastro alterado) | S6.4g | Versão dos dados de pagamento em `pessoas` e a versão vista na aprovação em `titulos` |
+| 08f | `aprovacoes_dados_de_pagamento` (`20261225141812_aprovacoes_dados_de_pagamento`) | S6.4g1 | `pessoas.versao_pagamento`, `aprovacao_decisoes.pessoa_versao_pagamento` e `titulos.pessoa_versao_aprovada`, com CHECKs, três gatilhos e o backfill 1 nos títulos aprovados abertos ou liquidados. Trava `titulos`, `aprovacao_decisoes` e `pessoas`, com `lock_timeout` de 400 ms; compatível com a API anterior. **No ar antes da API da S6.4g2** (`docs/02` §4.2 e §5.10) |
 | 09 | `extratos_conciliacao` | S7.2 | `mapeamentos_csv`, `importacoes_extrato`, `importacao_linhas`, `extrato_linhas` (únicos por FITID e impressão digital), `conciliacoes`, `conciliacao_itens` |
 | 10 | `recorrencias` | S8.2 | `recorrencias`, `recorrencia_valores`, `recorrencia_geracoes` (único por data) |
 | 11 | `grupos_rls_consolidado` | S9.1 | Políticas de leitura consolidada e de escrita intragrupo nas tabelas financeiras e na contraparte de `auditoria_logs` e `eventos_outbox` (§5.2 do 02); `operacoes_intragrupo`; `pessoas.organizacao_espelho_id` |
@@ -541,6 +541,14 @@ Se falhar, nada muda no banco. Marque a migration que falhou e rode de novo: `np
 - **Se não conseguir a trava:** nada muda. `npx prisma migrate resolve --rolled-back 20261225040203_titulos_comprovantes` e publicar de novo.
 - **Rollback:** cabeçalho da migration; não com o código que grava a ligação no ar. Perde a ligação dos comprovantes já gravados; os anexos ficam.
 
+**Publicar a 08f (S6.4g1):**
+
+- **Ordem:** a 08f antes da API da S6.4g2. É compatível com a API anterior.
+- **Quando:** em horário sem uso. `ACCESS EXCLUSIVE` em `titulos`, `aprovacao_decisoes` e `pessoas`, até o COMMIT: ler também espera. A própria migration fixa `lock_timeout` de 400 ms.
+- **Duração:** 3,6 s no ensaio local com 100 mil títulos. Não é medida de produção.
+- **Se não conseguir a trava:** nada muda. `npx prisma migrate resolve --rolled-back 20261225141812_aprovacoes_dados_de_pagamento` e publicar de novo.
+- **Rollback:** cabeçalho da migration; não vale com a API da S6.4g2 no ar. Perde as versões: publicar de novo conta do zero, e as trocas até ali deixam de avisar.
+
 - [x] **S6.4a Peças sem rota.** Repositories do livro, leitura e trava da parcela para baixa, categoria por função e tradução dos erros do banco. Sem migration, rota nem contrato.
   - Como ficou (livro): `MovimentacoesRepository`, `AlocacoesRepository`, `ClassificacoesRepository` e `FechamentoDaBaixaRepository`. Nas classificações dos encargos, o centro de custo fica vazio.
   - Como ficou (título e categorias): `TituloParaBaixaRepository` trava o título e depois as parcelas; `CategoriasPorFuncaoService` acha e trava a categoria de cada encargo, com segunda tentativa.
@@ -676,6 +684,15 @@ Se falhar, nada muda no banco. Marque a migration que falhou e rode de novo: `np
   - Da segurança da S5.4b: (b) incluir no aviso a troca de **nome ou documento** da pessoa, que hoje não reabre nem avisa; (c) quem paga usa a `linhaDigitavel` do título, não o PDF anexado; (d) ~~no banco, recusar a troca de `pessoa_id` e `linha_digitavel` em título `liquidado`, com baixa ou no `UPDATE` que o cancela~~ (resolvida na S6.2b).
   - Da segurança da S5.5b: o aviso não pode comparar só `updated_at` da pessoa com `aprovado_em`: um pode vir do relógio do banco e o outro vem do da API. Pelo desenho, usa um número de versão.
   - A conferir: se regravar os mesmos dados bancários gera cifra diferente e, com isso, aviso falso.
+  - Em três fatias (D79):
+  - [x] **S6.4g1 Banco.** Migration 08f `aprovacoes_dados_de_pagamento`. Pronto quando nome, documento, banco ou Pix sobem o contador, telefone e ativar ou desativar não, aprovar grava a marca, a edição sensível a zera e a API não grava nenhuma das três colunas.
+    - Como ficou: migration `20261225141812_aprovacoes_dados_de_pagamento` (tabela acima) e o `schema.prisma`; sem rota, código da API, contrato nem variável nova. Banco: `docs/02` §4.2, §5.10 e §15.2; peças: `docs/04` P13. Quatro diferenças do desenho: (1) decisão com versão nula conta como 1 (o `min` ignoraria o nulo e perderia a troca entre níveis na publicação); (2) sem recurso à versão atual da pessoa: marca nula avisa, não esconde; (3) o gatilho de `titulos` dispara também em `UPDATE` de `pessoa_versao_aprovada`, para ninguém alterar a marca direto; (4) a função de `pessoas` não é `SECURITY DEFINER`.
+    - Testes (`src/infra/db/__tests__/`): `aprovacoes-dados-de-pagamento.int.test.ts` e o apoio `cena-de-dados-de-pagamento.ts`. QA do banco: 36 testes, 8 de 8 quebras de propósito pegas.
+    - Verificação: 4.468 unidade, 4.971 integração (206 arquivos).
+    - Revisões: segurança e código aprovaram, sem achado que peça migration nova. Os baixos entraram: gatilhos ligados e recifragem testados, roteiro do `docs/02` §15.2 e P-54 ampliada.
+  - [ ] **S6.4g2 Título e baixa.** `Titulo.cadastroAlterado` e `BaixaRegistrada.cadastroAlterado`, com `cadastroAlterado` na auditoria de `baixa.pagar` (D79). Pronto quando o critério da S6.4g passa pela API e a baixa com aviso dá o mesmo sucesso.
+    - **Obrigatório:** o aviso filtra `status = 'aberto'`: título cancelado antes da 08f tem `aprovado_em` e marca nula.
+  - [ ] **S6.4g3 Lista de títulos e agenda.** O mesmo booleano do detalhe na lista de títulos e na agenda de parcelas, sem consulta a mais por linha (D79 d).
 - [ ] **S6.5 Receber.** Mesma rota (tipo receber) com encargos sugeridos pela regra do título (P-05) e ajuste auditado.
   - Prévia de encargos sugeridos e do limite, para pagar e receber: o painel não calcula e, sem ela, quem paga só descobre o limite pelo 422.
   - Antes de começar, perguntar a P-05: encargo só sugerido, e se há limite para o desconto ao receber.
