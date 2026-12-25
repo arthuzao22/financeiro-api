@@ -4,8 +4,6 @@ import type { Express } from 'express';
 import request, { type Response } from 'supertest';
 import { expect } from 'vitest';
 import { z } from 'zod';
-import { encargosAClassificar } from '../../../domain/baixas/funcoes-dos-encargos.js';
-import { Dinheiro } from '../../../domain/valores/dinheiro.js';
 import {
   dono,
   inserirAnalitica,
@@ -35,9 +33,15 @@ export interface CenaDePagamento {
   readonly contaId: string;
 }
 
-const UM = Dinheiro.deCentavos(1n);
-/** As funções dos três encargos de um título a pagar. */
-const FUNCOES = encargosAClassificar('pagar', { multa: UM, juros: UM, desconto: UM }).map((e) => e.funcao);
+/** As funções dos três encargos, a pagar e a receber. Escritas aqui: tiradas do domínio, não provariam a troca. */
+const FUNCOES = [
+  'juros_pagos',
+  'multa_paga',
+  'desconto_obtido',
+  'juros_recebidos',
+  'multa_recebida',
+  'desconto_concedido',
+];
 
 export async function novaConta(empresa: string, saldo: string, ativo = true): Promise<string> {
   return inserirConta({ organizacaoId: empresa, saldoInicial: saldo, saldoAtual: saldo, ativo });
@@ -86,6 +90,8 @@ export interface TituloDaCena {
 export interface OpcoesDoTitulo {
   readonly tipo?: 'pagar' | 'receber';
   readonly total?: string;
+  /** Padrão: 12/2026. */
+  readonly competencia?: string;
   readonly parcelas?: readonly ParcelaDoTitulo[];
   /** Padrão: passou por aprovação em 05/12/2026 (a D69 vale). */
   readonly aprovado?: boolean;
@@ -94,8 +100,16 @@ export interface OpcoesDoTitulo {
 /** T do parecer: R$ 1.000,00 para 01/12/2026, multa de 2% e juros de 1% ao mês. */
 export const PARCELA_T = { valor: '1000.00', vencimento: '2026-12-01', multaPct: '2', jurosMesPct: '1' };
 
+const TITULO_PADRAO = {
+  tipo: 'pagar',
+  total: '1000.00',
+  competencia: '2026-12-01',
+  parcelas: [PARCELA_T],
+  aprovado: true,
+} as const;
+
 export async function novoTitulo(cena: CenaDePagamento, opcoes: OpcoesDoTitulo = {}): Promise<TituloDaCena> {
-  const { tipo = 'pagar', total = '1000.00', parcelas = [PARCELA_T], aprovado = true } = opcoes;
+  const { tipo, total, competencia, parcelas, aprovado } = { ...TITULO_PADRAO, ...opcoes };
   const gravado = await inserirTituloCompleto({
     organizacaoId: cena.empresa,
     pessoaId: cena.pessoaId,
@@ -103,6 +117,7 @@ export async function novoTitulo(cena: CenaDePagamento, opcoes: OpcoesDoTitulo =
     categoriaId: cena.categoriaId,
     tipo,
     valorTotal: total,
+    competencia,
     parcelas,
   });
   if (aprovado) await levarTituloA(gravado.id, 'aberto', '2026-12-05T12:00:00Z');

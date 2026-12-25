@@ -60,8 +60,7 @@ function tituloParaDto(titulo: TituloDaParcela): ParcelaDaAgendaDto['titulo'] {
 /** Campo a campo. `hoje` (fuso da empresa) decide a vencida; o ator, as ações. */
 export class ParcelaMapper {
   paraDto(parcela: DadosDaParcelaNaAgenda, hoje: DataDeNegocio, ator: AtorDaTransicao): ParcelaDaAgendaDto {
-    const { tipo: tipoDoTitulo, status: statusDoTitulo } = parcela.titulo;
-    const situacao = { statusDaParcela: parcela.status, tipoDoTitulo, statusDoTitulo };
+    const situacao = { statusDaParcela: parcela.status, statusDoTitulo: parcela.titulo.status };
     return {
       id: parcela.id,
       numero: parcela.numero,

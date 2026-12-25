@@ -47,11 +47,12 @@ export class LimiteDaBaixaService {
   constructor(private readonly deps: DependenciasDoLimiteDaBaixa) {}
 
   /**
-   * Título aprovado: a tolerância da D69. Não aprovado e com multa ou juros: o limite da D75, com o módulo e as
-   * regras travados. Nos dois, o teto aprovado da parcela, se for maior (D72 a). Não aprovado e sem encargo:
-   * nada a conferir, nem regra ou teto lido (D75 c).
+   * Título a receber: sem limite, nada lido (D80 d). A pagar e aprovado: a tolerância da D69. Não aprovado e
+   * com multa ou juros: o limite da D75, com o módulo e as regras travados. Nos dois, o teto aprovado da
+   * parcela, se for maior (D72 a). Não aprovado e sem encargo: nada a conferir, nem regra ou teto lido (D75 c).
    */
   async preparar(tx: Tx, conferida: PagamentoConferido): Promise<LimitePreparado> {
+    if (conferida.titulo.tipo === 'receber') return NAO_CONFERE;
     if (conferida.titulo.aprovadoEm !== null) return this.doAprovado(tx, conferida);
     const { multa, juros } = conferida.baixa.alocacao;
     return multa.somar(juros).ehZero() ? NAO_CONFERE : this.semAprovacao(tx, conferida);

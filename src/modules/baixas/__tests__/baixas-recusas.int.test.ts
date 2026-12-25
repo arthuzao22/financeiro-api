@@ -67,13 +67,6 @@ describe('título e parcela', () => {
     });
   });
 
-  it('422 titulo_nao_e_a_pagar (até a S6.5)', async () => {
-    const cena = await cenaDePagamento();
-    const titulo = await novoTitulo(cena, { tipo: 'receber', aprovado: false });
-    const recusa = await recusada(cena, { titulo, corpo: INTEGRAL });
-    expect(recusa).toMatchObject({ status: 422, codigo: 'titulo_nao_e_a_pagar' });
-  });
-
   it.each(['aguardando_aprovacao', 'rejeitado'])(
     'RN-09: título %s → 422 aprovacao_pendente',
     async (status) => {

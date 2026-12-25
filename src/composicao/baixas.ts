@@ -87,8 +87,8 @@ function montarPedidoDeExcesso(base: Pick<Base, 'banco'>): PedidoDeExcessoServic
 }
 
 /**
- * /titulos/:id/baixas (S6.4b): pagar dentro do limite de multa e juros e pedir o que passa dele (S6.4e3). O
- * serviço de arquivos, para o comprovante (S6.4f2), é o mesmo do /arquivos.
+ * /titulos/:id/baixas (S6.4b, S6.5): pagar, dentro do limite de multa e juros, ou receber; e pedir o que passa
+ * do limite (S6.4e3). O serviço de arquivos, para o comprovante (S6.4f2), é o mesmo do /arquivos.
  */
 export function montarBaixas(
   base: Pick<Base, 'banco' | 'logger'>,

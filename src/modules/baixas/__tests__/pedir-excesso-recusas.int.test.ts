@@ -7,7 +7,7 @@ import { novoUuidV7 } from '../../../infra/ids/uuid-v7.js';
 import { encerrarTudo, entrar, novaApp } from '../../auth/__tests__/cenario-de-auth.js';
 import { statusDe } from '../../titulos/__tests__/apoio-de-corridas.js';
 import { aprovar, pedidoRecusado, pedirOk } from './apoio-do-pedido-de-excesso.js';
-import { corpoDe, novaSala, pagarNa, type Sala, t2 } from './apoio-do-teto.js';
+import { corpoDe, naVersaoAtual, novaSala, pagarNa, type Sala, t2 } from './apoio-do-teto.js';
 import {
   comParcelaCancelada,
   novaConta,
@@ -42,16 +42,13 @@ async function recusadoComoABaixa(titulo: TituloDaCena, corpo: object): Promise<
 }
 
 describe('As recusas da baixa', () => {
-  it('título: inexistente, de outra empresa, versão velha e a receber', async () => {
+  it('título: inexistente, de outra empresa e versão velha', async () => {
     const [outra, titulo] = [await novaSala(app), await novoTitulo(sala)];
     for (const tituloId of [novoUuidV7(), (await novoTitulo(outra)).tituloId]) {
       expect(await recusadoComoABaixa({ ...titulo, tituloId }, COM_EXCESSO)).toMatchObject(NAO_ENCONTRADO);
     }
     const velha = await recusadoComoABaixa({ ...titulo, versao: 1 }, COM_EXCESSO);
     expect(velha).toEqual({ status: 409, codigo: 'estado_alterado', detalhes: { versao: 2 } });
-    const aReceber = await novoTitulo(sala, { tipo: 'receber', aprovado: false });
-    const recusa = await recusadoComoABaixa(aReceber, COM_EXCESSO);
-    expect(recusa).toMatchObject({ status: 422, codigo: 'titulo_nao_e_a_pagar' });
   });
 
   it('RN-09: aguardando, rejeitado, liquidado e cancelado', async () => {
@@ -118,6 +115,17 @@ describe('As recusas da baixa', () => {
 });
 
 describe('Só do pedido', () => {
+  it('S6.5: título a receber → 422 titulo_nao_e_a_pagar, depois da versão e antes do status', async () => {
+    const titulo = await novoTitulo(sala, { tipo: 'receber', aprovado: false });
+    const recusa = { status: 422, codigo: 'titulo_nao_e_a_pagar' };
+    expect(await pedidoRecusado(sala, { titulo, corpo: COM_EXCESSO })).toMatchObject(recusa);
+    await cancelarTitulo(titulo.tituloId);
+    const velha = { titulo: { ...titulo, versao: 9 }, corpo: COM_EXCESSO };
+    expect(await pedidoRecusado(sala, velha)).toMatchObject({ status: 409, codigo: 'estado_alterado' });
+    const cancelado = { titulo: await naVersaoAtual(titulo), corpo: COM_EXCESSO };
+    expect(await pedidoRecusado(sala, cancelado)).toMatchObject(recusa);
+  });
+
   it('400: descricao, teto e campos a mais; formatos errados', async () => {
     const titulo = await novoTitulo(sala);
     const casos: readonly (readonly [object, string])[] = [

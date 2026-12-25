@@ -477,7 +477,7 @@ Portão S5: aprovado em 23/12/2026. S5.1–S5.7 e S5.F1 prontas; verificação c
   - Testes: unidade — baixa parcial, baixa com encargos, excesso, desconto maior que o permitido.
   - Como ficou: `src/domain/baixas/` com `Baixa`, `ToleranciaDeBaixa`, `Estorno`, `Transferencia`, `Movimentacao` e `exigirDataEfetiva`. A situação da parcela segue em `situacaoApos` (S4.1).
   - Como ficou (regras): sem pagamento só de encargos; desconto menor que o principal; principal acima do saldo nunca vira nova solicitação; estorno por inteiro e uma vez; data efetiva hoje ou no passado (D70). P-32 e P-35 resolvidas pela D70.
-  - Ficou aberto: P-05 (antes da S6.5). A P-50 foi resolvida pela D71 em 23/12/2026.
+  - Ficou aberto na época: P-05, resolvida depois pela D80. A P-50 foi resolvida pela D71 em 23/12/2026.
   - Arquivos de teste (unidade): `baixa.test.ts`, `tolerancia-de-baixa.test.ts` e `estorno.test.ts` (também a transferência), em `src/domain/baixas/__tests__/`.
   - Verificação: completa verde no `main` (4088 unidade, 4062 integração). Sem migration, rota, contrato nem variável nova. Decisões: D69 e D70. Regras e ordem das recusas: `docs/02` §8; erros: §13; peças: `docs/04` P13.
 - [x] **S6.2a Livro e saldo.** Migration 08 `livro_movimentacoes`. Ver a tabela. Triggers sem UPDATE/DELETE; `estorno_de_id` único; `chave_idempotencia` única por empresa; `saldo_atual` calculado por gatilho.
@@ -583,7 +583,7 @@ Se falhar, nada muda no banco. Marque a migration que falhou e rode de novo: `np
   - Testes: de unidade, `limite-sem-aprovacao.test.ts`, `faixas-de-aprovacao.test.ts`, `alcada.service.test.ts` e `registro-de-baixa.test.ts`; de integração, `baixas-encargos-sem-aprovacao.int.test.ts` (casos 1, 2, 3 e 8 do parecer pela rota) e, do QA independente, `baixas-encargos-casos.int.test.ts` (os demais casos, categoria e centro, módulo, regra desativada) e `baixas-encargos-corridas.int.test.ts` (regra, edição, criação, módulo e duas parcelas ao mesmo tempo). O caso 14 a receber só existe no domínio: a rota ainda recusa título a receber (S6.5).
   - Verificação: 4293 unidade, 4451 integração.
   - Revisões: código, sem erro (pediu os testes que o QA fez); segurança, brecha da D75 fechada, sem achado médio ou maior. Aceitos: o 422 permite deduzir o valor mínimo da próxima regra; em título já na faixa e lançado antes da regra, o encargo previsto passa mesmo alto (D75 c).
-  - Ficou para depois: (a) medir a baixa com encargo com 100 regras e 1.000 parcelas, junto da medição da S6.4b. (b) S6.4e: D75 (h) com pedido de excesso pendente e rejeitado. (c) S6.5: o limite no título a receber.
+  - Ficou para depois: (a) medir a baixa com encargo com 100 regras e 1.000 parcelas, junto da medição da S6.4b. (b) S6.4e: D75 (h) com pedido de excesso pendente e rejeitado. (c) ~~S6.5: o limite no título a receber~~ (não há, D80 d).
 - [x] **S6.4c2 Banco e leitores prontos para o excesso.** Migration 08d `aprovacoes_excesso_na_baixa` e todos os leitores tolerantes ao excesso. Ninguém grava ainda.
   - Da D75: aceitar o excesso como primeira solicitação do título e com ele `aberto`; aceitar a cópia do retrato da última aprovada quando a regra não vale mais; guardar o limite e o previsto da hora do pedido.
   - Forma decidida: `solicitantes uuid[]` (quem pediu desde a última aprovação ou rejeição) e `teto_derrubado_em`, gravado pelos gatilhos da edição sensível.
@@ -701,15 +701,21 @@ Se falhar, nada muda no banco. Marque a migration que falhou e rode de novo: `np
     - Testes (`src/modules/titulos/__tests__/`): `consultas.mapper.test.ts` (tipo e status, na lista e na agenda) e `titulos-cadastro-alterado-listas.int.test.ts` (lista, agenda e detalhe iguais, paginação, mesmos totais, agendamento, isolamento entre empresas e número de consultas). O `forcar` saiu de `titulos-cadastro-alterado.int.test.ts` para o apoio `src/modules/baixas/__tests__/apoio-do-cadastro-alterado.ts`.
     - Verificação: 4.487 unidade, 5.007 integração (210 arquivos).
     - Revisões: código aprovou, sem achado importante.
-- [ ] **S6.5 Receber.** Mesma rota (tipo receber) com encargos sugeridos pela regra do título (P-05) e ajuste auditado.
-  - Prévia de encargos sugeridos e do limite, para pagar e receber: o painel não calcula e, sem ela, quem paga só descobre o limite pelo 422.
-  - Antes de começar, perguntar a P-05: encargo só sugerido, e se há limite para o desconto ao receber.
+- [ ] **S6.5 Receber.** Mesma rota para o título a receber e prévia da baixa, com encargos sugeridos pela regra do título e ajuste auditado (D80; resolve a P-05). Em três fatias:
+  - [x] **S6.5a Receber.** `POST /titulos/:id/baixas` aceita título a receber; sem migration (D80). Pronto quando o recebimento, inteiro ou parcial, entra na conta com multa, juros e desconto classificados, sem limite de encargos, e o pedido de excesso continua só a pagar.
+    - Como ficou: sem rota, migration, permissão, código de erro nem variável nova. A recusa `titulo_nao_e_a_pagar` saiu de `ConferenciaDaBaixa` e ficou só no `PedidoDeExcessoService`; `LimiteDaBaixaService.preparar` sai sem ler nada no título a receber; `cadastroAlterado` é `false` sem ler a pessoa; auditoria `baixa.receber`; `baixar` nas `acoesPermitidas` da parcela a receber; contrato regenerado (textos e erros). Rota: `docs/02` §17; peças: `docs/04` P13.
+    - Testes (`src/modules/baixas/__tests__/`): `baixas-receber.int.test.ts` (em dia, atraso, parcial, desconto, acima do saldo, chave repetida, corrida e agenda), `baixas-encargos-casos.int.test.ts` (encargo alto a receber com regra ativa), `pedir-excesso-recusas.int.test.ts` e `pedido-de-excesso.service.test.ts` (excesso continua só a pagar; ordem das recusas), `registro-de-baixa.test.ts` (nada de regra, baixa ou teto lido; `baixa.receber`); `src/domain/titulos/__tests__/acoes-da-parcela.test.ts` e `src/modules/titulos/__tests__/consultas.mapper.test.ts` (ação `baixar`). Do QA: `baixas-receber-casos.int.test.ts` e `baixas-receber-acesso.int.test.ts` (23 testes) e o apoio `apoio-de-recebimento.ts`; 6 de 6 quebras de propósito pegas. A saída antecipada do limite ao receber só é provada em unidade: o banco não aceita regra de aprovação para título a receber.
+    - Verificação: 4.472 unidade, 5.038 integração (213 arquivos).
+    - Revisões: segurança e código aprovaram, sem atalho ao pagar. Desconto alto ao receber: P-55, decidir antes de produção.
+  - [ ] **S6.5b1 Prévia: encargos sugeridos.** `GET /titulos/:id/baixas/previa`, a pagar e a receber: só lê, sem trava, auditoria nem idempotência; sem migration, permissão nem código de erro novo. Pronto quando baixar com os valores devolvidos dá 201 com sugeridos iguais aos informados na auditoria (atraso, parciais, desconto no prazo e um dia depois, vencimento no sábado), a prévia não trava nem grava, uma baixa no meio leva a 409, principal acima do saldo dá 422 (não 500), e outra empresa ou falta de permissão são recusadas.
+  - [ ] **S6.5b2 Prévia: limite ao pagar.** A prévia devolve também o maior valor de multa e juros que a baixa aceita e, se passar, o mesmo detalhe do 422; `null` ao receber. O `finance-analyst` confere o cálculo antes. Pronto quando a baixa com multa e juros até o máximo passa, um centavo acima é recusada com o que a prévia informou, em todos os limites (com baixas anteriores e outras parcelas), e a prévia não trava com o módulo travado. Medir junto da medição pendente da S6.4c1.
 - [ ] **S6.6 Baixa múltipla.** `POST /baixas` (uma movimentação quitando várias parcelas da mesma pessoa).
   - Da revisão da S6.2b: mesma ordem de travas da S6.4.
 - [ ] **S6.7 Estorno.** `POST /movimentacoes/:id/estornar` (justificativa): movimentação inversa, devolve as alocações, reabre a parcela, ajusta o saldo; recusa `estorno_existente` e movimentação conciliada (precisa desconciliar antes).
   - Das revisões da S6.2a: o estorno de transferência usa `par_id` novo; `Estorno.de` não traz o id da original, então o service casa pela ordem.
   - Da revisão da S6.2b: mesma ordem de travas da S6.4; só depois gravar estorno → reabrir título → parcela. O estorno começa pelo livro e tem o mesmo risco de impasse.
   - Da S6.4b: repetir a `Idempotency-Key` de uma baixa já estornada responde hoje 201 com a baixa gravada, pela chave do livro. Decidir o que responder e testar aqui.
+  - Da S6.5b: o estorno **precisa subir a `versao` do título**; senão, uma prévia lida antes dele ainda seria aceita pela baixa.
 - [ ] **S6.8 Movimentações avulsas.** `POST /transferencias` (entre contas da mesma empresa, par vinculado), `POST /movimentacoes` (tarifa, rendimento, ajuste de saldo — sempre classificadas; ajuste exige justificativa).
   - Da D72: `rendimento` é tipo próprio de movimentação (entrada, categoria financeira), não ajuste; já existe no banco e no domínio (S6.2a). Categoria financeira no rendimento e patrimonial no ajuste são conferidas pelo service. Ajuste só em categoria patrimonial, com justificativa.
 - [ ] **S6.9 Consultas.** `GET /movimentacoes` (filtros e cursor), `GET /contas/:id/extrato` (livro com saldo dia a dia), `GET /contas/saldos`.
@@ -834,7 +840,7 @@ Se falhar, nada muda no banco. Marque a migration que falhou e rode de novo: `np
 | ~~P-16 (assinatura própria × do grupo)~~ | Resolvida pela D39 em 15/12/2026 (S2.6) | — |
 | ~~P-19 (2FA do admin da plataforma sem tarefa; proposta: junto da S2.4)~~ | Resolvida pela D36 em 15/12/2026 (S2.4a) | — |
 | P-14 planilha Gbox (plano de contas padrão) | S3.2 (modelo provisório aplicado, D44; a planilha troca o conteúdo pelo PUT) | Você manda a planilha |
-| P-05 (encargos sugeridos e limite do desconto ao receber) | Antes da S6.5 | Você |
+| ~~P-05 (encargos sugeridos e limite do desconto ao receber)~~ | Resolvida pela D80 (S6.5a) | — |
 | ~~P-09 (tolerância da baixa acima do aprovado)~~ | Resolvida pela D69 em 23/12/2026 | — |
 | ~~Detalhes da D69 (base dos 2%, soma das baixas parciais, só título aprovado, efeito prático)~~ | Resolvidos pela D69 (d a g) em 23/12/2026 | — |
 | ~~P-07 (campos que voltam o título aprovado para aprovação)~~ | Resolvida pela D60 (a) em 21/12/2026 | — |

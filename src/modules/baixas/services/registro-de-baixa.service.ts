@@ -45,9 +45,9 @@ export interface DependenciasDoRegistroDeBaixa {
   readonly agora: () => Date;
 }
 
-/** O `operationId` da rota: entra na chave do livro, então mudar faz uma repetição pagar de novo. */
+/** O `operationId` da rota: entra na chave do livro, então mudar faz uma repetição baixar de novo. */
 const OPERACAO = 'baixas.registrar';
-/** As da rota, relidas com o vínculo travado: quem perdeu uma enquanto esperava não paga. */
+/** As da rota, relidas com o vínculo travado: quem perdeu uma enquanto esperava não baixa. */
 const PERMISSOES = ['baixas.registrar', 'titulos.ver'] as const;
 /** A baixa grava uma movimentação só. */
 const PERNA = 'baixa';
@@ -66,13 +66,13 @@ const tituloDo = ({ ator, tituloId }: PedidoDeBaixa): { organizacaoId: string; i
 });
 
 /**
- * Pagar uma parcela dentro do limite de multa e juros (`POST /titulos/:id/baixas`, S6.4b; RN-01, RN-04, RN-09,
- * RN-13, RN-18, D69, D70, D74 e, D74 i, D75, D78). Uma transação `comTenant`: título travado (404) → chave do
- * livro, antes da versão → `ConferenciaDaBaixa` → arquivo do comprovante, antes do limite para ninguém pedir
- * aprovação de um pagamento que cairia por ele → `LimiteDaBaixaService`, que só trava e lê → se liquida a
- * parcela, o pedido de excesso pendente dela → o próprio vínculo, a última trava (403) → recusa do limite →
- * aviso de cadastro alterado (D79) → livro → comprovante → parcela → título → auditoria → encerra o pedido →
- * conferências antecipadas.
+ * Pagar ou receber uma parcela (`POST /titulos/:id/baixas`, S6.4b e S6.5; RN-01, RN-04, RN-09, RN-13, RN-18,
+ * D69, D70, D74 e, D74 i, D75, D78, D80). O limite de multa e juros só vale ao pagar. Uma transação
+ * `comTenant`: título travado (404) → chave do livro, antes da versão → `ConferenciaDaBaixa` → arquivo do
+ * comprovante, antes do limite para ninguém pedir aprovação de um pagamento que cairia por ele →
+ * `LimiteDaBaixaService`, que só trava e lê → se liquida a parcela, o pedido de excesso pendente dela → o
+ * próprio vínculo, a última trava (403) → recusa do limite → aviso de cadastro alterado (D79) → livro →
+ * comprovante → parcela → título → auditoria → encerra o pedido → conferências antecipadas.
  */
 export class RegistroDeBaixaService {
   constructor(private readonly deps: DependenciasDoRegistroDeBaixa) {}
@@ -94,7 +94,7 @@ export class RegistroDeBaixaService {
   }
 
   /**
-   * A chave já pagou. Mesmo pedido: a baixa gravada e o título de agora, sem gravar nem auditar. Outro conteúdo,
+   * A chave já baixou. Mesmo pedido: a baixa gravada e o título de agora, sem gravar nem auditar. Outro conteúdo,
    * comprovante que nunca foi ligado a ela ou a mesma parcela na URL de outro título: 409, nunca sucesso.
    */
   private async repetir(

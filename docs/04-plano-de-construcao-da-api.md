@@ -794,6 +794,17 @@ Regras de uso: `docs/02` §7 e §17.
 | --- | --- |
 | `src/modules/titulos/repositories/` | `ListagemDeTitulosRepository` e `agenda-de-parcelas.repository.ts` trazem `dadosDePagamentoMudaram` |
 | `src/modules/titulos/` | `ResumoDoTituloMapper` e `ParcelaMapper` aplicam `cadastroAlterado`; `openapi/titulos.respostas.ts` (`CadastroAlteradoSchema`, o mesmo nas três respostas) |
+**Como ficou (S6.5a).** Receber pela mesma rota (D80); sem migration, classe, composição, rota nem erro novo (em `src/composicao/baixas.ts` só mudou o comentário).
+
+| Onde | Peça |
+| --- | --- |
+| `src/modules/baixas/services/conferencia-da-baixa.ts` | `ConferenciaDaBaixa` deixa de olhar o tipo; `exigirVersaoLida` é exportada |
+| `src/modules/baixas/services/pedido-de-excesso.service.ts` | `exigirTituloAPagar`: versão → tipo, antes da conferência da baixa |
+| `src/modules/baixas/services/limite-da-baixa.service.ts` | `LimiteDaBaixaService.preparar` sai cedo no título a receber, sem ler baixas, regras nem tetos |
+| `src/modules/titulos/services/titulo-sob-baixa.service.ts` | `cadastroAlterado` devolve `false` a receber, sem ler a pessoa |
+| `src/domain/titulos/acoes-da-parcela.ts` | `parcelaAceitaBaixa` sem o tipo do título (saiu `SituacaoComTipo`) |
+
+A prévia da baixa (S6.5b1 e S6.5b2, `docs/03`) ainda não existe.
 
 ### P14 — Extratos e conciliação
 

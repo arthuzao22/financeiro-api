@@ -26023,7 +26023,7 @@
                                 "baixar"
                               ]
                             },
-                            "description": "agendar (titulos.editar; parcela aberta ou parcial de título aguardando aprovação, aberto ou rejeitado); baixar (baixas.registrar; parcela aberta ou parcial de título a pagar aberto: POST /titulos/{id}/baixas)"
+                            "description": "agendar (titulos.editar; parcela aberta ou parcial de título aguardando aprovação, aberto ou rejeitado); baixar (baixas.registrar; parcela aberta ou parcial de título aberto: POST /titulos/{id}/baixas)"
                           }
                         },
                         "required": [
@@ -26401,7 +26401,7 @@
                               "baixar"
                             ]
                           },
-                          "description": "agendar (titulos.editar; parcela aberta ou parcial de título aguardando aprovação, aberto ou rejeitado); baixar (baixas.registrar; parcela aberta ou parcial de título a pagar aberto: POST /titulos/{id}/baixas)"
+                          "description": "agendar (titulos.editar; parcela aberta ou parcial de título aguardando aprovação, aberto ou rejeitado); baixar (baixas.registrar; parcela aberta ou parcial de título aberto: POST /titulos/{id}/baixas)"
                         }
                       },
                       "required": [
@@ -26559,7 +26559,7 @@
         "tags": [
           "Baixas"
         ],
-        "summary": "Exige baixas.registrar e também titulos.ver (devolve o título): sem uma delas, 403 sem_permissao. Paga uma parcela de título a pagar, inteira ou em parte: lança a saída na conta, abate a parcela e, na última, liquida o título. principal = valorPago − multa − juros + desconto; só ele abate a parcela. multa, juros e desconto ausentes valem 0.00; diferentes dos calculados pela regra da parcela são aceitos e ficam na auditoria. A conta pode ficar negativa. dataEfetiva pode ser anterior à aprovação do título. Recusas, nesta ordem: título inexistente → 404; Idempotency-Key que já pagou com outros dados → 409 idempotencia_conflito (com os mesmos, 201 com a baixa já gravada e o título de agora); versao do título diferente → 409 estado_alterado (detalhes.versao); título a receber → 422 titulo_nao_e_a_pagar; aguardando aprovação ou rejeitado → 422 aprovacao_pendente (detalhes.status); liquidado ou cancelado → 409 transicao_invalida (detalhes.de); parcela de outro título ou cancelada → 404; 422 parcela_liquidada; 422 data_efetiva_futura (detalhes.hoje, no fuso da empresa); 422 baixa_sem_principal; 422 desconto_acima_do_principal; 422 baixa_acima_do_saldo (detalhes.saldo); 422 conta_inexistente ou conta_inativa (detalhes.contaId); 422 movimentacao_antes_do_corte (detalhes.dataSaldoInicial); com comprovanteArquivoId, 422 arquivo_inexistente ou arquivo_nao_confirmado (detalhes.arquivoId), 422 arquivo_de_outra_categoria (detalhes.arquivoId e esperada) e 409 anexo_ja_vinculado (detalhes.anexoId) se o arquivo já é anexo ativo deste título; 403 sem_permissao se a permissão, o vínculo ou a empresa caiu no meio do pedido; 422 baixa_acima_do_aprovado (detalhes.limite, informado e excesso: multa e juros somados nas baixas da parcela), só no título que passou por aprovação: passam o previsto na regra da parcela mais 2% do principal pago ou R$ 50,00, o que for menor; 422 encargos_exigem_aprovacao (detalhes.limite, informado e excesso: multa e juros somados nas baixas da parcela; totalComEncargos: o valor do título mais multa e juros de todas as parcelas), só no título que não passou por aprovação, com o módulo de aprovações contratado e multa ou juros nesta baixa: o total não pode alcançar o valor mínimo da próxima regra de aprovação e, se uma regra já vale para o valor do título, multa e juros seguem o mesmo limite do título aprovado; nos dois limites de multa e juros vale o teto aprovado da parcela (titulo.parcelas[].excesso.tetoAprovado), se for maior: limite é o maior dos dois, nunca a soma, e as outras parcelas que estão dentro do teto delas não ocupam a faixa de aprovação, mas entram em totalComEncargos; nas duas recusas, POST /titulos/{id}/baixas/excesso pede a aprovação; 422 saldo_fora_do_limite. Liquidar a parcela cancela o pedido de excesso pendente dela, sem aviso; a baixa parcial o mantém. Recusa não grava nada. 409 baixa_ja_registrada: outra requisição com a mesma chave gravou no meio desta. Auditoria baixa.pagar. Nome, documento ou dados bancários da pessoa alterados depois da aprovação não recusam a baixa: voltam em cadastroAlterado e ficam na auditoria. Para avisar antes de pagar, leia cadastroAlterado em GET /titulos/{id}. comprovanteArquivoId é opcional e entra na mesma transação, como anexo comprovante ligado à baixa (titulo.anexos[].movimentacaoId; auditoria titulo.anexar): arquivo inválido recusa a baixa inteira. Só pede as permissões desta rota, e o pedido de excesso não o recebe. Depois do pagamento, use POST /titulos/{id}/anexos com movimentacaoId. Na chave que já pagou, um comprovante que nunca foi ligado à baixa → 409 idempotencia_conflito; pedido sem ele não é comparado, e a repetição nunca anexa. A resposta fica guardada com a Idempotency-Key: refazer depois de uma recusa exige chave nova. Repetir a mesma chave é só para quem não recebeu a resposta; com requisicao_em_andamento persistente, releia o título antes de usar outra chave, porque a baixa pode já ter sido gravada. Na repetição, versao não é comparada. Limite de escritas de títulos compartilhado (30 por minuto).",
+        "summary": "Exige baixas.registrar e também titulos.ver (devolve o título): sem uma delas, 403 sem_permissao. Paga ou recebe uma parcela, inteira ou em parte: lança a saída (título a pagar) ou a entrada (a receber) na conta, abate a parcela e, na última, liquida o título. principal = valorPago − multa − juros + desconto; só ele abate a parcela. multa, juros e desconto ausentes valem 0.00; diferentes dos calculados pela regra da parcela são aceitos e ficam na auditoria. A conta pode ficar negativa. Ao receber, multa e juros não têm limite nem pedido de excesso; encargo omitido vale 0.00 (o calculado não é aplicado sozinho) e o que passa do saldo da parcela é recusado (baixa_acima_do_saldo). dataEfetiva pode ser anterior à aprovação do título. Recusas, nesta ordem: título inexistente → 404; Idempotency-Key já usada numa baixa com outros dados → 409 idempotencia_conflito (com os mesmos, 201 com a baixa já gravada e o título de agora); versao do título diferente → 409 estado_alterado (detalhes.versao); aguardando aprovação ou rejeitado → 422 aprovacao_pendente (detalhes.status); liquidado ou cancelado → 409 transicao_invalida (detalhes.de); parcela de outro título ou cancelada → 404; 422 parcela_liquidada; 422 data_efetiva_futura (detalhes.hoje, no fuso da empresa); 422 baixa_sem_principal; 422 desconto_acima_do_principal; 422 baixa_acima_do_saldo (detalhes.saldo); 422 conta_inexistente ou conta_inativa (detalhes.contaId); 422 movimentacao_antes_do_corte (detalhes.dataSaldoInicial); com comprovanteArquivoId, 422 arquivo_inexistente ou arquivo_nao_confirmado (detalhes.arquivoId), 422 arquivo_de_outra_categoria (detalhes.arquivoId e esperada) e 409 anexo_ja_vinculado (detalhes.anexoId) se o arquivo já é anexo ativo deste título; 403 sem_permissao se a permissão, o vínculo ou a empresa caiu no meio do pedido; 422 baixa_acima_do_aprovado (detalhes.limite, informado e excesso: multa e juros somados nas baixas da parcela), só no título que passou por aprovação: passam o previsto na regra da parcela mais 2% do principal pago ou R$ 50,00, o que for menor; 422 encargos_exigem_aprovacao (detalhes.limite, informado e excesso: multa e juros somados nas baixas da parcela; totalComEncargos: o valor do título mais multa e juros de todas as parcelas), só no título que não passou por aprovação, com o módulo de aprovações contratado e multa ou juros nesta baixa: o total não pode alcançar o valor mínimo da próxima regra de aprovação e, se uma regra já vale para o valor do título, multa e juros seguem o mesmo limite do título aprovado; nos dois limites de multa e juros vale o teto aprovado da parcela (titulo.parcelas[].excesso.tetoAprovado), se for maior: limite é o maior dos dois, nunca a soma, e as outras parcelas que estão dentro do teto delas não ocupam a faixa de aprovação, mas entram em totalComEncargos; nas duas recusas, POST /titulos/{id}/baixas/excesso pede a aprovação; 422 saldo_fora_do_limite. Liquidar a parcela cancela o pedido de excesso pendente dela, sem aviso; a baixa parcial o mantém. Recusa não grava nada. 409 baixa_ja_registrada: outra requisição com a mesma chave gravou no meio desta. Auditoria baixa.pagar ou baixa.receber. Nome, documento ou dados bancários da pessoa alterados depois da aprovação não recusam a baixa: voltam em cadastroAlterado e ficam na auditoria. Para avisar antes de pagar, leia cadastroAlterado em GET /titulos/{id}. Ao receber é sempre false. comprovanteArquivoId é opcional e entra na mesma transação, como anexo comprovante ligado à baixa (titulo.anexos[].movimentacaoId; auditoria titulo.anexar): arquivo inválido recusa a baixa inteira. Só pede as permissões desta rota, e o pedido de excesso não o recebe. Depois da baixa, use POST /titulos/{id}/anexos com movimentacaoId. Na chave já usada, um comprovante que nunca foi ligado à baixa → 409 idempotencia_conflito; pedido sem ele não é comparado, e a repetição nunca anexa. A resposta fica guardada com a Idempotency-Key: refazer depois de uma recusa exige chave nova. Repetir a mesma chave é só para quem não recebeu a resposta; com requisicao_em_andamento persistente, releia o título antes de usar outra chave, porque a baixa pode já ter sido gravada. Na repetição, versao não é comparada. Limite de escritas de títulos compartilhado (30 por minuto).",
         "security": [
           {
             "cookieSessao": [],
@@ -26624,16 +26624,16 @@
                     "type": "string",
                     "format": "uuid",
                     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-                    "description": "Conta ativa da empresa de onde o dinheiro saiu"
+                    "description": "Conta ativa da empresa de onde o dinheiro saiu ou em que entrou"
                   },
                   "dataEfetiva": {
-                    "description": "Quando o dinheiro saiu, \"AAAA-MM-DD\": hoje ou passado no fuso da empresa",
+                    "description": "Quando o dinheiro saiu ou entrou, \"AAAA-MM-DD\": hoje ou passado no fuso da empresa",
                     "type": "string",
                     "format": "date",
                     "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
                   },
                   "valorPago": {
-                    "description": "O que saiu da conta: principal + multa + juros − desconto. Maior que zero",
+                    "description": "O que saiu da conta ou entrou nela: principal + multa + juros − desconto. Maior que zero",
                     "type": "string",
                     "pattern": "^(0|[1-9]\\d{0,12})(\\.\\d{1,2})?$"
                   },
@@ -26650,7 +26650,7 @@
                     "pattern": "^(0|[1-9]\\d{0,12})(\\.\\d{1,2})?$"
                   },
                   "desconto": {
-                    "description": "Desconto obtido, menor que o principal",
+                    "description": "Desconto obtido (a pagar) ou concedido (a receber), menor que o principal",
                     "default": "0.00",
                     "type": "string",
                     "pattern": "^(0|[1-9]\\d{0,12})(\\.\\d{1,2})?$"
@@ -26663,7 +26663,7 @@
                     "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
                   },
                   "comprovanteArquivoId": {
-                    "description": "Comprovante do pagamento: arquivo da empresa, confirmado, da categoria anexo_baixa",
+                    "description": "Comprovante do pagamento ou do recebimento: arquivo da empresa, confirmado, da categoria anexo_baixa",
                     "type": "string",
                     "format": "uuid",
                     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
@@ -26722,7 +26722,7 @@
                             "valorPago": {
                               "type": "string",
                               "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
-                              "description": "O que saiu da conta"
+                              "description": "O que saiu da conta ou entrou nela"
                             },
                             "principal": {
                               "type": "string",
@@ -27544,7 +27544,7 @@
                         },
                         "cadastroAlterado": {
                           "type": "boolean",
-                          "description": "true = nome, documento ou dados bancários da pessoa mudaram depois da primeira aprovação do título. A baixa foi gravada do mesmo jeito. Este fala da baixa que acabou de ser feita; o do titulo, do que ainda falta pagar (false quando a baixa o liquida). Avise se qualquer um dos dois for true. A repetição da chave devolve a resposta guardada; se ela já venceu, compara com o cadastro de agora"
+                          "description": "true = nome, documento ou dados bancários da pessoa mudaram depois da primeira aprovação do título. A baixa foi gravada do mesmo jeito. Este fala da baixa que acabou de ser feita; o do titulo, do que ainda falta pagar (false quando a baixa o liquida). Avise se qualquer um dos dois for true. A repetição da chave devolve a resposta guardada; se ela já venceu, compara com o cadastro de agora. Sempre false ao receber"
                         }
                       },
                       "required": [
@@ -27634,9 +27634,8 @@
             }
           },
           "422": {
-            "description": "Regra de negócio recusou (regra_violada e códigos específicos). Códigos desta rota: titulo_nao_e_a_pagar, aprovacao_pendente, parcela_liquidada, data_efetiva_futura, baixa_sem_principal, desconto_acima_do_principal, baixa_acima_do_saldo, conta_inexistente, conta_inativa, movimentacao_antes_do_corte, arquivo_inexistente, arquivo_nao_confirmado, arquivo_de_outra_categoria, baixa_acima_do_aprovado, encargos_exigem_aprovacao, saldo_fora_do_limite",
+            "description": "Regra de negócio recusou (regra_violada e códigos específicos). Códigos desta rota: aprovacao_pendente, parcela_liquidada, data_efetiva_futura, baixa_sem_principal, desconto_acima_do_principal, baixa_acima_do_saldo, conta_inexistente, conta_inativa, movimentacao_antes_do_corte, arquivo_inexistente, arquivo_nao_confirmado, arquivo_de_outra_categoria, baixa_acima_do_aprovado, encargos_exigem_aprovacao, saldo_fora_do_limite",
             "x-codigos": [
-              "titulo_nao_e_a_pagar",
               "aprovacao_pendente",
               "parcela_liquidada",
               "data_efetiva_futura",
@@ -27706,7 +27705,7 @@
         "tags": [
           "Baixas"
         ],
-        "summary": "Exige baixas.registrar e também titulos.ver: sem uma delas, 403 sem_permissao. Pede a aprovação da multa e dos juros de um pagamento que POST /titulos/{id}/baixas recusou com baixa_acima_do_aprovado ou encargos_exigem_aprovacao: mande os mesmos dados, sem descricao. Não paga nada nem muda o título, e a versao dele continua a mesma. Aprovado o pedido, refaça a baixa com outra Idempotency-Key. O teto é calculado aqui: multa e juros das baixas não estornadas da parcela mais os deste pagamento; limite e excesso são os da recusa da baixa. Até a decisão, a parcela segue aceitando pagamento dentro do limite. Quem decide: a regra de aprovação que vale para o valor do título mais este teto e, em cada outra parcela, o maior entre a multa e os juros pagos, o teto aprovado e o teto pedido; se o total passa do valor máximo de todas, a mais restritiva entre as alcançadas; no título aprovado que não alcançou outra regra, ou sem o módulo de aprovações, a mesma regra que aprovou o título. Quem pediu não decide. Já havendo pedido pendente na parcela: com o mesmo teto, a mesma regra e os mesmos níveis, volta o atual, com os valores da hora em que foi feito (201 com nova false); senão, este o substitui e as aprovações já dadas nele se perdem (nova true). Recusas: as da baixa, na mesma ordem e com os mesmos detalhes, e por último 422 excesso_desnecessario, se a mesma baixa passaria agora, ou 422 teto_fora_do_limite, se a multa e os juros somados passam de 9999999999999.99. Recusa não grava nada. Avisa quem pode decidir ou, se ninguém puder, os administradores. Auditoria aprovacao.abrir (e aprovacao.substituir). Limite de escritas de títulos compartilhado (30 por minuto).",
+        "summary": "Exige baixas.registrar e também titulos.ver: sem uma delas, 403 sem_permissao. Pede a aprovação da multa e dos juros de um pagamento que POST /titulos/{id}/baixas recusou com baixa_acima_do_aprovado ou encargos_exigem_aprovacao: mande os mesmos dados, sem descricao. Não paga nada nem muda o título, e a versao dele continua a mesma. Aprovado o pedido, refaça a baixa com outra Idempotency-Key. O teto é calculado aqui: multa e juros das baixas não estornadas da parcela mais os deste pagamento; limite e excesso são os da recusa da baixa. Até a decisão, a parcela segue aceitando pagamento dentro do limite. Quem decide: a regra de aprovação que vale para o valor do título mais este teto e, em cada outra parcela, o maior entre a multa e os juros pagos, o teto aprovado e o teto pedido; se o total passa do valor máximo de todas, a mais restritiva entre as alcançadas; no título aprovado que não alcançou outra regra, ou sem o módulo de aprovações, a mesma regra que aprovou o título. Quem pediu não decide. Já havendo pedido pendente na parcela: com o mesmo teto, a mesma regra e os mesmos níveis, volta o atual, com os valores da hora em que foi feito (201 com nova false); senão, este o substitui e as aprovações já dadas nele se perdem (nova true). Só para título a pagar. Recusas: as da baixa, na mesma ordem e com os mesmos detalhes; logo depois da versao, 422 titulo_nao_e_a_pagar, se o título é a receber; e por último 422 excesso_desnecessario, se a mesma baixa passaria agora, ou 422 teto_fora_do_limite, se a multa e os juros somados passam de 9999999999999.99. Recusa não grava nada. Avisa quem pode decidir ou, se ninguém puder, os administradores. Auditoria aprovacao.abrir (e aprovacao.substituir). Limite de escritas de títulos compartilhado (30 por minuto).",
         "security": [
           {
             "cookieSessao": [],
@@ -27768,16 +27767,16 @@
                     "type": "string",
                     "format": "uuid",
                     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-                    "description": "Conta ativa da empresa de onde o dinheiro saiu"
+                    "description": "Conta ativa da empresa de onde o dinheiro saiu ou em que entrou"
                   },
                   "dataEfetiva": {
-                    "description": "Quando o dinheiro saiu, \"AAAA-MM-DD\": hoje ou passado no fuso da empresa",
+                    "description": "Quando o dinheiro saiu ou entrou, \"AAAA-MM-DD\": hoje ou passado no fuso da empresa",
                     "type": "string",
                     "format": "date",
                     "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
                   },
                   "valorPago": {
-                    "description": "O que saiu da conta: principal + multa + juros − desconto. Maior que zero",
+                    "description": "O que saiu da conta ou entrou nela: principal + multa + juros − desconto. Maior que zero",
                     "type": "string",
                     "pattern": "^(0|[1-9]\\d{0,12})(\\.\\d{1,2})?$"
                   },
@@ -27794,7 +27793,7 @@
                     "pattern": "^(0|[1-9]\\d{0,12})(\\.\\d{1,2})?$"
                   },
                   "desconto": {
-                    "description": "Desconto obtido, menor que o principal",
+                    "description": "Desconto obtido (a pagar) ou concedido (a receber), menor que o principal",
                     "default": "0.00",
                     "type": "string",
                     "pattern": "^(0|[1-9]\\d{0,12})(\\.\\d{1,2})?$"

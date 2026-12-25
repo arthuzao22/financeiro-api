@@ -3,7 +3,7 @@ import type { AtorDaTransicao } from '../../estados/tipos.js';
 import type { Permissao } from '../../permissoes/catalogo.js';
 import { acoesDaParcela, parcelaAceitaAgendamento, parcelaAceitaBaixa } from '../acoes-da-parcela.js';
 import { STATUS_DA_PARCELA } from '../parcela.maquina.js';
-import { STATUS_DO_TITULO, TIPOS_DO_TITULO } from '../titulo.maquina.js';
+import { STATUS_DO_TITULO } from '../titulo.maquina.js';
 
 function atorCom(...permissoes: Permissao[]): AtorDaTransicao {
   return { usuarioId: 'u', pode: (permissao) => permissoes.includes(permissao) };
@@ -29,20 +29,17 @@ describe('D55 (b): parcelaAceitaAgendamento', () => {
   });
 });
 
-describe('S6.4b: parcelaAceitaBaixa', () => {
-  const aceitas = new Set(['pagar/aberta/aberto', 'pagar/parcial/aberto']);
-  const comTipo = TIPOS_DO_TITULO.flatMap((tipoDoTitulo) =>
-    COMBINACOES.map((situacao) => ({ ...situacao, tipoDoTitulo })),
-  );
+describe('S6.4b e S6.5: parcelaAceitaBaixa, a pagar ou a receber', () => {
+  const aceitas = new Set(['aberta/aberto', 'parcial/aberto']);
 
-  it.each(comTipo)('$tipoDoTitulo: parcela $statusDaParcela, título $statusDoTitulo', (situacao) => {
-    const chave = `${situacao.tipoDoTitulo}/${situacao.statusDaParcela}/${situacao.statusDoTitulo}`;
+  it.each(COMBINACOES)('parcela $statusDaParcela, título $statusDoTitulo', (situacao) => {
+    const chave = `${situacao.statusDaParcela}/${situacao.statusDoTitulo}`;
     expect(parcelaAceitaBaixa(situacao)).toBe(aceitas.has(chave));
   });
 });
 
 describe('D55 (j) e S6.4b: acoesDaParcela', () => {
-  const aberta = { statusDaParcela: 'aberta', statusDoTitulo: 'aberto', tipoDoTitulo: 'pagar' } as const;
+  const aberta = { statusDaParcela: 'aberta', statusDoTitulo: 'aberto' } as const;
   const todas = atorCom('titulos.editar', 'baixas.registrar');
 
   it('cada ação com a permissão dela', () => {
@@ -52,8 +49,7 @@ describe('D55 (j) e S6.4b: acoesDaParcela', () => {
     expect(acoesDaParcela(aberta, atorCom('titulos.ver', 'titulos.aprovar'))).toEqual([]);
   });
 
-  it('a receber ou aguardando aprovação → só agendar', () => {
-    expect(acoesDaParcela({ ...aberta, tipoDoTitulo: 'receber' }, todas)).toEqual(['agendar']);
+  it('aguardando aprovação → só agendar', () => {
     expect(acoesDaParcela({ ...aberta, statusDoTitulo: 'aguardando_aprovacao' }, todas)).toEqual(['agendar']);
   });
 

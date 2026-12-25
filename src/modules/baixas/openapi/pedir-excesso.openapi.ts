@@ -28,11 +28,12 @@ const RESUMO = [
   'regra, ou sem o módulo de aprovações, a mesma regra que aprovou o título. Quem pediu não decide. Já',
   'havendo pedido pendente na parcela: com o mesmo teto, a mesma regra e os mesmos níveis, volta o atual,',
   'com os valores da hora em que foi feito (201 com nova false); senão, este o substitui e as aprovações já',
-  'dadas nele se perdem (nova true). Recusas: as da baixa, na mesma ordem e com os mesmos detalhes, e por',
-  'último 422 excesso_desnecessario, se a mesma baixa passaria agora, ou 422 teto_fora_do_limite, se a multa',
-  'e os juros somados passam de 9999999999999.99. Recusa não grava nada. Avisa quem pode',
-  'decidir ou, se ninguém puder, os administradores. Auditoria aprovacao.abrir (e aprovacao.substituir).',
-  'Limite de escritas de títulos compartilhado (30 por minuto).',
+  'dadas nele se perdem (nova true). Só para título a pagar. Recusas: as da baixa, na mesma ordem e com os',
+  'mesmos detalhes; logo depois da versao, 422 titulo_nao_e_a_pagar, se o título é a receber; e por último',
+  '422 excesso_desnecessario, se a mesma baixa passaria agora, ou 422 teto_fora_do_limite, se a multa e os',
+  'juros somados passam de 9999999999999.99. Recusa não grava nada. Avisa quem pode decidir ou, se ninguém',
+  'puder, os administradores. Auditoria aprovacao.abrir (e aprovacao.substituir). Limite de escritas de',
+  'títulos compartilhado (30 por minuto).',
 ].join(' ');
 
 /** POST /titulos/:id/baixas/excesso (S6.4e3). */

@@ -211,12 +211,10 @@ describe('ParcelaMapper', () => {
     ['operador', ['agendar']],
     ['aprovador', []],
     ['leitura', []],
-  ])('S6.4b: acoesPermitidas do %s na parcela a pagar; a receber, sem baixar', (papel, esperadas) => {
+  ])('S6.4b e S6.5: acoesPermitidas do %s, iguais na parcela a pagar e na a receber', (papel, esperadas) => {
     const aReceber = parcela('parcial', '2027-03-20');
     const aPagar = { ...aReceber, titulo: { ...aReceber.titulo, tipo: 'pagar' as const } };
     expect(mapper.paraDto(aPagar, HOJE, atorCom(papel)).acoesPermitidas).toEqual(esperadas);
-    expect(mapper.paraDto(aReceber, HOJE, atorCom(papel)).acoesPermitidas).toEqual(
-      esperadas.filter((acao) => acao !== 'baixar'),
-    );
+    expect(mapper.paraDto(aReceber, HOJE, atorCom(papel)).acoesPermitidas).toEqual(esperadas);
   });
 });

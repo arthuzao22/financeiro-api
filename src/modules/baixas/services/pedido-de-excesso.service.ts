@@ -14,7 +14,12 @@ import type { VinculosDaEmpresaService } from '../../equipe/services/vinculos-da
 import type { LivroDaBaixaService } from '../../movimentacoes/services/livro-da-baixa.service.js';
 import type { TituloSobBaixaService } from '../../titulos/services/titulo-sob-baixa.service.js';
 import type { PedidoDeExcessoDto, PedidoDeExcessoMapper } from '../mappers/pedido-de-excesso.mapper.js';
-import type { BaixaConferida, ConferenciaDaBaixa } from './conferencia-da-baixa.js';
+import {
+  type BaixaAConferir,
+  type BaixaConferida,
+  type ConferenciaDaBaixa,
+  exigirVersaoLida,
+} from './conferencia-da-baixa.js';
 import type { LimiteDaBaixaService, LimitePreparado } from './limite-da-baixa.service.js';
 import type { PagamentoPretendido } from './pedido-de-baixa.js';
 import type { LeitorDoFuso } from './registro-de-baixa.service.js';
@@ -37,6 +42,12 @@ type PagamentoConferido = BaixaConferida<PagamentoPretendido>;
 /** As da rota, relidas com o vínculo travado: quem perdeu uma enquanto esperava não pede. */
 const PERMISSOES = ['baixas.registrar', 'titulos.ver'] as const;
 
+/** Só ao pagar há limite de multa e juros a pedir (S6.5). Depois da versão e antes do estado do título. */
+function exigirTituloAPagar(aConferir: BaixaAConferir<PagamentoPretendido>): void {
+  exigirVersaoLida(aConferir);
+  if (aConferir.titulo.tipo !== 'pagar') throw new ErroRegra('titulo_nao_e_a_pagar');
+}
+
 /** Os valores do pedido (D74 b), pela mesma conta que recusa a baixa; `null` = a baixa passaria. */
 function valoresDoPedido(
   { parcela, baixa }: PagamentoConferido,
@@ -51,8 +62,8 @@ function valoresDoPedido(
 
 /**
  * Pedir a aprovação da multa e dos juros que a baixa recusou (`POST /titulos/:id/baixas/excesso`, S6.4e3; D71
- * a D77). Uma transação `comTenant`: título travado (404) → as conferências da baixa → o limite dela → se
- * passou, regra e pedido pendente travados → o próprio vínculo, a última trava (403) →
+ * a D77). Uma transação `comTenant`: título travado (404) → versão e tipo → as conferências da baixa → o
+ * limite dela → se passou, regra e pedido pendente travados → o próprio vínculo, a última trava (403) →
  * `excesso_desnecessario` → abre ou devolve o pedido. O título e a versão dele não mudam: a pessoa refaz a
  * baixa depois da aprovação.
  */
@@ -76,7 +87,9 @@ export class PedidoDeExcessoService {
     const { fuso, agora, titulos, conferencia } = this.deps;
     const hoje = DataDeNegocio.hoje(agora(), await fuso.ler(tx, organizacaoId));
     const titulo = await titulos.travar(tx, { organizacaoId, id: pedido.tituloId });
-    return conferencia.conferir(tx, { pedido, titulo, hoje });
+    const aConferir = { pedido, titulo, hoje };
+    exigirTituloAPagar(aConferir);
+    return conferencia.conferir(tx, aConferir);
   }
 
   /** `null` = a baixa passaria: nem regra nem pedido pendente são procurados. */

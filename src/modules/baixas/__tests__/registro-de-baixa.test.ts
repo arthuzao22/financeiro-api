@@ -447,6 +447,26 @@ describe('RegistroDeBaixaService (S6.4b)', () => {
     expect(await codigoDe(montar(cena).pagar(comMulta('60.01', '1060.01')))).toBe(codigo);
   });
 
+  it('S6.5: a receber, sem ler regra, baixa ou teto, mesmo com encargo alto; audita baixa.receber', async () => {
+    const { pagar, passos, lancamentos, auditorias } = montar({
+      titulo: { tipo: 'receber', aprovadoEm: null },
+      faixas: { proxima: reais('1000.01'), naFaixa: true },
+    });
+    const { baixa } = await pagar({ valorPago: reais('6003.33'), multa: reais('5000.00') });
+    expect(baixa).toMatchObject({ principal: '1000.00', multa: '5000.00', juros: '3.33' });
+    expect(passos).toEqual([...ATE_A_CONTA, TRAVA_PEDIDO, VINCULO, LE_CADASTRO, ...GRAVACAO]);
+    expect(lancamentos).toMatchObject([
+      {
+        tipo: 'receber',
+        classificacoes: [
+          { componente: 'juros', categoriaId: 'categoria juros_recebidos' },
+          { componente: 'multa', categoriaId: 'categoria multa_recebida' },
+        ],
+      },
+    ]);
+    expect(auditorias).toMatchObject([{ acao: 'baixa.receber', entidadeId: 'mov' }]);
+  });
+
   it('D78 a: o comprovante é conferido entre a conta e o limite e gravado logo depois do livro', async () => {
     const { pagar, passos } = montar();
     await pagar({ comprovanteArquivoId: 'pdf' });
@@ -483,7 +503,7 @@ describe('RegistroDeBaixaService (S6.4b)', () => {
 
   it.each<[string, Cena, Partial<EntradaRegistrarBaixa>]>([
     ['estado_alterado', { titulo: { tipo: 'receber' } }, { versao: 2 }],
-    ['titulo_nao_e_a_pagar', { titulo: { tipo: 'receber', status: 'cancelado' } }, {}],
+    ['transicao_invalida', { titulo: { tipo: 'receber', status: 'cancelado' } }, {}],
     ['aprovacao_pendente', { titulo: { status: 'rejeitado' } }, {}],
     ['transicao_invalida', { titulo: { status: 'liquidado' } }, {}],
     ['nao_encontrado', {}, { parcelaId: 'outra' }],

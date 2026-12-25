@@ -293,11 +293,13 @@ describe('caso 14: a quem a regra não se aplica', () => {
     expect(await recusada(cena, { titulo, corpo })).toEqual(recusaDe(489_999n, 490_000n, 500_000n));
   });
 
-  it('título a receber: a rota recusa pelo tipo (S6.5), antes do limite', async () => {
+  it('S6.5, cenário 9: título a receber, com a regra ativa; entra na conta', async () => {
     const cena = await comR1();
-    const titulo = await novoTitulo(cena, { tipo: 'receber', aprovado: false });
-    const recusa = await recusada(cena, { titulo, corpo: LIVRE });
-    expect(recusa).toMatchObject({ status: 422, codigo: 'titulo_nao_e_a_pagar' });
+    const parcelas = [{ valor: '100.00', vencimento: EM_DIA }];
+    const titulo = await novoTitulo(cena, { tipo: 'receber', total: '100.00', parcelas, aprovado: false });
+    const { baixa } = await pagarOk(cena, titulo, LIVRE);
+    expect(baixa).toMatchObject({ principal: '100.00', multa: '25000.00', juros: '25000.00' });
+    expect(await saldoDe(cena.contaId)).toBe('60100.00');
   });
 
   it('módulo não contratado, com a regra ativa', async () => {

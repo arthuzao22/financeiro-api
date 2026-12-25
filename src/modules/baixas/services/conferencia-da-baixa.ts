@@ -36,10 +36,16 @@ export interface BaixaConferida<P extends PagamentoPretendido = PedidoDeBaixa> e
   readonly classificacoes: readonly ClassificacaoDoEncargo[];
 }
 
-function exigirTituloQueAceitaBaixa({ pedido, titulo }: BaixaAConferir<PagamentoPretendido>): void {
-  const { versao, tipo, status } = titulo;
+/** A primeira recusa; quem tem uma própria logo depois dela, como o pedido de excesso, a chama antes. */
+export function exigirVersaoLida({ pedido, titulo }: BaixaAConferir<PagamentoPretendido>): void {
+  const { versao } = titulo;
   if (versao !== pedido.entrada.versao) throw new ErroConflito('estado_alterado', { versao });
-  if (tipo !== 'pagar') throw new ErroRegra('titulo_nao_e_a_pagar');
+}
+
+function exigirTituloQueAceitaBaixa({
+  pedido,
+  titulo: { status },
+}: BaixaAConferir<PagamentoPretendido>): void {
   exigirLiberadoParaBaixa(status);
   // Liquidado ou cancelado → 409 `transicao_invalida`, pela própria máquina.
   maquinaDoTitulo.destino({
@@ -67,13 +73,14 @@ export class ConferenciaDaBaixa {
   constructor(private readonly deps: DependenciasDaConferencia) {}
 
   /**
-   * Recusas, nesta ordem: versão → tipo → aprovação e estado → parcela → `Baixa.registrar` → conta. As travas
-   * seguem a ordem global.
+   * Recusas, nesta ordem: versão → aprovação e estado → parcela → `Baixa.registrar` → conta. As travas seguem a
+   * ordem global. O tipo do título não importa: pagar e receber passam pelas mesmas (S6.5).
    */
   async conferir<P extends PagamentoPretendido>(
     tx: Tx,
     aConferir: BaixaAConferir<P>,
   ): Promise<BaixaConferida<P>> {
+    exigirVersaoLida(aConferir);
     exigirTituloQueAceitaBaixa(aConferir);
     const { pedido, titulo, hoje } = aConferir;
     const { parcelaId, contaId, dataEfetiva: data, valorPago, multa, juros, desconto } = pedido.entrada;

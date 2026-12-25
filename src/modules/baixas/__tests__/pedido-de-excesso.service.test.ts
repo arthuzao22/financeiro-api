@@ -13,7 +13,7 @@ import { txInerte } from '../../../infra/db/__tests__/tx-inerte.js';
 import { Banco } from '../../../infra/db/banco.js';
 import { ErroPermissao } from '../../../shared/errors/index.js';
 import type { PedidoNaParcela } from '../../aprovacoes/services/abertura-de-excesso.service.js';
-import type { ParcelaParaBaixa } from '../../titulos/services/titulo-sob-baixa.service.js';
+import type { ParcelaParaBaixa, TituloParaBaixa } from '../../titulos/services/titulo-sob-baixa.service.js';
 import { PedidoDeExcessoMapper, type PedidoDeExcessoDto } from '../mappers/pedido-de-excesso.mapper.js';
 import { ConferenciaDaBaixa } from '../services/conferencia-da-baixa.js';
 import { LimiteDaBaixaService } from '../services/limite-da-baixa.service.js';
@@ -46,6 +46,7 @@ interface Cena {
   readonly encargos: bigint;
   readonly data: string;
   readonly perdeuPermissao?: boolean;
+  readonly titulo?: Partial<TituloParaBaixa>;
 }
 
 /** T1: 100000, multa de 2% e juros de 1% ao mês, vence em 01/03/2027, aprovado. */
@@ -112,6 +113,7 @@ function montar(cena: Cena): Montada {
         descricao: 'Aluguel',
         aprovadoEm: cena.aprovado ? new Date('2027-02-20T12:00:00Z') : null,
         versao: 3,
+        ...cena.titulo,
       } as const),
     travarParcelas: async () => anotar('parcelas', parcelasDe(cena)),
     rateioDo: async () => Promise.resolve([]),
@@ -232,6 +234,17 @@ describe('PedidoDeExcessoService: previsto / limite / teto / excesso', () => {
     await expect(pedir()).rejects.toMatchObject({ status: 422, codigo: 'excesso_desnecessario' });
     expect(passos.at(-1)).toBe('vínculo');
     expect(preparados).toEqual([]);
+  });
+
+  it.each<[string, Partial<TituloParaBaixa>]>([
+    ['estado_alterado', { tipo: 'receber', versao: 4 }],
+    ['titulo_nao_e_a_pagar', { tipo: 'receber' }],
+    ['titulo_nao_e_a_pagar', { tipo: 'receber', status: 'cancelado' }],
+    ['transicao_invalida', { status: 'cancelado' }],
+  ])('S6.5: versão → tipo → estado; %s com só o título travado', async (codigo, titulo) => {
+    const { pedir, passos } = montar({ ...QUITA_T1, encargos: 6_000n, titulo });
+    await expect(pedir()).rejects.toMatchObject({ codigo });
+    expect(passos).toEqual(['título']);
   });
 
   it('as travas na ordem global e, na última, o vínculo; o valor do título soma as parcelas', async () => {

@@ -58,8 +58,12 @@ export class TituloSobBaixaService {
     return this.deps.paraBaixa.travarParcelas(tx, chave);
   }
 
-  /** O aviso da baixa (D79), com o título como foi travado e a pessoa de agora. Trave o título antes. */
+  /**
+   * O aviso da baixa (D79), com o título como foi travado e a pessoa de agora. Trave o título antes. O título a
+   * receber nunca avisa, então nem lê a pessoa.
+   */
   async cadastroAlterado(tx: Tx, organizacaoId: string, titulo: TituloParaBaixa): Promise<boolean> {
+    if (titulo.tipo === 'receber') return false;
     const chave = { organizacaoId, id: titulo.id };
     const dadosMudaram = await this.deps.paraBaixa.dadosDePagamentoMudaram(tx, chave);
     return cadastroAlteradoNaBaixa({ ...titulo, dadosMudaram });

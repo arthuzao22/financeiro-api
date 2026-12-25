@@ -19,7 +19,7 @@ const AUDITORIAS = `(select jsonb_agg(l.acao order by l.acao) from auditoria_log
   where l.organizacao_id = $1 and l.acao ~ '^(baixa|parcela|titulo)[.]')`;
 const ENCARGOS_AUDITADOS = `(select jsonb_agg(jsonb_build_array(l.depois -> 'encargosSugeridos',
     l.depois -> 'encargosInformados') order by l.entidade_id)
-  from auditoria_logs l where l.organizacao_id = $1 and l.acao = 'baixa.pagar')`;
+  from auditoria_logs l where l.organizacao_id = $1 and l.acao in ('baixa.pagar', 'baixa.receber'))`;
 
 /** Tudo da empresa, então uma linha a mais em qualquer tabela aparece. */
 export async function livroGravadoNa(empresa: string): Promise<unknown> {

@@ -1,6 +1,6 @@
 import type { AtorDaTransicao } from '../estados/tipos.js';
 import type { StatusDaParcela } from './parcela.maquina.js';
-import type { StatusDoTitulo, TipoDoTitulo } from './titulo.maquina.js';
+import type { StatusDoTitulo } from './titulo.maquina.js';
 
 /** O que o painel pode oferecer para a parcela. */
 export const ACOES_DA_PARCELA_NO_PAINEL = ['agendar', 'baixar'] as const;
@@ -16,10 +16,6 @@ export interface SituacaoDaParcela {
   readonly statusDoTitulo: StatusDoTitulo;
 }
 
-export interface SituacaoComTipo extends SituacaoDaParcela {
-  readonly tipoDoTitulo: TipoDoTitulo;
-}
-
 /** D55 (b): parcela aberta ou parcial de título aguardando aprovação, aberto ou rejeitado. */
 export function parcelaAceitaAgendamento(situacao: SituacaoDaParcela): boolean {
   return (
@@ -29,15 +25,11 @@ export function parcelaAceitaAgendamento(situacao: SituacaoDaParcela): boolean {
 }
 
 /**
- * RN-09 e S6.4b: parcela aberta ou parcial de título a pagar `aberto`, o que `POST /titulos/:id/baixas` aceita.
- * O título a receber entra na S6.5.
+ * RN-09, S6.4b e S6.5: parcela aberta ou parcial de título `aberto`, a pagar ou a receber: o que
+ * `POST /titulos/:id/baixas` aceita.
  */
-export function parcelaAceitaBaixa(situacao: SituacaoComTipo): boolean {
-  return (
-    situacao.tipoDoTitulo === 'pagar' &&
-    situacao.statusDoTitulo === 'aberto' &&
-    PARCELAS_QUE_DEVEM.includes(situacao.statusDaParcela)
-  );
+export function parcelaAceitaBaixa(situacao: SituacaoDaParcela): boolean {
+  return situacao.statusDoTitulo === 'aberto' && PARCELAS_QUE_DEVEM.includes(situacao.statusDaParcela);
 }
 
 /**
@@ -45,7 +37,7 @@ export function parcelaAceitaBaixa(situacao: SituacaoComTipo): boolean {
  * `baixas.registrar` e parcela que aceita baixa. As duas rotas também exigem `titulos.ver`, que quem lê a
  * parcela já tem.
  */
-export function acoesDaParcela(situacao: SituacaoComTipo, ator: AtorDaTransicao): AcaoDaParcelaNoPainel[] {
+export function acoesDaParcela(situacao: SituacaoDaParcela, ator: AtorDaTransicao): AcaoDaParcelaNoPainel[] {
   const permitidas = {
     agendar: ator.pode('titulos.editar') && parcelaAceitaAgendamento(situacao),
     baixar: ator.pode('baixas.registrar') && parcelaAceitaBaixa(situacao),
