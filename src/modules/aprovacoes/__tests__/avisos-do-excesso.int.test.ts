@@ -268,7 +268,8 @@ describe('Os solicitantes esgotam o nível: os administradores (D61 g)', () => {
     conferirTextos(avisos, 1);
     expect(avisos[0]?.corpo).toBe(
       'O pedido está parado no nível 1: não há pessoas suficientes que possam aprovar. ' +
-        'Ajuste a equipe; a parcela segue aceitando pagamento dentro do limite.',
+        'Ajuste a equipe, ou corrija a regra e peça de novo; ' +
+        'a parcela segue aceitando pagamento dentro do limite.',
     );
   });
 

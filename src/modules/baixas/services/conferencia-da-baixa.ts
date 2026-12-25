@@ -13,7 +13,7 @@ import type {
   TituloParaBaixa,
   TituloSobBaixaService,
 } from '../../titulos/services/titulo-sob-baixa.service.js';
-import type { PedidoDeBaixa } from './pedido-de-baixa.js';
+import type { PagamentoPretendido, PedidoDeBaixa } from './pedido-de-baixa.js';
 
 export interface DependenciasDaConferencia {
   readonly titulos: Pick<TituloSobBaixaService, 'travarParcelas'>;
@@ -22,21 +22,21 @@ export interface DependenciasDaConferencia {
 }
 
 /** O pedido com o título dele já travado. */
-export interface BaixaAConferir {
-  readonly pedido: PedidoDeBaixa;
+export interface BaixaAConferir<P extends PagamentoPretendido = PedidoDeBaixa> {
+  readonly pedido: P;
   readonly titulo: TituloParaBaixa;
   readonly hoje: DataDeNegocio;
 }
 
 /** Tudo conferido e travado (título → parcelas → categorias → conta), pronto para gravar. */
-export interface BaixaConferida extends BaixaAConferir {
+export interface BaixaConferida<P extends PagamentoPretendido = PedidoDeBaixa> extends BaixaAConferir<P> {
   readonly parcelas: readonly ParcelaParaBaixa[];
   readonly parcela: ParcelaParaBaixa;
   readonly baixa: Baixa;
   readonly classificacoes: readonly ClassificacaoDoEncargo[];
 }
 
-function exigirTituloQueAceitaBaixa({ pedido, titulo }: BaixaAConferir): void {
+function exigirTituloQueAceitaBaixa({ pedido, titulo }: BaixaAConferir<PagamentoPretendido>): void {
   const { versao, tipo, status } = titulo;
   if (versao !== pedido.entrada.versao) throw new ErroConflito('estado_alterado', { versao });
   if (tipo !== 'pagar') throw new ErroRegra('titulo_nao_e_a_pagar');
@@ -59,8 +59,9 @@ function parcelaDevida(parcelas: readonly ParcelaParaBaixa[], id: string): Parce
 }
 
 /**
- * As conferências da baixa que não dependem do limite aprovado (S6.4b). O limite fica com quem chama: vem
- * depois das recusas da conta, para ninguém pedir aprovação de um pagamento que seria recusado por outro motivo.
+ * As conferências da baixa que não dependem do limite aprovado (S6.4b), as mesmas para baixar e para pedir o
+ * excesso (S6.4e3). O limite fica com quem chama: vem depois das recusas da conta, para ninguém pedir aprovação
+ * de um pagamento que seria recusado por outro motivo.
  */
 export class ConferenciaDaBaixa {
   constructor(private readonly deps: DependenciasDaConferencia) {}
@@ -69,7 +70,10 @@ export class ConferenciaDaBaixa {
    * Recusas, nesta ordem: versão → tipo → aprovação e estado → parcela → `Baixa.registrar` → conta. As travas
    * seguem a ordem global.
    */
-  async conferir(tx: Tx, aConferir: BaixaAConferir): Promise<BaixaConferida> {
+  async conferir<P extends PagamentoPretendido>(
+    tx: Tx,
+    aConferir: BaixaAConferir<P>,
+  ): Promise<BaixaConferida<P>> {
     exigirTituloQueAceitaBaixa(aConferir);
     const { pedido, titulo, hoje } = aConferir;
     const { parcelaId, contaId, dataEfetiva: data, valorPago, multa, juros, desconto } = pedido.entrada;
@@ -86,7 +90,7 @@ export class ConferenciaDaBaixa {
   /** Cada encargo maior que zero na categoria da função dele (D72 d), travada. */
   private async classificar(
     tx: Tx,
-    { pedido, titulo, baixa }: Omit<BaixaConferida, 'classificacoes'>,
+    { pedido, titulo, baixa }: Omit<BaixaConferida<PagamentoPretendido>, 'classificacoes'>,
   ): Promise<ClassificacaoDoEncargo[]> {
     const { organizacaoId } = pedido.ator;
     const encargos = encargosAClassificar(titulo.tipo, baixa.alocacao);

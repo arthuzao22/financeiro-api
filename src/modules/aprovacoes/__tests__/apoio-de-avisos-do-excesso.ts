@@ -8,8 +8,8 @@ import { type PedidoDeExcesso, pedirExcesso } from './apoio-de-excesso.js';
 import { despachante, drenar, type Elenco, NOMES } from './apoio-do-elenco.js';
 
 /**
- * Apoio dos avisos do pedido de excesso (S6.4d3; D61 g, D76). O pedido e a abertura entram por SQL, porque
- * nenhuma rota os grava ainda; aprovar, rejeitar, editar e cancelar são da rota, com os eventos de verdade.
+ * Apoio dos avisos do pedido de excesso (S6.4d3; D61 g, D76). O pedido e a abertura entram por SQL, para
+ * escolher a regra e quem pediu; aprovar, rejeitar, editar e cancelar são da rota, com os eventos de verdade.
  */
 
 /** Grava os pedidos, com `aprovacao.aberta` na fila para cada um; devolve o id do último, o pendente. */

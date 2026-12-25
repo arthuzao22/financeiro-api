@@ -4,22 +4,21 @@ import type { Auditor } from '../../../infra/auditoria/auditor.js';
 import type { Tx } from '../../../infra/db/banco.js';
 import { novoUuidV7 } from '../../../infra/ids/uuid-v7.js';
 import type { ExecutorDeTransicao } from '../../../infra/transicoes/executor-de-transicao.js';
-import type { PublicadorDeEventos } from '../../../infra/transicoes/portas.js';
 import type { OrigemRequisicao } from '../../../shared/http/origem.js';
-import { EVENTO_APROVACAO_ABERTA, type PayloadDaAprovacaoAberta } from '../eventos/eventos-de-aprovacoes.js';
 import type { RegraGravada } from '../repositories/regras-de-aprovacao.repository.js';
 import type {
   MotivoDaAbertura,
   SolicitacaoTravada,
   SolicitacoesRepository,
 } from '../repositories/solicitacoes.repository.js';
+import type { RegistroDaAbertura } from './registro-da-abertura.js';
 import { retratoDaSolicitacao } from './retrato-da-solicitacao.js';
 
 export interface DependenciasDasSolicitacoes {
   readonly solicitacoes: SolicitacoesRepository;
   readonly executor: ExecutorDeTransicao;
   readonly auditor: Auditor;
-  readonly outbox: Pick<PublicadorDeEventos<Tx>, 'publicar'>;
+  readonly abertura: Pick<RegistroDaAbertura, 'registrar'>;
 }
 
 export interface AberturaDaSolicitacao {
@@ -52,34 +51,17 @@ export class SolicitacoesService {
   constructor(private readonly deps: DependenciasDasSolicitacoes) {}
 
   /**
-   * Abre a solicitação do título com o retrato da regra, audita `aprovacao.abrir` e publica
-   * `aprovacao.aberta`, que avisa quem aprova (S5.6c): abrir não é transição, o executor não faz isso. Vem
-   * depois do título, das parcelas e do rateio; feche com `conferirCoerencia`.
+   * Abre a solicitação do título com o retrato da regra e a registra (`RegistroDaAbertura`). Vem depois do
+   * título, das parcelas e do rateio; feche com `conferirCoerencia`.
    */
   async abrir(tx: Tx, pedido: AberturaDaSolicitacao): Promise<void> {
-    const { ator, tituloId, regra, motivo } = pedido;
-    const { organizacaoId, usuarioId } = ator;
+    const { ator, tituloId, regra, motivo, requisicao } = pedido;
+    const { organizacaoId } = ator;
     const id = novoUuidV7();
     const retrato = retratoDaSolicitacao(regra);
     const nova = { id, organizacaoId, tituloId, regraId: regra.id, retrato, motivo };
     const numero = await this.deps.solicitacoes.inserir(tx, nova);
-    await this.deps.auditor.registrar(tx, {
-      organizacaoId,
-      usuarioId,
-      acao: 'aprovacao.abrir',
-      entidadeTipo: maquinaDaSolicitacaoDeAprovacao.nome,
-      entidadeId: id,
-      depois: { tituloId, numero, motivo, regraId: regra.id, regraNome: regra.nome },
-      origem: pedido.requisicao,
-    });
-    const payload: PayloadDaAprovacaoAberta = { motivo, autorId: usuarioId };
-    await this.deps.outbox.publicar(tx, {
-      organizacaoId,
-      tipo: EVENTO_APROVACAO_ABERTA,
-      agregadoTipo: maquinaDaSolicitacaoDeAprovacao.nome,
-      agregadoId: id,
-      payload,
-    });
+    await this.deps.abertura.registrar(tx, { id, numero, tituloId, motivo, regra, ator, requisicao });
   }
 
   /**

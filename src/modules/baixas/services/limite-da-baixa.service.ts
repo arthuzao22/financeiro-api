@@ -6,6 +6,7 @@ import { SEM_LIMITE, type LimiteDeEncargos } from '../../../domain/baixas/limite
 import { LimiteDoAprovado } from '../../../domain/baixas/limite-do-aprovado.js';
 import { LimiteSemAprovacao } from '../../../domain/baixas/limite-sem-aprovacao.js';
 import { ToleranciaDeBaixa } from '../../../domain/baixas/tolerancia-de-baixa.js';
+import { valorDasParcelas } from '../../../domain/titulos/valor-das-parcelas.js';
 import { Dinheiro } from '../../../domain/valores/dinheiro.js';
 import type { Tx } from '../../../infra/db/banco.js';
 import type { AlcadaService } from '../../aprovacoes/services/alcada.service.js';
@@ -16,6 +17,7 @@ import type {
 import type { LivroDaBaixaService } from '../../movimentacoes/services/livro-da-baixa.service.js';
 import type { TituloSobBaixaService } from '../../titulos/services/titulo-sob-baixa.service.js';
 import type { BaixaConferida } from './conferencia-da-baixa.js';
+import type { PagamentoPretendido } from './pedido-de-baixa.js';
 
 export interface DependenciasDoLimiteDaBaixa {
   readonly alcada: Pick<AlcadaService, 'faixasPara'>;
@@ -29,6 +31,8 @@ export interface LimitePreparado {
   readonly limite: LimiteDeEncargos;
   readonly anteriores: readonly BaixaDaParcela[];
 }
+
+type PagamentoConferido = BaixaConferida<PagamentoPretendido>;
 
 const NAO_CONFERE: LimitePreparado = { limite: SEM_LIMITE, anteriores: [] };
 
@@ -47,13 +51,16 @@ export class LimiteDaBaixaService {
    * regras travados. Nos dois, o teto aprovado da parcela, se for maior (D72 a). Não aprovado e sem encargo:
    * nada a conferir, nem regra ou teto lido (D75 c).
    */
-  async preparar(tx: Tx, conferida: BaixaConferida): Promise<LimitePreparado> {
+  async preparar(tx: Tx, conferida: PagamentoConferido): Promise<LimitePreparado> {
     if (conferida.titulo.aprovadoEm !== null) return this.doAprovado(tx, conferida);
     const { multa, juros } = conferida.baixa.alocacao;
     return multa.somar(juros).ehZero() ? NAO_CONFERE : this.semAprovacao(tx, conferida);
   }
 
-  private async doAprovado(tx: Tx, { pedido, titulo, parcela }: BaixaConferida): Promise<LimitePreparado> {
+  private async doAprovado(
+    tx: Tx,
+    { pedido, titulo, parcela }: PagamentoConferido,
+  ): Promise<LimitePreparado> {
     const { organizacaoId } = pedido.ator;
     const parcelaIds = [parcela.id];
     const porParcela = await this.deps.livro.baixasPorParcela(tx, { organizacaoId, parcelaIds });
@@ -65,10 +72,10 @@ export class LimiteDaBaixaService {
     };
   }
 
-  private async semAprovacao(tx: Tx, conferida: BaixaConferida): Promise<LimitePreparado> {
+  private async semAprovacao(tx: Tx, conferida: PagamentoConferido): Promise<LimitePreparado> {
     const { pedido, titulo, parcelas, parcela } = conferida;
     const { organizacaoId } = pedido.ator;
-    const valorDoTitulo = parcelas.reduce((total, { valor }) => total.somar(valor), Dinheiro.zero());
+    const valorDoTitulo = valorDasParcelas(parcelas);
     const faixas = await this.faixasDo(tx, conferida, valorDoTitulo);
     const parcelaIds = parcelas.map(({ id }) => id);
     const porParcela = await this.deps.livro.baixasPorParcela(tx, { organizacaoId, parcelaIds });
@@ -87,7 +94,7 @@ export class LimiteDaBaixaService {
 
   private async faixasDo(
     tx: Tx,
-    { pedido, titulo }: BaixaConferida,
+    { pedido, titulo }: PagamentoConferido,
     valorTotal: Dinheiro,
   ): Promise<FaixasDoTitulo> {
     const { organizacaoId } = pedido.ator;

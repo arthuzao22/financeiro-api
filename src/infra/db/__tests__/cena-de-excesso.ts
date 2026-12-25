@@ -20,7 +20,7 @@ import {
   type NovoExcesso,
   porPessoas,
 } from './cenario-de-aprovacoes.js';
-import { comoApp, dono, type Executor } from './cenario-de-cadastros.js';
+import { comoApp, comoDonoEmTransacao, dono, type Executor } from './cenario-de-cadastros.js';
 import { completoDa, type ParcelaDoTitulo } from './cenario-de-titulos.js';
 
 export type SemPedido = Omit<Cena, 'solicitacaoId'> & {
@@ -120,6 +120,17 @@ export async function comTituloAprovado(c: SemPedido): Promise<SemPedido> {
 
 /** Edição sensível de `quem` no título aprovado que não cai em regra: segue aberto, sem `aprovado_em`. */
 export const semAprovacaoPor = (quem: string): string => `aprovado_em = null, ${editadoPor(quem)}`;
+
+/**
+ * Põe no passado a data do fim, como dono e sem os gatilhos: nenhum caminho real chega a isso. Serve para
+ * provar, sozinha, cada uma das outras condições que impedem quem pediu.
+ */
+export async function envelhecer(tabela: 'solicitacoes_aprovacao' | 'parcelas', id: string): Promise<void> {
+  await comoDonoEmTransacao(async (x) => {
+    await x.query(`set local session_replication_role = 'replica'`);
+    await x.query(`update ${tabela} set updated_at = '2000-01-01' where id = $1`, [id]);
+  });
+}
 
 /** Quando o teto caiu, em texto; `null` = vale. */
 export async function quedaDoTeto(solicitacaoId: string): Promise<string | null | undefined> {

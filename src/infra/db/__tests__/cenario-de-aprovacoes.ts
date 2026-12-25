@@ -163,8 +163,8 @@ export interface NovoExcesso {
   readonly tituloId: string;
   readonly parcelaId: string;
   readonly regra: RegraDoCenario;
-  /** Quem pediu desde a última decisão da parcela; o último é o usuário da sessão (D74 d). */
-  readonly solicitantes: readonly string[];
+  /** Quem pediu desde a última decisão da parcela; o último é o usuário da sessão (D74 d). Texto = literal do array. */
+  readonly solicitantes: readonly string[] | string;
   readonly numero?: number;
   readonly teto?: string;
   readonly limite?: string;

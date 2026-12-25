@@ -9,6 +9,7 @@ import type {
   LinhaParaAprovacao,
   TituloParaAprovacao,
 } from '../../../domain/aprovacoes/titulo-para-aprovacao.js';
+import type { RegraDoExcesso } from '../../../domain/aprovacoes/regra-do-excesso.js';
 import type { TipoDoTitulo } from '../../../domain/titulos/titulo.maquina.js';
 import type { Dinheiro } from '../../../domain/valores/dinheiro.js';
 import type { Tx } from '../../../infra/db/banco.js';
@@ -42,6 +43,13 @@ export interface ConsultaDaAlcada extends TituloDaEmpresa {
   readonly emAprovacao: boolean;
 }
 
+export interface ConsultaDoExcesso extends TituloDaEmpresa {
+  /** Valor do título com multa e juros pagos, aprovados e pedidos (`totalComPedidos`). */
+  readonly total: Dinheiro;
+  /** O título tem `aprovado_em`. */
+  readonly aprovado: boolean;
+}
+
 /** Para quem consulta a alçada de outro módulo não importar o repository. */
 export type { RegraGravada } from '../repositories/regras-de-aprovacao.repository.js';
 
@@ -60,6 +68,7 @@ export interface DependenciasDaAlcada {
   readonly ancestrais: Pick<AncestraisDosDestinosRepository, 'categorias' | 'centros'>;
   readonly motor: MotorDeAprovacao;
   readonly faixas: FaixasDeAprovacao;
+  readonly doExcesso: RegraDoExcesso;
 }
 
 const NAO_CONSULTADA: ResultadoDaAlcada = { situacao: null, regra: null };
@@ -107,6 +116,24 @@ export class AlcadaService {
     const regras = (await this.regrasVigentes(tx, { ...consulta, emAprovacao: false })) ?? [];
     if (regras.length === 0) return SEM_FAIXAS;
     return this.deps.faixas.doTitulo(await this.paraAprovacao(tx, consulta), regras.map(montarRegra));
+  }
+
+  /**
+   * Quem decide o pedido de excesso de multa e juros (D75 e, D77 a, c, i), com as mesmas travas de
+   * `regraPara`. `null` = módulo não contratado ou nenhuma regra: no título aprovado, vale o retrato da
+   * aprovação dele.
+   */
+  async regraDoExcesso(tx: Tx, consulta: ConsultaDoExcesso): Promise<RegraGravada | null> {
+    const regras = (await this.regrasVigentes(tx, { ...consulta, emAprovacao: false })) ?? [];
+    if (regras.length === 0) return null;
+    const { total, aprovado } = consulta;
+    const titulo = await this.paraAprovacao(tx, consulta);
+    const escolhida = this.deps.doExcesso.escolher({ titulo, total, aprovado }, regras.map(montarRegra));
+    if (escolhida === null) return null;
+    return exigida(
+      regras.find((regra) => regra.id === escolhida.id),
+      'regra do excesso',
+    );
   }
 
   /**

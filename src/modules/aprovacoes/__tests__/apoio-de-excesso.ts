@@ -20,8 +20,9 @@ import type { Titulo } from '../../titulos/__tests__/cenario-de-titulos.js';
 import { aprovar, type Mesa, ok, pendente, type Pessoa, tituloAgora } from './apoio-de-decisoes.js';
 
 /**
- * Apoio do pedido de excesso de multa e juros (S6.4d1; D71 a D75). O título nasce, é editado e é aprovado pela
- * rota; só o pedido entra por SQL, como zflow_app e na sessão de quem pede, porque nenhuma rota o grava ainda.
+ * Apoio do pedido de excesso de multa e juros (S6.4d1; D71 a D75). O título nasce, é editado e é aprovado
+ * pela rota; só o pedido entra por SQL, como zflow_app e na sessão de quem pede, para escolher a regra e quem
+ * pediu.
  */
 
 export interface Encargos {

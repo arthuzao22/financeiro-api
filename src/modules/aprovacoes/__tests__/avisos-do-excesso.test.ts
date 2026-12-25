@@ -57,7 +57,8 @@ describe('quem é avisado do pedido de excesso', () => {
         titulo: 'Falta quem aprove o excesso de multa e juros da parcela 2 do título "Campanha"',
         corpo:
           'O pedido está parado no nível 1: não há pessoas suficientes que possam aprovar. ' +
-          'Ajuste a equipe; a parcela segue aceitando pagamento dentro do limite.',
+          'Ajuste a equipe, ou corrija a regra e peça de novo; ' +
+          'a parcela segue aceitando pagamento dentro do limite.',
         dados: { ...IDS, nivel: '1', nivelAtual: '1' },
         chave: `${SOLICITACAO}:n1`,
       },

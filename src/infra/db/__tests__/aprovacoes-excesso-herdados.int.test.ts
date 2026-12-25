@@ -6,6 +6,7 @@ import {
   aprovarPor,
   DUAS_DE_50,
   encerrarPor,
+  envelhecer,
   naoDecide,
   pedir,
   rejeitarPor,
@@ -215,7 +216,7 @@ describe('decisão que não considerou o pedido da parcela cancelada não libera
     await anaSegueImpedida(naQueFicou(c), 3);
   });
 
-  // Só a data do fim do pedido recusa: a troca ficou com a data do começo dela, anterior à decisão.
+  // Com a data da troca envelhecida, só a do fim do pedido recusa.
   it('decidida antes do fim do pedido de Ana, numa troca que começou antes dos dois', async () => {
     const c = await semPedido(DUAS_DE_50);
     const daAna = await pedir(c, c.ana);
@@ -225,19 +226,22 @@ describe('decisão que não considerou o pedido da parcela cancelada não libera
       await encerrarPor({ ...c, solicitacaoId: daAna }, c.bia, 'cancelada');
       await absorverNa(c, c.bia, x);
     });
+    await envelhecer('parcelas', c.parcelaId);
     await anaSegueImpedida(naQueFicou(c), 3);
   });
 
-  // As duas datas passam (a troca começou antes): só a lista recusa, e precisa trazer Ana e Davi.
+  // Com as duas datas envelhecidas, só a lista recusa, e precisa trazer Ana e Davi.
   it('a decisão considerou só uma das duas pessoas herdadas → as duas seguem impedidas', async () => {
     const c = await semPedido(DUAS_DE_50);
     await encerrarPor({ ...c, solicitacaoId: await pedir(c, c.ana) }, c.bia, 'cancelada');
-    await pedir(c, c.davi, { numero: 2, solicitantes: [c.ana, c.davi] });
+    const deDavi = await pedir(c, c.davi, { numero: 2, solicitantes: [c.ana, c.davi] });
     await na(c, c.bia, async (x) => {
       const daOutra = await pedir(naQueFicou(c), c.ana, { numero: 3 });
       await aprovarPor({ ...c, solicitacaoId: daOutra }, c.davi);
       await absorverNa(c, c.bia, x);
     });
+    await envelhecer('parcelas', c.parcelaId);
+    await envelhecer('solicitacoes_aprovacao', deDavi);
     const solicitantes = [c.ana, c.davi, c.bia];
     const pedido = await pedir(naQueFicou(c), c.bia, { numero: 4, solicitantes });
     await naoDecide(c, pedido, { quem: c.ana, por: RECUSA.quemPediu });

@@ -18,6 +18,7 @@ import {
 import { inserirTituloCompleto, levarTituloA } from '../../../infra/db/__tests__/cenario-de-titulos.js';
 import { ConjuntoDeRegras } from '../../../shared/validators/conjunto-de-regras.js';
 import { SolicitacoesRepository } from '../../aprovacoes/repositories/solicitacoes.repository.js';
+import { RegistroDaAbertura } from '../../aprovacoes/services/registro-da-abertura.js';
 import { SolicitacoesService } from '../../aprovacoes/services/solicitacoes.service.js';
 import { banco, type SessaoWeb } from '../../auth/__tests__/cenario-de-auth.js';
 import { novaChave } from '../../auth/__tests__/cenario-de-senha.js';
@@ -192,7 +193,7 @@ export function serviceDeTitulos(opcoes: OpcoesDoService = {}): TitulosService {
       solicitacoes: new SolicitacoesRepository(),
       executor: montarExecutorDeTransicao(),
       auditor,
-      outbox: new OutboxPublisher(),
+      abertura: new RegistroDaAbertura({ auditor, outbox: new OutboxPublisher() }),
     }),
     fuso: new FusoDaEmpresaRepository(),
     mapper: new TituloMapper(),

@@ -1,5 +1,6 @@
-// Apoio da baixa com o teto de multa e juros aprovado (S6.4e2; D72 a, D74 e, D77 h). O pedido entra por SQL, na
-// sessão de quem paga: a rota de pedir é a S6.4e3. Valores em centavos; as datas são as do parecer, três meses antes.
+// Apoio da baixa com o teto de multa e juros aprovado (S6.4e2; D72 a, D74 e, D77 h). O pedido entra por SQL,
+// na sessão de quem paga: a rota de pedir tem os próprios testes. Valores em centavos; as datas são as do
+// parecer, três meses antes.
 import type { Express } from 'express';
 import request, { type Response } from 'supertest';
 import { expect } from 'vitest';
@@ -166,12 +167,13 @@ export async function naVersaoAtual(titulo: TituloDaCena): Promise<TituloDaCena>
 export async function postarEm(
   { app }: Pick<Sala, 'app'>,
   sessao: SessaoWeb,
-  { caminho, corpo }: { readonly caminho: string; readonly corpo: object },
+  pedido: { readonly caminho: string; readonly corpo: object; readonly chave?: string },
 ): Promise<Response> {
+  const { caminho, corpo, chave = novaChave('teto') } = pedido;
   return request(app)
     .post(`/api/v1${caminho}`)
     .set('Cookie', `sid=${sessao.sid}`)
     .set('X-CSRF-Token', sessao.csrf)
-    .set('Idempotency-Key', novaChave('teto'))
+    .set('Idempotency-Key', chave)
     .send(corpo);
 }

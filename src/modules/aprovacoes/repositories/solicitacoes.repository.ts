@@ -73,7 +73,8 @@ export interface SolicitacaoLida {
   readonly excesso: ExcessoLido | null;
 }
 
-const RetratoGravado = z.object({
+/** O que se lê do `regra_snapshot`. */
+export const RetratoGravado = z.object({
   id: z.uuid(),
   nome: z.string(),
   niveis: z.array(

@@ -309,6 +309,15 @@ const tituloEmAprovacaoDaEmpresa: FornecedorDeRecurso['criar'] = async (organiza
   return { parametros: { id: rows[0]?.titulo_id ?? '' }, retrato: async () => solicitacao.retrato() };
 };
 
+/** O mesmo corpo paga e pede o excesso (S6.4b, S6.4e3). */
+const PAGAMENTO = {
+  versao: 1,
+  parcelaId: novoUuidV7(),
+  contaId: novoUuidV7(),
+  dataEfetiva: '2026-01-05',
+  valorPago: '10.00',
+};
+
 export const FORNECEDORES: readonly FornecedorDeRecurso[] = [
   {
     padrao: /^PATCH \/equipe\/\{id\}$/,
@@ -409,17 +418,8 @@ export const FORNECEDORES: readonly FornecedorDeRecurso[] = [
     corpo: { numero: '123', emitidaEm: '2026-01-05' },
     criar: tituloDaEmpresa,
   },
-  {
-    padrao: /^POST \/titulos\/\{id\}\/baixas$/,
-    corpo: {
-      versao: 1,
-      parcelaId: novoUuidV7(),
-      contaId: novoUuidV7(),
-      dataEfetiva: '2026-01-05',
-      valorPago: '10.00',
-    },
-    criar: tituloDaEmpresa,
-  },
+  { padrao: /^POST \/titulos\/\{id\}\/baixas$/, corpo: PAGAMENTO, criar: tituloDaEmpresa },
+  { padrao: /^POST \/titulos\/\{id\}\/baixas\/excesso$/, corpo: PAGAMENTO, criar: tituloDaEmpresa },
   {
     padrao: /^PATCH \/parcelas\/\{id\}\/agendamento$/,
     corpo: { versao: 1, dataProgramada: '2099-01-05' },

@@ -7,6 +7,7 @@ import { FaixasDeAprovacao } from '../domain/aprovacoes/faixas-de-aprovacao.js';
 import { GUARDS_DA_DECISAO } from '../domain/aprovacoes/guards-da-decisao.js';
 import { MotorDeAprovacao } from '../domain/aprovacoes/motor-de-aprovacao.js';
 import { OrdemPorExigencia } from '../domain/aprovacoes/ordem-por-exigencia.js';
+import { RegraDoExcesso } from '../domain/aprovacoes/regra-do-excesso.js';
 import { SelecaoDeRegra } from '../domain/aprovacoes/selecao-de-regra.js';
 import { Auditor } from '../infra/auditoria/auditor.js';
 import { OutboxPublisher } from '../infra/outbox/outbox-publisher.js';
@@ -30,6 +31,7 @@ import { TituloEmAprovacaoRepository } from '../modules/aprovacoes/repositories/
 import { TitulosAguardandoRepository } from '../modules/aprovacoes/repositories/titulos-aguardando.repository.js';
 import { TravaDoModuloRepository } from '../modules/aprovacoes/repositories/trava-do-modulo.repository.js';
 import { TitulosNoDestinoRepository } from '../modules/aprovacoes/repositories/titulos-no-destino.repository.js';
+import { AberturaDeExcessoService } from '../modules/aprovacoes/services/abertura-de-excesso.service.js';
 import { AlcanceDasRegrasService } from '../modules/aprovacoes/services/alcance-das-regras.service.js';
 import { AlcadaService } from '../modules/aprovacoes/services/alcada.service.js';
 import { CondicoesDaRejeitadaRepository } from '../modules/aprovacoes/repositories/condicoes-da-rejeitada.repository.js';
@@ -44,6 +46,7 @@ import { MoverOTitulo } from '../modules/aprovacoes/services/mover-o-titulo.js';
 import { PedidosDeExcessoService } from '../modules/aprovacoes/services/pedidos-de-excesso.service.js';
 import { ProcessoDaDecisao } from '../modules/aprovacoes/services/processo-da-decisao.js';
 import { ReferenciasDasRegrasService } from '../modules/aprovacoes/services/referencias-das-regras.service.js';
+import { RegistroDaAbertura } from '../modules/aprovacoes/services/registro-da-abertura.js';
 import { RegrasDeAprovacaoService } from '../modules/aprovacoes/services/regras-de-aprovacao.service.js';
 import { RetiradaDoModuloService } from '../modules/aprovacoes/services/retirada-do-modulo.service.js';
 import { SoASolicitacao } from '../modules/aprovacoes/services/so-a-solicitacao.js';
@@ -66,13 +69,17 @@ export function montarMotor(): MotorDeAprovacao {
   );
 }
 
+function montarRegistroDaAbertura(): RegistroDaAbertura {
+  return new RegistroDaAbertura({ auditor: new Auditor(), outbox: new OutboxPublisher() });
+}
+
 /** As solicitações, para o módulo de títulos: abrir ao criar (S5.4) e encerrar ao cancelar (S5.2). */
 export function montarSolicitacoes(executor: ExecutorDeTransicao): SolicitacoesService {
   return new SolicitacoesService({
     solicitacoes: new SolicitacoesRepository(),
     executor,
     auditor: new Auditor(),
-    outbox: new OutboxPublisher(),
+    abertura: montarRegistroDaAbertura(),
   });
 }
 
@@ -84,7 +91,21 @@ export function montarPedidosDeExcesso(): PedidosDeExcessoService {
   });
 }
 
-/** A alçada: a regra que o título precisa cumprir (títulos, S5.4) e as faixas dele (baixas, D75). */
+/** Abrir o pedido de excesso de multa e juros, para as baixas (S6.4e3). */
+export function montarAberturaDeExcesso(alcada: AlcadaService): AberturaDeExcessoService {
+  return new AberturaDeExcessoService({
+    alcada,
+    pedidos: new PedidosDeExcessoRepository(),
+    solicitacoes: new SolicitacoesRepository(),
+    executor: montarExecutorDeTransicao(),
+    abertura: montarRegistroDaAbertura(),
+  });
+}
+
+/**
+ * A alçada: a regra que o título precisa cumprir (títulos, S5.4), as faixas dele e quem decide o excesso
+ * (baixas, D75).
+ */
 export function montarAlcada(base: Pick<Base, 'banco'>): AlcadaService {
   return new AlcadaService({
     trava: new TravaDoModuloRepository(),
@@ -93,6 +114,10 @@ export function montarAlcada(base: Pick<Base, 'banco'>): AlcadaService {
     ancestrais: new AncestraisDosDestinosRepository(),
     motor: montarMotor(),
     faixas: new FaixasDeAprovacao(CRITERIOS_SEM_VALOR, CRITERIO_DE_VALOR),
+    doExcesso: new RegraDoExcesso(
+      new SelecaoDeRegra(CRITERIOS_DA_REGRA, new OrdemPorExigencia()),
+      new SelecaoDeRegra(CRITERIOS_SEM_VALOR, new OrdemPorExigencia()),
+    ),
   });
 }
 

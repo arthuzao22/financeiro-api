@@ -2,6 +2,7 @@ import type { RotaDocumentada } from '../../../shared/http/documentacao.js';
 import { StatusHttp } from '../../../shared/http/status-http.js';
 import { RegistrarBaixaValidator } from '../validators/registrar-baixa.validator.js';
 import { BaixaRegistradaSchema } from './baixas.respostas.js';
+import { ROTA_PEDIR_EXCESSO } from './pedir-excesso.openapi.js';
 
 const {
   REQUISICAO_INVALIDA,
@@ -39,9 +40,10 @@ const RESUMO = [
   'nos dois limites de multa e juros vale o teto aprovado da parcela',
   '(titulo.parcelas[].excesso.tetoAprovado), se for maior: limite é o maior dos dois, nunca a soma, e as',
   'outras parcelas que estão dentro do teto delas não ocupam a faixa de aprovação, mas entram em',
-  'totalComEncargos; 422 saldo_fora_do_limite. Liquidar a parcela cancela o pedido de excesso pendente dela, sem aviso; a baixa parcial o',
-  'mantém. Recusa não grava nada. 409',
-  'baixa_ja_registrada: outra requisição com a mesma chave gravou no meio desta. Auditoria baixa.pagar.',
+  'totalComEncargos; nas duas recusas, POST /titulos/{id}/baixas/excesso pede a aprovação; 422',
+  'saldo_fora_do_limite. Liquidar a parcela cancela o pedido de excesso pendente dela, sem aviso; a baixa',
+  'parcial o mantém. Recusa não grava nada. 409 baixa_ja_registrada: outra requisição com a mesma chave',
+  'gravou no meio desta. Auditoria baixa.pagar.',
   'A resposta fica guardada com a Idempotency-Key: refazer depois de uma recusa exige chave nova. Repetir a mesma',
   'chave é só para quem não recebeu a resposta; com requisicao_em_andamento persistente, releia o título antes de',
   'usar outra chave, porque a baixa pode já ter sido gravada. Na repetição, versao não é comparada.',
@@ -104,5 +106,5 @@ const REGISTRAR: RotaDocumentada = {
   },
 };
 
-/** Baixas de títulos (S6.4b). */
-export const ROTAS_BAIXAS: readonly RotaDocumentada[] = [REGISTRAR];
+/** Baixas de títulos (S6.4b) e o pedido de excesso de multa e juros (S6.4e3). */
+export const ROTAS_BAIXAS: readonly RotaDocumentada[] = [REGISTRAR, ROTA_PEDIR_EXCESSO];

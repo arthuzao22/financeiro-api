@@ -1,5 +1,5 @@
-// S6.4e2 · a baixa usa o teto de multa e juros aprovado para a parcela e encerra o pedido ao liquidar
-// (D72 a, D74 e, D77 h). O pedido entra por SQL, na sessão de quem pede: a rota de pedir é a S6.4e3.
+// S6.4e2 · a baixa usa o teto de multa e juros aprovado para a parcela e encerra o pedido ao liquidar (D72 a,
+// D74 e, D77 h). O pedido entra por SQL, na sessão de quem pede: a rota de pedir tem os próprios testes.
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';

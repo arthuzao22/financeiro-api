@@ -10,6 +10,7 @@ import { ExecutorDeTransicao } from '../../../infra/transicoes/executor-de-trans
 import type { EventoDeDominio, RegistroDeAuditoria } from '../../../infra/transicoes/portas.js';
 import { TABELAS_COM_ESTADO } from '../../../infra/transicoes/tabelas-com-estado.js';
 import { SolicitacoesRepository } from '../repositories/solicitacoes.repository.js';
+import { RegistroDaAbertura } from '../services/registro-da-abertura.js';
 import { SolicitacoesService } from '../services/solicitacoes.service.js';
 
 interface Cena {
@@ -52,7 +53,7 @@ function montar({ normal, excessos }: Cena): Montada {
     solicitacoes,
     executor: executorDe(auditorias, eventos),
     auditor: new Auditor(),
-    outbox: new OutboxPublisher(),
+    abertura: new RegistroDaAbertura({ auditor: new Auditor(), outbox: new OutboxPublisher() }),
   });
   return { service, auditorias, eventos };
 }

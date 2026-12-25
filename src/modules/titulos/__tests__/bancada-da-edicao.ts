@@ -16,6 +16,7 @@ import { txInerte } from '../../../infra/db/__tests__/tx-inerte.js';
 import type { RegraGravada } from '../../aprovacoes/repositories/regras-de-aprovacao.repository.js';
 import { SolicitacoesRepository } from '../../aprovacoes/repositories/solicitacoes.repository.js';
 import type { ConsultaDaAlcada, ResultadoDaAlcada } from '../../aprovacoes/services/alcada.service.js';
+import { RegistroDaAbertura } from '../../aprovacoes/services/registro-da-abertura.js';
 import { SolicitacoesService } from '../../aprovacoes/services/solicitacoes.service.js';
 import { FusoDaEmpresaRepository } from '../../organizacoes/repositories/fuso-da-empresa.repository.js';
 import { TituloMapper } from '../mappers/titulo.mapper.js';
@@ -259,7 +260,7 @@ export function montarBancada(cenario: Cenario): Bancada {
         solicitacoes: solicitacoesDe(diario, excessos),
         executor,
         auditor,
-        outbox: { publicar: async () => Promise.resolve() },
+        abertura: new RegistroDaAbertura({ auditor, outbox: { publicar: async () => Promise.resolve() } }),
       }),
       executor,
     }),

@@ -8,6 +8,7 @@ import { FaixasDeAprovacao, SEM_FAIXAS } from '../../../domain/aprovacoes/faixas
 import { GUARDS_DA_DECISAO } from '../../../domain/aprovacoes/guards-da-decisao.js';
 import { MotorDeAprovacao } from '../../../domain/aprovacoes/motor-de-aprovacao.js';
 import { OrdemPorExigencia } from '../../../domain/aprovacoes/ordem-por-exigencia.js';
+import { RegraDoExcesso } from '../../../domain/aprovacoes/regra-do-excesso.js';
 import { SelecaoDeRegra } from '../../../domain/aprovacoes/selecao-de-regra.js';
 import { ModulosAtivos } from '../../../domain/permissoes/modulos-ativos.js';
 import { Dinheiro } from '../../../domain/valores/dinheiro.js';
@@ -81,6 +82,10 @@ function montar({ regras = [regra()], modulos = ['aprovacoes'] }: Cenario = {}):
       GUARDS_DA_DECISAO,
     ),
     faixas: new FaixasDeAprovacao(CRITERIOS_SEM_VALOR, CRITERIO_DE_VALOR),
+    doExcesso: new RegraDoExcesso(
+      new SelecaoDeRegra(CRITERIOS_DA_REGRA, new OrdemPorExigencia()),
+      new SelecaoDeRegra(CRITERIOS_SEM_VALOR, new OrdemPorExigencia()),
+    ),
   });
   const consultar = async (
     titulo: Partial<TituloNaAlcada> = {},
@@ -215,5 +220,35 @@ describe('AlcadaService.faixasPara (D75)', () => {
     const { service, chamadas } = montar();
     expect(await service.faixasPara(txInerte(), consulta({ tipo: 'receber' }))).toBe(SEM_FAIXAS);
     expect(chamadas).toEqual([]);
+  });
+});
+
+describe('AlcadaService.regraDoExcesso (D77 c, i)', () => {
+  const [SUPERVISOR, GESTOR] = [
+    regra({ id: 'supervisor', valorMinimo: null, valorMaximo: Dinheiro.deTexto('1000.00') }),
+    regra({ id: 'gestor', valorMaximo: Dinheiro.deTexto('10000.00') }),
+  ];
+  /** L2 do parecer: título de R$ 1.000,00 aprovado, com R$ 50.000,00 de multa. */
+  const L2 = {
+    organizacaoId: 'empresa',
+    titulo: {
+      tipo: 'pagar',
+      valorTotal: Dinheiro.deTexto('1000.00'),
+      rateio: [{ categoriaId: 'aluguel', centroDeCustoId: null }],
+    },
+    total: Dinheiro.deTexto('51000.00'),
+    aprovado: true,
+  } as const;
+
+  it('L2: acima do máximo de todas, decide o gestor, com as mesmas travas de regraPara', async () => {
+    const { service, chamadas } = montar({ regras: [SUPERVISOR, GESTOR] });
+    expect(await service.regraDoExcesso(txInerte(), L2)).toBe(GESTOR);
+    expect(chamadas).toEqual(['trava', 'modulos', 'regras', 'categorias', 'centros']);
+  });
+
+  it('módulo não contratado: null, sem ler as regras', async () => {
+    const { service, chamadas } = montar({ regras: [SUPERVISOR, GESTOR], modulos: [] });
+    expect(await service.regraDoExcesso(txInerte(), L2)).toBeNull();
+    expect(chamadas).toEqual(['trava', 'modulos']);
   });
 });

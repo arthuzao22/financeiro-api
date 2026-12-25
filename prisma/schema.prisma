@@ -930,8 +930,10 @@ model SolicitacaoAprovacao {
   nivelAtual       Int?               @map("nivel_atual")
   status           String
   versao           Int                @default(1)
-  createdAt        DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt        DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  /// As duas datas são só do banco: a aplicação não tem INSERT nelas, e com dbgenerated() o Prisma não as
+  /// envia. O UPDATE de uma pendente grava sempre o clock_timestamp() em updated_at (gatilho).
+  createdAt        DateTime           @default(dbgenerated()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime           @default(dbgenerated()) @map("updated_at") @db.Timestamptz(6)
   /// Preenchida só no excesso (`excesso_na_baixa`), junto com os três valores e quem pediu.
   parcelaId        String?            @map("parcela_id") @db.Uuid
   /// Multa e juros acumulados que se pede para a parcela.

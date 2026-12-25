@@ -7,6 +7,7 @@ import { Auditor, type RegistroDeAuditoria } from '../../../infra/auditoria/audi
 import type { EventoDeDominio } from '../../../infra/transicoes/portas.js';
 import type { RegraGravada } from '../repositories/regras-de-aprovacao.repository.js';
 import { SolicitacoesRepository, type NovaSolicitacao } from '../repositories/solicitacoes.repository.js';
+import { RegistroDaAbertura } from '../services/registro-da-abertura.js';
 import { retratoDaSolicitacao } from '../services/retrato-da-solicitacao.js';
 import { SolicitacoesService } from '../services/solicitacoes.service.js';
 import { txInerte } from '../../../infra/db/__tests__/tx-inerte.js';
@@ -59,11 +60,14 @@ describe('SolicitacoesService.abrir', () => {
       registros.push(registro);
       return Promise.resolve();
     };
+    const outbox = {
+      publicar: async (_tx: unknown, evento: EventoDeDominio) => Promise.resolve(void eventos.push(evento)),
+    };
     const service = new SolicitacoesService({
       solicitacoes,
       executor: montarExecutorDeTransicao(),
       auditor,
-      outbox: { publicar: async (_tx, evento) => Promise.resolve(void eventos.push(evento)) },
+      abertura: new RegistroDaAbertura({ auditor, outbox }),
     });
     const ator = Ator.doVinculo(
       { usuarioId: 'caio', organizacaoId: 'empresa', papel: 'financeiro' },

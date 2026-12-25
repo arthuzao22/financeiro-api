@@ -26,5 +26,7 @@ export const TEXTOS_DO_EXCESSO: TextosDaAprovacao = {
   pendente: (alvo) => `Pedido de excesso de multa e juros da ${alvo} aguarda a sua aprovação`,
   semAprovador: (alvo) => `Falta quem aprove o excesso de multa e juros da ${alvo}`,
   oQuePara: 'O pedido',
-  oQueFazer: 'Ajuste a equipe; a parcela segue aceitando pagamento dentro do limite.',
+  oQueFazer:
+    'Ajuste a equipe, ou corrija a regra e peça de novo; ' +
+    'a parcela segue aceitando pagamento dentro do limite.',
 };

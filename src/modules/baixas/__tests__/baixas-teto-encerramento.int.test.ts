@@ -103,14 +103,15 @@ describe('D74 e: só o pedido da parcela liquidada', () => {
     ]);
   });
 
-  it('updated_at do pedido é o relógio do banco, o mesmo da movimentação', async () => {
+  it('updated_at do pedido é a hora da escrita no banco, depois do início da transação da baixa', async () => {
     const titulo = await novoTitulo(sala);
     const id = await pedirTeto(sala, titulo, TETO);
     const { baixa } = await pagarOk(sala, titulo, QUITA);
 
-    // now() é um só na transação, em microssegundos; um relógio da aplicação só tem milissegundos.
+    // created_at do livro é o now() da transação; o pedido leva clock_timestamp() (08d-6).
     const { rows } = await dono.query(
-      `select s.updated_at = m.created_at as "doBanco", s.updated_at > s.created_at as depois
+      `select s.updated_at > m.created_at and s.updated_at <= clock_timestamp() as "doBanco",
+              s.updated_at > s.created_at as depois
          from solicitacoes_aprovacao s, movimentacoes m where s.id = $1 and m.id = $2`,
       [id, baixa.id],
     );
