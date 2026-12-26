@@ -29,7 +29,7 @@ export const REPETIDOS_DO_LIVRO: Traducoes = new Map([
   ['titulo_anexos_ativo_uk', () => new ErroConflito('anexo_ja_vinculado')],
 ]);
 
-export interface GravacaoDaBaixa {
+export interface ContextoDaTraducao {
   readonly logger: Pick<Logger, 'warn'>;
   readonly tituloId: string;
 }
@@ -51,7 +51,7 @@ function recusaDoGatilho(erro: unknown): AppError | null {
  * O resto passa como veio (500).
  */
 export async function traduzindoRecusasDoLivro<T>(
-  { logger, tituloId }: GravacaoDaBaixa,
+  { logger, tituloId }: ContextoDaTraducao,
   gravacao: () => Promise<T>,
 ): Promise<T> {
   try {

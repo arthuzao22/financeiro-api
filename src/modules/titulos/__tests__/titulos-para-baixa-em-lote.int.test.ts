@@ -8,6 +8,7 @@ import {
   inserirAnalitica,
 } from '../../../infra/db/__tests__/cenario-de-cadastros.js';
 import {
+  cancelarTitulo,
   completoDa,
   criarEmpresaDeTitulos,
   levarTituloA,
@@ -113,6 +114,18 @@ describe('TituloSobBaixaService: vários títulos', () => {
       ]);
       expect(livres.rowCount).toBe(3);
     });
+  });
+
+  it('S6.6b: o título de cada parcela, cancelada inclusive; a de outra empresa não vem', async () => {
+    const { empresa, a, b } = await doisTitulos();
+    const alheio = await completoDa(await criarEmpresaDeTitulos());
+    await cancelarTitulo(b.id);
+    const ids = [...b.parcelas, ...alheio.parcelas, ...a.parcelas];
+    const donos = await banco.comTenant(empresa, async (tx) =>
+      titulos.titulosDasParcelas(tx, { organizacaoId: empresa.organizacaoId, ids }),
+    );
+    const esperados = [...a.parcelas.map((id) => [id, a.id]), ...b.parcelas.map((id) => [id, b.id])];
+    expect(Object.fromEntries(donos)).toEqual(Object.fromEntries(esperados));
   });
 
   it('o rateio de cada título, numa leitura; id que não é o do banco é erro, não vazio', async () => {

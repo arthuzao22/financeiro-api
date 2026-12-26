@@ -70,8 +70,10 @@ function limiteDa(cena: Cena, passos: string[]): LimiteDaBaixaService {
     return Promise.resolve(valor);
   };
   return new LimiteDaBaixaService({
-    titulos: { rateioDo: async () => anotar('rateio', []) },
-    alcada: { faixasPara: async () => anotar('faixas', cena.faixas ?? SEM_FAIXAS) },
+    titulos: { rateiosDe: async () => anotar('rateio', new Map()) },
+    alcada: {
+      faixasDeVarios: async () => anotar('faixas', new Map([['titulo', cena.faixas ?? SEM_FAIXAS]])),
+    },
     livro: { baixasPorParcela: async () => anotar('baixas', cena.pagas ?? new Map()) },
     excessos: {
       tetosVigentes: async () =>

@@ -1,19 +1,25 @@
 import { Auditor } from '../infra/auditoria/auditor.js';
 import type { AlcadaService } from '../modules/aprovacoes/services/alcada.service.js';
+import type { PedidosDeExcessoService } from '../modules/aprovacoes/services/pedidos-de-excesso.service.js';
 import { BaixasController } from '../modules/baixas/controllers/baixas.controller.js';
 import { BaixaMapper } from '../modules/baixas/mappers/baixa.mapper.js';
 import { PedidoDeExcessoMapper } from '../modules/baixas/mappers/pedido-de-excesso.mapper.js';
 import { PreviaDaBaixaMapper } from '../modules/baixas/mappers/previa-da-baixa.mapper.js';
+import { ComprovanteDoPedido } from '../modules/baixas/services/comprovante-do-pedido.js';
 import { ConferenciaDaBaixa } from '../modules/baixas/services/conferencia-da-baixa.js';
+import type { FachadaDaBaixa } from '../modules/baixas/services/fachada-da-baixa.js';
+import { FachadaDeUmaParcela } from '../modules/baixas/services/fachada-de-uma-parcela.js';
+import { GravacaoDaBaixa } from '../modules/baixas/services/gravacao-da-baixa.js';
 import { LimiteDaBaixaService } from '../modules/baixas/services/limite-da-baixa.service.js';
+import { NucleoDaBaixa } from '../modules/baixas/services/nucleo-da-baixa.js';
 import { PedidoDeExcessoService } from '../modules/baixas/services/pedido-de-excesso.service.js';
 import { PreviaDaBaixaService } from '../modules/baixas/services/previa-da-baixa.service.js';
-import {
-  type DependenciasDoRegistroDeBaixa,
-  RegistroDeBaixaService,
-} from '../modules/baixas/services/registro-de-baixa.service.js';
+import { RecusaUnica } from '../modules/baixas/services/recusa-unica.js';
+import type { RecusasDaBaixa } from '../modules/baixas/services/recusas-da-baixa.js';
+import { RegistroDeBaixaService } from '../modules/baixas/services/registro-de-baixa.service.js';
 import { PreviaDaBaixaValidator } from '../modules/baixas/validators/previa-da-baixa.validator.js';
 import type { ArquivosService } from '../modules/arquivos/services/arquivos.service.js';
+import type { VinculosDaEmpresaService } from '../modules/equipe/services/vinculos-da-empresa.service.js';
 import type { LivroDaBaixaService } from '../modules/movimentacoes/services/livro-da-baixa.service.js';
 import { FusoDaEmpresaRepository } from '../modules/organizacoes/repositories/fuso-da-empresa.repository.js';
 import type { TituloSobBaixaService } from '../modules/titulos/services/titulo-sob-baixa.service.js';
@@ -26,17 +32,19 @@ import { montarLivroDaBaixa } from './movimentacoes.js';
 import { montarCategoriasPorFuncao } from './plano-de-contas.js';
 import { montarComprovanteDaBaixa, montarTituloSobBaixa } from './titulos.js';
 
-type PecasComuns = Pick<
-  DependenciasDoRegistroDeBaixa,
-  'excessos' | 'conferencia' | 'limite' | 'vinculos' | 'fuso'
-> & {
+interface PecasComuns {
   readonly titulos: TituloSobBaixaService;
   readonly livro: LivroDaBaixaService;
+  readonly excessos: PedidosDeExcessoService;
   readonly alcada: AlcadaService;
-};
+  readonly conferencia: ConferenciaDaBaixa;
+  readonly limite: LimiteDaBaixaService;
+  readonly vinculos: VinculosDaEmpresaService;
+  readonly fuso: FusoDaEmpresaRepository;
+}
 
 /** O que baixar e pedir o excesso têm em comum: as mesmas conferências e o mesmo limite. */
-function montarPecas(base: Pick<Base, 'banco'>): PecasComuns {
+function montarPecas(base: Pick<Base, 'banco'>, recusas: RecusasDaBaixa): PecasComuns {
   const titulos = montarTituloSobBaixa();
   const livro = montarLivroDaBaixa();
   const excessos = montarPedidosDeExcesso();
@@ -45,6 +53,7 @@ function montarPecas(base: Pick<Base, 'banco'>): PecasComuns {
     titulos,
     categorias: montarCategoriasPorFuncao(),
     contas: montarContasParaLancamento(),
+    recusas,
   });
   const limite = new LimiteDaBaixaService({ alcada, titulos, livro, excessos });
   const vinculos = montarVinculosDaEmpresa();
@@ -60,26 +69,40 @@ function montarPecas(base: Pick<Base, 'banco'>): PecasComuns {
   };
 }
 
+/** O serviço de arquivos, para o comprovante; o relógio só é trocado nos testes. */
+export interface OpcoesDoNucleo<Relido, Resposta> {
+  readonly arquivos: ArquivosService;
+  readonly agora: () => Date;
+  readonly fachada: FachadaDaBaixa<Relido, Resposta>;
+}
+
+/** O núcleo de toda rota que baixa: as recusas da conferência são as da fachada. */
+export function montarNucleoDaBaixa<Relido, Resposta>(
+  { banco }: Pick<Base, 'banco'>,
+  { arquivos, agora, fachada }: OpcoesDoNucleo<Relido, Resposta>,
+): NucleoDaBaixa<Relido, Resposta> {
+  const pecas = montarPecas({ banco }, fachada.recusas);
+  const comprovantes = new ComprovanteDoPedido(montarComprovanteDaBaixa(arquivos));
+  const gravacao = new GravacaoDaBaixa({ ...pecas, comprovantes, auditor: new Auditor() });
+  return new NucleoDaBaixa({ ...pecas, banco, comprovantes, gravacao, agora, fachada });
+}
+
 /** O relógio só é trocado nos testes. */
 export function montarRegistroDeBaixa(
-  base: Pick<Base, 'banco' | 'logger'>,
+  { banco, logger }: Pick<Base, 'banco' | 'logger'>,
   arquivos: ArquivosService,
   agora: () => Date = () => new Date(),
 ): RegistroDeBaixaService {
-  const { banco, logger } = base;
+  const titulos = montarTituloSobBaixa();
+  const fachada = new FachadaDeUmaParcela({ titulos, recusas: new RecusaUnica(), mapper: new BaixaMapper() });
   return new RegistroDeBaixaService({
-    ...montarPecas(base),
-    comprovantes: montarComprovanteDaBaixa(arquivos),
-    banco,
+    nucleo: montarNucleoDaBaixa({ banco }, { arquivos, agora, fachada }),
     logger,
-    auditor: new Auditor(),
-    mapper: new BaixaMapper(),
-    agora,
   });
 }
 
 function montarPedidoDeExcesso(base: Pick<Base, 'banco'>): PedidoDeExcessoService {
-  const pecas = montarPecas(base);
+  const pecas = montarPecas(base, new RecusaUnica());
   return new PedidoDeExcessoService({
     ...pecas,
     banco: base.banco,
@@ -96,7 +119,7 @@ function montarPedidoDeExcesso(base: Pick<Base, 'banco'>): PedidoDeExcessoServic
 export function montarLimiteDaPrevia(base: Pick<Base, 'banco'>): Pick<LimiteDaBaixaService, 'limiteDe'> {
   const alcada = montarAlcada(base);
   return new LimiteDaBaixaService({
-    alcada: { faixasPara: async (tx, consulta) => alcada.faixasParaConsulta(tx, consulta) },
+    alcada: { faixasDeVarios: async (tx, titulos) => alcada.faixasDeVariosParaConsulta(tx, titulos) },
     titulos: montarTituloSobBaixa(),
     livro: montarLivroDaBaixa(),
     excessos: montarPedidosDeExcesso(),

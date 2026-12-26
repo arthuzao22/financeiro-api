@@ -10,6 +10,7 @@ import { ErroConflito, ErroNaoEncontrado } from '../../../shared/errors/index.js
 import type { OrigemRequisicao } from '../../../shared/http/origem.js';
 import type { TituloDto, TituloMapper } from '../mappers/titulo.mapper.js';
 import type {
+  ChavesDeParcelas,
   ChavesDeTitulos,
   DestinoDoRateio,
   ParcelaParaBaixa,
@@ -80,6 +81,11 @@ export class TituloSobBaixaService {
   /** As não canceladas, `FOR UPDATE` por id. Trave os títulos antes e use os ids que a trava devolveu. */
   async travarParcelas(tx: Tx, titulos: ChavesDeTitulos): Promise<ParcelasPorTitulo> {
     return this.deps.paraBaixa.travarParcelas(tx, titulos);
+  }
+
+  /** Id da parcela → o título dela, canceladas inclusive, para a repetição da baixa. Só leitura. */
+  async titulosDasParcelas(tx: Tx, parcelas: ChavesDeParcelas): Promise<ReadonlyMap<string, string>> {
+    return this.deps.paraBaixa.titulosDasParcelas(tx, parcelas);
   }
 
   /** As não canceladas, só leitura. Leia no mesmo retrato do título (`retratoUnico`). */

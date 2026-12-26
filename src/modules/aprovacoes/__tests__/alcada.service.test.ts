@@ -4,7 +4,11 @@ import {
   CRITERIOS_DA_REGRA,
   CRITERIOS_SEM_VALOR,
 } from '../../../domain/aprovacoes/criterios-da-regra.js';
-import { FaixasDeAprovacao, SEM_FAIXAS } from '../../../domain/aprovacoes/faixas-de-aprovacao.js';
+import {
+  FaixasDeAprovacao,
+  SEM_FAIXAS,
+  type FaixasDoTitulo,
+} from '../../../domain/aprovacoes/faixas-de-aprovacao.js';
 import { GUARDS_DA_DECISAO } from '../../../domain/aprovacoes/guards-da-decisao.js';
 import { MotorDeAprovacao } from '../../../domain/aprovacoes/motor-de-aprovacao.js';
 import { OrdemPorExigencia } from '../../../domain/aprovacoes/ordem-por-exigencia.js';
@@ -19,6 +23,7 @@ import {
   type SituacaoNaAlcada,
   type TituloDaEmpresa,
   type TituloNaAlcada,
+  type TitulosDaEmpresa,
 } from '../services/alcada.service.js';
 import { txInerte } from '../../../infra/db/__tests__/tx-inerte.js';
 
@@ -190,7 +195,24 @@ describe('AlcadaService.regraPara (RN-09)', () => {
   });
 });
 
-describe('AlcadaService.faixasPara (D75)', () => {
+/** As faixas de um título consultado sozinho, com e sem trava. */
+const UM = 'titulo';
+const sozinho = ({ organizacaoId, titulo }: TituloDaEmpresa): TitulosDaEmpresa => ({
+  organizacaoId,
+  titulos: new Map([[UM, titulo]]),
+});
+const faixasDe = async (
+  service: AlcadaService,
+  consulta: TituloDaEmpresa,
+): Promise<FaixasDoTitulo | undefined> =>
+  (await service.faixasDeVarios(txInerte(), sozinho(consulta))).get(UM);
+const faixasSemTrava = async (
+  service: AlcadaService,
+  consulta: TituloDaEmpresa,
+): Promise<FaixasDoTitulo | undefined> =>
+  (await service.faixasDeVariosParaConsulta(txInerte(), sozinho(consulta))).get(UM);
+
+describe('AlcadaService.faixasDeVarios (D75)', () => {
   const consulta = (titulo: Partial<TituloNaAlcada> = {}): TituloDaEmpresa => ({
     organizacaoId: 'empresa',
     titulo: {
@@ -203,14 +225,14 @@ describe('AlcadaService.faixasPara (D75)', () => {
 
   it('as mesmas travas de regraPara, na mesma ordem, sem ler os níveis, e a próxima faixa', async () => {
     const { service, chamadas } = montar({ regras: [regra({ categoriaIds: ['marketing'] })] });
-    const faixas = await service.faixasPara(txInerte(), consulta());
+    const faixas = await faixasDe(service, consulta());
     expect(faixas).toEqual({ proxima: Dinheiro.deTexto('5000.00'), naFaixa: false });
     expect(chamadas).toEqual(['trava', 'modulos', 'condições das regras', 'categorias', 'centros']);
   });
 
   it('título já na faixa', async () => {
     const naFaixa = consulta({ valorTotal: Dinheiro.deTexto('5000.00') });
-    const faixas = await montar().service.faixasPara(txInerte(), naFaixa);
+    const faixas = await faixasDe(montar().service, naFaixa);
     expect(faixas).toEqual({ proxima: null, naFaixa: true });
   });
 
@@ -219,14 +241,14 @@ describe('AlcadaService.faixasPara (D75)', () => {
     ['sem regra ativa: não lê as árvores', { regras: [] }, ['trava', 'modulos', 'condições das regras']],
   ])('%s', async (_caso, cenario, esperadas) => {
     const { service, chamadas } = montar(cenario);
-    expect(await service.faixasPara(txInerte(), consulta())).toBe(SEM_FAIXAS);
+    expect(await faixasDe(service, consulta())).toBe(SEM_FAIXAS);
     expect(chamadas).toEqual(esperadas);
   });
 
   it('título a receber: nenhuma consulta nem trava', async () => {
     const { service, chamadas } = montar();
-    expect(await service.faixasPara(txInerte(), consulta({ tipo: 'receber' }))).toBe(SEM_FAIXAS);
-    expect(await service.faixasParaConsulta(txInerte(), consulta({ tipo: 'receber' }))).toBe(SEM_FAIXAS);
+    expect(await faixasDe(service, consulta({ tipo: 'receber' }))).toBe(SEM_FAIXAS);
+    expect(await faixasSemTrava(service, consulta({ tipo: 'receber' }))).toBe(SEM_FAIXAS);
     expect(chamadas).toEqual([]);
   });
 
@@ -251,11 +273,11 @@ describe('AlcadaService.faixasPara (D75)', () => {
     expect(chamadas).toEqual(['trava', 'modulos', 'condições das regras', 'categorias', 'centros']);
   });
 
-  describe('faixasParaConsulta (S6.5b2): as mesmas faixas, sem trava', () => {
+  describe('faixasDeVariosParaConsulta (S6.5b2): as mesmas faixas, sem trava', () => {
     it('módulos → regras → ancestrais', async () => {
       const { service, chamadas } = montar({ regras: [regra({ categoriaIds: ['marketing'] })] });
-      const faixas = await service.faixasParaConsulta(txInerte(), consulta());
-      expect(faixas).toEqual(await service.faixasPara(txInerte(), consulta()));
+      const faixas = await faixasSemTrava(service, consulta());
+      expect(faixas).toEqual(await faixasDe(service, consulta()));
       expect(faixas).toEqual({ proxima: Dinheiro.deTexto('5000.00'), naFaixa: false });
       expect(chamadas.slice(0, 4)).toEqual(['modulos', 'condições sem trava', 'categorias', 'centros']);
     });
@@ -265,7 +287,7 @@ describe('AlcadaService.faixasPara (D75)', () => {
       ['sem regra ativa', { regras: [] }, ['modulos', 'condições sem trava']],
     ])('%s', async (_caso, cenario, esperadas) => {
       const { service, chamadas } = montar(cenario);
-      expect(await service.faixasParaConsulta(txInerte(), consulta())).toBe(SEM_FAIXAS);
+      expect(await faixasSemTrava(service, consulta())).toBe(SEM_FAIXAS);
       expect(chamadas).toEqual(esperadas);
     });
   });

@@ -138,6 +138,8 @@ describe('RN-13: pagar', () => {
           principal: '1000.00',
           encargosSugeridos: { multa: '20.00', juros: '3.33', desconto: '0.00' },
           encargosInformados: { multa: '20.00', juros: '3.33', desconto: '10.00' },
+          valorDaMovimentacao: '1013.33',
+          quantidadeDeParcelas: 1,
         },
       },
     ]);

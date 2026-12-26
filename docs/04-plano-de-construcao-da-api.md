@@ -651,7 +651,7 @@ Ao fechar uma parte com rotas: `contrato/openapi.json` regenerado e commitado + 
 | Camada | Classes |
 | --- | --- |
 | Domínio | `Baixa` (distribui o valor entre principal, juros, multa e desconto; RN-13), `ToleranciaDeBaixa` (D69), `Estorno`, `Transferencia` (par que soma zero) |
-| `baixas` (S6.4; orquestra, e nenhum módulo depende dele) | `BaixasController`; `RegistroDeBaixaService` (a transação da baixa), `ConferenciaDaBaixa` (a mesma para baixar e para pedir), `PedidoDeExcessoService` (S6.4e3); `services/recusas-do-livro.ts`; validators `RegistrarBaixa`, `BaixaMultipla` (S6.6), `Estornar` (S6.7); `EstornosService` (S6.7); regra `MovimentacaoNaoConciliada`; composição em `src/composicao/baixas.ts`. Usa `titulos`, `movimentacoes`, `contas-financeiras`, `plano-de-contas`, `aprovacoes` e `organizacoes` |
+| `baixas` (S6.4; orquestra, e nenhum módulo depende dele) | `BaixasController`; `NucleoDaBaixa` (a transação da baixa, de uma ou várias parcelas; S6.6b) com a `FachadaDaBaixa` de cada rota, `RegistroDeBaixaService` (`POST /titulos/:id/baixas`: o núcleo com um item), `ConferenciaDaBaixa` (a mesma para baixar e para pedir), `GravacaoDaBaixa`, `PedidoDeExcessoService` (S6.4e3); `services/recusas-do-livro.ts`; validators `RegistrarBaixa`, `BaixaMultipla` (S6.6), `Estornar` (S6.7); `EstornosService` (S6.7); regra `MovimentacaoNaoConciliada`; composição em `src/composicao/baixas.ts`. Usa `titulos`, `movimentacoes`, `contas-financeiras`, `plano-de-contas`, `aprovacoes` e `organizacoes` |
 | Peças da baixa em outros lugares (S6.4a) | `movimentacoes`: `MovimentacoesRepository` (só INSERT; `inserir`, `buscarPorChave`), `AlocacoesRepository`, `ClassificacoesRepository`, `FechamentoDaBaixaRepository`; `titulos`: `titulo-para-baixa.repository.ts` (trava título e parcelas); `plano-de-contas`: `CategoriasPorFuncaoService` e o repository dele; `src/domain/baixas/funcoes-dos-encargos.ts`; `src/shared/http/chave-de-idempotencia.ts`; `src/infra/idempotencia/chave-derivada.ts` |
 | `aprovacoes` (S6.4c2 a S6.4e) | S6.4c2 (pronta): `MotivoDaSolicitacao` e `MOTIVOS_DA_SOLICITACAO` (`solicitacoes.repository.ts`, os da abertura mais `excesso_na_baixa`), usados nas leituras, nos mappers, nas respostas do contrato e no payload de `aprovacao.aberta`; `travarPendente`, `condicoes-da-rejeitada`, `titulos-no-destino` e `TitulosRepository.aprovacaoDo` ignoram as linhas com `parcela_id`. S6.4d1 (pronta): ler e decidir o excesso (abaixo). S6.4d2 (pronta): `SolicitacoesService.encerrarExcessos` (abaixo). S6.4d3 (pronta): avisos e lembrete do excesso (abaixo). S6.4e2 (pronta): `PedidosDeExcessoService` (abaixo). S6.4e3 (pronta): `AberturaDeExcessoService` e `RegistroDaAbertura` (abaixo) |
 | `movimentacoes` | `MovimentacoesController`, `TransferenciasController`, `ContasExtratoController`; `MovimentacoesService` (tarifa, rendimento, ajuste com justificativa), `TransferenciasService`, `SaldosService`; `SaldosRepository` (lock das contas em ordem fixa, `saldo_atual`); `MovimentacaoMapper` |
@@ -835,6 +835,17 @@ Regras de uso: `docs/02` §7 e §17.
 | `src/modules/movimentacoes/` | `AlocacoesRepository.inserirLote` (no lugar de `inserir`; um INSERT com `unnest`) e `AlocacaoNaParcela`; `LancamentoDaBaixa` com `valor`, `dataEfetiva` e `alocacoes[]`, e as classificações já somadas por componente |
 | `src/modules/aprovacoes/` | `PedidosDeExcessoRepository.travarPendentes` (por `id`) e `tetosVigentes` de vários títulos; `PedidosDeExcessoService.travarPendentes` e `encerrar` de vários (`executarEmLote`); `AlcadaService.faixasDeVarios` (módulo e regras uma vez), de que `faixasPara` é o caso de um |
 | `src/modules/baixas/services/` | `RegistroDeBaixaService`, `ConferenciaDaBaixa` e `LimiteDaBaixaService` passam um item às peças; o limite conjunto é da S6.6b |
+
+**Como ficou (S6.6b).** Núcleo único da baixa e limite conjunto (D82 e, f, g, j), sem rota, migration nem contrato novo.
+
+| Onde | Peça |
+| --- | --- |
+| `src/modules/baixas/services/` | `NucleoDaBaixa` (`nucleo-da-baixa.ts`, com `chaveDoLivro`); `FachadaDaBaixa` e `FachadaDeUmaParcela`; `PedidoDeBaixas` (`pedido-de-baixas.ts`); `itens-da-baixa.ts`; `ConferenciaDaBaixa` para vários títulos; `mesma-pessoa-e-tipo.ts`; `LimiteDaBaixaService` e `limites-do-titulo.ts` (estado final); `GravacaoDaBaixa`; `ComprovanteDoPedido`; `baixaRepetida` e `retratoDaBaixa` por parcela; `LeitorDoFuso` |
+| Recusas | `recusas-da-baixa.ts` (`RecusasDaBaixa`, `avaliar`), `RecusaUnica` (o erro original) e `RecusasJuntas` (422 `lote_recusado`, sem rota até a S6.6c) |
+| `src/modules/aprovacoes/services/alcada.service.ts` | `faixasDeVarios` e `faixasDeVariosParaConsulta` (no lugar de `faixasPara` e `faixasParaConsulta`) |
+| `src/modules/titulos/` | `titulosDasParcelas` no service e no repository (a repetição confere o título de cada parcela) |
+| `src/domain/` | `somarEncargos` (`baixas/funcoes-dos-encargos.ts`) e `somarValores` (`valores/somar-valores.ts`) |
+| `src/composicao/baixas.ts` | `montarNucleoDaBaixa`, usado por `montarRegistroDeBaixa` |
 
 ### P14 — Extratos e conciliação
 

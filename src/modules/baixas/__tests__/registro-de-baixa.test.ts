@@ -13,8 +13,10 @@ import type { RegistroDeAuditoria } from '../../../infra/auditoria/auditor.js';
 import { txInerte } from '../../../infra/db/__tests__/tx-inerte.js';
 import { Banco } from '../../../infra/db/banco.js';
 import { AppError, ErroPermissao, ErroRegra } from '../../../shared/errors/index.js';
+import type { PedidosDeExcessoService } from '../../aprovacoes/services/pedidos-de-excesso.service.js';
 import type {
   LancamentoDaBaixa,
+  LivroDaBaixaService,
   MovimentacaoGravada,
 } from '../../movimentacoes/services/livro-da-baixa.service.js';
 import { titulo as dadosDoTitulo } from '../../titulos/__tests__/bancada-da-edicao.js';
@@ -22,9 +24,14 @@ import { TituloMapper, type TituloDto } from '../../titulos/mappers/titulo.mappe
 import type { ParcelaParaBaixa, TituloParaBaixa } from '../../titulos/services/titulo-sob-baixa.service.js';
 import { BaixaMapper, type BaixaRegistradaDto } from '../mappers/baixa.mapper.js';
 import { ROTAS_BAIXAS } from '../openapi/baixas.openapi.js';
+import { ComprovanteDoPedido } from '../services/comprovante-do-pedido.js';
 import { ConferenciaDaBaixa } from '../services/conferencia-da-baixa.js';
+import { FachadaDeUmaParcela, OPERACAO_DE_UMA_PARCELA } from '../services/fachada-de-uma-parcela.js';
+import { GravacaoDaBaixa } from '../services/gravacao-da-baixa.js';
 import { LimiteDaBaixaService } from '../services/limite-da-baixa.service.js';
-import { chaveDoLivro, RegistroDeBaixaService } from '../services/registro-de-baixa.service.js';
+import { chaveDoLivro, NucleoDaBaixa } from '../services/nucleo-da-baixa.js';
+import { RecusaUnica } from '../services/recusa-unica.js';
+import { RegistroDeBaixaService } from '../services/registro-de-baixa.service.js';
 import type { EntradaRegistrarBaixa } from '../validators/registrar-baixa.validator.js';
 
 /** O service e a conferência reais; título, livro, contas e categorias falsos, anotando a ordem em `passos`. */
@@ -59,6 +66,7 @@ const PARCELA: ParcelaParaBaixa = {
   }),
   versao: 1,
 };
+const ORIGEM = { ip: null, userAgent: null, requestId: 'req' };
 /** B4 do parecer. */
 const ENTRADA: EntradaRegistrarBaixa = {
   versao: 3,
@@ -103,6 +111,8 @@ const GRAVACAO = ['lança', 'aplica', 'audita', 'relê', 'confere fechamento'];
 
 interface Cena {
   readonly titulo?: Partial<TituloParaBaixa>;
+  /** O título não existe na empresa: a trava não o devolve. */
+  readonly semTitulo?: boolean;
   readonly parcela?: Partial<ParcelaParaBaixa>;
   readonly gravada?: MovimentacaoGravada;
   readonly recusaDaConta?: string;
@@ -120,13 +130,10 @@ interface Cena {
   readonly agora?: string;
 }
 
-/** O lançamento com a parcela da primeira alocação à vista. */
-type LancamentoAnotado = LancamentoDaBaixa & { readonly parcelaId: string | undefined };
-
 interface Montada {
   readonly pagar: (mudancas?: Partial<EntradaRegistrarBaixa>) => Promise<BaixaRegistradaDto>;
   readonly passos: readonly string[];
-  readonly lancamentos: readonly LancamentoAnotado[];
+  readonly lancamentos: readonly LancamentoDaBaixa[];
   readonly auditorias: readonly RegistroDeAuditoria[];
 }
 
@@ -142,7 +149,11 @@ function bancoInerte(): Banco {
   return banco;
 }
 
-type Dependencias = ConstructorParameters<typeof RegistroDeBaixaService>[0];
+type Titulos = ConstructorParameters<typeof NucleoDaBaixa>[0]['titulos'] &
+  ConstructorParameters<typeof GravacaoDaBaixa>[0]['titulos'] &
+  ConstructorParameters<typeof FachadaDeUmaParcela>[0]['titulos'];
+type Excessos = Pick<PedidosDeExcessoService, 'travarPendentes' | 'encerrar'>;
+type Comprovantes = ConstructorParameters<typeof ComprovanteDoPedido>[0];
 type Anotar = (passo: string) => Promise<void>;
 
 function conferenciaDe(cena: Cena, anotar: Anotar): ConferenciaDaBaixa {
@@ -167,20 +178,23 @@ function conferenciaDe(cena: Cena, anotar: Anotar): ConferenciaDaBaixa {
         if (cena.recusaDaConta !== undefined) throw new ErroRegra(cena.recusaDaConta);
       },
     },
+    recusas: new RecusaUnica(),
   });
 }
 
-function titulosDe(cena: Cena, anotar: Anotar): Dependencias['titulos'] {
+function titulosDe(cena: Cena, anotar: Anotar): Titulos {
   return {
-    travar: async () => {
+    travarVarios: async (_tx, chaves) => {
+      expect(chaves).toEqual({ organizacaoId: 'empresa', ids: ['titulo'] });
       await anotar('trava título');
-      return { ...TITULO, ...cena.titulo };
+      return cena.semTitulo === true ? [] : [{ ...TITULO, ...cena.titulo }];
     },
-    cadastroAlterado: async (_tx, organizacaoId, { id }) => {
-      expect([organizacaoId, id]).toEqual(['empresa', 'titulo']);
+    cadastrosAlterados: async (_tx, organizacaoId, titulos) => {
+      expect([organizacaoId, ...titulos.map(({ id }) => id)]).toEqual(['empresa', 'titulo']);
       await anotar(LE_CADASTRO);
-      return cena.cadastroAlterado ?? false;
+      return new Set(cena.cadastroAlterado === true ? ['titulo'] : []);
     },
+    titulosDasParcelas: async () => Promise.resolve(new Map([['p1', 'titulo']])),
     aplicar: async () => anotar('aplica'),
     reler: async () => {
       await anotar('relê');
@@ -192,16 +206,16 @@ function titulosDe(cena: Cena, anotar: Anotar): Dependencias['titulos'] {
 function limiteDe(cena: Cena, anotar: Anotar): LimiteDaBaixaService {
   return new LimiteDaBaixaService({
     titulos: {
-      rateioDo: async () => {
+      rateiosDe: async () => {
         await anotar('lê rateio');
-        return [{ categoriaId: 'aluguel', centroDeCustoId: null }];
+        return new Map([['titulo', [{ categoriaId: 'aluguel', centroDeCustoId: null }]]]);
       },
     },
     alcada: {
-      faixasPara: async (_tx, { titulo: { valorTotal } }) => {
+      faixasDeVarios: async (_tx, { titulos }) => {
         await anotar('trava módulo e regras');
-        expect(valorTotal).toEqual(PARCELA.valor);
-        return cena.faixas ?? SEM_FAIXAS;
+        expect(titulos.get('titulo')?.valorTotal).toEqual(PARCELA.valor);
+        return new Map([['titulo', cena.faixas ?? SEM_FAIXAS]]);
       },
     },
     livro: {
@@ -219,21 +233,25 @@ function limiteDe(cena: Cena, anotar: Anotar): LimiteDaBaixaService {
   });
 }
 
-function excessosDe(cena: Cena, anotar: Anotar): Dependencias['excessos'] {
+function excessosDe(cena: Cena, anotar: Anotar): Excessos {
   return {
     travarPendentes: async (_tx, parcelas) => {
       expect(parcelas).toEqual({ organizacaoId: 'empresa', parcelaIds: ['p1'] });
       await anotar(TRAVA_PEDIDO);
       return cena.comPedido === true ? [{ id: 'pedido', versao: 1 }] : [];
     },
-    encerrar: async (_tx, { pendentes: [pendente], ator }) => {
-      expect([pendente?.id, ator]).toEqual(['pedido', ATOR]);
+    encerrar: async (_tx, encerramento) => {
+      expect(encerramento).toEqual({
+        pendentes: [{ id: 'pedido', versao: 1 }],
+        ator: ATOR,
+        requisicao: ORIGEM,
+      });
       await anotar(ENCERRA_PEDIDO);
     },
   };
 }
 
-function comprovantesDe(cena: Cena, anotar: Anotar): Dependencias['comprovantes'] {
+function comprovantesDe(cena: Cena, anotar: Anotar): Comprovantes {
   const chave = { organizacaoId: 'empresa', id: 'titulo' };
   return {
     conferir: async (_tx, arquivo) => {
@@ -252,53 +270,67 @@ function comprovantesDe(cena: Cena, anotar: Anotar): Dependencias['comprovantes'
   };
 }
 
+type Livro = Pick<LivroDaBaixaService, 'buscarPorChave' | 'lancar' | 'conferirFechamento'>;
+
+function livroDe(cena: Cena, anotar: Anotar, lancamentos: LancamentoDaBaixa[]): Livro {
+  return {
+    buscarPorChave: async () => {
+      await anotar('busca chave');
+      return cena.gravada ?? null;
+    },
+    lancar: async (_tx, lancamento) => {
+      lancamentos.push(lancamento);
+      await anotar('lança');
+      return 'mov';
+    },
+    conferirFechamento: async () => anotar('confere fechamento'),
+  };
+}
+
 function montar(cena: Cena = {}): Montada {
   const passos: string[] = [];
-  const lancamentos: LancamentoAnotado[] = [];
+  const lancamentos: LancamentoDaBaixa[] = [];
   const auditorias: RegistroDeAuditoria[] = [];
   const anotar = async (passo: string): Promise<void> => Promise.resolve(void passos.push(passo));
-  const service = new RegistroDeBaixaService({
+  const titulos = titulosDe(cena, anotar);
+  const excessos = excessosDe(cena, anotar);
+  const comprovantes = new ComprovanteDoPedido(comprovantesDe(cena, anotar));
+  const livro = livroDe(cena, anotar, lancamentos);
+  const nucleo = new NucleoDaBaixa({
     banco: bancoInerte(),
-    titulos: titulosDe(cena, anotar),
-    livro: {
-      buscarPorChave: async () => {
-        await anotar('busca chave');
-        return cena.gravada ?? null;
-      },
-      lancar: async (_tx, lancamento) => {
-        const [alocacao] = lancamento.alocacoes;
-        lancamentos.push({ ...lancamento, parcelaId: alocacao?.parcelaId });
-        await anotar('lança');
-        return 'mov';
-      },
-      conferirFechamento: async () => anotar('confere fechamento'),
-    },
+    titulos,
+    livro,
     conferencia: conferenciaDe(cena, anotar),
-    comprovantes: comprovantesDe(cena, anotar),
+    comprovantes,
     limite: limiteDe(cena, anotar),
-    excessos: excessosDe(cena, anotar),
+    excessos,
     vinculos: {
       exigirDoProprio: async () => {
         await anotar(VINCULO);
         if (cena.perdeuPermissao === true) throw new ErroPermissao();
       },
     },
-    fuso: { ler: async () => Promise.resolve('America/Sao_Paulo') },
-    auditor: {
-      registrar: async (_tx, registro) => {
-        auditorias.push(registro);
-        await anotar('audita');
+    gravacao: new GravacaoDaBaixa({
+      titulos,
+      livro,
+      comprovantes,
+      excessos,
+      auditor: {
+        registrarLote: async (_tx, registros) => {
+          auditorias.push(...registros);
+          await anotar('audita');
+        },
       },
-    },
-    mapper: new BaixaMapper(),
-    logger: { warn: () => undefined },
+    }),
+    fuso: { ler: async () => Promise.resolve('America/Sao_Paulo') },
     agora: () => new Date(cena.agora ?? '2027-03-20T12:00:00Z'),
+    fachada: new FachadaDeUmaParcela({ titulos, recusas: new RecusaUnica(), mapper: new BaixaMapper() }),
   });
+  const service = new RegistroDeBaixaService({ nucleo, logger: { warn: () => undefined } });
   const base = { ator: ATOR, tituloId: 'titulo', chave: 'chave-do-cliente' };
-  const origem = { ip: null, userAgent: null, requestId: 'req' };
   return {
     pagar: async (mudancas = {}) =>
-      service.registrar({ ...base, origem, entrada: { ...ENTRADA, ...mudancas } }),
+      service.registrar({ ...base, origem: ORIGEM, entrada: { ...ENTRADA, ...mudancas } }),
     passos,
     lancamentos,
     auditorias,
@@ -337,15 +369,18 @@ describe('RegistroDeBaixaService (S6.4b)', () => {
       juros: '3.33',
       desconto: '0.00',
     });
-    expect(lancamentos).toMatchObject([
+    const { multa, juros, desconto } = ENTRADA;
+    expect(lancamentos).toEqual([
       {
         organizacaoId: 'empresa',
         tipo: 'pagar',
-        parcelaId: 'p1',
         contaId: 'conta',
+        valor: ENTRADA.valorPago,
+        dataEfetiva: ENTRADA.dataEfetiva,
+        alocacoes: [{ parcelaId: 'p1', principal: reais('1000.00'), multa, juros, desconto }],
         descricao: 'Aluguel',
         criadoPor: 'caio',
-        chaveIdempotencia: chaveDoLivro({ ator: ATOR, chave: 'chave-do-cliente' }),
+        chaveIdempotencia: chaveDoLivro(OPERACAO_DE_UMA_PARCELA, { ator: ATOR, chave: 'chave-do-cliente' }),
         classificacoes: [
           { componente: 'juros', categoriaId: 'categoria juros_pagos', valor: ENTRADA.juros },
           { componente: 'multa', categoriaId: 'categoria multa_paga', valor: ENTRADA.multa },
@@ -363,6 +398,8 @@ describe('RegistroDeBaixaService (S6.4b)', () => {
         acao: 'baixa.pagar',
         entidadeId: 'mov',
         depois: {
+          valorDaMovimentacao: '1005.00',
+          quantidadeDeParcelas: 1,
           encargosSugeridos: { multa: '20.00', juros: '3.33', desconto: '0.00' },
           encargosInformados: { multa: '5.00', juros: '0.00', desconto: '0.00' },
           descricao: 'Março',
@@ -579,12 +616,22 @@ describe('a chave do livro que já pagou', () => {
     expect(await codigoDe(pagar())).toBe('sem_permissao');
   });
 
+  it.each([null, GRAVADA])('título inexistente → 404, antes do vínculo', async (gravada) => {
+    const { pagar, passos } = montar({ semTitulo: true, ...(gravada === null ? {} : { gravada }) });
+    await expect(pagar()).rejects.toMatchObject({
+      status: 404,
+      codigo: 'nao_encontrado',
+      detalhes: { recurso: 'Título' },
+    });
+    expect(passos).toEqual(['trava título', 'busca chave']);
+  });
+
   it('a chave é estável: mudar o valor faria uma repetição pagar de novo', () => {
     const ator = Ator.doVinculo(
       { usuarioId: 'u1', organizacaoId: 'empresa', papel: 'financeiro' },
       ModulosAtivos.semAssinatura(),
     );
-    expect(chaveDoLivro({ ator, chave: 'chave-0001' })).toBe(
+    expect(chaveDoLivro(OPERACAO_DE_UMA_PARCELA, { ator, chave: 'chave-0001' })).toBe(
       '60822ce471a8b62f2dbccf5798addbcf2240c6b17f11328667327f539bcfc488',
     );
     expect(ROTAS_BAIXAS[0]?.operacao).toBe('baixas.registrar');

@@ -2,12 +2,12 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { montarLivroDaBaixa } from '../../../composicao/movimentacoes.js';
 import { montarTituloSobBaixa } from '../../../composicao/titulos.js';
-import { Baixa } from '../../../domain/baixas/baixa.js';
-import type { Encargos } from '../../../domain/titulos/regra-de-encargos.js';
+import { Baixa, valorPagoDa } from '../../../domain/baixas/baixa.js';
 import { Ator } from '../../../domain/permissoes/ator.js';
 import { ModulosAtivos } from '../../../domain/permissoes/modulos-ativos.js';
 import { DataDeNegocio } from '../../../domain/valores/data-de-negocio.js';
 import { Dinheiro } from '../../../domain/valores/dinheiro.js';
+import { somarValores } from '../../../domain/valores/somar-valores.js';
 import {
   dono,
   encerrarPools,
@@ -24,6 +24,7 @@ import {
 import type { Tx } from '../../../infra/db/banco.js';
 import { banco, encerrarTudo } from '../../auth/__tests__/cenario-de-auth.js';
 import type { ClassificacaoDoEncargo } from '../../movimentacoes/services/livro-da-baixa.service.js';
+import { alocacoesDe } from './apoio-do-lote.js';
 import type { ParcelaParaBaixa } from '../../titulos/services/titulo-sob-baixa.service.js';
 
 afterAll(async () => {
@@ -35,10 +36,17 @@ const titulos = montarTituloSobBaixa();
 const livro = montarLivroDaBaixa();
 const origem = { ip: null, userAgent: null, requestId: 'req' };
 const DIA = DataDeNegocio.deTexto('2027-03-01');
-const NADA: Encargos = { multa: Dinheiro.zero(), juros: Dinheiro.zero(), desconto: Dinheiro.zero() };
 
-/** Por parcela: quanto pagar e quanto disso é multa, em centavos. */
-type Pagamentos = ReadonlyMap<string, { readonly pago: bigint; readonly multa?: bigint }>;
+/** Em centavos: quanto pagar e quanto disso é encargo ou foi abatido. */
+interface Pagamento {
+  readonly pago: bigint;
+  readonly multa?: bigint;
+  readonly juros?: bigint;
+  readonly desconto?: bigint;
+}
+
+/** Por parcela. */
+type Pagamentos = ReadonlyMap<string, Pagamento>;
 
 interface Pedido {
   readonly empresa: EmpresaDeTitulos;
@@ -51,9 +59,6 @@ interface BaixaFeita {
   readonly parcela: ParcelaParaBaixa;
   readonly baixa: Baixa;
 }
-
-const soma = (valores: readonly Dinheiro[]): Dinheiro =>
-  valores.reduce((total, valor) => total.somar(valor), Dinheiro.zero());
 
 const tres = async (empresa: EmpresaDeTitulos): Promise<TituloCompleto> =>
   completoDa(empresa, { parcelas: [{ valor: '33.33' }, { valor: '33.33' }, { valor: '33.34' }] });
@@ -73,8 +78,13 @@ async function naTransacao(tx: Tx, { empresa, pagamentos, ...pedido }: Pedido): 
     (parcelas.get(id) ?? []).flatMap((parcela) => {
       const pagamento = pagamentos.get(parcela.id);
       if (pagamento === undefined) return [];
-      const encargos = { ...NADA, multa: Dinheiro.deCentavos(pagamento.multa ?? 0n) };
-      const pago = { valorPago: Dinheiro.deCentavos(pagamento.pago), encargos, data: DIA };
+      const { pago: valor, multa = 0n, juros = 0n, desconto = 0n } = pagamento;
+      const encargos = {
+        multa: Dinheiro.deCentavos(multa),
+        juros: Dinheiro.deCentavos(juros),
+        desconto: Dinheiro.deCentavos(desconto),
+      };
+      const pago = { valorPago: Dinheiro.deCentavos(valor), encargos, data: DIA };
       return [{ parcela, baixa: Baixa.registrar(parcela, pago, DIA) }];
     });
   const porTitulo = travados.map((titulo) => ({ titulo, baixas: baixasDo(titulo.id) }));
@@ -85,7 +95,7 @@ async function naTransacao(tx: Tx, { empresa, pagamentos, ...pedido }: Pedido): 
     organizacaoId,
     contaId,
     tipo: 'pagar',
-    valor: soma(alocacoes.flatMap(({ principal, multa }) => [principal, multa])),
+    valor: somarValores(alocacoes.map(valorPagoDa)),
     dataEfetiva: DIA,
     alocacoes,
     classificacoes: pedido.classificacoes ?? [],
@@ -128,10 +138,7 @@ async function acoesAuditadas(ids: readonly string[]): Promise<string[]> {
 }
 
 const QUITA_100 = [{ pago: 3_333n }, { pago: 3_333n }, { pago: 3_334n }];
-const pagando = (
-  { parcelas }: TituloCompleto,
-  valores: readonly { pago: bigint; multa?: bigint }[],
-): Pagamentos =>
+const pagando = ({ parcelas }: TituloCompleto, valores: readonly Pagamento[]): Pagamentos =>
   new Map(parcelas.flatMap((id, i) => (valores[i] === undefined ? [] : [[id, valores[i]] as const])));
 
 describe('peças da baixa com várias parcelas', () => {
@@ -158,7 +165,7 @@ describe('peças da baixa com várias parcelas', () => {
     await expect(baixar({ empresa, titulos: [titulo], pagamentos: resto })).rejects.toThrow();
   });
 
-  it('dois títulos numa movimentação: um liquida, o outro não; a multa das duas é uma linha', async () => {
+  it('dois títulos numa movimentação: um liquida, o outro não; cada parcela com os seus encargos', async () => {
     const empresa = await empresaComConta();
     const [um, dois] = [await tres(empresa), await tres(empresa)];
     const categoriaId = await inserirAnalitica({
@@ -168,20 +175,26 @@ describe('peças da baixa com várias parcelas', () => {
     const [primeira = '', segunda = ''] = um.parcelas;
     const pagamentos = new Map([
       ...pagando(um, QUITA_100),
-      [primeira, { pago: 3_433n, multa: 100n }] as const,
-      [segunda, { pago: 3_383n, multa: 50n }] as const,
+      [primeira, { pago: 3_440n, multa: 100n, juros: 7n }] as const,
+      [segunda, { pago: 3_373n, multa: 50n, juros: 3n, desconto: 13n }] as const,
       ...pagando(dois, [{ pago: 1_000n }]),
     ]);
-    const multa = { componente: 'multa', categoriaId, valor: Dinheiro.deCentavos(150n) } as const;
-    const id = await baixar({ empresa, titulos: [dois, um], pagamentos, classificacoes: [multa] });
+    const classificacoes = [
+      { componente: 'multa', categoriaId, valor: Dinheiro.deCentavos(150n) },
+      { componente: 'juros', categoriaId, valor: Dinheiro.deCentavos(10n) },
+      { componente: 'desconto', categoriaId, valor: Dinheiro.deCentavos(13n) },
+    ] as const;
+    const id = await baixar({ empresa, titulos: [dois, um], pagamentos, classificacoes });
     expect(await situacaoDe(um)).toEqual(['liquidado', 2, 3]);
     expect(await situacaoDe(dois)).toEqual(['aberto', 2, 0]);
-    expect(await saldoDe(empresa.contaId)).toBe('888.50');
-    const { rows } = await dono.query(
-      `select count(*)::int as linhas, sum(principal)::text as principal, sum(multa)::text as multa
-         from movimentacao_alocacoes where movimentacao_id = $1`,
-      [id],
-    );
-    expect(rows).toEqual([{ linhas: 4, principal: '110.00', multa: '1.50' }]);
+    expect(await saldoDe(empresa.contaId)).toBe('888.53');
+    const [, , terceira = ''] = um.parcelas;
+    const [doOutro = ''] = dois.parcelas;
+    expect(await alocacoesDe(id)).toEqual({
+      [primeira]: '33.33 1.00 0.07 0.00',
+      [segunda]: '33.33 0.50 0.03 0.13',
+      [terceira]: '33.34 0.00 0.00 0.00',
+      [doOutro]: '10.00 0.00 0.00 0.00',
+    });
   });
 });

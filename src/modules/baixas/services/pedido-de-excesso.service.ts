@@ -12,17 +12,21 @@ import type {
 } from '../../aprovacoes/services/abertura-de-excesso.service.js';
 import type { VinculosDaEmpresaService } from '../../equipe/services/vinculos-da-empresa.service.js';
 import type { LivroDaBaixaService } from '../../movimentacoes/services/livro-da-baixa.service.js';
-import type { TituloSobBaixaService } from '../../titulos/services/titulo-sob-baixa.service.js';
+import type {
+  TituloParaBaixa,
+  TituloSobBaixaService,
+} from '../../titulos/services/titulo-sob-baixa.service.js';
 import type { PedidoDeExcessoDto, PedidoDeExcessoMapper } from '../mappers/pedido-de-excesso.mapper.js';
+import type { ConferenciaDaBaixa } from './conferencia-da-baixa.js';
+import { type BaixaConferida, exigirVersaoLida, type TituloConferido } from './itens-da-baixa.js';
+import type { LeitorDoFuso } from './leitor-do-fuso.js';
 import {
-  type BaixaAConferir,
-  type BaixaConferida,
-  type ConferenciaDaBaixa,
-  exigirVersaoLida,
-} from './conferencia-da-baixa.js';
-import type { LimiteDaBaixaService, LimitePreparado } from './limite-da-baixa.service.js';
+  type LimiteDaBaixaService,
+  limiteDaParcela,
+  type LimitePreparado,
+} from './limite-da-baixa.service.js';
 import type { PagamentoPretendido } from './pedido-de-baixa.js';
-import type { LeitorDoFuso } from './registro-de-baixa.service.js';
+import { comoPagamentoDeTitulos } from './pedido-de-baixas.js';
 
 export interface DependenciasDoPedidoDeExcesso {
   readonly banco: Pick<Banco, 'comTenant'>;
@@ -37,15 +41,24 @@ export interface DependenciasDoPedidoDeExcesso {
   readonly agora: () => Date;
 }
 
-type PagamentoConferido = BaixaConferida<PagamentoPretendido>;
+/** O título e a única parcela do pedido, como a conferência da baixa os devolve. */
+interface PagamentoConferido extends TituloConferido, BaixaConferida {
+  readonly organizacaoId: string;
+}
 
 /** As da rota, relidas com o vínculo travado: quem perdeu uma enquanto esperava não pede. */
 const PERMISSOES = ['baixas.registrar', 'titulos.ver'] as const;
 
 /** Só ao pagar há limite de multa e juros a pedir (S6.5). Depois da versão e antes do estado do título. */
-function exigirTituloAPagar(aConferir: BaixaAConferir<PagamentoPretendido>): void {
-  exigirVersaoLida(aConferir);
-  if (aConferir.titulo.tipo !== 'pagar') throw new ErroRegra('titulo_nao_e_a_pagar');
+function exigirTituloAPagar({ entrada }: PagamentoPretendido, titulo: TituloParaBaixa): void {
+  exigirVersaoLida(entrada.versao, titulo);
+  if (titulo.tipo !== 'pagar') throw new ErroRegra('titulo_nao_e_a_pagar');
+}
+
+function unicaParcela([titulo]: readonly TituloConferido[], organizacaoId: string): PagamentoConferido {
+  const [baixa] = titulo?.baixas ?? [];
+  if (titulo === undefined || baixa === undefined) throw new Error('Pedido de excesso sem a parcela.');
+  return { organizacaoId, ...titulo, ...baixa };
 }
 
 /** Os valores do pedido (D74 b), pela mesma conta que recusa a baixa; `null` = a baixa passaria. */
@@ -87,17 +100,18 @@ export class PedidoDeExcessoService {
     const { fuso, agora, titulos, conferencia } = this.deps;
     const hoje = DataDeNegocio.hoje(agora(), await fuso.ler(tx, organizacaoId));
     const titulo = await titulos.travar(tx, { organizacaoId, id: pedido.tituloId });
-    const aConferir = { pedido, titulo, hoje };
-    exigirTituloAPagar(aConferir);
-    return conferencia.conferir(tx, aConferir);
+    exigirTituloAPagar(pedido, titulo);
+    const travados = new Map([[titulo.id, titulo]]);
+    const aConferir = { pedido: comoPagamentoDeTitulos(pedido), travados, hoje };
+    return unicaParcela((await conferencia.conferir(tx, aConferir)).titulos, organizacaoId);
   }
 
   /** `null` = a baixa passaria: nem regra nem pedido pendente são procurados. */
   private async preparar(tx: Tx, conferida: PagamentoConferido): Promise<PedidoPreparado | null> {
-    const valores = valoresDoPedido(conferida, await this.deps.limite.preparar(tx, conferida));
+    const { organizacaoId, titulo, parcelas, parcela } = conferida;
+    const limites = await this.deps.limite.preparar(tx, { organizacaoId, titulos: [conferida] });
+    const valores = valoresDoPedido(conferida, limiteDaParcela(limites, parcela.id));
     if (valores === null) return null;
-    const { pedido, titulo, parcelas, parcela } = conferida;
-    const { organizacaoId } = pedido.ator;
     const valorTotal = valorDasParcelas(parcelas);
     const rateio = await this.deps.titulos.rateioDo(tx, { organizacaoId, id: titulo.id });
     return this.deps.aberturas.preparar(tx, {
@@ -113,9 +127,8 @@ export class PedidoDeExcessoService {
 
   private async pagosNasOutras(
     tx: Tx,
-    { pedido, parcelas, parcela }: PagamentoConferido,
+    { organizacaoId, parcelas, parcela }: PagamentoConferido,
   ): Promise<EncargosPagos[]> {
-    const { organizacaoId } = pedido.ator;
     const parcelaIds = parcelas.map(({ id }) => id).filter((id) => id !== parcela.id);
     const porParcela = await this.deps.livro.baixasPorParcela(tx, { organizacaoId, parcelaIds });
     return parcelaIds.map((parcelaId) => ({

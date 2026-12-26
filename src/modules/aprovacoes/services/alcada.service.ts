@@ -48,6 +48,9 @@ export interface TitulosDaEmpresa {
   readonly titulos: ReadonlyMap<string, TituloNaAlcada>;
 }
 
+/** Id do título → as faixas dele. */
+export type FaixasPorTitulo = ReadonlyMap<string, FaixasDoTitulo>;
+
 export interface ConsultaDaAlcada extends TituloDaEmpresa {
   /** O título já está em aprovação: as regras valem mesmo com o módulo desligado. */
   readonly emAprovacao: boolean;
@@ -94,9 +97,6 @@ const NAO_CONSULTADA: ResultadoDaAlcada = { situacao: null, regra: null };
 const MODULO_DESLIGADO: ResultadoDaAlcada = { situacao: 'modulo_desligado', regra: null };
 const SEM_REGRA: ResultadoDaAlcada = { situacao: 'sem_regra', regra: null };
 
-/** A chave do título consultado sozinho. */
-const O_UNICO = 'titulo';
-
 const semRepetir = (ids: readonly (string | null)[]): string[] =>
   [...new Set(ids)].filter((id): id is string => id !== null);
 
@@ -140,43 +140,27 @@ export class AlcadaService {
   }
 
   /**
-   * Até onde multa e juros podem levar o título sem aprovação (D75), com as mesmas travas de `regraPara`,
-   * mas sem ler os níveis, que não contam aqui. Módulo não contratado, mesmo com título aguardando, ou
-   * empresa sem regra: `SEM_FAIXAS` (D75 g).
+   * Até onde multa e juros podem levar cada título sem aprovação (D75), com as mesmas travas de `regraPara`,
+   * uma vez para todos, mas sem ler os níveis, que não contam aqui. Vem uma entrada por título. Módulo não
+   * contratado, mesmo com título aguardando, ou empresa sem regra: `SEM_FAIXAS` (D75 g). Sem nenhum a pagar,
+   * nada é travado nem lido.
    */
-  async faixasPara(tx: Tx, { organizacaoId, titulo }: TituloDaEmpresa): Promise<FaixasDoTitulo> {
-    const faixas = await this.faixasDeVarios(tx, { organizacaoId, titulos: new Map([[O_UNICO, titulo]]) });
-    return exigida(faixas.get(O_UNICO), 'faixas do título');
+  async faixasDeVarios(tx: Tx, consulta: TitulosDaEmpresa): Promise<FaixasPorTitulo> {
+    return this.faixasDos(tx, consulta, async (organizacaoId) => {
+      if (!(await this.travarModulo(tx, { organizacaoId, emAprovacao: false }))) return [];
+      return this.deps.regras.travarCondicoesDasAtivas(tx, organizacaoId);
+    });
   }
 
   /**
-   * As de `faixasPara` para vários títulos: trava o módulo e as regras uma vez e lê os ancestrais de todos
-   * os rateios juntos. Vem uma entrada por título; sem nenhum a pagar, nada é travado nem lido.
+   * As de `faixasDeVarios` sem trava nenhuma, para a prévia da baixa (S6.5b2): não espera quem muda a regra
+   * ou tira o módulo, e nada garante que valham depois. NUNCA para gravar.
    */
-  async faixasDeVarios(
-    tx: Tx,
-    { organizacaoId, titulos }: TitulosDaEmpresa,
-  ): Promise<ReadonlyMap<string, FaixasDoTitulo>> {
-    const semFaixas = new Map([...titulos.keys()].map((id) => [id, SEM_FAIXAS]));
-    const aPagar = new Map([...titulos].filter(([, { tipo }]) => tipo === 'pagar'));
-    if (aPagar.size === 0) return semFaixas;
-    if (!(await this.travarModulo(tx, { organizacaoId, emAprovacao: false }))) return semFaixas;
-    const regras = await this.deps.regras.travarCondicoesDasAtivas(tx, organizacaoId);
-    const faixas = await this.faixasCom(tx, { organizacaoId, titulos: aPagar }, regras);
-    return new Map([...semFaixas, ...faixas]);
-  }
-
-  /**
-   * As de `faixasPara` sem trava nenhuma, para a prévia da baixa (S6.5b2): não espera quem muda a regra ou
-   * tira o módulo, e nada garante que valham depois. NUNCA para gravar.
-   */
-  async faixasParaConsulta(tx: Tx, consulta: TituloDaEmpresa): Promise<FaixasDoTitulo> {
-    const { organizacaoId, titulo } = consulta;
-    if (titulo.tipo !== 'pagar') return SEM_FAIXAS;
-    if (!(await this.contratada(tx, organizacaoId))) return SEM_FAIXAS;
-    const regras = await this.deps.regras.lerCondicoesDasAtivas(tx, organizacaoId);
-    const faixas = await this.faixasCom(tx, { organizacaoId, titulos: new Map([[O_UNICO, titulo]]) }, regras);
-    return exigida(faixas.get(O_UNICO), 'faixas do título');
+  async faixasDeVariosParaConsulta(tx: Tx, consulta: TitulosDaEmpresa): Promise<FaixasPorTitulo> {
+    return this.faixasDos(tx, consulta, async (organizacaoId) => {
+      if (!(await this.contratada(tx, organizacaoId))) return [];
+      return this.deps.regras.lerCondicoesDasAtivas(tx, organizacaoId);
+    });
   }
 
   /**
@@ -218,20 +202,23 @@ export class AlcadaService {
     return this.deps.motor.regraPara(await this.paraAprovacao(tx, consulta), regras);
   }
 
-  private async faixasCom(
+  /** Lê as regras (nenhuma = o módulo não vale) e, com alguma, os ancestrais de todos os rateios juntos. */
+  private async faixasDos(
     tx: Tx,
     { organizacaoId, titulos }: TitulosDaEmpresa,
-    regras: readonly CondicoesDaRegra[],
-  ): Promise<ReadonlyMap<string, FaixasDoTitulo>> {
-    if (regras.length === 0) return new Map([...titulos.keys()].map((id) => [id, SEM_FAIXAS]));
-    const linhas = [...titulos.values()].flatMap(({ rateio }) => rateio);
+    lerRegras: (organizacaoId: string) => Promise<readonly CondicoesDaRegra[]>,
+  ): Promise<FaixasPorTitulo> {
+    const semFaixas = new Map([...titulos.keys()].map((id) => [id, SEM_FAIXAS]));
+    const aPagar = [...titulos].filter(([, { tipo }]) => tipo === 'pagar');
+    if (aPagar.length === 0) return semFaixas;
+    const regras = await lerRegras(organizacaoId);
+    if (regras.length === 0) return semFaixas;
+    const linhas = aPagar.flatMap(([, { rateio }]) => rateio);
     const arvores = await this.arvoresDe(tx, organizacaoId, linhas);
-    return new Map(
-      [...titulos].map(([id, titulo]) => [
-        id,
-        this.deps.faixas.doTitulo(paraAprovacao(titulo, arvores), regras),
-      ]),
+    const faixas = new Map(
+      aPagar.map(([id, titulo]) => [id, this.deps.faixas.doTitulo(paraAprovacao(titulo, arvores), regras)]),
     );
+    return new Map([...semFaixas, ...faixas]);
   }
 
   private async paraAprovacao(

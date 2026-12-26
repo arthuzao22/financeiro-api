@@ -45,6 +45,12 @@ export interface ChavesDeTitulos {
   readonly ids: readonly string[];
 }
 
+/** As parcelas de uma empresa, em qualquer ordem. */
+export interface ChavesDeParcelas {
+  readonly organizacaoId: string;
+  readonly ids: readonly string[];
+}
+
 /** Id do título → as parcelas não canceladas dele, por id; todo título pedido vem. */
 export type ParcelasPorTitulo = ReadonlyMap<string, readonly ParcelaParaBaixa[]>;
 
@@ -68,6 +74,8 @@ const LinhasDoTitulo = z.array(
 );
 
 const LinhasDoCadastro = z.array(z.object({ id: z.uuid(), mudaram: z.boolean() }));
+
+const LinhasDosDonos = z.array(z.object({ id: z.uuid(), titulo_id: z.uuid() }));
 
 const LinhasDasParcelas = z.array(
   z.object({
@@ -173,6 +181,14 @@ export class TituloParaBaixaRepository {
   async lerParcelas(tx: Tx, titulo: ChaveDoTitulo): Promise<ParcelaParaBaixa[]> {
     const { organizacaoId, id } = titulo;
     return (await this.buscarParcelas(tx, { organizacaoId, ids: [id] }, SEM_TRAVA)).map(parcelaDe);
+  }
+
+  /** Id da parcela → o título dela, em qualquer estado; a de outra empresa não vem. */
+  async titulosDasParcelas(tx: Tx, parcelas: ChavesDeParcelas): Promise<ReadonlyMap<string, string>> {
+    const linhas = await tx.$queryRaw<unknown[]>`
+      SELECT id, titulo_id FROM parcelas
+       WHERE organizacao_id = ${parcelas.organizacaoId}::uuid AND id = ANY(${[...parcelas.ids]}::uuid[])`;
+    return new Map(LinhasDosDonos.parse(linhas).map((linha) => [linha.id, linha.titulo_id]));
   }
 
   /** Categoria e centro de cada linha do rateio. Só muda com o título travado. */

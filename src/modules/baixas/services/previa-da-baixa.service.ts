@@ -12,8 +12,8 @@ import type {
 } from '../../titulos/services/titulo-sob-baixa.service.js';
 import type { PreviaDaBaixaDto, PreviaDaBaixaMapper } from '../mappers/previa-da-baixa.mapper.js';
 import type { EntradaPreviaDaBaixa } from '../validators/previa-da-baixa.validator.js';
+import type { LeitorDoFuso } from './leitor-do-fuso.js';
 import type { LimiteDaBaixaService } from './limite-da-baixa.service.js';
-import type { LeitorDoFuso } from './registro-de-baixa.service.js';
 import { exigirTituloQueAceitaBaixa, parcelaDevida } from './titulo-que-aceita-baixa.js';
 
 export interface DependenciasDaPrevia {

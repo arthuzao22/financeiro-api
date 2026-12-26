@@ -18,6 +18,7 @@ import { PedidoDeExcessoMapper, type PedidoDeExcessoDto } from '../mappers/pedid
 import { ConferenciaDaBaixa } from '../services/conferencia-da-baixa.js';
 import { LimiteDaBaixaService } from '../services/limite-da-baixa.service.js';
 import { PedidoDeExcessoService } from '../services/pedido-de-excesso.service.js';
+import { RecusaUnica } from '../services/recusa-unica.js';
 
 const centavos = (valor: bigint): Dinheiro => Dinheiro.deCentavos(valor);
 const dia = (texto: string): DataDeNegocio => DataDeNegocio.deTexto(texto);
@@ -118,6 +119,7 @@ function montar(cena: Cena): Montada {
       } as const),
     travarParcelas: async () => anotar('parcelas', new Map([['titulo', parcelasDe(cena)]])),
     rateioDo: async () => Promise.resolve([]),
+    rateiosDe: async () => Promise.resolve(new Map()),
   };
   const livro = { baixasPorParcela: async () => Promise.resolve(new Map([['p1', cena.pagas ?? []]])) };
   const service = new PedidoDeExcessoService({
@@ -131,11 +133,15 @@ function montar(cena: Cena): Montada {
           anotar('categorias', new Map(funcoes.map((funcao) => [funcao, funcao]))),
       },
       contas: { travar: async () => anotar('conta', undefined) },
+      recusas: new RecusaUnica(),
     }),
     limite: new LimiteDaBaixaService({
       titulos,
       livro,
-      alcada: { faixasPara: async () => anotar('módulo e regras', cena.faixas ?? SEM_FAIXAS) },
+      alcada: {
+        faixasDeVarios: async () =>
+          anotar('módulo e regras', new Map([['titulo', cena.faixas ?? SEM_FAIXAS]])),
+      },
       excessos: {
         tetosVigentes: async () =>
           Promise.resolve(new Map(cena.teto === undefined ? [] : [['p1', centavos(cena.teto)]])),
