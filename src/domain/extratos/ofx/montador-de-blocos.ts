@@ -12,6 +12,10 @@ const MAXIMO_DE_BLOCOS = MAXIMO_DE_LANCAMENTOS * BLOCOS_POR_LANCAMENTO;
 /** Efetivado e pendente. */
 const LANCAMENTOS: readonly NomeDoBloco[] = ['STMTTRN', 'STMTTRNP'];
 
+const VALOR = 'TRNAMT';
+/** Também com prefixo (`X:TRNAMT`), que o leitor não lê. */
+const VALOR_DE_LANCAMENTO = /(?:^|:)TRNAMT$/;
+
 const ehBloco = (nome: string): nome is NomeDoBloco => Object.hasOwn(CAMPOS_POR_BLOCO, nome);
 
 /**
@@ -43,9 +47,15 @@ export class MontadorDeBlocos {
 
   private receberNoBloco(marca: MarcaDoOfx, atual: BlocoDoOfx): void {
     const { tipo, nome, texto, linha } = marca;
+    if (tipo !== 'fecha' && VALOR_DE_LANCAMENTO.test(nome)) this.exigirLancamento(nome, atual);
     const ehCampo = atual.usa(nome);
     this.soltos.conferir(marca, ehCampo);
     if (ehCampo && tipo === 'abre') atual.guardar(nome, { texto, linha });
+  }
+
+  /** Valor com prefixo, ou em bloco que o leitor não conhece, sumiria calado: recusa. */
+  private exigirLancamento(nome: string, atual: BlocoDoOfx): void {
+    if (nome !== VALOR || !LANCAMENTOS.includes(atual.nome)) throw new RecusaDoArquivo('arquivo_malformado');
   }
 
   private receberBloco({ tipo, texto, linha }: MarcaDoOfx, nome: NomeDoBloco): void {

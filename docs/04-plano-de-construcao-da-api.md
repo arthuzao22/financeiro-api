@@ -903,21 +903,21 @@ Regras de uso: `docs/02` §7 e §17.
 
 ### P14 — Extratos e conciliação
 
-Domínio pronto (S7.1a a S7.1d); o resto planejado. Fatias e dependências no `docs/03` S7. Regras: D90, D91, D97 a D100.
+Domínio pronto (S7.1a a S7.1d), migration 09 (S7.2a) e leitura do arquivo (S7.3a); o resto planejado. Fatias e dependências no `docs/03` S7. Regras: D90, D91, D97 a D100.
 
 | Camada | Peças |
 | --- | --- |
-| `src/domain/extratos/` (pronto) | `textoDoArquivo`; `LeitorDeExtrato` (interface: `ler(texto, contexto)` → `ResultadoDaLeitura`); `ColetorDaLeitura`, `RecusaDoArquivo`; `valorDoOfx`/`valorDoCsv`, `dataDoOfx`/`dataDoCsv`, `compararConta`, `conferirSaldoInformado`, `ehLinhaDeSaldo`. Sem `RegistroDeLeitores`: o formato sai do pedido (com mapeamento é CSV) |
+| `src/domain/extratos/` (pronto) | `textoDoArquivo`; `LeitorDeExtrato` (interface: `ler(texto, contexto)` → `ResultadoDaLeitura`); `ColetorDaLeitura`, `RecusaDoArquivo`; `valorDoOfx`/`valorDoCsv`, `dataDoOfx`/`dataDoCsv`, `compararConta` e `compararNumero`, `conferirSaldoInformado`, `ehLinhaDeSaldo`. Sem `RegistroDeLeitores`: o formato sai do pedido (com mapeamento é CSV) |
 | `extratos/ofx/` (pronto) | `LeitorOfx`; `marcasDoOfx`, `MontadorDeBlocos`, `BlocoDoOfx`, `ConferenteDeTextoSolto`, `LeitorDeTransacao`, `escolherConta`, `resumoDoOfx` |
 | `extratos/csv/` (pronto) | `LeitorCsv`, `MapeamentoCsv`; `LinhasDoCsv`, `ColunasDoCsv`, `LeitorDeLinhaCsv`, `formaDoValor` (`com_sinal`, `com_dc`, `debito_credito`) |
 | Duplicidade e estados (pronto) | `ClassificadorDeLinhas`; `regrasDeCorrespondencia` → `ComCodigoRegra`, `SemCodigoRegra`, `CodigoReaproveitadoRegra`; `IndiceDeGravadas`, `ContadorDeOcorrencias`, `impressaoDigital`, `normalizarDescricao`; `maquinaDaImportacao` |
 | `src/domain/conciliacao/` (pronto) | `PontuadorDeConciliacao`; `criteriosDeConciliacao` → `ValorExatoCriterio`, `DataProximaCriterio`, `TextoSemelhanteCriterio` (sem interface comum: cada um atua num momento); `Candidata` → `MovimentacaoCandidata`, `ParcelaCandidata`; `Concorrentes`, `MelhoresDaLinha`, `TextosDasPessoas`, `documentosNoTexto`; `maquinaDaConciliacao` |
-| `arquivos` e armazenamento | `ler(chave, maximoBytes)` na porta `ArmazenamentoDeArquivos` (Vercel, indisponível, em memória); `ArquivosService.lerConteudo`, sem `Ator` (a permissão é conferida no `POST /importacoes`) |
+| `arquivos` e armazenamento (pronto) | `ler(chave, maximoBytes)` → `LeituraDoArquivo` (`lido`, `ausente`, `grande_demais`) na porta `ArmazenamentoDeArquivos` (`ArmazenamentoVercelBlob`, `ArmazenamentoIndisponivel`, em memória); `bytesAteOLimite`, `diagnosticoDaFalha`; `ArquivosService.lerConteudo`, sem `Ator` (a permissão é a de quem chama: `extratos.importar` no `POST /importacoes`) |
 | `extratos` | `ImportacoesController`, `ExtratosController`, `MapeamentosCsvController`; `ImportacoesService` (criar, pré-visualizar, confirmar, descartar, desfazer), `ExtratosService`, `MapeamentosCsvService`; repositories de importações, linhas de importação, linhas de extrato, mapeamentos |
 | `conciliacao` | `ConciliacaoController`; `ConciliacaoService` (conciliar N:N com soma igual, RN-20; criar movimentação a partir da linha via `MovimentacoesService`; desfazer com justificativa, RN-19), `SugestoesService` (calcula na consulta); `ConciliacoesRepository` |
 | Job | Só `ProcessarExtratoJob`; a confirmação é síncrona e não há job de sugestão |
 
-**Banco — migrations 09 `extratos_conciliacao` (S7.2a) e 09b, de conciliação (S7.2b).** Tabelas em `docs/02` §4.
+**Banco — migration 09 `extratos`** (`20261227100000_extratos`, S7.2a: `mapeamentos_csv`, `importacoes_extrato`, `importacao_linhas`, `extrato_linhas`; `docs/02` §5.12) e 09b, de conciliação (S7.2b, planejada). Tabelas em `docs/02` §4.
 **Ordem das travas.** Importação, linhas e conciliação só são tocadas com a conta em `FOR UPDATE`, o que serializa confirmar, conciliar, desfazer e estornar.
 **Contrato:** tags `Extratos` (`importacoes.criar`, `importacoes.obter`, `importacoes.confirmar`, `importacoes.descartar`, `extratos.listar`, `mapeamentosCsv.*`) e `Conciliação` (`conciliacao.sugestoes`, `conciliacao.conciliar`, `conciliacao.aceitarSugestoes`, `conciliacao.criarMovimentacao`, `conciliacao.desfazer`, `conciliacao.pendentes`).
 **Testes:** exemplos no formato padrão e, para o portão, arquivos reais anonimizados (Sicoob e outro banco); reimportar não duplica; nada entra sem confirmação; critérios "Bancário e conciliação".

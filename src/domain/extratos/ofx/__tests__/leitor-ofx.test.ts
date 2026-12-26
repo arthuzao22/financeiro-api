@@ -71,7 +71,7 @@ describe('OFX lido', () => {
     expect(lancamentos).toMatchObject([
       { valor: centavos(-1_290n), descricao: 'Tarifa A & B', documento: '77', fitid: 'F1' },
     ]);
-    const doArquivo = { banco: '999', agencia: '0001', numero: '12345-6' };
+    const doArquivo = { banco: '999', agencia: '0001', numero: '12345-6', tipo: null };
     expect(conta).toEqual({ situacao: 'confere', doArquivo, outras: [] });
     expect(saldoInformado).toEqual({ valor: centavos(130_000n), data: dia('2026-12-15') });
   });
@@ -117,7 +117,7 @@ describe('OFX lido', () => {
   it('cenário 13: diz se a conta do arquivo é a escolhida, sem recusar', () => {
     const texto = comTransacoes({ valor: '-1.00' });
     const situacao = (numero: string): string =>
-      lido(ler(texto, { ...CONTEXTO, conta: { agencia: null, numero } })).conta.situacao;
+      lido(ler(texto, { ...CONTEXTO, conta: { tipo: 'banco', agencia: null, numero } })).conta.situacao;
     expect(situacao('12345')).toBe('confere');
     expect(situacao('99999')).toBe('diverge');
   });
@@ -127,7 +127,7 @@ describe('OFX lido', () => {
     const minha = extrato(transacao({ valor: '-1.00' }));
     const resultado = lido(ler(arquivo(`${outra}\n${minha}\n${minha}`)));
     expect(valores(resultado)).toEqual([-100n, -100n]);
-    expect(resultado.conta.outras).toEqual([{ banco: '999', agencia: null, numero: '88888-0' }]);
+    expect(resultado.conta.outras).toEqual([{ banco: '999', agencia: null, numero: '88888-0', tipo: null }]);
   });
 
   it('junta NAME e MEMO, sem repetir; aceita as entidades numéricas e deixa o resto literal', () => {
@@ -197,7 +197,7 @@ describe('OFX recusado', () => {
   it('cenário 14: várias contas sem nenhuma, ou com mais de uma, que confere', () => {
     const duas = (uma: string, outra: string): string =>
       arquivo([uma, outra].map((conta) => extrato(transacao({ valor: '-1' }), conta)).join(''));
-    const contexto = { ...CONTEXTO, conta: { agencia: null, numero: '12345' } };
+    const contexto = { ...CONTEXTO, conta: { ...CONTEXTO.conta, agencia: null, numero: '12345' } };
     expect(recusa(ler(duas('777', '888'), contexto))).toEqual(['varias_contas_no_arquivo']);
     expect(recusa(ler(duas('12345-6', '12345-7'), contexto))).toEqual(['varias_contas_no_arquivo']);
   });
@@ -404,6 +404,7 @@ describe('OFX grande ou hostil: o tempo cresce com o tamanho, não com o quadrad
   it.each([
     ['marca ilegível', '<A><', ['arquivo_malformado']],
     ['marcas que o leitor não usa', '\n<A>x', ['lido']],
+    ['MEMO curto repetido', '<MEMO>a', ['linhas_com_erro', '16:descricao:campo_longo_demais']],
     ['campos repetidos', '<MEMO>&', ['linhas_com_erro', '16:descricao:campo_longo_demais']],
     ['uma descrição gigante', '&amp;', ['linhas_com_erro', '16:descricao:campo_longo_demais']],
     ['uma descrição em muitas linhas', 'x\n', ['linhas_com_erro', '16:descricao:campo_longo_demais']],

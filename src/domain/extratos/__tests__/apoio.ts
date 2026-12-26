@@ -9,7 +9,7 @@ export const centavos = (valor: bigint): Dinheiro => Dinheiro.deCentavos(valor);
 export const CONTEXTO: ContextoDaLeitura = {
   hoje: dia('2026-12-26'),
   corte: dia('2026-12-01'),
-  conta: { agencia: '0001', numero: '12345-6' },
+  conta: { tipo: 'banco', agencia: '0001', numero: '12345-6' },
 };
 
 export function lido(resultado: ResultadoDaLeitura): ExtratoLido {

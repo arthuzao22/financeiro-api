@@ -1,5 +1,6 @@
 import {
   compararConta,
+  compararNumero,
   identificadorDaConta,
   type ContaDoArquivo,
   type ContaEscolhida,
@@ -23,10 +24,11 @@ export interface EscolhaDaConta {
 /** Conta não tem tamanho para tanto; o excesso é cortado antes de qualquer comparação. */
 const MAXIMO_DO_IDENTIFICADOR = 60;
 
-/** Os campos do `BANKACCTFROM`. Duas contas, ou duas moedas, no mesmo extrato: não se sabe qual vale. */
+/** Os campos do `BANKACCTFROM`. Extrato com duas contas, dois tipos ou duas moedas: não se sabe qual vale. */
 function origemDoExtrato(extrato: BlocoDoOfx): (nome: string) => string | null {
   const [origem, ...outras] = extrato.filhosDoTipo('BANKACCTFROM');
-  if (outras.length > 0 || origem?.repetiu('ACCTID') === true || extrato.repetiu('CURDEF')) {
+  const ambigua = origem?.repetiu('ACCTID') === true || origem?.divergiu('ACCTTYPE') === true;
+  if (outras.length > 0 || ambigua || extrato.repetiu('CURDEF')) {
     throw new RecusaDoArquivo('arquivo_malformado');
   }
   return (nome) => {
@@ -44,7 +46,7 @@ function agruparPorConta(extratos: readonly BlocoDoOfx[]): readonly ContaComExtr
   for (const extrato of extratos) {
     const ler = origemDoExtrato(extrato);
     const [banco, agencia, numero, tipo] = [ler('BANKID'), ler('BRANCHID'), ler('ACCTID'), ler('ACCTTYPE')];
-    const conta = numero === null ? null : { banco, agencia, numero };
+    const conta = numero === null ? null : { banco, agencia, numero, tipo };
     const chave = [banco, agencia, numero, tipo].map(soLetrasEDigitos).join('|');
     const grupo = grupos.get(chave) ?? { conta, extratos: [] };
     grupo.extratos.push(extrato);
@@ -54,7 +56,7 @@ function agruparPorConta(extratos: readonly BlocoDoOfx[]): readonly ContaComExtr
 }
 
 /**
- * Com uma conta só, ela é lida e a situação diz se é a escolhida. Com várias, só a única que confere;
+ * Com uma conta só, ela é lida e a situação diz se é a escolhida. Com várias, só a única de mesmo número;
  * nenhuma ou mais de uma recusa o arquivo. Extrato sem conta ao lado de outro também: não há como saber de
  * quem são os lançamentos dele.
  */
@@ -64,14 +66,14 @@ export function escolherConta(extratos: readonly BlocoDoOfx[], escolhida: ContaE
   if (primeira === undefined) throw new RecusaDoArquivo('sem_lancamentos');
   const semNumero = contas.some(({ conta }) => identificadorDaConta(conta?.numero ?? null) === '');
   if (extratos.length > 1 && semNumero) throw new RecusaDoArquivo('extrato_sem_conta');
-  const situacao = (item: ContaComExtratos): ContaDaLeitura['situacao'] =>
-    compararConta(item.conta, escolhida);
-  const candidatas = demais.length === 0 ? contas : contas.filter((item) => situacao(item) === 'confere');
+  const mesmoNumero = ({ conta }: ContaComExtratos): boolean =>
+    compararNumero(conta, escolhida) === 'confere';
+  const candidatas = demais.length === 0 ? contas : contas.filter(mesmoNumero);
   const [lida, ...ambiguas] = candidatas;
   if (lida === undefined || ambiguas.length > 0) throw new RecusaDoArquivo('varias_contas_no_arquivo');
   const outras = contas.filter((item) => item !== lida).flatMap(({ conta }) => conta ?? []);
   return {
-    conta: { situacao: situacao(lida), doArquivo: lida.conta, outras },
+    conta: { situacao: compararConta(lida.conta, escolhida), doArquivo: lida.conta, outras },
     extratos: lida.extratos,
   };
 }

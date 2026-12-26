@@ -157,7 +157,7 @@ export function montarContainer(env: Env): Container {
   const base = montarBase(env);
   const redis = montarRedis(env, base.logger);
   const auth = montarAuth(base);
-  const arquivos = montarServicoDeArquivos(base, montarArmazenamento(env));
+  const arquivos = montarServicoDeArquivos(base, montarArmazenamento(base));
   return {
     ...base,
     redis,

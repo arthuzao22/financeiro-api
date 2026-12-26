@@ -7,10 +7,12 @@ import type { Ator } from '../../../domain/permissoes/ator.js';
 import type {
   ArmazenamentoDeArquivos,
   ArquivoArmazenado,
+  LeituraDoArquivo,
   UrlDeEnvio,
   UrlTemporaria,
 } from '../../../infra/armazenamento/armazenamento-de-arquivos.js';
-import type { Banco, Tx } from '../../../infra/db/banco.js';
+import type { AtorNoBanco, Banco, Tx } from '../../../infra/db/banco.js';
+import type { Logger } from '../../../infra/logger.js';
 import { ErroNaoEncontrado, ErroPermissao, ErroRegra } from '../../../shared/errors/index.js';
 import type { ArquivoDto, ArquivoMapper } from '../mappers/arquivo.mapper.js';
 import type {
@@ -28,6 +30,7 @@ export const VALIDADE_DA_LEITURA_MS = MINUTOS_PARA_LER * MS_POR_MINUTO;
 
 export interface DependenciasArquivos {
   readonly banco: Banco;
+  readonly logger: Logger;
   readonly arquivos: ArquivosRepository;
   readonly armazenamento: ArmazenamentoDeArquivos;
   readonly politica: PoliticaDeArquivos;
@@ -54,6 +57,13 @@ export interface PedidoDeVinculo {
   readonly organizacaoId: string;
   readonly categoria: CategoriaArquivo;
   readonly formato?: FormatoDoVinculo | undefined;
+}
+
+/** Leitura pelo servidor. `noBanco` é a empresa da sessão, ou a do job, com quem o criou; nunca do corpo. */
+export interface PedidoDeConteudo {
+  readonly noBanco: AtorNoBanco;
+  readonly id: string;
+  readonly categoria: CategoriaArquivo;
 }
 
 /** Ação sobre um arquivo existente: quem pede e o id da URL. */
@@ -139,18 +149,46 @@ export class ArquivosService {
    * a confirmação só vai de nulo a preenchida.
    */
   async exigirParaVinculo(tx: Tx, pedido: PedidoDeVinculo): Promise<void> {
-    const { id: arquivoId, categoria, formato } = pedido;
-    const arquivo = await this.deps.arquivos.obter(tx, {
-      id: arquivoId,
-      organizacaoId: pedido.organizacaoId,
-    });
-    if (arquivo === null) throw new ErroRegra('arquivo_inexistente', { arquivoId });
-    if (arquivo.confirmadoEm === null) throw new ErroRegra('arquivo_nao_confirmado', { arquivoId });
-    if (arquivo.categoria !== categoria) {
-      throw new ErroRegra('arquivo_de_outra_categoria', { arquivoId, esperada: categoria });
-    }
+    const { formato } = pedido;
+    const arquivo = await this.obterDaCategoria(tx, pedido);
     if (formato === undefined || arquivo.mime === formato.mime) return;
     throw new ErroRegra('arquivo_de_outro_formato', { campo: formato.campo, esperado: formato.mime });
+  }
+
+  /**
+   * Os bytes, para o servidor processar (S7.3). Sem conferir permissão: quem chama já conferiu a da ação
+   * dele. As recusas são as de `exigirParaVinculo`, mais: não está no storage (422 `arquivo_nao_enviado`),
+   * passa do máximo da categoria (422 `arquivo_grande_demais`) ou não tem o tamanho confirmado (422
+   * `arquivo_diferente_do_pedido`). Storage fora do ar: 503. O download fica fora da transação.
+   */
+  async lerConteudo({ noBanco, id, categoria }: PedidoDeConteudo): Promise<Uint8Array> {
+    const pedido = { id, categoria, organizacaoId: noBanco.organizacaoId };
+    const arquivo = await this.deps.banco.comTenant(noBanco, async (tx) => this.obterDaCategoria(tx, pedido));
+    const leitura = await this.baixar(arquivo, this.deps.politica.regra(categoria).tamanhoMaximoBytes);
+    if (leitura.tipo === 'ausente') throw new ErroRegra('arquivo_nao_enviado', { arquivoId: id });
+    if (leitura.tipo === 'grande_demais') throw new ErroRegra('arquivo_grande_demais', { arquivoId: id });
+    if (BigInt(leitura.bytes.length) === arquivo.tamanhoBytes) return leitura.bytes;
+    throw new ErroRegra('arquivo_diferente_do_pedido', { arquivoId: id });
+  }
+
+  /** O armazenamento registra a causa da falha; aqui, de qual arquivo. */
+  private async baixar(arquivo: ArquivoGravado, maximoBytes: number): Promise<LeituraDoArquivo> {
+    try {
+      return await this.deps.armazenamento.ler(arquivo.chaveStorage, maximoBytes);
+    } catch (erro) {
+      this.deps.logger.warn({ arquivoId: arquivo.id }, 'arquivos: falha ao ler o conteúdo');
+      throw erro;
+    }
+  }
+
+  /** Da empresa, confirmado e da categoria pedida, ou a recusa. */
+  private async obterDaCategoria(tx: Tx, pedido: PedidoDeVinculo): Promise<ArquivoGravado> {
+    const { id: arquivoId, organizacaoId, categoria } = pedido;
+    const arquivo = await this.deps.arquivos.obter(tx, { id: arquivoId, organizacaoId });
+    if (arquivo === null) throw new ErroRegra('arquivo_inexistente', { arquivoId });
+    if (arquivo.confirmadoEm === null) throw new ErroRegra('arquivo_nao_confirmado', { arquivoId });
+    if (arquivo.categoria === categoria) return arquivo;
+    throw new ErroRegra('arquivo_de_outra_categoria', { arquivoId, esperada: categoria });
   }
 
   private exigirEnvioPermitido(ator: Ator, entrada: EntradaPedirEnvio): void {

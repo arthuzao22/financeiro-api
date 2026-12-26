@@ -139,7 +139,7 @@ export function novaAppCom(subst: Substitutos): Express {
   const base = montarBase(envDeTeste(subst));
   pools.push(base.banco);
   const auth = montarAuthCom(base, subst);
-  const arquivos = montarServicoDeArquivos(base, montarArmazenamento(base.env));
+  const arquivos = montarServicoDeArquivos(base, montarArmazenamento(base));
   const container: Container = {
     ...base,
     redis: null,

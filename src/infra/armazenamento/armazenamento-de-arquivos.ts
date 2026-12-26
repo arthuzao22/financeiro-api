@@ -13,6 +13,11 @@ export interface ArmazenamentoDeArquivos {
   consultar(chave: string): Promise<ArquivoArmazenado | null>;
   /** URL de leitura temporária (o bucket é privado). */
   urlDeLeitura(chave: string, validadeMs: number): Promise<UrlTemporaria>;
+  /**
+   * O conteúdo, baixado pelo servidor. Para no meio ao passar de `maximoBytes`, sem confiar no tamanho que o
+   * storage declara. Falha de rede ou demora: `ErroIndisponivel`, sem a chave nem a URL.
+   */
+  ler(chave: string, maximoBytes: number): Promise<LeituraDoArquivo>;
   remover(chave: string): Promise<void>;
 }
 
@@ -38,3 +43,8 @@ export interface ArquivoArmazenado {
   readonly tamanhoBytes: number;
   readonly mime: string;
 }
+
+export type LeituraDoArquivo =
+  | { readonly tipo: 'lido'; readonly bytes: Uint8Array }
+  | { readonly tipo: 'ausente' }
+  | { readonly tipo: 'grande_demais' };

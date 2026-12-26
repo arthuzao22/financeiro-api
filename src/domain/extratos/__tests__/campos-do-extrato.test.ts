@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { TipoDeContaFinanceira } from '../../contas-financeiras/tipo-de-conta-financeira.js';
 import { compararConta } from '../conta-do-arquivo.js';
 import { dataDoCsv, dataDoOfx } from '../data-do-extrato.js';
 import { ehLinhaDeSaldo } from '../linha-de-saldo.js';
@@ -159,8 +160,38 @@ describe('conta do arquivo (cenário 13)', () => {
     ['12345-6', null, null, 'nao_informada'],
     ['----', '12345-6', null, 'nao_informada'],
   ])('arquivo %s, escolhida %s (agência %s): %s', (...[doArquivo, numero, agencia, esperado]) => {
-    const conta = { banco: null, agencia: null, numero: doArquivo };
-    expect(compararConta(conta, { agencia, numero })).toBe(esperado);
+    const conta = { banco: null, agencia: null, numero: doArquivo, tipo: null };
+    expect(compararConta(conta, { tipo: 'banco', agencia, numero })).toBe(esperado);
+  });
+});
+
+describe('tipo da conta do arquivo e da escolhida', () => {
+  const comparar = (tipo: string | null, escolhida: TipoDeContaFinanceira, numero = '12345-6'): string =>
+    compararConta(
+      { banco: null, agencia: null, numero: '12345-6', tipo },
+      { tipo: escolhida, agencia: null, numero },
+    );
+
+  it.each(['SAVINGS', 'savings', 'Poupança', 'MONEYMRKT', 'CD'])('%s só confere com aplicação', (tipo) => {
+    expect(comparar(tipo, 'aplicacao')).toBe('confere');
+    expect(comparar(tipo, 'banco')).toBe('diverge');
+    expect(comparar(tipo, 'gateway')).toBe('diverge');
+  });
+
+  it('CHECKING não confere com aplicação', () => {
+    expect(comparar('CHECKING', 'aplicacao')).toBe('diverge');
+    expect(comparar('CHECKING', 'banco')).toBe('confere');
+    expect(comparar('CHECKING', 'gateway')).toBe('confere');
+  });
+
+  it.each([null, '', 'CREDITLINE', 'OUTRA'])('tipo %s: decide só o número', (tipo) => {
+    expect(comparar(tipo, 'aplicacao')).toBe('confere');
+    expect(comparar(tipo, 'banco')).toBe('confere');
+  });
+
+  it('o tipo certo não salva o número errado nem a conta sem número', () => {
+    expect(comparar('SAVINGS', 'aplicacao', '99999')).toBe('diverge');
+    expect(comparar('SAVINGS', 'banco', '')).toBe('nao_informada');
   });
 });
 

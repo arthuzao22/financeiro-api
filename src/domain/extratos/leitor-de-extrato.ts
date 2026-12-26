@@ -61,7 +61,7 @@ export interface ErroDeLinha extends LugarNoArquivo {
   readonly campo?: CampoDoExtrato;
 }
 
-/** `tipo_e_sinal_divergentes`: `DEBIT` positivo ou `CREDIT` negativo; vale o sinal do valor. */
+/** `tipo_e_sinal_divergentes`: tipo de saída positivo ou de entrada negativo; vale o sinal do valor. */
 export type AvisoDoLancamento = 'tipo_e_sinal_divergentes';
 
 export interface Lancamento extends LugarNoArquivo {

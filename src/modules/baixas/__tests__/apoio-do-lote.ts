@@ -11,6 +11,7 @@ import type { BaixasGravadas, FachadaDaBaixa } from '../services/fachada-da-baix
 import type { NucleoDaBaixa } from '../services/nucleo-da-baixa.js';
 import type { PedidoDeBaixas } from '../services/pedido-de-baixas.js';
 import { dia, FACHADA_DE_VARIAS, ORIGEM, type Pagamento, titulosDoPedido } from './apoio-do-nucleo.js';
+import { criarLogger } from '../../../infra/logger.js';
 import type { CenaDePagamento, TituloDaCena } from './cenario-da-rota-de-baixas.js';
 
 /** O núcleo da aplicação com outra fachada: a que falha de propósito, por exemplo. */
@@ -20,7 +21,10 @@ export const nucleoCom = <Relido, Resposta>(
   montarNucleoDaBaixa(
     { banco },
     {
-      arquivos: montarServicoDeArquivos({ banco }, new ArmazenamentoIndisponivel()),
+      arquivos: montarServicoDeArquivos(
+        { banco, logger: criarLogger('silent') },
+        new ArmazenamentoIndisponivel(),
+      ),
       agora: () => new Date(),
       fachada,
     },

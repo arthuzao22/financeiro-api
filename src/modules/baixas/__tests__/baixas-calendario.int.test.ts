@@ -35,7 +35,7 @@ const mudarFuso = async (empresa: string, fuso: string): Promise<unknown> =>
   dono.query('update organizacoes set fuso = $2 where id = $1', [empresa, fuso]);
 
 const logger = criarLogger('silent');
-const arquivos = montarServicoDeArquivos({ banco }, new ArmazenamentoIndisponivel());
+const arquivos = montarServicoDeArquivos({ banco, logger }, new ArmazenamentoIndisponivel());
 
 interface NoRelogio {
   readonly agora: string;

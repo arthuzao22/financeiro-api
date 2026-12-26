@@ -6,7 +6,10 @@ import { valorDoCsv, valorDoOfx } from '../valor-do-extrato.js';
 import { centavos, dia } from './apoio.js';
 
 const comparar = (numeroNoArquivo: string, numero: string, agencia: string | null = null): string =>
-  compararConta({ banco: null, agencia: null, numero: numeroNoArquivo }, { agencia, numero });
+  compararConta(
+    { banco: null, agencia: null, numero: numeroNoArquivo, tipo: null },
+    { tipo: 'banco', agencia, numero },
+  );
 
 describe('conta do arquivo: zeros, X e agência (cenário 13)', () => {
   it.each([

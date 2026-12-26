@@ -1,4 +1,3 @@
-import type { Env } from '../config/env.js';
 import { PoliticaDeArquivos } from '../domain/arquivos/politica-de-arquivos.js';
 import type { ArmazenamentoDeArquivos } from '../infra/armazenamento/armazenamento-de-arquivos.js';
 import { ArmazenamentoIndisponivel } from '../infra/armazenamento/armazenamento-indisponivel.js';
@@ -12,20 +11,21 @@ import { IdDoArquivoValidator } from '../modules/arquivos/validators/id-do-arqui
 import type { Base } from './base.js';
 
 /** Vercel Blob privado com `BLOB_READ_WRITE_TOKEN`; sem ele, as rotas de arquivo respondem 503. */
-export function montarArmazenamento(env: Env): ArmazenamentoDeArquivos {
+export function montarArmazenamento({ env, logger }: Pick<Base, 'env' | 'logger'>): ArmazenamentoDeArquivos {
   const { BLOB_READ_WRITE_TOKEN } = env.valores;
   return BLOB_READ_WRITE_TOKEN === undefined
     ? new ArmazenamentoIndisponivel()
-    : new ArmazenamentoVercelBlob(BLOB_READ_WRITE_TOKEN);
+    : new ArmazenamentoVercelBlob(BLOB_READ_WRITE_TOKEN, logger);
 }
 
 /** O serviço de arquivos (também a fronteira dos títulos para ligar um arquivo, S4.8). */
 export function montarServicoDeArquivos(
-  base: Pick<Base, 'banco'>,
+  base: Pick<Base, 'banco' | 'logger'>,
   armazenamento: ArmazenamentoDeArquivos,
 ): ArquivosService {
   return new ArquivosService({
     banco: base.banco,
+    logger: base.logger,
     arquivos: new ArquivosRepository(),
     armazenamento,
     politica: new PoliticaDeArquivos(),

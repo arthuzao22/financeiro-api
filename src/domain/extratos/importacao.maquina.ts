@@ -74,7 +74,8 @@ const semOutraAbertaGuard: Guard<ContextoDaImportacao> = {
  *   processando --concluir_leitura--> pronta --confirmar (no prazo, conta confirmada)--> confirmada
  *   processando --falhar--> falhou
  *   processando | pronta --descartar--> descartada
- *   pronta --expirar (prazo vencido e outra importação pedida)--> expirada
+ *   processando | pronta --expirar (prazo vencido e outra importação pedida)--> expirada
+ *   (a leitura que travou também: sem isso, a conta ficaria presa)
  *   confirmada --desfazer (justificativa, nada conciliado, D97; nenhuma outra aberta na conta)--> desfeita
  */
 export const maquinaDaImportacao = new MaquinaDeEstados<
@@ -107,7 +108,10 @@ export const maquinaDaImportacao = new MaquinaDeEstados<
         permissao: 'extratos.importar',
       },
     ],
-    ['expirar', { de: ['pronta'], para: 'expirada', origens: ['sistema'], guards: [prazoVencidoGuard] }],
+    [
+      'expirar',
+      { de: ['processando', 'pronta'], para: 'expirada', origens: ['sistema'], guards: [prazoVencidoGuard] },
+    ],
     [
       'desfazer',
       {

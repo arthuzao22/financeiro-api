@@ -33,7 +33,7 @@ const ESPERADO: Readonly<Record<AcaoDaImportacao, Esperada>> = {
   falhar: { de: ['processando'], para: 'falhou', origem: 'sistema' },
   confirmar: { de: ['pronta'], para: 'confirmada', origem: 'painel' },
   descartar: { de: ['processando', 'pronta'], para: 'descartada', origem: 'painel' },
-  expirar: { de: ['pronta'], para: 'expirada', origem: 'sistema' },
+  expirar: { de: ['processando', 'pronta'], para: 'expirada', origem: 'sistema' },
   desfazer: { de: ['confirmada'], para: 'desfeita', origem: 'painel' },
 };
 
@@ -60,7 +60,7 @@ describe('Máquina da importação', () => {
 
   it('recusa todo o resto da matriz', () => {
     const recusados = MATRIZ.filter((caso) => !permitido(caso));
-    expect(recusados).toHaveLength(6 * 7 * 3 - 7);
+    expect(recusados).toHaveLength(6 * 7 * 3 - 8);
     for (const caso of recusados) expect(() => executar(caso)).toThrow();
   });
 
@@ -97,8 +97,8 @@ describe('Máquina da importação', () => {
     expect(() => executar([acao, estado, 'painel'], com(falta))).toThrow(expect.objectContaining({ codigo }));
   });
 
-  it('expirar no prazo é recusado', () => {
-    expect(() => executar(['expirar', 'pronta', 'sistema'], LIVRE)).toThrow(
+  it.each(['processando', 'pronta'] as const)('expirar no prazo é recusado: %s', (estado) => {
+    expect(() => executar(['expirar', estado, 'sistema'], LIVRE)).toThrow(
       expect.objectContaining({ codigo: 'importacao_no_prazo' }),
     );
   });

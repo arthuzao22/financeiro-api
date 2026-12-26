@@ -31,6 +31,9 @@ const SENTIDO_DO_TIPO: ReadonlyMap<string, SentidoDoTipo> = new Map([
   ['DIRECTDEP', 'entrada'],
 ]);
 
+/** `CHECK` também é o depósito de um cheque recebido: positivo, não é motivo de aviso. */
+const SEM_AVISO_DE_SINAL = 'CHECK';
+
 /** Repetidos com conteúdo diferente, não há como saber qual vale. */
 const SEM_REPETICAO_DIFERENTE: readonly string[] = ['FITID', 'NAME'];
 
@@ -62,8 +65,9 @@ function juntar(nome: string, memo: string): string {
 }
 
 function avisosDoSinal(tipo: string, valor: Dinheiro): readonly AvisoDoLancamento[] {
-  const diverge = valor.ehNegativo() ? tipo === 'CREDIT' : tipo === 'DEBIT' && !valor.ehZero();
-  return diverge ? ['tipo_e_sinal_divergentes'] : [];
+  const contrario: SentidoDoTipo = valor.ehNegativo() ? 'entrada' : 'saida';
+  const diverge = SENTIDO_DO_TIPO.get(tipo) === contrario && tipo !== SEM_AVISO_DE_SINAL;
+  return diverge && !valor.ehZero() ? ['tipo_e_sinal_divergentes'] : [];
 }
 
 /** Lê um `STMTTRN`. Os erros vão para o coletor; a transação com erro sai nula. */

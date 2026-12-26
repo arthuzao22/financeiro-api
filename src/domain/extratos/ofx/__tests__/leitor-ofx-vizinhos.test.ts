@@ -94,3 +94,80 @@ describe('OFX: o que entrava errado calado', () => {
     expect(ler(duas).tipo).toBe('recusado');
   });
 });
+
+describe('OFX: valor de lançamento que não está num lançamento lido', () => {
+  const CAMPOS = '<TRNTYPE>DEBIT\n<DTPOSTED>20261211\n<TRNAMT>-9.00\n';
+
+  it.each([
+    ['em bloco com prefixo', `<X:STMTTRN>${CAMPOS}</X:STMTTRN>`],
+    ['em bloco e campo com prefixo', '<X:STMTTRN><X:TRNAMT>-9.00</X:TRNAMT></X:STMTTRN>'],
+    ['depois de um lançamento vazio', `<STMTTRN/>${CAMPOS}`],
+    ['solto no extrato', CAMPOS],
+    ['fechado na própria marca', '<TRNAMT/>'],
+  ])('%s: o arquivo é recusado', (_nome, solto) => {
+    expect(recusa(ler(extrato(transacao('-1') + solto)))).toEqual(['arquivo_malformado']);
+  });
+
+  it('dentro de um bloco do lançamento, ou fora de qualquer extrato, também', () => {
+    const naMoeda = '<CURRENCY><CURSYM>BRL\n<TRNAMT>-9.00\n</CURRENCY>';
+    expect(recusa(ler(extrato(transacao('-1', naMoeda))))).toEqual(['arquivo_malformado']);
+    expect(recusa(ler(CAMPOS + extrato(transacao('-1'))))).toEqual(['arquivo_malformado']);
+  });
+
+  it.each(['<X:TRNAMT>-900\n', '<X:TRNAMT/>'])('com prefixo (%s) dentro do lançamento, também', (outro) => {
+    expect(recusa(ler(extrato(transacao('-1', outro))))).toEqual(['arquivo_malformado']);
+  });
+
+  it('no pendente, continua só contado', () => {
+    const resultado = lido(ler(extrato(`${transacao('-1')}<STMTTRNP>${CAMPOS}</STMTTRNP>`)));
+    expect(valores(resultado)).toEqual([-100n]);
+    expect(resultado.pendentes).toBe(1);
+  });
+});
+
+describe('OFX: tipo da conta', () => {
+  const comTipo = (tipo: string, numero = '12345-6'): string =>
+    extrato(transacao('-1'), conta(numero).replace('</', `<ACCTTYPE>${tipo}\n</`));
+
+  it.each([
+    ['CHECKING', 'confere'],
+    ['SAVINGS', 'diverge'],
+    ['savings', 'diverge'],
+    ['Poupança', 'diverge'],
+  ])('%s com o número da escolhida: %s', (tipo, situacao) => {
+    const { conta: lida } = lido(ler(comTipo(tipo)));
+    expect(lida.situacao).toBe(situacao);
+    expect(lida.doArquivo?.tipo).toBe(tipo);
+  });
+
+  it('entre várias contas, a poupança de mesmo número é lida, mas pede confirmação', () => {
+    const { conta: lida } = lido(ler(comTipo('CHECKING', '88888-0') + comTipo('SAVINGS')));
+    expect(lida.situacao).toBe('diverge');
+    expect(lida.outras).toMatchObject([{ numero: '88888-0', tipo: 'CHECKING' }]);
+  });
+
+  it('dois tipos diferentes na mesma conta: recusa', () => {
+    expect(recusa(ler(comTipo('CHECKING\n<ACCTTYPE>SAVINGS')))).toEqual(['arquivo_malformado']);
+  });
+});
+
+describe('OFX: aviso de tipo e sinal divergentes', () => {
+  const avisos = (tipo: string, valor: string): readonly string[] => {
+    const coerentes = transacao('-5', '', 'DEBIT') + transacao('5', '', 'CREDIT');
+    return lido(ler(extrato(coerentes + transacao(valor, '', tipo)))).lancamentos.at(-1)?.avisos ?? [];
+  };
+
+  it.each(['DEBIT', 'PAYMENT', 'FEE', 'SRVCHG', 'DIRECTDEBIT', 'CASH'])('%s positivo avisa', (tipo) => {
+    expect(avisos(tipo, '1')).toEqual(['tipo_e_sinal_divergentes']);
+    expect(avisos(tipo, '-1')).toEqual([]);
+  });
+
+  it.each(['CREDIT', 'DEP', 'DIRECTDEP'])('%s negativo avisa', (tipo) => {
+    expect(avisos(tipo, '-1')).toEqual(['tipo_e_sinal_divergentes']);
+    expect(avisos(tipo, '1')).toEqual([]);
+  });
+
+  it.each(['CHECK', 'OTHER', 'XFER'])('%s nunca avisa: cheque também é depósito', (tipo) => {
+    expect([...avisos(tipo, '1'), ...avisos(tipo, '-1')]).toEqual([]);
+  });
+});

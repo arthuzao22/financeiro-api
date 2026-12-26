@@ -1,15 +1,22 @@
-import { BlobNotFoundError, head, del, issueSignedToken, presignUrl } from '@vercel/blob';
+import { BlobNotFoundError, del, get, head, issueSignedToken, presignUrl } from '@vercel/blob';
+import { ErroIndisponivel } from '../../shared/errors/index.js';
+import type { Logger } from '../logger.js';
 import type {
   ArmazenamentoDeArquivos,
   ArquivoArmazenado,
+  LeituraDoArquivo,
   PedidoDeEnvio,
   UrlDeEnvio,
   UrlTemporaria,
 } from './armazenamento-de-arquivos.js';
+import { type AndamentoDoDownload, bytesAteOLimite } from './bytes-ate-o-limite.js';
+import { diagnosticoDaFalha } from './diagnostico-da-falha.js';
 
 /** Versão da API do Blob que as URLs pré-assinadas de PUT esperam (a mesma do SDK). */
 const VERSAO_DA_API = '13';
 const ACESSO = 'private';
+/** Da conexão ao último byte. */
+const TEMPO_DA_LEITURA_MS = 30_000;
 
 /** `text/csv; charset=utf-8` → `text/csv`: compara-se só o tipo declarado no pedido. */
 function tipoSemParametros(contentType: string): string {
@@ -23,7 +30,11 @@ function tipoSemParametros(contentType: string): string {
 export class ArmazenamentoVercelBlob implements ArmazenamentoDeArquivos {
   readonly provedor = 'vercel_blob';
 
-  constructor(private readonly token: string) {}
+  constructor(
+    private readonly token: string,
+    private readonly logger: Logger,
+    private readonly tempoDaLeituraMs = TEMPO_DA_LEITURA_MS,
+  ) {}
 
   async urlDeEnvio(pedido: PedidoDeEnvio): Promise<UrlDeEnvio> {
     const validUntil = Date.now() + pedido.validadeMs;
@@ -77,6 +88,30 @@ export class ArmazenamentoVercelBlob implements ArmazenamentoDeArquivos {
       access: ACESSO,
     });
     return { url: presignedUrl, expiraEm: new Date(validUntil) };
+  }
+
+  /**
+   * O erro sai sem a causa: a do SDK e a da rede podem citar o endereço do arquivo. O que dá para dizer dela
+   * vai para o log (`diagnosticoDaFalha`).
+   */
+  async ler(chave: string, maximoBytes: number): Promise<LeituraDoArquivo> {
+    const abortSignal = AbortSignal.timeout(this.tempoDaLeituraMs);
+    const andamento: AndamentoDoDownload = { fase: 'conexao', bytesRecebidos: 0 };
+    const inicio = performance.now();
+    const opcoes = { token: this.token, access: ACESSO, useCache: false, abortSignal } as const;
+    try {
+      const achado = await get(chave, opcoes);
+      const fluxo = achado?.stream ?? null;
+      if (fluxo === null) return { tipo: 'ausente' };
+      const bytes = await bytesAteOLimite(fluxo, maximoBytes, andamento);
+      return bytes === null ? { tipo: 'grande_demais' } : { tipo: 'lido', bytes };
+    } catch (erro) {
+      const codigo = abortSignal.aborted ? 'armazenamento_sem_resposta' : 'armazenamento_indisponivel';
+      const duracaoMs = Math.round(performance.now() - inicio);
+      const falha = { ...andamento, ...diagnosticoDaFalha(erro), codigo, duracaoMs };
+      this.logger.warn({ operacao: 'ler', provedor: this.provedor, ...falha }, 'armazenamento: falha');
+      throw new ErroIndisponivel(codigo);
+    }
   }
 
   async remover(chave: string): Promise<void> {

@@ -2,6 +2,7 @@ import { ErroIndisponivel } from '../../shared/errors/index.js';
 import type {
   ArmazenamentoDeArquivos,
   ArquivoArmazenado,
+  LeituraDoArquivo,
   UrlDeEnvio,
   UrlTemporaria,
 } from './armazenamento-de-arquivos.js';
@@ -19,6 +20,10 @@ export class ArmazenamentoIndisponivel implements ArmazenamentoDeArquivos {
   }
 
   async urlDeLeitura(): Promise<UrlTemporaria> {
+    return Promise.reject(new ErroIndisponivel('armazenamento_nao_configurado'));
+  }
+
+  async ler(): Promise<LeituraDoArquivo> {
     return Promise.reject(new ErroIndisponivel('armazenamento_nao_configurado'));
   }
 
