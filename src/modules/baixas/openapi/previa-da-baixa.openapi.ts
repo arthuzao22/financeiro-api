@@ -30,9 +30,9 @@ const RESUMO = [
   'desta prévia: mudou um deles, peça outra, sem recalcular. Só o teto já aprovado aumenta maximo; pedido',
   'de excesso pendente, não. Não é garantia: regra, teto ou outra baixa podem mudar antes, regra que muda',
   'não altera a versao, e quem decide é a baixa. acima.limite é o acumulado da parcela, com as baixas',
-  'anteriores, e não o que',
-  'ainda cabe. Não confere a conta, a data de corte nem o saldo dela depois da baixa, nem o comprovante: a',
-  'baixa pode ser recusada por eles.',
+  'anteriores, e não o que ainda cabe. Ao receber, desconto maior que descontoSemJustificativa exige',
+  'justificativa na baixa (RN-17). Não confere a conta, a data de corte nem o saldo dela depois da baixa,',
+  'nem o comprovante: a baixa pode ser recusada por eles.',
 ].join(' ');
 
 /** GET /titulos/:id/baixas/previa (S6.5b). */
@@ -45,7 +45,7 @@ export const ROTA_PREVIA_DA_BAIXA: RotaDocumentada = {
   acesso: 'sessao',
   modulo: 'contas_a_pagar',
   permissao: 'baixas.registrar',
-  regras: ['RN-01', 'RN-03', 'RN-06', 'RN-09', 'RN-13'],
+  regras: ['RN-01', 'RN-03', 'RN-06', 'RN-09', 'RN-13', 'RN-17'],
   consulta: new PreviaDaBaixaValidator().paraOpenApi(),
   resposta: PreviaDaBaixaSchema,
   erros: [

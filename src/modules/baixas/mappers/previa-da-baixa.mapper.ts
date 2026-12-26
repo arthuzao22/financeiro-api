@@ -13,6 +13,8 @@ export interface DadosDaPrevia {
   readonly parcelaId: string;
   readonly saldo: Dinheiro;
   readonly baixa: Pick<Baixa, 'alocacao' | 'valorPago' | 'data'>;
+  /** `null` = ao pagar, nunca exige. */
+  readonly descontoSemJustificativa: Dinheiro | null;
   readonly cadastroAlterado: boolean;
   readonly limite: LimiteNaPrevia | null;
 }
@@ -37,6 +39,7 @@ export interface PreviaDaBaixaDto {
   readonly juros: string;
   readonly desconto: string;
   readonly valorPago: string;
+  readonly descontoSemJustificativa: string | null;
   readonly cadastroAlterado: boolean;
   readonly limite: LimiteNaPreviaDto | null;
 }
@@ -49,7 +52,7 @@ function limiteDto({ maximo, acima }: LimiteNaPrevia): LimiteNaPreviaDto {
 }
 
 export class PreviaDaBaixaMapper {
-  paraDto({ versao, parcelaId, saldo, baixa, cadastroAlterado, limite }: DadosDaPrevia): PreviaDaBaixaDto {
+  paraDto({ versao, parcelaId, saldo, baixa, limite, ...dados }: DadosDaPrevia): PreviaDaBaixaDto {
     const { principal, multa, juros, desconto } = baixa.alocacao;
     return {
       versao,
@@ -61,7 +64,8 @@ export class PreviaDaBaixaMapper {
       juros: juros.paraDecimal(),
       desconto: desconto.paraDecimal(),
       valorPago: baixa.valorPago.paraDecimal(),
-      cadastroAlterado,
+      descontoSemJustificativa: dados.descontoSemJustificativa?.paraDecimal() ?? null,
+      cadastroAlterado: dados.cadastroAlterado,
       limite: limite === null ? null : limiteDto(limite),
     };
   }

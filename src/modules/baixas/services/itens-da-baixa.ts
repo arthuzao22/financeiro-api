@@ -2,6 +2,7 @@ import { Baixa } from '../../../domain/baixas/baixa.js';
 import type { DataDeNegocio } from '../../../domain/valores/data-de-negocio.js';
 import { ErroConflito, ErroNaoEncontrado } from '../../../shared/errors/index.js';
 import type { ParcelaParaBaixa, TituloParaBaixa } from '../../titulos/services/titulo-sob-baixa.service.js';
+import { exigirDescontoJustificado } from './justificativa-do-desconto.js';
 import type { PagamentoDeTitulos, ParcelaDoPedido, TituloDoPedido } from './pedido-de-baixas.js';
 import { aceitosDe, avaliar, type RecusaDoItem, recusasDe } from './recusas-da-baixa.js';
 import { exigirTituloQueAceitaBaixa, parcelaDevida } from './titulo-que-aceita-baixa.js';
@@ -58,7 +59,7 @@ export function aceitarTitulo(aConferir: BaixasAConferir, item: TituloDoPedido):
   return { titulo, item };
 }
 
-/** Cada parcela do pedido: ela (404, liquidada) → `Baixa.registrar`. */
+/** Cada parcela do pedido: ela (404, liquidada) → `Baixa.registrar` → justificativa do desconto (D89). */
 export function conferirParcelas(
   { pedido, hoje }: BaixasAConferir,
   { titulo, item }: TituloAceito,
@@ -67,7 +68,9 @@ export function conferirParcelas(
   const registrar = ({ parcelaId, valorPago, ...encargos }: ParcelaDoPedido): BaixaConferida => {
     const parcela = parcelaDevida(parcelas, parcelaId);
     const pagamento = { valorPago, encargos, data: pedido.dataEfetiva };
-    return { parcela, baixa: Baixa.registrar(parcela, pagamento, hoje) };
+    const baixa = Baixa.registrar(parcela, pagamento, hoje);
+    exigirDescontoJustificado({ tipo: titulo.tipo, parcela }, baixa, pedido.justificativa);
+    return { parcela, baixa };
   };
   const { tituloId } = item;
   const avaliadas = item.parcelas.map((daParcela) =>

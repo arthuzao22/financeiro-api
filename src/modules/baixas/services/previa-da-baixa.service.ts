@@ -1,5 +1,6 @@
 import { baixaSugerida } from '../../../domain/baixas/baixa-sugerida.js';
 import type { Baixa } from '../../../domain/baixas/baixa.js';
+import { descontoSemJustificativa } from '../../../domain/baixas/desconto-ao-receber.js';
 import { limiteNaPrevia, type LimiteNaPrevia } from '../../../domain/baixas/limite-de-encargos.js';
 import { saldoDaParcela } from '../../../domain/baixas/saldo-da-parcela.js';
 import type { Ator } from '../../../domain/permissoes/ator.js';
@@ -67,8 +68,10 @@ export class PreviaDaBaixaService {
       const baixa = baixaSugerida(parcela, { principal, data }, hoje);
       const limite = await this.limiteDa(tx, organizacaoId, { ...lido, baixa });
       const cadastroAlterado = await titulos.cadastroAlterado(tx, organizacaoId, titulo);
+      const semJustificativa = descontoSemJustificativa({ tipo: titulo.tipo, parcela }, { principal, data });
+      const daBaixa = { saldo, baixa, descontoSemJustificativa: semJustificativa };
       const { versao } = titulo;
-      return mapper.paraDto({ versao, parcelaId: parcela.id, saldo, baixa, cadastroAlterado, limite });
+      return mapper.paraDto({ versao, parcelaId: parcela.id, ...daBaixa, cadastroAlterado, limite });
     };
     return banco.comTenant(ator.noBanco(), calcular, NUM_RETRATO_SO);
   }

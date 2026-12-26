@@ -26,6 +26,8 @@ interface NovaLinha extends Movimentacao {
 
 export interface NovaMovimentacao extends NovaLinha {
   readonly tipo: 'pagamento' | 'recebimento';
+  /** A dos títulos que ela paga, guardada como estava no dia (D87): o banco confere na alocação. */
+  readonly pessoaId: string;
 }
 
 /** Tarifa, rendimento ou ajuste: uma conta só, sem par. */
@@ -44,17 +46,20 @@ export interface NovaPerna extends NovaLinha {
 export interface NovoEstorno extends NovaLinha {
   readonly tipo: 'estorno';
   readonly estornoDeId: string;
+  /** A da original, mesmo que o título já seja de outra (D87); `null` se ela não é baixa. */
+  readonly pessoaId: string | null;
   /** Só no estorno de transferência: novo, e o mesmo nas duas pernas. */
   readonly parId?: string | null;
 }
 
-/** O que liga a linha a outra do livro. */
+/** O que liga a linha a outra do livro e à pessoa. */
 interface Ligacoes {
+  readonly pessoaId: string | null;
   readonly estornoDeId: string | null;
   readonly parId: string | null;
 }
 
-const SEM_LIGACOES: Ligacoes = { estornoDeId: null, parId: null };
+const SEM_LIGACOES: Ligacoes = { pessoaId: null, estornoDeId: null, parId: null };
 
 export interface ChaveNoLivro {
   readonly organizacaoId: string;
@@ -80,6 +85,8 @@ export interface MovimentacaoGravada {
   readonly dataEfetiva: DataDeNegocio;
   readonly valor: Dinheiro;
   readonly descricao: string;
+  /** A da época da baixa, também no estorno dela (D87); `null` no resto. */
+  readonly pessoaId: string | null;
   /** A original, só no estorno. */
   readonly estornoDeId: string | null;
   /** O estorno desta, ou `null`. */
@@ -101,6 +108,7 @@ const LinhaDaMovimentacao = z.object({
   data_efetiva: z.string(),
   valor: z.string(),
   descricao: z.string(),
+  pessoa_id: z.uuid().nullable(),
   estorno_de_id: z.uuid().nullable(),
   estorno_id: z.uuid().nullable(),
   par_id: z.uuid().nullable(),
@@ -137,6 +145,7 @@ function movimentacaoDe(
     dataEfetiva: DataDeNegocio.deTexto(linha.data_efetiva),
     valor: Dinheiro.deTexto(linha.valor),
     descricao: linha.descricao,
+    pessoaId: linha.pessoa_id,
     estornoDeId: linha.estorno_de_id,
     estornoId: linha.estorno_id,
     parId: linha.par_id,
@@ -150,7 +159,12 @@ function movimentacaoDe(
  */
 export class MovimentacoesRepository {
   /** Saldo que não cabe em `numeric(15,2)` → 422 `saldo_fora_do_limite`. */
-  async inserir(tx: Tx, nova: NovaMovimentacao | NovaAvulsa): Promise<void> {
+  async inserir(tx: Tx, nova: NovaMovimentacao): Promise<void> {
+    await this.inserirLinha(tx, nova, { ...SEM_LIGACOES, pessoaId: nova.pessoaId });
+  }
+
+  /** Sem pessoa; o saldo que não cabe é recusado como em `inserir`. */
+  async inserirAvulsa(tx: Tx, nova: NovaAvulsa): Promise<void> {
     await this.inserirLinha(tx, nova, SEM_LIGACOES);
   }
 
@@ -164,8 +178,8 @@ export class MovimentacoesRepository {
    * `movimentacoes_estorno_de_uk`; o saldo que não cabe é recusado como em `inserir`.
    */
   async inserirEstorno(tx: Tx, novo: NovoEstorno): Promise<void> {
-    const { estornoDeId, parId = null } = novo;
-    await this.inserirLinha(tx, novo, { estornoDeId, parId });
+    const { pessoaId, estornoDeId, parId = null } = novo;
+    await this.inserirLinha(tx, novo, { pessoaId, estornoDeId, parId });
   }
 
   /**
@@ -194,15 +208,16 @@ export class MovimentacoesRepository {
     return [movimentacaoDe(saida, []), movimentacaoDe(entrada, [])];
   }
 
-  private async inserirLinha(tx: Tx, nova: NovaLinha, { estornoDeId, parId }: Ligacoes): Promise<void> {
+  private async inserirLinha(tx: Tx, nova: NovaLinha, ligacoes: Ligacoes): Promise<void> {
+    const { pessoaId, estornoDeId, parId } = ligacoes;
     await recusandoSaldoForaDoLimite(
       async () => tx.$executeRaw`
-        INSERT INTO movimentacoes (id, organizacao_id, conta_id, data_efetiva, valor, sentido, tipo, descricao,
-                                   estorno_de_id, par_id, origem, chave_idempotencia, criado_por)
+        INSERT INTO movimentacoes (id, organizacao_id, conta_id, data_efetiva, valor, sentido, tipo,
+                                   descricao, pessoa_id, estorno_de_id, par_id, origem, chave_idempotencia, criado_por)
         VALUES (${nova.id}::uuid, ${nova.organizacaoId}::uuid, ${nova.contaId}::uuid,
                 ${nova.dataEfetiva.paraTexto()}::date, ${nova.valor.paraDecimal()}::numeric, ${nova.sentido},
-                ${nova.tipo}, ${nova.descricao}, ${estornoDeId}::uuid, ${parId}::uuid, 'manual',
-                ${nova.chaveIdempotencia}, ${nova.criadoPor}::uuid)`,
+                ${nova.tipo}, ${nova.descricao}, ${pessoaId}::uuid, ${estornoDeId}::uuid, ${parId}::uuid,
+                'manual', ${nova.chaveIdempotencia}, ${nova.criadoPor}::uuid)`,
     );
   }
 
@@ -216,7 +231,7 @@ export class MovimentacoesRepository {
   private async lerLinhas(tx: Tx, organizacaoId: string, quais: Prisma.Sql): Promise<LinhaDaMovimentacao[]> {
     const linhas = await tx.$queryRaw<unknown[]>`
       SELECT m.id, m.tipo, m.sentido, m.conta_id, m.data_efetiva::text AS data_efetiva,
-             m.valor::text AS valor, m.descricao, m.estorno_de_id, m.par_id, e.id AS estorno_id
+             m.valor::text AS valor, m.descricao, m.pessoa_id, m.estorno_de_id, m.par_id, e.id AS estorno_id
         FROM movimentacoes m
         LEFT JOIN movimentacoes e ON e.organizacao_id = m.organizacao_id AND e.estorno_de_id = m.id
        WHERE m.organizacao_id = ${organizacaoId}::uuid AND ${quais}`;

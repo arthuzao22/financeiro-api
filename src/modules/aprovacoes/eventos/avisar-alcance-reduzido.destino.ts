@@ -2,12 +2,13 @@ import type { Banco, Tx } from '../../../infra/db/banco.js';
 import { ErroPermanenteDoEvento } from '../../../infra/outbox/erro-permanente-do-evento.js';
 import type { DestinoDeEventos, EventoDoOutbox } from '../../../infra/outbox/evento-do-outbox.js';
 import { lerPayload } from '../../../infra/outbox/ler-payload.js';
+import { nomeNoAviso } from '../../../shared/texto/nome-no-aviso.js';
 import type { VinculosDaEmpresaService } from '../../equipe/services/vinculos-da-empresa.service.js';
 import type { NotificacoesService } from '../../notificacoes/services/notificacoes.service.js';
 import type { DestinosDaRegraRepository, NomesPorId } from '../repositories/destinos-da-regra.repository.js';
 import type { Destino } from '../repositories/titulos-no-destino.repository.js';
 import { EVENTO_ALCANCE_REDUZIDO, PayloadDoAlcanceReduzido } from './eventos-de-aprovacoes.js';
-import { nomeNoAviso, type TextoDoAviso } from './texto-dos-avisos.js';
+import type { TextoDoAviso } from './texto-dos-avisos.js';
 
 export const TIPO_ALCANCE_REDUZIDO = 'alcance_da_regra_reduzido';
 

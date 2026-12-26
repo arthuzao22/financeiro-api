@@ -10,6 +10,7 @@ import { FechamentoDaBaixaRepository } from '../modules/movimentacoes/repositori
 import { ListagemDeMovimentacoesRepository } from '../modules/movimentacoes/repositories/listagem-de-movimentacoes.repository.js';
 import { MovimentacoesRepository } from '../modules/movimentacoes/repositories/movimentacoes.repository.js';
 import { SaldosRepository } from '../modules/movimentacoes/repositories/saldos.repository.js';
+import { UsoDasContasRepository } from '../modules/movimentacoes/repositories/uso-das-contas.repository.js';
 import { ConsultaDeMovimentacoesService } from '../modules/movimentacoes/services/consulta-de-movimentacoes.service.js';
 import { ExtratoService } from '../modules/movimentacoes/services/extrato.service.js';
 import { LivroDaBaixaService } from '../modules/movimentacoes/services/livro-da-baixa.service.js';
@@ -33,6 +34,7 @@ export function montarLivroDaBaixa(): LivroDaBaixaService {
 /** O livro como a transferência, a tarifa, o rendimento e o ajuste o usam (S6.8). */
 export function montarLivroDasAvulsas(): LivroDasAvulsasService {
   return new LivroDasAvulsasService({
+    uso: new UsoDasContasRepository(),
     movimentacoes: new MovimentacoesRepository(),
     classificacoes: new ClassificacoesRepository(),
     fechamento: new FechamentoDaBaixaRepository(),

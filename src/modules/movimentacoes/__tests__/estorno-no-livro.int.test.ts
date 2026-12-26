@@ -30,6 +30,7 @@ const estornoDa = (empresa: EmpresaDoLivro, estornoDeId: string): LancamentoDoEs
   organizacaoId: empresa.organizacaoId,
   chaveIdempotencia: novoUuidV7(),
   estornoDeId,
+  pessoaId: null,
   contaId: empresa.contaId,
   sentido: 'entrada',
   valor: Dinheiro.deTexto('10.00'),
@@ -79,6 +80,7 @@ describe('LivroDaBaixaService: estorno', () => {
       dataEfetiva: '2026-12-15',
       valor: '10.00',
       descricao: 'Estorno: Lançamento',
+      pessoaId: null,
       estornoDeId: id,
       estornoId: null,
       parId: null,
@@ -120,7 +122,7 @@ describe('LivroDaBaixaService: estorno', () => {
     ]);
     let fechando = false;
     const soOLivro = banco.comTenant(empresa, async (tx) => {
-      await livro.lancarEstorno(tx, estornoDa(empresa, id));
+      await livro.lancarEstorno(tx, { ...estornoDa(empresa, id), pessoaId: empresa.pessoaId });
       fechando = true;
       await livro.conferirFechamento(tx);
       throw new Error('passou do fechamento');

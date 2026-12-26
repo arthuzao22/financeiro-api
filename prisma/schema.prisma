@@ -601,16 +601,16 @@ model CentroCusto {
 /// Cliente e/ou fornecedor da empresa. Documento (CPF/CNPJ normalizado, D24) único por empresa.
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model Pessoa {
-  id                     String      @id @db.Uuid
-  organizacaoId          String      @map("organizacao_id") @db.Uuid
+  id                     String         @id @db.Uuid
+  organizacaoId          String         @map("organizacao_id") @db.Uuid
   /// `pf` ou `pj`.
-  tipoPessoa             String      @map("tipo_pessoa")
+  tipoPessoa             String         @map("tipo_pessoa")
   documento              String?
   nome                   String
-  nomeFantasia           String?     @map("nome_fantasia")
-  ehCliente              Boolean     @default(false) @map("eh_cliente")
-  ehFornecedor           Boolean     @default(false) @map("eh_fornecedor")
-  email                  String?     @db.Citext
+  nomeFantasia           String?        @map("nome_fantasia")
+  ehCliente              Boolean        @default(false) @map("eh_cliente")
+  ehFornecedor           Boolean        @default(false) @map("eh_fornecedor")
+  email                  String?        @db.Citext
   telefone               String?
   cep                    String?
   logradouro             String?
@@ -618,19 +618,20 @@ model Pessoa {
   complemento            String?
   bairro                 String?
   cidade                 String?
-  uf                     String?     @db.Char(2)
+  uf                     String?        @db.Char(2)
   observacoes            String?
   /// AES-256-GCM na aplicação (JSON com banco, agência, conta e Pix), formato `v1:<iv>:<tag>:<dado>`
   /// em base64url sem preenchimento: IV de 12 bytes (16 caracteres), tag de 16 bytes (22 caracteres).
-  dadosBancariosCifrados String?     @map("dados_bancarios_cifrados")
+  dadosBancariosCifrados String?        @map("dados_bancarios_cifrados")
   /// Quantas vezes nome, documento ou dados bancários mudaram, a partir de 1. Só o gatilho grava (S6.4g).
-  versaoPagamento        Int         @default(1) @map("versao_pagamento")
-  ativo                  Boolean     @default(true)
-  versao                 Int         @default(1)
-  createdAt              DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt              DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
-  organizacao            Organizacao @relation(fields: [organizacaoId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "pessoas_organizacao_fk")
+  versaoPagamento        Int            @default(1) @map("versao_pagamento")
+  ativo                  Boolean        @default(true)
+  versao                 Int            @default(1)
+  createdAt              DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  organizacao            Organizacao    @relation(fields: [organizacaoId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "pessoas_organizacao_fk")
   titulos                Titulo[]
+  movimentacoes          Movimentacao[]
 
   /// Alvo das FKs compostas (organizacao_id, pessoa_id) das próximas migrations.
   @@unique([organizacaoId, id], map: "pessoas_organizacao_id_uk")
@@ -1015,6 +1016,8 @@ model Movimentacao {
   estornoDeId       String?                     @map("estorno_de_id") @db.Uuid
   /// Id comum às duas pernas da transferência (e às duas do estorno dela). Não é FK.
   parId             String?                     @map("par_id") @db.Uuid
+  /// A pessoa da época (D87): obrigatória em pagamento e recebimento, a da original no estorno, nula no resto.
+  pessoaId          String?                     @map("pessoa_id") @db.Uuid
   /// `manual`, `conciliacao`, `provedor` ou `recorrencia`.
   origem            String
   chaveIdempotencia String                      @map("chave_idempotencia")
@@ -1023,6 +1026,7 @@ model Movimentacao {
   createdAt         DateTime                    @default(dbgenerated()) @map("created_at") @db.Timestamptz(6)
   organizacao       Organizacao                 @relation(fields: [organizacaoId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "movimentacoes_organizacao_fk")
   conta             ContaFinanceira             @relation(fields: [organizacaoId, contaId], references: [organizacaoId, id], onDelete: NoAction, onUpdate: NoAction, map: "movimentacoes_conta_fk")
+  pessoa            Pessoa?                     @relation(fields: [organizacaoId, pessoaId], references: [organizacaoId, id], onDelete: NoAction, onUpdate: NoAction, map: "movimentacoes_pessoa_fk")
   estornoDe         Movimentacao?               @relation("movimentacoes_estorno", fields: [organizacaoId, estornoDeId], references: [organizacaoId, id], onDelete: NoAction, onUpdate: NoAction, map: "movimentacoes_estorno_de_fk")
   estornos          Movimentacao[]              @relation("movimentacoes_estorno")
   criadoPorUsuario  Usuario                     @relation(fields: [criadoPor], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "movimentacoes_criado_por_fk")

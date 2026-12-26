@@ -189,6 +189,7 @@ describe('AlocacoesRepository e MovimentacoesRepository', () => {
       dataEfetiva: '2027-03-11',
       valor: '110.00',
       descricao: 'Baixa',
+      pessoaId: cena.pessoaId,
       estornoDeId: null,
       estornoId: null,
       parId: null,

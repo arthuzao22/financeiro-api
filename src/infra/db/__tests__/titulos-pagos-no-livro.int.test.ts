@@ -353,6 +353,7 @@ const movimentacao = (
     sentido: 'saida',
     tipo,
     descricao: 'Pelo Prisma',
+    pessoaId: tipo === 'pagamento' ? c.pessoaId : null,
     origem: 'manual',
     chaveIdempotencia: id,
     criadoPor: c.usuarioId,

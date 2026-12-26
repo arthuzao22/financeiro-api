@@ -31,6 +31,12 @@ describe('exigirJustificativa', () => {
     ['9 caracteres com espaços em volta', `   ${'a'.repeat(9)}   `],
     ['só largura zero', '\u200B'.repeat(20)],
     ['9 caracteres completados com invisíveis', `${'a'.repeat(9)}\u200B\u200D\u2060\uFEFF\u200E`],
+    ['só braille em branco', '\u2800'.repeat(20)],
+    ['só preenchimento do coreano (U+3164)', '\u3164'.repeat(20)],
+    ['só U+115F, U+1160 e U+FFA0', '\u115F\u1160\uFFA0'.repeat(10)],
+    ['9 caracteres completados com os que parecem vazios', `${'a'.repeat(9)}\u2800\u3164\u115F\u1160\uFFA0`],
+    ['9 caracteres e espaços presos entre eles e um vazio', `${'a'.repeat(9)}     \u2800`],
+    ['5 letras com seletor de variação', 'a\uFE0F'.repeat(5)],
     ['5 emojis (10 unidades UTF-16, mas 5 caracteres)', '😀'.repeat(5)],
     ['9 letras acentuadas decompostas (18 code points antes da NFC)', 'e\u0301'.repeat(9)],
   ])('RN-17: recusa justificativa %s com 422 justificativa_obrigatoria', (_caso, texto) => {
@@ -47,6 +53,11 @@ describe('exigirJustificativa', () => {
 
   it('RN-17: devolve o texto normalizado (NFC), sem invisíveis e aparado', () => {
     expect(exigirJustificativa(' \u200BMotivo\u200D válido e\u0301 ')).toBe('Motivo válido é');
+  });
+
+  it('RN-17: com 10 visíveis, os que parecem vazios ficam no texto', () => {
+    const texto = `${'가'.repeat(9)}\u3164나`;
+    expect(exigirJustificativa(texto)).toBe(texto);
   });
 
   it('RN-17: aceita 10 emojis (10 caracteres, contados em code points)', () => {

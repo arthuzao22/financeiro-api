@@ -48,6 +48,11 @@ export const PreviaDaBaixaSchema = z.object({
   juros: DinheiroRespostaSchema.describe('Calculados pela regra da parcela'),
   desconto: DinheiroRespostaSchema.describe('Só para quem quita a parcela inteira de uma vez, no prazo'),
   valorPago: DinheiroRespostaSchema.describe('principal + multa + juros − desconto'),
+  descontoSemJustificativa: DinheiroRespostaSchema.nullable().describe(
+    'Ao receber, o maior desconto que a baixa aceita sem justificativa, com o principal e a data desta ' +
+      'prévia: acima dele, mande justificativa. Mudou o principal ou a data, peça outra prévia. null = a ' +
+      'pagar: nunca é exigida',
+  ),
   cadastroAlterado: z
     .boolean()
     .describe(

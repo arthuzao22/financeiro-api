@@ -1,4 +1,5 @@
 import type { Tx } from '../../../infra/db/banco.js';
+import { nomeNoAviso } from '../../../shared/texto/nome-no-aviso.js';
 import type {
   PessoaNaEmpresa,
   VinculosDaEmpresaService,
@@ -21,7 +22,6 @@ import type {
   PendenteEmDecisao,
   PessoaDoAviso,
 } from './aviso-de-aprovacao.js';
-import { nomeNoAviso } from './texto-dos-avisos.js';
 
 export interface DependenciasDoGravador {
   readonly central: Pick<CentralDeAprovacoesRepository, 'paraAvisos'>;

@@ -71,7 +71,7 @@ async function empresaComConta(): Promise<EmpresaDeTitulos> {
 }
 
 async function naTransacao(tx: Tx, { empresa, pagamentos, ...pedido }: Pedido): Promise<string> {
-  const { organizacaoId, contaId, usuarioId } = empresa;
+  const { organizacaoId, contaId, usuarioId, pessoaId } = empresa;
   const travados = await titulos.travarVarios(tx, { organizacaoId, ids: pedido.titulos.map(({ id }) => id) });
   const parcelas = await titulos.travarParcelas(tx, { organizacaoId, ids: travados.map(({ id }) => id) });
   const baixasDo = (id: string): BaixaFeita[] =>
@@ -95,6 +95,7 @@ async function naTransacao(tx: Tx, { empresa, pagamentos, ...pedido }: Pedido): 
     organizacaoId,
     contaId,
     tipo: 'pagar',
+    pessoaId,
     valor: somarValores(alocacoes.map(valorPagoDa)),
     dataEfetiva: DIA,
     alocacoes,

@@ -11,11 +11,16 @@ import { FusoDaEmpresaRepository } from '../modules/organizacoes/repositories/fu
 import { montarAlcada } from './aprovacoes.js';
 import type { Base } from './base.js';
 import { montarCentrosParaLancamento } from './centros-de-custo.js';
-import { montarContasParaLancamento } from './contas-financeiras.js';
+import { montarAvisosDaConta, montarContasParaLancamento } from './contas-financeiras.js';
 import { montarVinculosDaEmpresa } from './equipe.js';
 import { montarLivroDasAvulsas } from './movimentacoes.js';
 import { montarModulosDaEmpresa } from './organizacoes.js';
 import { montarCategoriasParaLancamento } from './plano-de-contas.js';
+
+function montarTransacao({ banco, logger }: Pick<Base, 'banco' | 'logger'>): TransacaoNoLivro {
+  const fuso = new FusoDaEmpresaRepository();
+  return new TransacaoNoLivro({ banco, logger, fuso, agora: () => new Date() });
+}
 
 /** /transferencias (S6.8c) e POST /movimentacoes (S6.8d). O estorno delas fica em `montarEstornos`. */
 export function montarAvulsas({ banco, logger }: Pick<Base, 'banco' | 'logger'>): AvulsasController {
@@ -25,12 +30,7 @@ export function montarAvulsas({ banco, logger }: Pick<Base, 'banco' | 'logger'>)
     vinculos: montarVinculosDaEmpresa(),
   });
   const comum = {
-    transacao: new TransacaoNoLivro({
-      banco,
-      logger,
-      fuso: new FusoDaEmpresaRepository(),
-      agora: () => new Date(),
-    }),
+    transacao: montarTransacao({ banco, logger }),
     livro: montarLivroDasAvulsas(),
     acesso,
     auditor: new Auditor(),
@@ -42,8 +42,14 @@ export function montarAvulsas({ banco, logger }: Pick<Base, 'banco' | 'logger'>)
     alcada: montarAlcada({ banco }),
     acesso,
   });
+  const avisos = montarAvisosDaConta();
   return new AvulsasController({
-    transferencias: new TransferenciasService({ ...comum, contas, mapper: new TransferenciaMapper() }),
+    transferencias: new TransferenciasService({
+      ...comum,
+      contas,
+      avisos,
+      mapper: new TransferenciaMapper(),
+    }),
     avulsas: new AvulsasService({ ...comum, conferencia, mapper: new AvulsaMapper() }),
   });
 }

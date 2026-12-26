@@ -122,11 +122,12 @@ describe('várias parcelas numa movimentação', () => {
       parcelas: [{ valor: '300.00', vencimento: '2026-12-20' }],
       aprovado: false,
     });
-    const { movimentacao } = await loteNaCena(sala, [
+    const pagamentos = [
       pagando(t1, 0, [100_000n, { multa: 2_000n, juros: 400n }]),
       pagando(t1, 1, [50_000n, { multa: 1_000n, juros: 200n }]),
       pagando(t2, 0, [30_000n, { desconto: 1_500n }]),
-    ]);
+    ];
+    const { movimentacao } = await loteNaCena(sala, pagamentos, { justificativa: 'Acordo de pagamento' });
     expect(await saldoDe(sala.contaId)).toBe(saldo);
     expect(await classificacoesDe(movimentacao.id)).toEqual(linhas);
     expect(await alocacoesDe(movimentacao.id)).toEqual({

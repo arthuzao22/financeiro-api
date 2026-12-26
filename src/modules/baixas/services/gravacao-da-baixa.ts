@@ -57,7 +57,7 @@ export class GravacaoDaBaixa {
   }
 
   private async lancar(tx: Tx, aGravar: BaixasAGravar): Promise<Movimentacao> {
-    const { pedido, tipo, titulos, classificacoes, chaveIdempotencia, descricao } = aGravar;
+    const { pedido, tipo, pessoaId, titulos, classificacoes, chaveIdempotencia, descricao } = aGravar;
     const { ator, contaId, dataEfetiva } = pedido;
     const baixas = titulos.flatMap((conferido) => conferido.baixas);
     const alocacoes = baixas.map(({ parcela, baixa }) => ({ parcelaId: parcela.id, ...baixa.alocacao }));
@@ -67,6 +67,7 @@ export class GravacaoDaBaixa {
       ...lancada,
       organizacaoId: ator.organizacaoId,
       tipo,
+      pessoaId,
       classificacoes,
       chaveIdempotencia,
       criadoPor: ator.noBanco().usuarioId,

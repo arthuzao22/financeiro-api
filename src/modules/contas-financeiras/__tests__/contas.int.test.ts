@@ -8,11 +8,13 @@ import { ModulosAtivos } from '../../../domain/permissoes/modulos-ativos.js';
 import { DataDeNegocio } from '../../../domain/valores/data-de-negocio.js';
 import { Dinheiro } from '../../../domain/valores/dinheiro.js';
 import { Auditor } from '../../../infra/auditoria/auditor.js';
+import { OutboxPublisher } from '../../../infra/outbox/outbox-publisher.js';
 import { banco, encerrarTudo, entrar, erroDe, novaApp } from '../../auth/__tests__/cenario-de-auth.js';
 import { cenario, criarMembro } from '../../equipe/__tests__/cenario-de-equipe.js';
 import { ContaMapper } from '../mappers/conta.mapper.js';
 import { FusoDaEmpresaRepository } from '../../organizacoes/repositories/fuso-da-empresa.repository.js';
 import { ContasRepository } from '../repositories/contas.repository.js';
+import { AvisosDaContaService } from '../services/avisos-da-conta.service.js';
 import { ContasService } from '../services/contas.service.js';
 import type { VerificadorDeUsoDaConta } from '../services/verificador-de-uso-da-conta.js';
 import {
@@ -200,6 +202,7 @@ describe('PATCH /contas/:id', () => {
       politica: new PoliticaDaConta(),
       mapper: new ContaMapper(),
       auditor: new Auditor(),
+      avisos: new AvisosDaContaService(new OutboxPublisher()),
       agora: () => new Date(),
     });
     const vinculo = { usuarioId: ator.usuarioId, organizacaoId: empresa, papel: 'admin_empresa' } as const;

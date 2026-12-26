@@ -49,8 +49,8 @@ export const MovimentacaoSchema = z
       'Só na transferência e no estorno dela: para onde foi (saida) ou de onde veio (entrada)',
     ),
     pessoa: NomeadoSchema.nullable().describe(
-      'Só na baixa e no estorno dela: a pessoa atual do título, que pode ter mudado se a baixa foi ' +
-        'estornada e o título editado; os outros dados, em /pessoas',
+      'Só na baixa e no estorno dela: a pessoa da época da baixa, mesmo que o título tenha mudado de ' +
+        'pessoa depois do estorno; o nome é o do cadastro atual. Os outros dados, em /pessoas',
     ),
     titulos: z
       .array(TituloDaMovimentacaoSchema)

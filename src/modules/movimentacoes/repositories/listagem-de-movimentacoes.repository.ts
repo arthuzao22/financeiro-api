@@ -40,8 +40,8 @@ export interface TituloDaMovimentacao {
 }
 
 /**
- * Uma linha do livro com o que o painel mostra dela. No estorno, pessoa, títulos e categoria são os da
- * original.
+ * Uma linha do livro com o que o painel mostra dela. No estorno, títulos e categoria são os da original, e
+ * a pessoa é a que ele guardou, igual à dela.
  */
 export interface MovimentacaoNaLista {
   readonly id: string;
@@ -60,6 +60,7 @@ export interface MovimentacaoNaLista {
   readonly parId: string | null;
   /** A da outra perna, só na transferência e no estorno dela. */
   readonly outraConta: Nomeado | null;
+  /** A da época da baixa, com o nome do cadastro atual (D87). */
   readonly pessoa: Nomeado | null;
   readonly titulos: readonly TituloDaMovimentacao[];
   readonly categoria: Nomeado | null;
@@ -132,7 +133,8 @@ function aposA(apos: PosicaoNoLivro | null): Prisma.Sql {
  */
 const paginaDoLivro = ({ organizacaoId, filtros, apos, quantos }: ConsultaDoLivro): Prisma.Sql => Prisma.sql`
   SELECT m.id, m.organizacao_id, m.conta_id, m.data_efetiva, m.created_at, m.tipo, m.sentido, m.valor,
-         m.descricao, m.origem, m.estorno_de_id, m.par_id, COALESCE(m.estorno_de_id, m.id) AS original_id
+         m.descricao, m.origem, m.pessoa_id, m.estorno_de_id, m.par_id,
+         COALESCE(m.estorno_de_id, m.id) AS original_id
     FROM movimentacoes m
    WHERE m.organizacao_id = ${organizacaoId}::uuid ${filtrosDoLivro(filtros)} ${aposA(apos)}
    ORDER BY m.data_efetiva DESC, m.id DESC
@@ -145,21 +147,15 @@ const OUTRA_CONTA = Prisma.sql`
     JOIN contas_financeiras oc ON oc.organizacao_id = o.organizacao_id AND oc.id = o.conta_id
    WHERE o.organizacao_id = pg.organizacao_id AND o.par_id = pg.par_id AND o.id <> pg.id`;
 
-/**
- * Os títulos que a baixa pagou, cada um uma vez, e a pessoa deles, só com id e nome: documento, Pix e banco
- * não saem daqui (D85 l). É a pessoa de hoje: uma só enquanto a baixa vale (D82 a), mas o título estornado
- * pode trocar de pessoa. Aí vale a do primeiro título, sempre a mesma entre leituras.
- */
-const TITULOS_E_PESSOA = Prisma.sql`
+/** Os títulos que a baixa pagou, cada um uma vez. */
+const TITULOS_PAGOS = Prisma.sql`
   SELECT jsonb_agg(jsonb_build_object('id', t.id, 'descricao', t.descricao,
-                                      'documentoNumero', t.documento_numero) ORDER BY t.id) AS titulos,
-         (jsonb_agg(jsonb_build_object('id', p.id, 'nome', p.nome) ORDER BY t.id))->0 AS pessoa
+                                      'documentoNumero', t.documento_numero) ORDER BY t.id) AS titulos
     FROM (SELECT DISTINCT pa.titulo_id
             FROM movimentacao_alocacoes a
             JOIN parcelas pa ON pa.organizacao_id = a.organizacao_id AND pa.id = a.parcela_id
            WHERE a.organizacao_id = pg.organizacao_id AND a.movimentacao_id = pg.original_id) pagos
-    JOIN titulos t ON t.organizacao_id = pg.organizacao_id AND t.id = pagos.titulo_id
-    JOIN pessoas p ON p.organizacao_id = t.organizacao_id AND p.id = t.pessoa_id`;
+    JOIN titulos t ON t.organizacao_id = pg.organizacao_id AND t.id = pagos.titulo_id`;
 
 /** A categoria da avulsa. A dos encargos de uma baixa não aparece: não é a da movimentação. */
 const CATEGORIA_DA_AVULSA = Prisma.sql`
@@ -172,9 +168,10 @@ const CATEGORIA_DA_AVULSA = Prisma.sql`
 
 /**
  * O livro para consulta (D85), sempre em `comTenant` e pela empresa no `WHERE`, da data mais nova para a
- * mais antiga. Pagina primeiro e só depois busca conta, estorno, outra perna, títulos e categoria das
- * linhas da página, na mesma consulta. É projeção, como `baixasDoTitulo`: nenhuma regra de título ou de
- * pessoa é decidida aqui.
+ * mais antiga. Pagina primeiro e só depois busca conta, pessoa, estorno, outra perna, títulos e categoria
+ * das linhas da página, na mesma consulta. Da pessoa, só id e nome: documento, Pix e banco não saem daqui
+ * (D85 l). É projeção, como `baixasDoTitulo`: nenhuma regra de título ou de pessoa é
+ * decidida aqui.
  */
 export class ListagemDeMovimentacoesRepository {
   async listar(tx: Tx, consulta: ConsultaDoLivro): Promise<MovimentacaoNaLista[]> {
@@ -183,13 +180,15 @@ export class ListagemDeMovimentacoesRepository {
       SELECT pg.id, jsonb_build_object('id', c.id, 'nome', c.nome) AS conta,
              pg.data_efetiva::text AS data_efetiva, pg.created_at AS lancada_em, pg.tipo, pg.sentido,
              pg.valor::text AS valor, pg.descricao, pg.origem, e.id AS estorno_id,
-             pg.estorno_de_id, pg.par_id, oc.outra_conta, tp.pessoa,
+             pg.estorno_de_id, pg.par_id, oc.outra_conta,
+             CASE WHEN p.id IS NOT NULL THEN jsonb_build_object('id', p.id, 'nome', p.nome) END AS pessoa,
              COALESCE(tp.titulos, '[]'::jsonb) AS titulos, ca.categoria
         FROM pagina pg
         JOIN contas_financeiras c ON c.organizacao_id = pg.organizacao_id AND c.id = pg.conta_id
+        LEFT JOIN pessoas p ON p.organizacao_id = pg.organizacao_id AND p.id = pg.pessoa_id
         LEFT JOIN movimentacoes e ON e.organizacao_id = pg.organizacao_id AND e.estorno_de_id = pg.id
         LEFT JOIN LATERAL (${OUTRA_CONTA}) oc ON true
-        LEFT JOIN LATERAL (${TITULOS_E_PESSOA}) tp ON true
+        LEFT JOIN LATERAL (${TITULOS_PAGOS}) tp ON true
         LEFT JOIN LATERAL (${CATEGORIA_DA_AVULSA}) ca ON true
        ORDER BY pg.data_efetiva DESC, pg.id DESC`;
     return z.array(LinhaDaLista).parse(linhas).map(movimentacaoDe);

@@ -2,7 +2,11 @@ import { z } from 'zod';
 import type { DataDeNegocio } from '../../../domain/valores/data-de-negocio.js';
 import type { Dinheiro } from '../../../domain/valores/dinheiro.js';
 import { somarValores } from '../../../domain/valores/somar-valores.js';
-import { DinheiroSchema, UuidSchema } from '../../../shared/validators/schemas-comuns.js';
+import {
+  DinheiroSchema,
+  JustificativaSchema,
+  UuidSchema,
+} from '../../../shared/validators/schemas-comuns.js';
 import { ValidadorEntrada } from '../../../shared/validators/validador-entrada.js';
 import { DescricaoSchema } from '../../titulos/validators/campos-do-titulo.js';
 import type { TituloDoPedido } from '../services/pedido-de-baixas.js';
@@ -19,6 +23,8 @@ export interface EntradaBaixaMultipla {
   readonly valorTotal: Dinheiro;
   readonly descricao?: string | undefined;
   readonly comprovanteArquivoId?: string | undefined;
+  /** Uma para todas as parcelas. Exigida como em `POST /titulos/:id/baixas` (D89). */
+  readonly justificativa?: string | undefined;
   readonly titulos: readonly TituloDoPedido[];
 }
 
@@ -97,6 +103,11 @@ export class BaixaMultiplaValidator extends ValidadorEntrada<EntradaBaixaMultipl
       comprovanteArquivoId: UuidSchema.optional().describe(
         'Comprovante do pagamento ou do recebimento, anexado a cada título: arquivo da empresa, ' +
           'confirmado, da categoria anexo_baixa',
+      ),
+      justificativa: JustificativaSchema.describe(
+        'Uma para todas as parcelas: até 500 caracteres; mínimo de 10 quando exigida (RN-17). ' +
+          'Obrigatória ao receber se alguma tem desconto acima do sugerido; nos demais ' +
+          'casos é opcional. Fica na auditoria de cada parcela',
       ),
       titulos: z
         .array(TituloDoCorpoSchema)

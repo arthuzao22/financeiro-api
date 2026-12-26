@@ -27,6 +27,7 @@ const GRAVADA: MovimentacaoGravada = {
   dataEfetiva: dia('2027-03-10'),
   valor: centavos(180_900n),
   descricao: 'Padrão',
+  pessoaId: 'fornecedor',
   estornoDeId: null,
   estornoId: null,
   parId: null,

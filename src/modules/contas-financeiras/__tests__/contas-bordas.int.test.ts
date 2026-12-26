@@ -8,6 +8,7 @@ import { Ator } from '../../../domain/permissoes/ator.js';
 import { ModulosAtivos } from '../../../domain/permissoes/modulos-ativos.js';
 import { Dinheiro } from '../../../domain/valores/dinheiro.js';
 import { Auditor } from '../../../infra/auditoria/auditor.js';
+import { OutboxPublisher } from '../../../infra/outbox/outbox-publisher.js';
 import { encerrarPools, inserirConta } from '../../../infra/db/__tests__/cenario-de-cadastros.js';
 import { banco, encerrarTudo, entrar, erroDe, novaApp } from '../../auth/__tests__/cenario-de-auth.js';
 import { novaChave } from '../../auth/__tests__/cenario-de-senha.js';
@@ -16,6 +17,7 @@ import { ContaMapper } from '../mappers/conta.mapper.js';
 import { UsoDasContasRepository } from '../../movimentacoes/repositories/uso-das-contas.repository.js';
 import { FusoDaEmpresaRepository } from '../../organizacoes/repositories/fuso-da-empresa.repository.js';
 import { ContasRepository } from '../repositories/contas.repository.js';
+import { AvisosDaContaService } from '../services/avisos-da-conta.service.js';
 import { ContasService } from '../services/contas.service.js';
 import {
   acoesAuditadasDaEmpresa,
@@ -56,6 +58,7 @@ function serviceNoInstante(instante: string): ContasService {
     politica: new PoliticaDaConta(),
     mapper: new ContaMapper(),
     auditor: new Auditor(),
+    avisos: new AvisosDaContaService(new OutboxPublisher()),
     agora: () => new Date(instante),
   });
 }
@@ -385,7 +388,7 @@ describe('cenários 17 e 19 do parecer', () => {
     });
   });
 
-  it('RN-01 · cenário 19: criar conta com saldo não gera título, movimentação nem evento; só auditoria conta.criar', async () => {
+  it('RN-01 · cenário 19: criar conta com saldo só gera a auditoria e o evento do aviso (D88)', async () => {
     const app = novaApp();
     const { empresa, sessao } = await cenario(app);
     const eventosAntes = await eventosDaEmpresa(empresa);
@@ -394,7 +397,7 @@ describe('cenários 17 e 19 do parecer', () => {
     await criada(app, sessao, { ...BANCO, saldoInicial: '15000.00' });
 
     expect(await acoesAuditadasDaEmpresa(empresa)).toEqual([...auditoriaAntes, 'conta.criar']);
-    expect(await eventosDaEmpresa(empresa)).toBe(eventosAntes);
+    expect(await eventosDaEmpresa(empresa)).toBe(eventosAntes + 1);
   });
 });
 

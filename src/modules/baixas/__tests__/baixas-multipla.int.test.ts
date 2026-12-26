@@ -100,11 +100,12 @@ describe('POST /baixas', () => {
     const t1 = await novoTitulo(sala, { tipo, total: '1500.00', parcelas, aprovado: tipo === 'pagar' });
     const soUma = [{ valor: '300.00', vencimento: '2026-12-20' }];
     const t2 = await novoTitulo(sala, { tipo, total: '300.00', parcelas: soUma, aprovado: false });
-    const { baixa } = await baixarOk(sala, [
+    const pagamentos = [
       pagando(t1, 0, [100_000n, { multa: 2_000n, juros: 400n }]),
       pagando(t1, 1, [50_000n, { multa: 1_000n, juros: 200n }]),
       pagando(t2, 0, [30_000n, { desconto: 1_500n }]),
-    ]);
+    ];
+    const { baixa } = await baixarOk(sala, pagamentos, { justificativa: 'Acordo de pagamento' });
     expect(baixa).toMatchObject({
       valorPago: '1821.00',
       parcelas: [

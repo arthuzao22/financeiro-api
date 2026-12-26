@@ -54,6 +54,8 @@ export interface NovoLancamento {
   readonly sentido?: string;
   readonly tipo?: string;
   readonly descricao?: string;
+  /** Padrão: a da empresa na baixa, a da original no estorno e nenhuma no resto. */
+  readonly pessoaId?: string | null;
   readonly estornoDeId?: string | null;
   readonly parId?: string | null;
   readonly origem?: string;
@@ -106,6 +108,20 @@ export async function inserirClassificacao(
   );
 }
 
+/** A pessoa que o banco exige na linha (08h). */
+async function pessoaPadrao(
+  empresa: EmpresaDeTitulos,
+  { tipo = '', estornoDeId = null }: NovoLancamento,
+  executor: Executor,
+): Promise<string | null> {
+  if (['pagamento', 'recebimento'].includes(tipo)) return empresa.pessoaId;
+  const { rows } = await executor.query<{ pessoaId: string | null }>(
+    `select pessoa_id as "pessoaId" from movimentacoes where organizacao_id = $1 and id = $2`,
+    [empresa.organizacaoId, estornoDeId],
+  );
+  return rows[0]?.pessoaId ?? null;
+}
+
 /** Só a linha de movimentacoes. Padrão: tarifa de R$ 10,00 na conta do cenário. */
 export async function inserirMovimentacao(
   empresa: EmpresaDeTitulos,
@@ -129,8 +145,8 @@ export async function inserirMovimentacao(
   };
   await executor.query(
     `insert into movimentacoes (id, organizacao_id, conta_id, data_efetiva, valor, sentido, tipo, descricao,
-                                estorno_de_id, par_id, origem, chave_idempotencia, criado_por)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
+                                estorno_de_id, par_id, origem, chave_idempotencia, criado_por, pessoa_id)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
     [
       id,
       empresa.organizacaoId,
@@ -145,6 +161,7 @@ export async function inserirMovimentacao(
       m.origem,
       m.chave,
       m.criadoPor,
+      dados.pessoaId === undefined ? await pessoaPadrao(empresa, dados, executor) : dados.pessoaId,
     ],
   );
   return id;

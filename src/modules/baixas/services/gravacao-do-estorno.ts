@@ -51,7 +51,7 @@ export interface InversaALancar extends Pick<
   readonly parId?: string | null;
 }
 
-/** A linha do estorno no livro, igual para a baixa e para a avulsa. */
+/** A linha do estorno no livro, igual para a baixa e para a avulsa. A pessoa é a da original (D87). */
 export async function lancarInversa(
   tx: Tx,
   livro: Pick<LivroDaBaixaService, 'lancarEstorno'>,
@@ -63,6 +63,7 @@ export async function lancarInversa(
   const id = await livro.lancarEstorno(tx, {
     ...lancado,
     organizacaoId: ator.organizacaoId,
+    pessoaId: original.pessoaId,
     chaveIdempotencia,
     criadoPor: ator.noBanco().usuarioId,
   });

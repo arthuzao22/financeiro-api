@@ -32,7 +32,7 @@ export async function eventosPara(empresa: string, tipos: readonly string[]): Pr
   const { rows } = await dono.query(
     `select id::text, organizacao_id as "organizacaoId", tipo, agregado_tipo as "agregadoTipo",
             agregado_id as "agregadoId", payload
-       from eventos_outbox where organizacao_id = $1 and tipo = any($2::text[]) order by id`,
+       from eventos_outbox e where organizacao_id = $1 and tipo = any($2::text[]) order by e.id`,
     [empresa, [...tipos]],
   );
   return Eventos.parse(rows);

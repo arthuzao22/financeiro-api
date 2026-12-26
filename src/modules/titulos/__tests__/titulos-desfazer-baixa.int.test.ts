@@ -73,8 +73,8 @@ async function lancarEstorno(tx: Tx, empresa: EmpresaDoLivro, id: string): Promi
   const { organizacaoId, usuarioId: criadoPor } = empresa;
   const original = await livro.buscarPorId(tx, { organizacaoId, id });
   if (original === null) throw new Error('movimentação do cenário não existe');
-  const { dataEfetiva: data } = original;
-  const comum = { organizacaoId, criadoPor, estornoDeId: id, descricao: 'Estorno' };
+  const { dataEfetiva: data, pessoaId } = original;
+  const comum = { organizacaoId, criadoPor, estornoDeId: id, pessoaId, descricao: 'Estorno' };
   for (const movimentacao of Estorno.de([original], { data, hoje: data }).movimentacoes) {
     await livro.lancarEstorno(tx, { ...movimentacao, ...comum, chaveIdempotencia: novoUuidV7() });
   }

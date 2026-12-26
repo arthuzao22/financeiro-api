@@ -34,11 +34,11 @@ async function lancarBaixa(parcelaId: string, principal: string, executor: Execu
   const id = randomUUID();
   await executor.query(
     `insert into movimentacoes (id, organizacao_id, conta_id, data_efetiva, valor, sentido, tipo, descricao,
-                                origem, chave_idempotencia, criado_por)
+                                pessoa_id, origem, chave_idempotencia, criado_por)
      select $1::uuid, p.organizacao_id, c.id, c.data_saldo_inicial, $4::numeric,
             case t.tipo when 'pagar' then 'saida' else 'entrada' end,
             case t.tipo when 'pagar' then 'pagamento' else 'recebimento' end,
-            'Baixa do cenário', 'manual', $1::text,
+            'Baixa do cenário', t.pessoa_id, 'manual', $1::text,
             coalesce(nullif(current_setting('app.usuario_id', true), '')::uuid, t.criado_por)
        from parcelas p
        join titulos t on t.organizacao_id = p.organizacao_id and t.id = p.titulo_id
@@ -57,10 +57,10 @@ async function lancarBaixa(parcelaId: string, principal: string, executor: Execu
 async function estornarBaixas(parcelaId: string, executor: Executor): Promise<void> {
   await executor.query(
     `insert into movimentacoes (id, organizacao_id, conta_id, data_efetiva, valor, sentido, tipo, descricao,
-                                estorno_de_id, origem, chave_idempotencia, criado_por)
+                                pessoa_id, estorno_de_id, origem, chave_idempotencia, criado_por)
      select gen_random_uuid(), m.organizacao_id, m.conta_id, m.data_efetiva, m.valor,
             case m.sentido when 'saida' then 'entrada' else 'saida' end, 'estorno', 'Estorno do cenário',
-            m.id, 'manual', 'estorno-' || m.id,
+            m.pessoa_id, m.id, 'manual', 'estorno-' || m.id,
             coalesce(nullif(current_setting('app.usuario_id', true), '')::uuid, m.criado_por)
        from movimentacao_alocacoes a
        join movimentacoes m on m.organizacao_id = a.organizacao_id and m.id = a.movimentacao_id

@@ -5,7 +5,7 @@ const quantos = (valores: readonly string[]): number => new Set(valores).size;
 
 /**
  * Uma movimentação é um dinheiro só, que sai ou entra, com uma pessoa (D82 a): pagar não se compensa com
- * receber. Dê os títulos travados: o banco não confere a pessoa. Com um só, passa sempre.
+ * receber. Dê os títulos travados: a pessoa deles fica na movimentação (D87). Com um só, passa sempre.
  */
 export function exigirMesmaPessoaETipo(
   travados: readonly Pick<TituloParaBaixa, 'tipo' | 'pessoaId'>[],

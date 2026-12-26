@@ -166,7 +166,7 @@ export async function acoesAuditadasDaEmpresa(organizacaoId: string): Promise<st
   return linhas.map((linha) => linha.acao);
 }
 
-/** Eventos de outbox da empresa (criar conta não publica nada no livro). */
+/** Eventos de outbox da empresa. */
 export async function eventosDaEmpresa(organizacaoId: string): Promise<number> {
   const [linha] = await banco.comSistema(
     async (tx) => tx.$queryRaw<{ total: number }[]>`

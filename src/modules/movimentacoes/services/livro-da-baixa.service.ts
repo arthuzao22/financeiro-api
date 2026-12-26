@@ -36,6 +36,8 @@ export interface DependenciasDoLivroDaBaixa {
 /** A baixa de uma ou mais parcelas, já conferida e com a conta e as categorias travadas. */
 export interface LancamentoDaBaixa extends ChaveNoLivro {
   readonly tipo: TipoDoTitulo;
+  /** A dos títulos, travados: fica na movimentação mesmo que eles mudem de pessoa depois (D87). */
+  readonly pessoaId: string;
   readonly contaId: string;
   /** Quanto anda na conta: a soma do que cada alocação pagou. */
   readonly valor: Dinheiro;
@@ -50,6 +52,8 @@ export interface LancamentoDaBaixa extends ChaveNoLivro {
 /** O estorno já conferido (`Estorno.de`), com a conta travada. */
 export interface LancamentoDoEstorno extends ChaveNoLivro, Omit<Movimentacao, 'tipo'> {
   readonly estornoDeId: string;
+  /** A da original; `null` se ela não é baixa. */
+  readonly pessoaId: string | null;
   /** Só no estorno de transferência: novo, e o mesmo nas duas pernas. */
   readonly parId?: string | null;
   readonly descricao: string;

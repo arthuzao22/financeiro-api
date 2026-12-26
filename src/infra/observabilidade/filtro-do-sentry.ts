@@ -1,7 +1,7 @@
 import type { ErrorEvent, EventHint } from '@sentry/node';
 import { assinaturaDoErro, ehErroDeBanco } from './assinatura-do-erro.js';
 
-/** Únicas chaves de `extra` que saem para o Sentry: ids, códigos e o molde da rota. */
+/** Únicas chaves de `extra` que saem para o Sentry: ids, códigos, contagens e o molde da rota. */
 export const EXTRAS_PERMITIDOS: ReadonlySet<string> = new Set([
   'requestId',
   'metodo',
@@ -11,6 +11,8 @@ export const EXTRAS_PERMITIDOS: ReadonlySet<string> = new Set([
   'eventoId',
   'tipo',
   'codigo',
+  'organizacaoId',
+  'quantidade',
 ]);
 
 function somentePermitidos(extra: ErrorEvent['extra']): ErrorEvent['extra'] {

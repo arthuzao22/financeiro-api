@@ -36,10 +36,16 @@ describe('filtrarEventoDoSentry', () => {
     expect(filtrado.extra).toEqual({ requestId: 'r', metodo: 'GET', caminho: '/api/v1/x/:id', job: 'j' });
   });
 
-  it('a lista é a combinada: requestId, metodo, caminho, job, varredura, eventoId, tipo, codigo', () => {
-    expect([...EXTRAS_PERMITIDOS].sort()).toEqual(
-      ['caminho', 'codigo', 'eventoId', 'job', 'metodo', 'requestId', 'tipo', 'varredura'].sort(),
-    );
+  it('a lista é a combinada: a ampliação passa por aqui', () => {
+    const daRequisicao = ['requestId', 'metodo', 'caminho', 'codigo'];
+    const doWorker = ['job', 'varredura', 'eventoId', 'tipo', 'organizacaoId', 'quantidade'];
+    expect([...EXTRAS_PERMITIDOS].sort()).toEqual([...daRequisicao, ...doWorker].sort());
+  });
+
+  it('a conferência de saldos (S6.10) chega com a empresa e a quantidade, sem mais nada', () => {
+    const extra = { job: 'saldos', organizacaoId: 'e', quantidade: 2, saldo: '10.00', contaId: 'c' };
+    const filtrado = filtrarEventoDoSentry(evento(extra), { originalException: new Error('x') });
+    expect(filtrado.extra).toEqual({ job: 'saldos', organizacaoId: 'e', quantidade: 2 });
   });
 
   it('erro de banco sai sem a mensagem: só "nome código"', () => {

@@ -122,7 +122,8 @@ const CRIAR = escrita(
       'saldoAtual nasce igual. bancoCodigo, agencia e conta juntos ou nenhum: obrigatórios em banco, ' +
       'opcionais em gateway e aplicação, proibidos em caixa. Nome único na empresa sem diferenciar ' +
       'maiúsculas (409 conta_nome_existente); trio único por tipo (409 conta_bancaria_existente). Não ' +
-      'gera movimentação, título nem lançamento. Auditado em conta.criar',
+      'gera movimentação, título nem lançamento. Auditado em conta.criar. Os outros administradores da ' +
+      'empresa recebem a notificação conta_criada',
     regras: ['RN-06'],
     corpo: new CriarContaValidator().paraOpenApi(),
     sucesso: CRIADO,

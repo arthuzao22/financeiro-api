@@ -408,9 +408,10 @@ describe('os únicos do banco, quando a conferência do service não vê', () =>
       [`alter table movimentacoes disable ${GATILHO}`],
       [
         `insert into movimentacoes (id, organizacao_id, conta_id, data_efetiva, valor, sentido, tipo, descricao,
-                                    estorno_de_id, origem, chave_idempotencia, criado_por)
+                                    estorno_de_id, origem, chave_idempotencia, criado_por, pessoa_id)
          select gen_random_uuid(), organizacao_id, conta_id, data_efetiva, valor, 'entrada', 'estorno', 'Por fora',
-                id, 'manual', 'por-fora-' || id, criado_por from movimentacoes where id = $1`,
+                id, 'manual', 'por-fora-' || id, criado_por, pessoa_id
+           from movimentacoes where id = $1`,
         [cena.id],
       ],
       ['set constraints all immediate'],

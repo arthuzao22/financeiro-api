@@ -86,6 +86,7 @@ const GRAVADA: MovimentacaoGravada = {
   dataEfetiva: ENTRADA.dataEfetiva,
   valor: ENTRADA.valorPago,
   descricao: 'Aluguel',
+  pessoaId: 'fornecedor',
   estornoDeId: null,
   estornoId: null,
   parId: null,
@@ -377,6 +378,7 @@ describe('RegistroDeBaixaService (S6.4b)', () => {
     expect(lancamentos).toEqual([
       {
         organizacaoId: 'empresa',
+        pessoaId: 'fornecedor',
         tipo: 'pagar',
         contaId: 'conta',
         valor: ENTRADA.valorPago,

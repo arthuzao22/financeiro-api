@@ -1,5 +1,6 @@
+import { nomeNoAviso } from '../../../shared/texto/nome-no-aviso.js';
 import type { AcaoNaRegra } from './eventos-de-aprovacoes.js';
-import { nomeNoAviso, type TextoDoAviso } from './texto-dos-avisos.js';
+import type { TextoDoAviso } from './texto-dos-avisos.js';
 
 const CONFIRA = 'Se você não esperava esta mudança, confira as regras de aprovação da empresa.';
 

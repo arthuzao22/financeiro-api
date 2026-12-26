@@ -10,6 +10,11 @@ export const TAMANHO_MAXIMO_JUSTIFICATIVA = 500;
 
 /** Caracteres de formatação invisíveis (largura zero, marcas de direção, BOM): não contam. */
 const INVISIVEIS = /\p{Cf}/gu;
+/**
+ * Ficam no texto, mas parecem vazios e não contam no mínimo: o braille em branco e os ignoráveis do Unicode
+ * (preenchimentos do coreano U+115F, U+1160, U+3164 e U+FFA0, seletores de variação).
+ */
+const PARECEM_VAZIOS = /[\p{DI}\u2800]/gu;
 /** Quebras de linha aceitas no texto (só elas, entre os caracteres de controle). */
 const QUEBRAS_ACEITAS = /[\r\n]/g;
 /** Controle (`\p{Cc}`, que inclui o `\u0000` que o Postgres recusa) e separadores de linha e parágrafo. */
@@ -17,14 +22,14 @@ const PROIBIDOS = /[\p{Cc}\p{Zl}\p{Zp}]/u;
 
 /**
  * Exige a justificativa de uma operação crítica e devolve o texto aparado. Ausente, vazia ou com
- * menos de 10 caracteres (code points, depois de normalizar em NFC e tirar os invisíveis `\p{Cf}`)
+ * menos de 10 caracteres (code points, depois de normalizar em NFC, sem contar os que parecem vazios)
  * recusa com 422 `justificativa_obrigatoria` (é regra, não formato: o teto de 500 e os caracteres
  * de controle já foram conferidos pelo `JustificativaSchema`, 400). O service chama antes de gravar.
  * `detalhes` acompanha o `minimo` no 422 (ex.: os campos que a tornaram obrigatória).
  */
 export function exigirJustificativa(texto: string | undefined, detalhes: DetalhesErro = {}): string {
   const aparado = apararJustificativa(texto);
-  if (contarCaracteres(aparado) < TAMANHO_MINIMO_JUSTIFICATIVA) {
+  if (contarCaracteres(aparado.replace(PARECEM_VAZIOS, '').trim()) < TAMANHO_MINIMO_JUSTIFICATIVA) {
     throw new ErroRegra('justificativa_obrigatoria', { minimo: TAMANHO_MINIMO_JUSTIFICATIVA, ...detalhes });
   }
   return aparado;

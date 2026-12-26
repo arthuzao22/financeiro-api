@@ -1,5 +1,6 @@
 // S6.9 (QA) · GET /movimentacoes nas bordas (D85): páginas com lançamentos ao mesmo tempo, 200 linhas, a baixa de 50
-// títulos, conta inativa, dados da pessoa, a pessoa que muda depois do estorno, busca, cursor e a empresa no WHERE.
+// títulos, conta inativa, dados da pessoa, o título que muda de pessoa depois do estorno, busca,
+// cursor e a empresa no WHERE.
 import { afterAll, describe, expect, it } from 'vitest';
 import { Periodo } from '../../../domain/valores/periodo.js';
 import { dono, encerrarPools, inserirPessoa } from '../../../infra/db/__tests__/cenario-de-cadastros.js';
@@ -18,16 +19,16 @@ import {
 } from '../../avulsas/__tests__/apoio-das-avulsas.js';
 import { livroDa } from '../../baixas/__tests__/apoio-da-avulsa.js';
 import { baixarOk } from '../../baixas/__tests__/apoio-da-baixa-multipla.js';
-import { estornarOk, estornoRecusado, noBanco } from '../../baixas/__tests__/apoio-do-estorno.js';
+import { estornarOk, estornoRecusado } from '../../baixas/__tests__/apoio-do-estorno.js';
 import { pagando } from '../../baixas/__tests__/apoio-do-lote.js';
 import { novoTitulo, pagarOk } from '../../baixas/__tests__/cenario-da-rota-de-baixas.js';
 import { agir } from '../../contas-financeiras/__tests__/cenario-de-contas.js';
 import { alterar } from '../../pessoas/__tests__/cenario-de-pessoas.js';
 import { statusDe } from '../../titulos/__tests__/apoio-de-corridas.js';
-import { editar } from '../../titulos/__tests__/apoio-de-edicao.js';
 import { ExtratoRepository } from '../repositories/extrato.repository.js';
 import { ListagemDeMovimentacoesRepository } from '../repositories/listagem-de-movimentacoes.repository.js';
 import { SaldosRepository } from '../repositories/saldos.repository.js';
+import { trocarPessoa } from './apoio-da-pessoa.js';
 import {
   extratoDe,
   ler,
@@ -220,26 +221,17 @@ describe('títulos e pessoa', () => {
     }
   });
 
-  /** O título, já sem baixa viva, muda para outra pessoa pela rota. */
-  async function trocarPessoa(cena: Cena, tituloId: string): Promise<string> {
-    const pessoaId = await inserirPessoa({ organizacaoId: cena.empresa, ehFornecedor: true });
-    const { versao } = await noBanco(tituloId);
-    const corpo = { versao, pessoaId, justificativa: 'Fornecedor errado no lançamento' };
-    statusDe(await editar(app, cena.sessao, { id: tituloId, corpo }), 200);
-    return pessoaId;
-  }
-
-  it('o título que muda de pessoa depois do estorno mostra a atual, na original e no estorno', async () => {
+  it('D87: o título que muda de pessoa depois do estorno não muda a da baixa nem a do estorno', async () => {
     const cena = await novaCena(app);
     const titulo = await novoTitulo(cena);
     const { baixa } = await pagarOk(cena, titulo, { valorPago: '1000.00' });
     const { estorno } = await estornarOk(cena, baixa.id);
     const nova = await trocarPessoa(cena, titulo.tituloId);
     expect(nova).not.toBe(cena.pessoaId);
-    for (const id of [baixa.id, estorno.id]) expect((await linhaDe(cena, id)).pessoa?.id).toBe(nova);
+    for (const id of [baixa.id, estorno.id]) expect((await linhaDe(cena, id)).pessoa?.id).toBe(cena.pessoaId);
   });
 
-  it('na múltipla estornada, vale sempre a pessoa do primeiro título por id', async () => {
+  it('D87: na múltipla estornada, vale a pessoa da baixa, mesmo que todos os títulos troquem', async () => {
     const cena = await novaCena(app);
     const titulos = [await novoTitulo(cena), await novoTitulo(cena), await novoTitulo(cena)];
     const itens = titulos.map((titulo) => pagando(titulo, 0, [10_000n]));
@@ -255,8 +247,8 @@ describe('títulos e pessoa', () => {
     await trocarPessoa(cena, terceiro);
     await trocarPessoa(cena, segundo);
     expect(await pessoas()).toEqual(Array(3).fill(cena.pessoaId));
-    const doPrimeiro = await trocarPessoa(cena, primeiro);
-    expect(await pessoas()).toEqual(Array(3).fill(doPrimeiro));
+    await trocarPessoa(cena, primeiro);
+    expect(await pessoas()).toEqual(Array(3).fill(cena.pessoaId));
     expect((await linhaDe(cena, estorno.id)).titulos.map(({ id }) => id)).toEqual([
       primeiro,
       segundo,

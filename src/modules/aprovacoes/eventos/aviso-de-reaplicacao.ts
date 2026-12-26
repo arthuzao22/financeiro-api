@@ -1,10 +1,10 @@
+import { nomeNoAviso } from '../../../shared/texto/nome-no-aviso.js';
 import {
   idsDoAviso,
   type AvisoDeAprovacao,
   type AvisoPronto,
   type ContextoDoAviso,
 } from './aviso-de-aprovacao.js';
-import { nomeNoAviso } from './texto-dos-avisos.js';
 
 export const TIPO_REAPLICADA = 'aprovacao_reaplicada';
 

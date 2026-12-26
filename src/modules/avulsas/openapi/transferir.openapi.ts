@@ -31,8 +31,9 @@ const RESUMO = [
   'caiu no meio do pedido; 422 saldo_fora_do_limite. Recusa não grava nada. A resposta fica guardada por 48',
   'h com a Idempotency-Key, inclusive a recusa 4xx: tentar de novo depois de uma recusa exige chave nova.',
   'Repetir a chave é só para quem não recebeu a resposta: depois das 48 h, o mesmo pedido responde 201 com',
-  'a transferência já gravada. Auditoria: um movimentacao.transferir, na perna de saída. Limite de escritas',
-  'compartilhado com os títulos (30 por minuto).',
+  'a transferência já gravada. Auditoria: um movimentacao.transferir, na perna de saída. Na primeira que a',
+  'conta de destino recebe, mesmo que depois estornada, os outros administradores recebem a notificação',
+  'conta_primeira_transferencia. Limite de escritas compartilhado com os títulos (30 por minuto).',
 ].join(' ');
 
 /** POST /transferencias (S6.8c, D84 b). */

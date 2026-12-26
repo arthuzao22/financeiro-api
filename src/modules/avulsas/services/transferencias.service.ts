@@ -3,6 +3,7 @@ import type { DataDeNegocio } from '../../../domain/valores/data-de-negocio.js';
 import type { Auditor } from '../../../infra/auditoria/auditor.js';
 import type { Tx } from '../../../infra/db/banco.js';
 import { chaveDerivada } from '../../../infra/idempotencia/chave-derivada.js';
+import type { AvisosDaContaService } from '../../contas-financeiras/services/avisos-da-conta.service.js';
 import type { ContasParaLancamentoService } from '../../contas-financeiras/services/contas-para-lancamento.service.js';
 import type {
   LivroDasAvulsasService,
@@ -23,10 +24,11 @@ export interface DependenciasDasTransferencias {
   readonly transacao: Pick<TransacaoNoLivro, 'executar'>;
   readonly livro: Pick<
     LivroDasAvulsasService,
-    'buscarPorChave' | 'buscarPar' | 'lancarTransferencia' | 'conferirFechamento'
+    'buscarPorChave' | 'buscarPar' | 'recebeuTransferencia' | 'lancarTransferencia' | 'conferirFechamento'
   >;
   readonly contas: Pick<ContasParaLancamentoService, 'travarVarias'>;
   readonly acesso: Pick<AcessoBancario, 'reler'>;
+  readonly avisos: Pick<AvisosDaContaService, 'primeiraTransferencia'>;
   readonly auditor: Pick<Auditor, 'registrar'>;
   readonly mapper: TransferenciaMapper;
 }
@@ -43,7 +45,8 @@ function chavesDe({ ator, chave }: PedidoDeTransferencia): { saida: string; entr
 /**
  * Transferência entre contas da empresa (S6.8c; D84 b, j). Chave do livro → domínio (data e contas
  * diferentes) → as duas contas travadas num comando só, por id → módulo e próprio vínculo relidos (403), a
- * última trava → as duas pernas → uma auditoria → conferências antecipadas. O saldo pode ficar negativo.
+ * última trava → o aviso, se é a primeira que o destino recebe (D88) → as duas pernas → uma auditoria →
+ * conferências antecipadas. O saldo pode ficar negativo.
  */
 export class TransferenciasService {
   constructor(private readonly deps: DependenciasDasTransferencias) {}
@@ -88,12 +91,21 @@ export class TransferenciasService {
     const transferencia = Transferencia.entre({ contaOrigemId, contaDestinoId, valor, data }, hoje);
     await contas.travarVarias(tx, { organizacaoId, contaIds: [contaOrigemId, contaDestinoId], data });
     await acesso.reler(tx, ator);
+    await this.avisarSeForAPrimeira(tx, pedido);
     const { usuarioId: criadoPor } = ator.noBanco();
     const comum = { organizacaoId, descricao, criadoPor, chaves: chavesDe(pedido) };
     const lancada = await livro.lancarTransferencia(tx, { ...comum, transferencia });
     await this.auditar(tx, pedido, lancada);
     await livro.conferirFechamento(tx);
     return lancada;
+  }
+
+  /** Antes de lançar e com a conta travada: a transferência simultânea espera e já vê esta. */
+  private async avisarSeForAPrimeira(tx: Tx, { ator, entrada }: PedidoDeTransferencia): Promise<void> {
+    const { livro, avisos } = this.deps;
+    const contaId = entrada.contaDestinoId;
+    if (await livro.recebeuTransferencia(tx, { organizacaoId: ator.organizacaoId, contaId })) return;
+    await avisos.primeiraTransferencia(tx, { ator, contaId });
   }
 
   /** Um registro só, na perna de saída, como no estorno (D84 j). */

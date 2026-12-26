@@ -17,6 +17,7 @@ import type { CamposDaConta, ContasRepository, DadosDaConta } from '../repositor
 import type { EntradaAlterarConta } from '../validators/alterar-conta.validator.js';
 import type { EntradaCriarConta } from '../validators/criar-conta.validator.js';
 import type { EntradaListarContas } from '../validators/listar-contas.validator.js';
+import type { AvisosDaContaService } from './avisos-da-conta.service.js';
 import { traduzindoConflitosDaConta } from './conflitos-da-conta.js';
 import {
   gruposQueMudam,
@@ -35,6 +36,7 @@ export interface DependenciasContas {
   readonly politica: PoliticaDaConta;
   readonly mapper: ContaMapper;
   readonly auditor: Auditor;
+  readonly avisos: Pick<AvisosDaContaService, 'contaCriada'>;
   readonly agora: () => Date;
 }
 
@@ -154,7 +156,7 @@ export class ContasService {
     });
   }
 
-  /** Data de corte futura: 422. Nome ou trio repetido: 409. O `saldoAtual` nasce igual ao inicial. */
+  /** Data de corte futura: 422. Nome ou trio repetido: 409. Avisa os administradores (D88). */
   async criar(pedido: PedidoDeCriacao): Promise<ContaFinanceiraDto> {
     const { ator } = pedido;
     const campos = camposDaCriacao(pedido.entrada);
@@ -165,6 +167,7 @@ export class ContasService {
         await this.deps.contas.criar(tx, { organizacaoId: ator.organizacaoId, id, campos });
         const criada = await this.reler(tx, ator, id);
         await this.auditar(tx, pedido, { acao: 'conta.criar', contaId: id, depois: retratoCompleto(criada) });
+        await this.deps.avisos.contaCriada(tx, { ator, contaId: id });
         return this.deps.mapper.paraDto(criada, ator, false);
       }),
     );

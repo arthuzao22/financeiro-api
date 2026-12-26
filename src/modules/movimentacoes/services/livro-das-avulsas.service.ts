@@ -16,6 +16,7 @@ import type {
   ParGravado,
   ParNoLivro,
 } from '../repositories/movimentacoes.repository.js';
+import type { ContaNoLivro, UsoDasContasRepository } from '../repositories/uso-das-contas.repository.js';
 
 export type { ClassificacaoGravada, MovimentacaoGravada, ParGravado };
 
@@ -23,6 +24,7 @@ export interface DependenciasDoLivroDasAvulsas {
   readonly movimentacoes: MovimentacoesRepository;
   readonly classificacoes: ClassificacoesRepository;
   readonly fechamento: FechamentoDaBaixaRepository;
+  readonly uso: Pick<UsoDasContasRepository, 'recebeuTransferencia'>;
 }
 
 interface LancamentoComum {
@@ -70,6 +72,11 @@ export class LivroDasAvulsasService {
     return this.deps.classificacoes.daMovimentacao(tx, movimentacao);
   }
 
+  /** Se a conta já recebeu alguma transferência. Com ela travada, ninguém lança a primeira no meio. */
+  async recebeuTransferencia(tx: Tx, conta: ContaNoLivro): Promise<boolean> {
+    return this.deps.uso.recebeuTransferencia(tx, conta);
+  }
+
   /** As duas pernas com o mesmo par, sem classificação: o gatilho soma no saldo de cada conta. */
   async lancarTransferencia(tx: Tx, lancamento: LancamentoDaTransferencia): Promise<TransferenciaLancada> {
     const { transferencia, chaves, ...comum } = lancamento;
@@ -90,7 +97,7 @@ export class LivroDasAvulsasService {
     const { movimentacao, categoriaId, centroDeCustoId, ...comum } = lancamento;
     const { organizacaoId } = comum;
     const id = novoUuidV7();
-    await this.deps.movimentacoes.inserir(tx, { ...movimentacao, ...comum, id });
+    await this.deps.movimentacoes.inserirAvulsa(tx, { ...movimentacao, ...comum, id });
     const doValor = { componente: 'valor', categoriaId, centroDeCustoId, valor: movimentacao.valor } as const;
     await this.deps.classificacoes.inserirLote(tx, {
       organizacaoId,

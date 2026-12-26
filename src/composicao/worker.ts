@@ -8,6 +8,7 @@ import { DestinoPorTipo } from '../infra/outbox/destino-por-tipo.js';
 import { OutboxRepository } from '../infra/outbox/outbox.repository.js';
 import type { DestinoDeEventos } from '../infra/outbox/evento-do-outbox.js';
 import { montarDestinosDeAprovacao } from './avisos-de-aprovacao.js';
+import { montarDestinosDeConta } from './avisos-de-conta.js';
 import type { Base } from './base.js';
 import { montarConferenciaDeSaldos } from './conferencia-de-saldos.js';
 import { montarEmails } from './emails.js';
@@ -55,21 +56,29 @@ function montarVarreduraDoOutbox(
   return new VarreduraPeriodica(definicao, logger, rastreador);
 }
 
+/** Todo evento do outbox com destino próprio; o que faltar aqui só vai ao log. */
+export function montarDestinosDoOutbox(
+  base: Base,
+  dosEmails: ReadonlyMap<string, DestinoDeEventos>,
+): ReadonlyMap<string, DestinoDeEventos> {
+  return new Map([
+    ...dosEmails,
+    montarDestinoDeNotificacoes(base),
+    ...montarDestinosDeAprovacao(base),
+    ...montarDestinosDeConta(base),
+  ]);
+}
+
 /** Só a `Base`: o worker não monta rotas, limitadores nem o Valkey da API. */
 export function montarWorker(container: Base): PecasDoWorker {
   const { env, logger, rastreador } = container;
   const agendador = new AgendadorDeJobs(env.urlDeMigracao(), logger, rastreador);
   const { destinos, tarefas } = montarEmails(container, agendador);
   const lembretes = montarLembretesDeAprovacao(container, agendador);
-  const todos = new Map([
-    ...destinos,
-    montarDestinoDeNotificacoes(container),
-    ...montarDestinosDeAprovacao(container),
-  ]);
   return {
     agendador,
     jobs: [montarConferenciaDeSaldos(container), lembretes.job],
     tarefas: [...tarefas, lembretes.tarefa],
-    varreduras: [montarVarreduraDoOutbox(container, todos)],
+    varreduras: [montarVarreduraDoOutbox(container, montarDestinosDoOutbox(container, destinos))],
   };
 }

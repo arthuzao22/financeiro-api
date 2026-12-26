@@ -117,7 +117,7 @@ describe('valores e livro', () => {
         { id: 't2', tipo, parcelas: [{ id: 'pC', valor: 30_000n }] },
       ],
     });
-    await baixar(COM_ENCARGOS);
+    await baixar(COM_ENCARGOS, { justificativa: 'Acordo de pagamento' });
     const [juros, multa, desconto] = funcoes.map((funcao) => `categoria ${funcao}`);
     expect(lancamentos).toMatchObject([
       {

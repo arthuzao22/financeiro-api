@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { UuidSchema } from '../../../shared/validators/schemas-comuns.js';
+import { JustificativaSchema, UuidSchema } from '../../../shared/validators/schemas-comuns.js';
 import { ValidadorEntrada } from '../../../shared/validators/validador-entrada.js';
 import { DescricaoSchema } from '../../titulos/validators/campos-do-titulo.js';
 import { CAMPOS_DO_PAGAMENTO, type DadosDoPagamento } from './campos-do-pagamento.js';
@@ -8,6 +8,8 @@ import { CAMPOS_DO_PAGAMENTO, type DadosDoPagamento } from './campos-do-pagament
 export interface EntradaRegistrarBaixa extends DadosDoPagamento {
   readonly descricao?: string | undefined;
   readonly comprovanteArquivoId?: string | undefined;
+  /** Exigida só do desconto acima do sugerido, ao receber → 422 `justificativa_obrigatoria` (D89). */
+  readonly justificativa?: string | undefined;
 }
 
 export class RegistrarBaixaValidator extends ValidadorEntrada<EntradaRegistrarBaixa> {
@@ -17,6 +19,10 @@ export class RegistrarBaixaValidator extends ValidadorEntrada<EntradaRegistrarBa
       descricao: DescricaoSchema.optional().describe('Texto no livro; sem ele, a descrição do título'),
       comprovanteArquivoId: UuidSchema.optional().describe(
         'Comprovante do pagamento ou do recebimento: arquivo da empresa, confirmado, da categoria anexo_baixa',
+      ),
+      justificativa: JustificativaSchema.describe(
+        'Até 500 caracteres; mínimo de 10 quando exigida (RN-17). Obrigatória ao receber com ' +
+          'desconto acima do sugerido; nos demais casos é opcional. Fica na auditoria',
       ),
     })
     .strict();

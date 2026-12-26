@@ -18,15 +18,17 @@ afterAll(async () => {
 });
 
 const INTEGRAL = { valorPago: '1000.00' };
+const JUSTIFICATIVA = 'Acordo com o cliente';
 const DIA_24 = '2026-12-24';
 /** Dez dias de atraso: 2% de multa e 1% ao mês. */
 const PREVISTOS = { multa: '20.00', juros: '3.33', desconto: '0.00' };
 
 describe('o que se recebe, no centavo', () => {
-  it('6: desconto depois do prazo é aceito; o sugerido fica zero na auditoria', async () => {
+  it('6: desconto depois do prazo, com justificativa (D89); o sugerido fica zero na auditoria', async () => {
     const parcelas = [{ descontoValor: '50.00', descontoAte: '2026-12-10' }];
     const cena = await aReceber(app, { parcelas });
-    const corpo = { dataEfetiva: '2026-12-11', valorPago: '950.00', desconto: '50.00' };
+    const doDia = { dataEfetiva: '2026-12-11', valorPago: '950.00', desconto: '50.00' };
+    const corpo = { ...doDia, justificativa: JUSTIFICATIVA };
     const { baixa, titulo } = await pagarOk(cena, cena.titulo, corpo);
     expect([baixa.principal, titulo.status]).toEqual(['1000.00', 'liquidado']);
     expect(await livroGravadoNa(cena.empresa)).toMatchObject({
@@ -68,12 +70,13 @@ describe('o que se recebe, no centavo', () => {
   it.each([
     ['um centavo', '0.01', '999.99'],
     ['a metade', '500.00', '500.00'],
-  ])('12: %s, com o resto em desconto, liquida', async (_caso, valorPago, desconto) => {
+  ])('12: %s, com o resto em desconto justificado (D89), liquida', async (_caso, valorPago, desconto) => {
     const cena = await aReceber(app);
     const { baixa, titulo } = await pagarOk(cena, cena.titulo, {
       dataEfetiva: '2026-12-14',
       valorPago,
       desconto,
+      justificativa: JUSTIFICATIVA,
     });
     expect([baixa.principal, titulo.status]).toEqual(['1000.00', 'liquidado']);
     expect(await livroGravadoNa(cena.empresa)).toMatchObject({

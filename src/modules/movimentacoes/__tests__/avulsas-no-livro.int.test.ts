@@ -128,6 +128,7 @@ describe('transferência', () => {
         contaId,
         chaveIdempotencia: novoUuidV7(),
         estornoDeId: saidaId,
+        pessoaId: null,
         parId: novoUuidV7(),
         sentido: 'entrada',
         valor: Dinheiro.deTexto('1500.00'),

@@ -30,8 +30,8 @@ export class BaixaMultiplaService {
   /** O `valorTotal` fica no validator: o livro grava a soma dos itens, que é igual a ele. */
   async registrar({ ator, entrada, chave, origem }: PedidoDeBaixaMultipla): Promise<BaixaMultiplaDto> {
     const { nucleo, logger } = this.deps;
-    const { contaId, dataEfetiva, descricao, comprovanteArquivoId, titulos } = entrada;
-    const pagamento = { contaId, dataEfetiva, descricao, comprovanteArquivoId, titulos };
+    const { contaId, dataEfetiva, descricao, comprovanteArquivoId, justificativa, titulos } = entrada;
+    const pagamento = { contaId, dataEfetiva, descricao, comprovanteArquivoId, justificativa, titulos };
     const alvo = { tituloIds: titulos.map(({ tituloId }) => tituloId) };
     return traduzindoRecusasDoLivro({ logger, repetidos: REPETIDOS_DO_LIVRO, alvo }, async () =>
       nucleo.registrar({ ...pagamento, ator, chave, origem }),

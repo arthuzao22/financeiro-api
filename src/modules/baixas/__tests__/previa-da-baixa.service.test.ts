@@ -131,6 +131,7 @@ describe('PreviaDaBaixaService', () => {
       juros: '2.00',
       desconto: '0.00',
       valorPago: '614.00',
+      descontoSemJustificativa: null,
       cadastroAlterado: true,
       limite: null,
     });

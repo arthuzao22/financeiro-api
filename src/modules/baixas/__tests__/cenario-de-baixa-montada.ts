@@ -130,7 +130,7 @@ async function classificarEncargos({ tx, cena, baixa }: EmCurso): Promise<Classi
 
 async function gravarNoLivro(emCurso: EmCurso): Promise<string> {
   const { tx, cena, pedido, baixa } = emCurso;
-  const { organizacaoId, contaId, parcelaId } = cena;
+  const { organizacaoId, contaId, pessoaId, parcelaId } = cena;
   const id = novoUuidV7();
   const encargos = await classificarEncargos(emCurso);
   await contas.travarVarias(tx, { organizacaoId, ids: [contaId] });
@@ -138,6 +138,7 @@ async function gravarNoLivro(emCurso: EmCurso): Promise<string> {
     id,
     organizacaoId,
     contaId,
+    pessoaId,
     ...NO_LIVRO[cena.tipo],
     valor: baixa.valorPago,
     dataEfetiva: baixa.data,

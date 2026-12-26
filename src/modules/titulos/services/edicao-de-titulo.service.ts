@@ -13,7 +13,6 @@ import type { ExecutorDeTransicao } from '../../../infra/transicoes/executor-de-
 import { ErroConflito, ErroNaoEncontrado, ErroRegra } from '../../../shared/errors/index.js';
 import type { OrigemRequisicao } from '../../../shared/http/origem.js';
 import type { ConjuntoDeRegras } from '../../../shared/validators/conjunto-de-regras.js';
-import { apararJustificativa, exigirJustificativa } from '../../../shared/validators/justificativa.js';
 import type { FusoDaEmpresaRepository } from '../../organizacoes/repositories/fuso-da-empresa.repository.js';
 import type { PossiveisDuplicidades, TituloDto, TituloMapper } from '../mappers/titulo.mapper.js';
 import type { ParcelasRepository } from '../repositories/parcelas.repository.js';
@@ -25,6 +24,7 @@ import type { AlcadaDaEdicaoService, DecisaoDaAlcada, EdicaoNaAlcada } from './a
 import { existentesConfirmadas, justificativaDaConfirmacao } from './confirmacao-de-duplicidade.js';
 import { gravandoSemCorrida, traduzindoConflitosDoTitulo } from './conflitos-do-titulo.js';
 import type { DuplicidadeDeTituloService } from './duplicidade-de-titulo.service.js';
+import { justificativaDaEdicao } from './justificativa-da-edicao.js';
 import { contextoDaEdicao } from './referencias-da-edicao.js';
 import { retratoDaConfirmacao, retratoDaEdicao, type Retrato } from './retratos-do-titulo.js';
 
@@ -95,22 +95,6 @@ function conferirLinha(plano: PlanoDeEdicao, hoje: DataDeNegocio): void {
   for (const parcela of [...plano.mantidas, ...plano.novas]) exigirLinhaCoerente(linha, parcela);
 }
 
-/**
- * RN-17, D64 (b): mudar campo sensível de título aprovado exige justificativa (422, com os campos).
- * Enviada sem ser exigida, vai para a auditoria do mesmo jeito.
- */
-function justificativaDaEdicao(
-  antes: DadosDoTitulo,
-  camposSensiveis: readonly CampoSensivel[],
-  texto: string | undefined,
-): string | null {
-  if (antes.aprovadoEm !== null && camposSensiveis.length > 0) {
-    return exigirJustificativa(texto, { camposSensiveis });
-  }
-  const aparada = apararJustificativa(texto);
-  return aparada === '' ? null : aparada;
-}
-
 function naAlcada({ tx, edicao, antes, plano, camposSensiveis }: EmCurso): EdicaoNaAlcada {
   const { ator, origem } = edicao.pedido;
   return { tx, ator, requisicao: origem, antes, plano, sensivel: camposSensiveis.length > 0 };
@@ -119,8 +103,8 @@ function naAlcada({ tx, edicao, antes, plano, camposSensiveis }: EmCurso): Edica
 /**
  * Edição do título (`docs/03` S4.5, D54; S5.4b, D64). Uma transação `comTenant`: título travado (404, 409
  * versão, 422 não editável) → parcelas travadas (422 com baixa) → plano puro (422 do domínio; sem
- * mudança devolve o atual sem gravar) → justificativa (422, título aprovado) → linha (422) →
- * referências novas (422) → RN-07a (409) → RN-07b (422 sem confirmação) → alçada do título como fica →
+ * mudança devolve o atual sem gravar) → justificativa (422: título aprovado, desconto maior a receber) →
+ * linha (422) → referências novas (422) → RN-07a (409) → RN-07b (422 sem confirmação) → alçada do título como fica →
  * solicitação pendente encerrada → título, parcelas que saem (executor, `parcela.cancelar`), mantidas,
  * novas e rateio → número único das ativas → auditoria `titulo.editar` (e `titulo.confirmar_duplicidade`
  * quando confirmou) → solicitação nova e status do título, tudo na mesma transação (RN-10, RN-18). Fora
@@ -148,7 +132,8 @@ export class EdicaoDeTituloService {
     const plano = planejarEdicao(antes, edicao.pedido.entrada);
     if (plano === null) return this.deps.mapper.paraDto(antes, ator, hoje);
     const camposSensiveis = camposSensiveisAlterados(antes, plano);
-    const justificativa = justificativaDaEdicao(antes, camposSensiveis, edicao.pedido.entrada.justificativa);
+    const aJustificar = { antes, plano, camposSensiveis };
+    const justificativa = justificativaDaEdicao(aJustificar, edicao.pedido.entrada.justificativa);
     const emCurso: EmCurso = { tx, edicao, antes, plano, camposSensiveis, justificativa };
     conferirLinha(plano, hoje);
     await this.conferirReferencias(emCurso);

@@ -28,6 +28,8 @@ export interface PagamentoDeTitulos {
   readonly dataEfetiva: DataDeNegocio;
   /** Um ou mais, na ordem do corpo, sem repetir: quem valida o corpo garante. */
   readonly titulos: readonly TituloDoPedido[];
+  /** Uma para o pedido inteiro. Só é exigida do desconto acima do sugerido, ao receber (D89). */
+  readonly justificativa?: string | undefined;
 }
 
 /** O que o `NucleoDaBaixa` grava, venha de que rota vier. */
@@ -51,6 +53,7 @@ export function comoPagamentoDeTitulos({ ator, tituloId, entrada }: PagamentoPre
 
 export function comoPedidoDeBaixas(pedido: PedidoDeBaixa): PedidoDeBaixas {
   const { origem, chave, entrada } = pedido;
-  const { descricao, comprovanteArquivoId } = entrada;
-  return { ...comoPagamentoDeTitulos(pedido), origem, chave, descricao, comprovanteArquivoId };
+  const { descricao, comprovanteArquivoId, justificativa } = entrada;
+  const doPedido = { origem, chave, descricao, comprovanteArquivoId, justificativa };
+  return { ...comoPagamentoDeTitulos(pedido), ...doPedido };
 }

@@ -24,15 +24,19 @@ export interface DependenciasDaConferencia {
 /** Tudo conferido e travado (títulos → parcelas → categorias → conta), pronto para gravar. */
 export interface BaixasConferidas {
   readonly tipo: TipoDoTitulo;
+  /** A mesma em todos os títulos (D82 a). */
+  readonly pessoaId: string;
   /** Na ordem do corpo. */
   readonly titulos: readonly TituloConferido[];
   /** Somadas: uma por componente. */
   readonly classificacoes: readonly ClassificacaoDoEncargo[];
 }
 
-function tipoDos([primeiro]: readonly TituloConferido[]): TipoDoTitulo {
+/** O que é igual em todos: `exigirMesmaPessoaETipo` já conferiu. */
+function emComum([primeiro]: readonly TituloConferido[]): Pick<BaixasConferidas, 'tipo' | 'pessoaId'> {
   if (primeiro === undefined) throw new Error('Baixa sem nenhum título conferido.');
-  return primeiro.titulo.tipo;
+  const { tipo, pessoaId } = primeiro.titulo;
+  return { tipo, pessoaId };
 }
 
 /**
@@ -55,7 +59,7 @@ export class ConferenciaDaBaixa {
     this.deps.recusas.exigirDataDoPedido(data, hoje);
     exigirMesmaPessoaETipo([...travados.values()]);
     const titulos = await this.conferirItens(tx, aConferir);
-    const conferidas = { tipo: tipoDos(titulos), titulos };
+    const conferidas = { ...emComum(titulos), titulos };
     const classificacoes = await this.classificar(tx, organizacaoId, conferidas);
     await this.deps.contas.travar(tx, { organizacaoId, contaId, data });
     return { ...conferidas, classificacoes };
@@ -84,7 +88,7 @@ export class ConferenciaDaBaixa {
   private async classificar(
     tx: Tx,
     organizacaoId: string,
-    { tipo, titulos }: Omit<BaixasConferidas, 'classificacoes'>,
+    { tipo, titulos }: Pick<BaixasConferidas, 'tipo' | 'titulos'>,
   ): Promise<ClassificacaoDoEncargo[]> {
     const alocacoes = titulos.flatMap(({ baixas }) => baixas.map(({ baixa }) => baixa.alocacao));
     const encargos = encargosAClassificar(tipo, somarEncargos(alocacoes));
