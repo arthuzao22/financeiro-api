@@ -788,9 +788,17 @@ Se falhar, nada muda no banco. Marque a migration que falhou e rode de novo: `np
 
 **Portão S6:** dinheiro funcionando de ponta a ponta — **painel pode fazer baixas, contas, saldos e extrato interno.**
 
+Portão S6: aprovado em 26/12/2026. S6.1–S6.10, S6.F1 e S6.F2 prontas; verificação completa verde com o código de `f5e0daa` (4716 unidade, 5579 integração); auditoria de segurança sem achado crítico nem alto. Enviado ao GitHub até `78a70d8`.
+
+Ajustes decididos no portão, antes da S7.1:
+
+- [ ] **S6.F3 Pessoa da época no pagamento (D87).** Coluna na movimentação, gravada na baixa e herdada no estorno; `GET /movimentacoes` lê dela. Com migration.
+- [ ] **S6.F4 Aviso de conta nova (D88).** Avisa os administradores da empresa na criação da conta e na primeira transferência recebida. Junto: empresa e quantidade no alerta do Sentry (auditoria da S6, A2).
+- [ ] **S6.F5 Justificativa no desconto ao receber (D89).** Baixa simples e múltipla.
+
 ### S7 — Extratos e conciliação
 
-> Precisa de arquivos OFX/CSV reais do Sicoob (e de outro banco) para os testes. Pedir antes de começar.
+> Começa com arquivos de exemplo no formato padrão (usuário, 26/12/2026). O portão da S7 só fecha com arquivos OFX/CSV reais do Sicoob e de outro banco testados. Os reais nunca entram no repositório, que está público: só versões anonimizadas.
 
 - [ ] **S7.1 Domínio.** `LeitorOfx`, `LeitorCsv` (com `MapeamentoCsv`), normalização de descrição, `ImpressaoDigital`, `PontuadorDeConciliacao` (valor exato, data ±N dias, semelhança de texto com nome/documento da pessoa).
   - Testes: unidade com arquivos reais anonimizados.
@@ -918,7 +926,7 @@ Se falhar, nada muda no banco. Marque a migration que falhou e rode de novo: `np
 | ~~Detalhes da D69 (base dos 2%, soma das baixas parciais, só título aprovado, efeito prático)~~ | Resolvidos pela D69 (d a g) em 23/12/2026 | — |
 | ~~P-07 (campos que voltam o título aprovado para aprovação)~~ | Resolvida pela D60 (a) em 21/12/2026 | — |
 | ~~P-10 (regras de aprovação sobrepostas)~~ | Resolvida pela D60 (e) em 21/12/2026 | — |
-| Arquivos OFX/CSV reais (Sicoob e mais um banco) | S7.1 | Você manda |
+| Arquivos OFX/CSV reais (Sicoob e mais um banco) | Portão S7 | Você manda |
 | P-06 (vencidos na projeção), P-11 (inadimplência) | S10 | Você |
 | P-03 (cobrança no MVP) e conta sandbox Asaas | S12 | Você |
 | P-02 (provedor de pagamento), P-08 (fechamento de período; inclui cancelar título de mês fechado, D57 j) | Depois do MVP | Você |
