@@ -29,6 +29,7 @@ const GRAVADA: MovimentacaoGravada = {
   descricao: 'Padrão',
   estornoDeId: null,
   estornoId: null,
+  parId: null,
   alocacoes: TODAS.map(alocacaoDe),
 };
 

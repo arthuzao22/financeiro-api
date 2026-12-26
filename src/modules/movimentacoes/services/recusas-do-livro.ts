@@ -29,9 +29,16 @@ export const REPETIDOS_DO_LIVRO: Traducoes = new Map([
   ['titulo_anexos_ativo_uk', () => new ErroConflito('anexo_ja_vinculado')],
 ]);
 
-/** O mesmo no estorno: o service já conferiu os dois com os títulos travados; aqui é defesa, sem `detalhes`. */
+/**
+ * O mesmo no estorno: o service já conferiu os dois com os títulos travados; aqui é defesa, sem `detalhes`.
+ */
 export const REPETIDOS_DO_ESTORNO: Traducoes = new Map([
   ['movimentacoes_estorno_de_uk', () => new ErroConflito('estorno_existente')],
+  ['movimentacoes_chave_idempotencia_uk', () => new ErroConflito('idempotencia_conflito')],
+]);
+
+/** O mesmo na transferência, na tarifa, no rendimento e no ajuste: a chave já gravou outro pedido. */
+export const REPETIDOS_DAS_AVULSAS: Traducoes = new Map([
   ['movimentacoes_chave_idempotencia_uk', () => new ErroConflito('idempotencia_conflito')],
 ]);
 
@@ -39,8 +46,11 @@ export interface ContextoDaTraducao {
   readonly logger: Pick<Logger, 'warn'>;
   /** O que cada restrição de unicidade quer dizer nesta gravação. */
   readonly repetidos: Traducoes;
-  /** O que o pedido traz, para o log: o banco não diz qual dos títulos recusou. */
-  readonly alvo: { readonly tituloIds: readonly string[] } | { readonly movimentacaoId: string };
+  /** O que o pedido traz, para o log: o banco não diz qual dos títulos ou das contas recusou. */
+  readonly alvo:
+    | { readonly tituloIds: readonly string[] }
+    | { readonly movimentacaoId: string }
+    | { readonly contaIds: readonly string[] };
 }
 
 function traduzir(chave: string | null, traducoes: Traducoes): AppError | null {
@@ -55,9 +65,9 @@ function recusaDoGatilho(erro: unknown): AppError | null {
 }
 
 /**
- * Roda a gravação da baixa ou do estorno e troca as recusas imediatas do banco pelo erro da rota (`docs/02` §7). O service já
- * conferiu tudo com as travas: recusa de gatilho aqui é corrida ou conferência que faltou, e deixa aviso no log.
- * O resto passa como veio (500).
+ * Roda a gravação da baixa, da avulsa ou do estorno e troca as recusas imediatas do banco pelo erro da rota
+ * (`docs/02` §7). O service já conferiu tudo com as travas: recusa de gatilho aqui é corrida ou conferência
+ * que faltou, e deixa aviso no log. O resto passa como veio (500).
  */
 export async function traduzindoRecusasDoLivro<T>(
   { logger, repetidos, alvo }: ContextoDaTraducao,

@@ -55,7 +55,7 @@ describe('a conta que não serve: recusa direta, com o detalhe da baixa simples'
     await dono.query(`update contas_financeiras set data_saldo_inicial = '2026-12-10' where id = $1`, [nova]);
     const casos: readonly [object, string, object][] = [
       [{ contaId: cheia }, 'saldo_fora_do_limite', {}],
-      [{ contaId: nova }, 'movimentacao_antes_do_corte', { dataSaldoInicial: '2026-12-10' }],
+      [{ contaId: nova }, 'movimentacao_antes_do_corte', { contaId: nova, dataSaldoInicial: '2026-12-10' }],
       [{ contaId: alheia.contaId }, 'conta_inexistente', { contaId: alheia.contaId }],
       [{ contaId: FANTASMA }, 'conta_inexistente', { contaId: FANTASMA }],
     ];

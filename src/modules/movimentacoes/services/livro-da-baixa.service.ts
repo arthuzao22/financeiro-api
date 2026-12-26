@@ -20,6 +20,8 @@ import type {
   IdNoLivro,
   MovimentacaoGravada,
   MovimentacoesRepository,
+  ParGravado,
+  ParNoLivro,
 } from '../repositories/movimentacoes.repository.js';
 
 export type { ClassificacaoDoEncargo, MovimentacaoGravada };
@@ -48,6 +50,8 @@ export interface LancamentoDaBaixa extends ChaveNoLivro {
 /** O estorno já conferido (`Estorno.de`), com a conta travada. */
 export interface LancamentoDoEstorno extends ChaveNoLivro, Omit<Movimentacao, 'tipo'> {
   readonly estornoDeId: string;
+  /** Só no estorno de transferência: novo, e o mesmo nas duas pernas. */
+  readonly parId?: string | null;
   readonly descricao: string;
   readonly criadoPor: string;
 }
@@ -58,7 +62,10 @@ const NO_LIVRO = {
   receber: { tipo: 'recebimento', sentido: 'entrada' },
 } as const;
 
-/** O livro como o módulo `baixas` o usa, sempre na transação de quem chama. */
+/**
+ * O livro como o módulo `baixas` o usa (baixar e estornar qualquer movimentação), sempre na transação de quem
+ * chama.
+ */
 export class LivroDaBaixaService {
   constructor(private readonly deps: DependenciasDoLivroDaBaixa) {}
 
@@ -70,6 +77,11 @@ export class LivroDaBaixaService {
   /** Com o estorno dela, se houver; `null` se não é da empresa. Só leitura, sem trava. */
   async buscarPorId(tx: Tx, chave: IdNoLivro): Promise<MovimentacaoGravada | null> {
     return this.deps.movimentacoes.buscarPorId(tx, chave);
+  }
+
+  /** As duas pernas da transferência ou do estorno dela, a saída primeiro. Só leitura, sem trava. */
+  async buscarPar(tx: Tx, par: ParNoLivro): Promise<ParGravado> {
+    return this.deps.movimentacoes.buscarPar(tx, par);
   }
 
   /** As baixas não estornadas de cada parcela, a base do limite de encargos (D69 e, D75 a). */

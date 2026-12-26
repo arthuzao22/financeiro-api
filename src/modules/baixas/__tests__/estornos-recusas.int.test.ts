@@ -97,7 +97,7 @@ describe('o que não se estorna', () => {
     expect(deNovo).toEqual({ status: 409, codigo: 'estorno_existente', detalhes });
   });
 
-  it('tarifa e rendimento → 422 movimentacao_nao_e_baixa, antes da data', async () => {
+  it('tarifa e rendimento sem o módulo bancario → 403 modulo_inativo, antes da data', async () => {
     const cena = await cenaDePagamento({}, app);
     const livro = await noLivro(cena);
     const classificacoes = [{ componente: 'valor', valor: '10.00' }];
@@ -107,7 +107,7 @@ describe('o que não se estorna', () => {
     ] as const) {
       const id = await lancarUm(livro, { tipo, sentido, classificacoes });
       const recusa = await estornoRecusado(cena, { id, corpo: { dataEfetiva: '2099-01-01' } });
-      expect(recusa).toEqual({ status: 422, codigo: 'movimentacao_nao_e_baixa', detalhes: { tipo } });
+      expect(recusa).toEqual({ status: 403, codigo: 'modulo_inativo', detalhes: { modulo: 'bancario' } });
     }
   });
 

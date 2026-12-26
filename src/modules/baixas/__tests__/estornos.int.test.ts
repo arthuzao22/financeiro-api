@@ -42,11 +42,14 @@ describe('uma parcela', () => {
     expect(pago).toMatchObject({ status: 'liquidado', parcelas: ['liquidada 100000'] });
     expect(await centavosEm(cena.contaId)).toBe(900_000n);
 
-    const { estorno, titulos } = await estornarOk(cena, baixa.id, { dataEfetiva: '2026-12-01' });
+    const estornada = await estornarOk(cena, baixa.id, { dataEfetiva: '2026-12-01' });
+    const { estorno, titulos } = estornada;
+    expect(estornada.estornoDaOutraPerna).toBeNull();
 
     expect(estorno).toEqual({
       id: estorno.id,
       estornoDeId: baixa.id,
+      parId: null,
       contaId: cena.contaId,
       dataEfetiva: '2026-12-01',
       valor: '1000.00',

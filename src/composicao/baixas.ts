@@ -11,11 +11,17 @@ import { PreviaDaBaixaMapper } from '../modules/baixas/mappers/previa-da-baixa.m
 import { BaixaMultiplaService } from '../modules/baixas/services/baixa-multipla.service.js';
 import { ComprovanteDoPedido } from '../modules/baixas/services/comprovante-do-pedido.js';
 import { ConferenciaDaBaixa } from '../modules/baixas/services/conferencia-da-baixa.js';
-import { EstornosService } from '../modules/baixas/services/estornos.service.js';
+import { EstornoDeBaixa } from '../modules/baixas/services/estorno-de-baixa.js';
+import { EstornoDeAvulsa } from '../modules/baixas/services/estorno-de-avulsa.js';
+import {
+  type DependenciasDosEstornos,
+  EstornosService,
+} from '../modules/baixas/services/estornos.service.js';
 import type { FachadaDaBaixa } from '../modules/baixas/services/fachada-da-baixa.js';
 import { FachadaDeUmaParcela } from '../modules/baixas/services/fachada-de-uma-parcela.js';
 import { FachadaDeVariasParcelas } from '../modules/baixas/services/fachada-de-varias-parcelas.js';
 import { GravacaoDaBaixa } from '../modules/baixas/services/gravacao-da-baixa.js';
+import { GravacaoDoEstornoDeAvulsa } from '../modules/baixas/services/gravacao-do-estorno-de-avulsa.js';
 import { GravacaoDoEstorno } from '../modules/baixas/services/gravacao-do-estorno.js';
 import { LimiteDaBaixaService } from '../modules/baixas/services/limite-da-baixa.service.js';
 import { NucleoDaBaixa } from '../modules/baixas/services/nucleo-da-baixa.js';
@@ -38,6 +44,7 @@ import type { Base } from './base.js';
 import { montarContasParaLancamento } from './contas-financeiras.js';
 import { montarVinculosDaEmpresa } from './equipe.js';
 import { montarLivroDaBaixa } from './movimentacoes.js';
+import { montarModulosDaEmpresa } from './organizacoes.js';
 import { montarCategoriasPorFuncao } from './plano-de-contas.js';
 import { montarComprovanteDaBaixa, montarTituloSobBaixa } from './titulos.js';
 
@@ -182,20 +189,47 @@ export function montarBaixas(
   );
 }
 
-/** /movimentacoes/:id/estornar (S6.7c): desfaz a baixa inteira. */
+/**
+ * O estorno e o intragrupo ficam com a baixa, que os recusa com o código deles sem pedir o módulo bancario.
+ */
+const roteirosDoEstorno = (
+  baixa: EstornoDeBaixa,
+  avulsa: EstornoDeAvulsa,
+): DependenciasDosEstornos['roteiros'] => ({
+  pagamento: baixa,
+  recebimento: baixa,
+  estorno: baixa,
+  intragrupo: baixa,
+  transferencia: avulsa,
+  tarifa: avulsa,
+  rendimento: avulsa,
+  ajuste_saldo: avulsa,
+});
+
+/** /movimentacoes/:id/estornar: a baixa inteira (S6.7c) ou a avulsa, com o par da transferência (S6.8b). */
 export function montarEstornos({ banco, logger }: Pick<Base, 'banco' | 'logger'>): EstornosController {
   const titulos = montarTituloSobBaixa();
   const livro = montarLivroDaBaixa();
-  const estornos = new EstornosService({
-    banco,
-    logger,
-    titulos,
+  const auditor = new Auditor();
+  const comum = {
     livro,
     contas: montarContasParaLancamento(),
     vinculos: montarVinculosDaEmpresa(),
-    gravacao: new GravacaoDoEstorno({ titulos, livro, auditor: new Auditor() }),
-    fuso: new FusoDaEmpresaRepository(),
     mapper: new EstornoMapper(),
+  };
+  const gravacao = new GravacaoDoEstorno({ titulos, livro, auditor });
+  const baixa = new EstornoDeBaixa({ ...comum, titulos, gravacao });
+  const avulsa = new EstornoDeAvulsa({
+    ...comum,
+    modulos: montarModulosDaEmpresa({ banco }),
+    gravacao: new GravacaoDoEstornoDeAvulsa({ livro, auditor }),
+  });
+  const estornos = new EstornosService({
+    banco,
+    logger,
+    livro,
+    roteiros: roteirosDoEstorno(baixa, avulsa),
+    fuso: new FusoDaEmpresaRepository(),
     agora: () => new Date(),
   });
   return new EstornosController(estornos, new IdDaMovimentacaoValidator());

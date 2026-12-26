@@ -33,6 +33,7 @@ const Operacao = z.object({
     })
     .optional(),
 });
+const Variantes = z.object({ oneOf: z.array(z.record(z.string(), z.unknown())).optional() });
 const Documento = z.object({ paths: z.record(z.string(), z.record(z.string(), Operacao)) });
 
 function operacoesDoJson(): { chave: string; metodo: string; operacao: z.infer<typeof Operacao> }[] {
@@ -166,7 +167,13 @@ describe('Contrato OpenAPI (P05)', () => {
   it('todo corpo declarado recusa campo desconhecido (additionalProperties: false)', () => {
     for (const { chave: caminho, metodo, operacao } of operacoesDoJson()) {
       const schema = operacao.requestBody?.content['application/json'].schema;
-      if (schema !== undefined) expect(schema.additionalProperties, `${metodo} ${caminho}`).toBe(false);
+      if (schema === undefined) continue;
+      // Corpo com variantes (discriminatedUnion): cada uma recusa por si.
+      const variantes = Variantes.parse(schema).oneOf ?? [schema];
+      expect(variantes.length, `${metodo} ${caminho}`).toBeGreaterThan(0);
+      for (const variante of variantes) {
+        expect(variante.additionalProperties, `${metodo} ${caminho}`).toBe(false);
+      }
     }
   });
 

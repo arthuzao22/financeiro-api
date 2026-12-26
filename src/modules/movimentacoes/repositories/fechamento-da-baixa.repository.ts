@@ -3,13 +3,15 @@ import { Prisma } from '../../../infra/db/generated/client.js';
 import { identificador } from '../../../infra/db/sql.js';
 
 /**
- * As conferências adiadas que a baixa e o estorno dela disparam: o livro (08), `valor_baixado`, o título
- * (06g, 08b) e o excesso (08d). `movimentacoes_valor_baixado` é a única só do estorno.
- * Fora daqui, `solicitacoes_aprovacao_coerente`, que o encerramento do pedido dispara: roda no COMMIT, e cancelar o
- * excesso pendente não muda o que ela confere.
+ * As conferências adiadas que a baixa, a avulsa e o estorno disparam: o livro (08), `valor_baixado`, o título
+ * (06g, 08b) e o excesso (08d). `movimentacoes_valor_baixado` só roda no estorno, e `movimentacoes_par`, na
+ * transferência e no estorno dela: antecipar a que não disparou não faz nada.
+ * Fora daqui, `solicitacoes_aprovacao_coerente`, que o encerramento do pedido dispara: roda no COMMIT, e
+ * cancelar o excesso pendente não muda o que ela confere.
  */
 export const CONFERENCIAS_DA_BAIXA = [
   'movimentacoes_fecha',
+  'movimentacoes_par',
   'movimentacao_alocacoes_fecha',
   'movimentacao_classificacoes_fecha',
   'parcelas_valor_baixado',

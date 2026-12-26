@@ -36,7 +36,7 @@ const RESUMO = [
   'parcela de outro título ou cancelada → 404; 422 parcela_liquidada; 422 data_efetiva_futura',
   '(detalhes.hoje, no fuso da empresa); 422 baixa_sem_principal; 422 desconto_acima_do_principal; 422',
   'baixa_acima_do_saldo (detalhes.saldo); 422 conta_inexistente ou conta_inativa (detalhes.contaId); 422',
-  'movimentacao_antes_do_corte (detalhes.dataSaldoInicial); com comprovanteArquivoId, 422',
+  'movimentacao_antes_do_corte (detalhes.contaId e dataSaldoInicial); com comprovanteArquivoId, 422',
   'arquivo_inexistente ou arquivo_nao_confirmado (detalhes.arquivoId), 422 arquivo_de_outra_categoria',
   '(detalhes.arquivoId e esperada) e 409 anexo_ja_vinculado (detalhes.anexoId) se o arquivo já é anexo ativo',
   'deste título; 403 sem_permissao se a permissão, o vínculo ou a empresa caiu no meio do pedido; 422',

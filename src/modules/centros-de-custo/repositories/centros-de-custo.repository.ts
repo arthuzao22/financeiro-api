@@ -28,6 +28,12 @@ export interface DadosDoCentroDeCusto extends CamposDoCentroDeCusto, NoDoCentroD
   readonly versao: number;
 }
 
+/** Um centro da empresa, pela chave. */
+export interface ChaveDoCentroDeCusto {
+  readonly organizacaoId: string;
+  readonly id: string;
+}
+
 export interface NovoCentroDeCusto {
   readonly organizacaoId: string;
   readonly id: string;
@@ -90,6 +96,16 @@ export class CentrosDeCustoRepository {
        WHERE organizacao_id = ${organizacaoId}::uuid
        ORDER BY codigo COLLATE "C"`;
     return LinhasDoCentro.parse(linhas).map(deLinha);
+  }
+
+  /** O centro que recebe um lançamento, travado `FOR SHARE` até o COMMIT. `null` se não é da empresa. */
+  async travarParaLancamento(tx: Tx, chave: ChaveDoCentroDeCusto): Promise<DadosDoCentroDeCusto | null> {
+    return primeira(
+      await tx.$queryRaw<unknown[]>`
+        SELECT ${COLUNAS} FROM centros_custo
+         WHERE organizacao_id = ${chave.organizacaoId}::uuid AND id = ${chave.id}::uuid
+           FOR SHARE`,
+    );
   }
 
   /** Nasce ativo. Código repetido estoura `23505` (`centros_custo_codigo_uk`). */

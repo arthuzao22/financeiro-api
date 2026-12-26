@@ -36,7 +36,10 @@ import {
   type ParcelaParaBaixa,
   type TituloParaBaixa,
 } from '../../titulos/repositories/titulo-para-baixa.repository.js';
-import { REPETIDOS_DO_LIVRO, traduzindoRecusasDoLivro } from '../services/recusas-do-livro.js';
+import {
+  REPETIDOS_DO_LIVRO,
+  traduzindoRecusasDoLivro,
+} from '../../movimentacoes/services/recusas-do-livro.js';
 
 const titulos = new TituloParaBaixaRepository();
 const categorias = new CategoriasPorFuncaoService(new CategoriasPorFuncaoRepository());

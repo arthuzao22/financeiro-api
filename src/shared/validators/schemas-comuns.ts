@@ -39,6 +39,15 @@ export const DataSchema = z.iso
   .date({ abort: true })
   .refine((valor) => DataDeNegocio.ehValida(valor), 'Data inválida (ano de 1 a 9999)');
 
+/** Data de negócio "AAAA-MM-DD" que sai como `DataDeNegocio` (ano de 1 a 9999). */
+export const DataDeNegocioSchema = z.iso
+  .date({ abort: true })
+  .refine((valor) => DataDeNegocio.ehValida(valor), 'Data fora da faixa')
+  .transform((valor) => DataDeNegocio.deTexto(valor));
+
+/** Teto da descrição do título e da movimentação. */
+export const TAMANHO_MAXIMO_DESCRICAO = 200;
+
 /**
  * Valor monetário na entrada (RN-06): só string decimal sem sinal, com ponto e até 2 casas
  * ("1234.56"). JSON number, vírgula, expoente e mais de 2 casas são recusados.

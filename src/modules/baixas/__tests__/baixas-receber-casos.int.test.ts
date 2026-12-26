@@ -120,7 +120,7 @@ describe('recusas ao receber, sem gravar nada', () => {
     const acimaDoSaldo = { codigo: 'baixa_acima_do_saldo', detalhes: { saldo: '1000.00' } };
     const semCorte = {
       codigo: 'movimentacao_antes_do_corte',
-      detalhes: { dataSaldoInicial: '2026-01-01' },
+      detalhes: { contaId: cena.contaId, dataSaldoInicial: '2026-01-01' },
     };
     const casos: readonly (readonly [object, object])[] = [
       [{ valorPago: '1023.33' }, acimaDoSaldo],

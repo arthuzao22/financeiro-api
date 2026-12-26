@@ -3,6 +3,7 @@ import { montarArmazenamento, montarArquivos, montarServicoDeArquivos } from './
 import { type ControllersAssinaturas, montarAssinaturas } from './composicao/assinaturas.js';
 import { montarAuditoria } from './composicao/auditoria.js';
 import { montarAuth } from './composicao/auth.js';
+import { montarAvulsas } from './composicao/avulsas.js';
 import { montarBaixas, montarEstornos } from './composicao/baixas.js';
 import { montarCadastro } from './composicao/cadastro.js';
 import { montarCentrosDeCusto } from './composicao/centros-de-custo.js';
@@ -29,6 +30,7 @@ import type { RegrasDeAprovacaoController } from './modules/aprovacoes/controlle
 import type { PlataformaAuditoriaController } from './modules/auditoria/controllers/plataforma-auditoria.controller.js';
 import type { ArquivosService } from './modules/arquivos/services/arquivos.service.js';
 import type { ArquivosController } from './modules/arquivos/controllers/arquivos.controller.js';
+import type { AvulsasController } from './modules/avulsas/controllers/avulsas.controller.js';
 import type { BaixasController } from './modules/baixas/controllers/baixas.controller.js';
 import type { EstornosController } from './modules/baixas/controllers/estornos.controller.js';
 import type { SenhaController } from './modules/auth/controllers/senha.controller.js';
@@ -94,8 +96,10 @@ export interface Container extends Base {
     readonly parcelas: ParcelasController;
     /** Baixas de parcelas, uma ou várias de uma vez, da empresa ativa (S6.4b, S6.6c). */
     readonly baixas: BaixasController;
-    /** Estorno de baixas da empresa ativa (S6.7c). */
+    /** Estorno de baixas e de avulsas da empresa ativa (S6.7c, S6.8b). */
     readonly estornos: EstornosController;
+    /** Transferências, tarifas, rendimentos e ajustes de saldo da empresa ativa (S6.8c, S6.8d). */
+    readonly avulsas: AvulsasController;
     /** Regras de aprovação da empresa ativa (S5.3). */
     readonly regrasDeAprovacao: RegrasDeAprovacaoController;
     /** Pendentes, histórico, aprovar e rejeitar títulos da empresa ativa (S5.5b, S5.5c). */
@@ -115,11 +119,12 @@ type ControllersDaEmpresa = Pick<
   | 'parcelas'
   | 'baixas'
   | 'estornos'
+  | 'avulsas'
   | 'regrasDeAprovacao'
   | 'centralDeAprovacoes'
 >;
 
-/** Cadastros (S3), títulos (S4), aprovações (S5) e baixas (S6) da empresa ativa. */
+/** Cadastros (S3), títulos (S4), aprovações (S5), baixas e avulsas (S6) da empresa ativa. */
 function montarControllersDaEmpresa(base: Base, arquivos: ArquivosService): ControllersDaEmpresa {
   return {
     pessoas: montarPessoas(base),
@@ -131,6 +136,7 @@ function montarControllersDaEmpresa(base: Base, arquivos: ArquivosService): Cont
     parcelas: montarParcelas(base),
     baixas: montarBaixas(base, arquivos),
     estornos: montarEstornos(base),
+    avulsas: montarAvulsas(base),
     regrasDeAprovacao: montarRegrasDeAprovacao(base),
     centralDeAprovacoes: montarCentralDeAprovacoes(base),
   };

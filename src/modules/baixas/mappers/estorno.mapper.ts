@@ -7,7 +7,7 @@ import type { SituacaoDaParcela, TituloParaBaixa } from '../../titulos/services/
 /** O estorno como está no livro. */
 export interface EstornoGravado extends Pick<
   MovimentacaoGravada,
-  'id' | 'contaId' | 'dataEfetiva' | 'valor' | 'sentido' | 'descricao'
+  'id' | 'contaId' | 'dataEfetiva' | 'valor' | 'sentido' | 'descricao' | 'parId'
 > {
   readonly estornoDeId: string;
 }
@@ -30,16 +30,21 @@ export interface ParcelaEstornadaDto {
   readonly valorBaixado: string;
 }
 
+export interface LinhaDoEstornoDto {
+  readonly id: string;
+  readonly estornoDeId: string;
+  readonly parId: string | null;
+  readonly contaId: string;
+  readonly dataEfetiva: string;
+  readonly valor: string;
+  readonly sentido: Sentido;
+  readonly descricao: string;
+}
+
 export interface EstornoDto {
-  readonly estorno: {
-    readonly id: string;
-    readonly estornoDeId: string;
-    readonly contaId: string;
-    readonly dataEfetiva: string;
-    readonly valor: string;
-    readonly sentido: Sentido;
-    readonly descricao: string;
-  };
+  readonly estorno: LinhaDoEstornoDto;
+  /** Só na transferência. */
+  readonly estornoDaOutraPerna: LinhaDoEstornoDto | null;
   readonly titulos: readonly {
     readonly id: string;
     readonly status: StatusDoTitulo;
@@ -47,6 +52,12 @@ export interface EstornoDto {
     readonly cadastroAlterado: boolean;
     readonly parcelas: readonly ParcelaEstornadaDto[];
   }[];
+}
+
+function linhaParaDto(estorno: EstornoGravado): LinhaDoEstornoDto {
+  const { id, estornoDeId, parId, contaId, dataEfetiva, valor, sentido, descricao } = estorno;
+  const comum = { id, estornoDeId, parId, contaId, sentido, descricao };
+  return { ...comum, dataEfetiva: dataEfetiva.paraTexto(), valor: valor.paraDecimal() };
 }
 
 function parcelaParaDto(
@@ -61,18 +72,19 @@ function parcelaParaDto(
 
 /** Enxuta, como a da baixa de várias parcelas (D83 m): o título completo sai de `GET /titulos/:id`. */
 export class EstornoMapper {
+  /** O de tarifa, rendimento, ajuste ou transferência; `daOutraPerna`, só nesta. */
+  semTitulos(estorno: EstornoGravado, daOutraPerna: EstornoGravado | null): EstornoDto {
+    return {
+      estorno: linhaParaDto(estorno),
+      estornoDaOutraPerna: daOutraPerna === null ? null : linhaParaDto(daOutraPerna),
+      titulos: [],
+    };
+  }
+
   paraDto(estorno: EstornoGravado, estornados: TitulosEstornados): EstornoDto {
     const { titulos, parcelas, alocacoes, cadastrosAlterados } = estornados;
     return {
-      estorno: {
-        id: estorno.id,
-        estornoDeId: estorno.estornoDeId,
-        contaId: estorno.contaId,
-        dataEfetiva: estorno.dataEfetiva.paraTexto(),
-        valor: estorno.valor.paraDecimal(),
-        sentido: estorno.sentido,
-        descricao: estorno.descricao,
-      },
+      ...this.semTitulos(estorno, null),
       titulos: titulos.map(({ id, status, versao }) => ({
         id,
         status,

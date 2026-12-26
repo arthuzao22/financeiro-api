@@ -33,22 +33,34 @@ const TituloEstornadoSchema = z
   })
   .strict();
 
+const LinhaDoEstornoSchema = z
+  .object({
+    id: z.uuid().describe('Id do estorno no livro'),
+    estornoDeId: z.uuid().describe('A movimentação original'),
+    parId: z
+      .uuid()
+      .nullable()
+      .describe('Só no estorno de transferência: um id novo, o mesmo nas duas pernas; null nos outros'),
+    contaId: z.uuid().describe('A mesma da original'),
+    dataEfetiva: z.iso.date(),
+    valor: DinheiroRespostaSchema.describe('O total da original'),
+    sentido: z.enum(SENTIDOS).describe('O contrário da original: entrada desfaz pagamento'),
+    descricao: z.string().describe('"Estorno: " e a descrição da original, até 200 caracteres'),
+  })
+  .strict();
+
 /** POST /movimentacoes/:id/estornar. */
 export const EstornoSchema = z
   .object({
-    estorno: z
-      .object({
-        id: z.uuid().describe('Id do estorno no livro'),
-        estornoDeId: z.uuid().describe('A movimentação original'),
-        contaId: z.uuid().describe('A mesma da original'),
-        dataEfetiva: z.iso.date(),
-        valor: DinheiroRespostaSchema.describe('O total da original'),
-        sentido: z.enum(SENTIDOS).describe('O contrário da original: entrada desfaz pagamento'),
-        descricao: z.string().describe('"Estorno: " e a descrição da original, até 200 caracteres'),
-      })
-      .strict(),
+    estorno: LinhaDoEstornoSchema.describe('O da movimentação do id pedido'),
+    estornoDaOutraPerna: LinhaDoEstornoSchema.nullable().describe(
+      'Só na transferência: a outra conta, desfeita junto; null nos outros',
+    ),
     titulos: z
       .array(TituloEstornadoSchema)
-      .describe('Todos os que a movimentação pagou, por id; o resto deles, em GET /titulos/{id}'),
+      .describe(
+        'Todos os que a movimentação pagou, por id; o resto deles, em GET /titulos/{id}. ' +
+          'Vazia no que não é baixa',
+      ),
   })
   .strict() satisfies z.ZodType<EstornoDto>;

@@ -2,27 +2,22 @@ import { z } from 'zod';
 import { UNIDADES_DO_INTERVALO } from '../../../domain/titulos/intervalo-do-parcelamento.js';
 import { MAXIMO_DE_PARCELAS } from '../../../domain/titulos/parcelamento.js';
 import { MAXIMO_DE_LINHAS_DO_RATEIO } from '../../../domain/titulos/rateio.js';
-import { DataDeNegocio } from '../../../domain/valores/data-de-negocio.js';
 import type { PedidoDoParcelamento } from '../../../domain/titulos/montadores-do-titulo.js';
 import {
+  DataDeNegocioSchema,
   DinheiroSchema,
   PercentualSchema,
+  TAMANHO_MAXIMO_DESCRICAO,
   textoDeCadastro,
   UuidSchema,
 } from '../../../shared/validators/schemas-comuns.js';
 
-/** Teto da descrição do título. */
-export const TAMANHO_MAXIMO_DESCRICAO = 200;
+export { DataDeNegocioSchema, TAMANHO_MAXIMO_DESCRICAO };
+
 /** Teto do número do documento (NF, fatura, contrato). */
 export const TAMANHO_MAXIMO_DOCUMENTO_NUMERO = 60;
 /** Teto da linha digitável como chega (com pontos e espaços); os DVs são do domínio. */
 export const TAMANHO_MAXIMO_LINHA_DIGITAVEL = 64;
-
-/** Data de negócio "AAAA-MM-DD" que sai como `DataDeNegocio` (ano de 1 a 9999). */
-export const DataDeNegocioSchema = z.iso
-  .date({ abort: true })
-  .refine((valor) => DataDeNegocio.ehValida(valor), 'Data fora da faixa')
-  .transform((valor) => DataDeNegocio.deTexto(valor));
 
 export const DescricaoSchema = textoDeCadastro(TAMANHO_MAXIMO_DESCRICAO);
 

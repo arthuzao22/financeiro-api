@@ -4,7 +4,10 @@ import type { OrigemRequisicao } from '../../../shared/http/origem.js';
 import type { BaixaMultiplaDto, TitulosBaixados } from '../mappers/baixa-multipla.mapper.js';
 import type { EntradaBaixaMultipla } from '../validators/baixa-multipla.validator.js';
 import type { NucleoDaBaixa } from './nucleo-da-baixa.js';
-import { REPETIDOS_DO_LIVRO, traduzindoRecusasDoLivro } from './recusas-do-livro.js';
+import {
+  REPETIDOS_DO_LIVRO,
+  traduzindoRecusasDoLivro,
+} from '../../movimentacoes/services/recusas-do-livro.js';
 
 export interface DependenciasDaBaixaMultipla {
   /** O da `FachadaDeVariasParcelas`. */

@@ -88,6 +88,7 @@ const GRAVADA: MovimentacaoGravada = {
   descricao: 'Aluguel',
   estornoDeId: null,
   estornoId: null,
+  parId: null,
   alocacoes: [
     {
       parcelaId: 'p1',

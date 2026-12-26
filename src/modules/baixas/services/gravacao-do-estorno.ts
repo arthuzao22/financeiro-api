@@ -3,6 +3,7 @@ import type { Ator } from '../../../domain/permissoes/ator.js';
 import type { Auditor } from '../../../infra/auditoria/auditor.js';
 import type { Tx } from '../../../infra/db/banco.js';
 import type { OrigemRequisicao } from '../../../shared/http/origem.js';
+import { TAMANHO_MAXIMO_DESCRICAO } from '../../../shared/validators/schemas-comuns.js';
 import type {
   LivroDaBaixaService,
   MovimentacaoGravada,
@@ -11,7 +12,6 @@ import type {
   TituloParaBaixa,
   TituloSobBaixaService,
 } from '../../titulos/services/titulo-sob-baixa.service.js';
-import { TAMANHO_MAXIMO_DESCRICAO } from '../../titulos/validators/campos-do-titulo.js';
 import type { EstornoGravado } from '../mappers/estorno.mapper.js';
 import { type ParcelaAEstornar, retratoDoEstorno } from './retrato-do-estorno.js';
 
@@ -43,33 +43,43 @@ export function descricaoDoEstorno(original: string): string {
   return Array.from(`${PREFIXO}${original}`).slice(0, TAMANHO_MAXIMO_DESCRICAO).join('');
 }
 
-/** A escrita do estorno de uma movimentação inteira (RN-04, RN-18). */
+export interface InversaALancar extends Pick<
+  EstornoAGravar,
+  'ator' | 'original' | 'inversa' | 'chaveIdempotencia'
+> {
+  /** Só na transferência: novo, e o mesmo nas duas pernas. */
+  readonly parId?: string | null;
+}
+
+/** A linha do estorno no livro, igual para a baixa e para a avulsa. */
+export async function lancarInversa(
+  tx: Tx,
+  livro: Pick<LivroDaBaixaService, 'lancarEstorno'>,
+  { ator, original, inversa, chaveIdempotencia, parId = null }: InversaALancar,
+): Promise<EstornoGravado> {
+  const { contaId, sentido, valor, dataEfetiva } = inversa;
+  const descricao = descricaoDoEstorno(original.descricao);
+  const lancado = { contaId, sentido, valor, dataEfetiva, descricao, estornoDeId: original.id, parId };
+  const id = await livro.lancarEstorno(tx, {
+    ...lancado,
+    organizacaoId: ator.organizacaoId,
+    chaveIdempotencia,
+    criadoPor: ator.noBanco().usuarioId,
+  });
+  return { id, ...lancado };
+}
+
+/** A escrita do estorno de uma baixa inteira (RN-04, RN-18). */
 export class GravacaoDoEstorno {
   constructor(private readonly deps: DependenciasDaGravacaoDoEstorno) {}
 
   /** Livro → títulos → parcelas → auditoria: `valor_baixado` só cai depois do estorno no livro. */
   async gravar(tx: Tx, aGravar: EstornoAGravar): Promise<EstornoGravado> {
     const { ator, origem, titulos, parcelas } = aGravar;
-    const estorno = await this.lancar(tx, aGravar);
+    const estorno = await lancarInversa(tx, this.deps.livro, aGravar);
     await this.deps.titulos.desfazer(tx, { ator, origem, titulos, parcelas });
     await this.auditar(tx, aGravar, estorno);
     return estorno;
-  }
-
-  private async lancar(
-    tx: Tx,
-    { ator, original, inversa, chaveIdempotencia }: EstornoAGravar,
-  ): Promise<EstornoGravado> {
-    const { contaId, sentido, valor, dataEfetiva } = inversa;
-    const descricao = descricaoDoEstorno(original.descricao);
-    const lancado = { contaId, sentido, valor, dataEfetiva, descricao, estornoDeId: original.id };
-    const id = await this.deps.livro.lancarEstorno(tx, {
-      ...lancado,
-      organizacaoId: ator.organizacaoId,
-      chaveIdempotencia,
-      criadoPor: ator.noBanco().usuarioId,
-    });
-    return { id, ...lancado };
   }
 
   /** Um por parcela, todos na movimentação ORIGINAL (D83 l). */

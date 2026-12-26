@@ -4,7 +4,10 @@ import type { BaixaRegistradaDto } from '../mappers/baixa.mapper.js';
 import type { NucleoDaBaixa } from './nucleo-da-baixa.js';
 import type { PedidoDeBaixa } from './pedido-de-baixa.js';
 import { comoPedidoDeBaixas } from './pedido-de-baixas.js';
-import { REPETIDOS_DO_LIVRO, traduzindoRecusasDoLivro } from './recusas-do-livro.js';
+import {
+  REPETIDOS_DO_LIVRO,
+  traduzindoRecusasDoLivro,
+} from '../../movimentacoes/services/recusas-do-livro.js';
 
 export interface DependenciasDoRegistroDeBaixa {
   /** O da `FachadaDeUmaParcela`. */

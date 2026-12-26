@@ -10,6 +10,7 @@ import { CategoriasPorFuncaoRepository } from '../modules/plano-de-contas/reposi
 import { CategoriasRepository } from '../modules/plano-de-contas/repositories/categorias.repository.js';
 import { LinhasDreRepository } from '../modules/plano-de-contas/repositories/linhas-dre.repository.js';
 import { ModeloRepository } from '../modules/plano-de-contas/repositories/modelo.repository.js';
+import { CategoriasParaLancamentoService } from '../modules/plano-de-contas/services/categorias-para-lancamento.service.js';
 import { CategoriasPorFuncaoService } from '../modules/plano-de-contas/services/categorias-por-funcao.service.js';
 import { CategoriasService } from '../modules/plano-de-contas/services/categorias.service.js';
 import { CopiaDoModeloService } from '../modules/plano-de-contas/services/copia-do-modelo.service.js';
@@ -45,6 +46,11 @@ export function montarCopiaDoModelo(): CopiaDoModeloService {
 /** As categorias dos lançamentos automáticos, por função (S6.4b). */
 export function montarCategoriasPorFuncao(): CategoriasPorFuncaoService {
   return new CategoriasPorFuncaoService(new CategoriasPorFuncaoRepository());
+}
+
+/** A categoria de uma tarifa, rendimento ou ajuste, conferida e travada (S6.8). */
+export function montarCategoriasParaLancamento(): CategoriasParaLancamentoService {
+  return new CategoriasParaLancamentoService(new CategoriasRepository());
 }
 
 /** /categorias (S3.5): plano de contas da empresa ativa. */

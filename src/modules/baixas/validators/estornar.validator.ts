@@ -4,7 +4,7 @@ import { JustificativaSchema } from '../../../shared/validators/schemas-comuns.j
 import { ValidadorEntrada } from '../../../shared/validators/validador-entrada.js';
 import { DataDeNegocioSchema } from '../../titulos/validators/campos-do-titulo.js';
 
-/** `POST /movimentacoes/:id/estornar` (S6.7, D83 a). Sem `versao`: a movimentação não muda. */
+/** `POST /movimentacoes/:id/estornar` (S6.7, D83 a; S6.8b). Sem `versao`: a movimentação não muda. */
 export interface EntradaEstornar {
   readonly dataEfetiva: DataDeNegocio;
   /** Aparada; ausente, vazia ou curta → 422 `justificativa_obrigatoria` (RN-17, no service). */

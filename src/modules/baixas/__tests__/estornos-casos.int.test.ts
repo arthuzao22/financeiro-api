@@ -240,15 +240,15 @@ describe('D83 j: a baixa já estornada pela rota, repetida pela chave do livro',
   });
 });
 
-it('D83 h: cada perna da transferência e o ajuste de saldo → 422 movimentacao_nao_e_baixa', async () => {
+it('D84 a: sem o módulo bancario, as pernas da transferência e o ajuste → 403 modulo_inativo', async () => {
   const cena = await cenaDePagamento({}, app);
   const livro = await noLivro(cena);
   const pernas = await lancar(livro, ...transferencia(livro));
   const ajuste = await lancarUm(livro, classificado({ tipo: 'ajuste_saldo' }));
-  const casos = [...pernas.map((id) => [id, 'transferencia'] as const), [ajuste, 'ajuste_saldo'] as const];
-  expect(casos).toHaveLength(3);
-  for (const [id, tipo] of casos) {
-    const recusa = { status: 422, codigo: 'movimentacao_nao_e_baixa', detalhes: { tipo } };
+  const ids = [...pernas, ajuste];
+  expect(ids).toHaveLength(3);
+  for (const id of ids) {
+    const recusa = { status: 403, codigo: 'modulo_inativo', detalhes: { modulo: 'bancario' } };
     expect(await estornoRecusado(cena, { id })).toEqual(recusa);
   }
 });

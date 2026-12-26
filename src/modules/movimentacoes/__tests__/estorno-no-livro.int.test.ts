@@ -81,6 +81,7 @@ describe('LivroDaBaixaService: estorno', () => {
       descricao: 'Estorno: Lançamento',
       estornoDeId: id,
       estornoId: null,
+      parId: null,
       alocacoes: [],
     });
   });

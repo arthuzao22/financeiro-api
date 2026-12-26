@@ -1,8 +1,10 @@
 import type { ResolvedorDeAssinatura } from '../../../domain/assinaturas/resolvedor-de-assinatura.js';
 import type { AtorDoTenant } from '../../../domain/permissoes/ator.js';
+import type { Modulo } from '../../../domain/permissoes/modulos.js';
 import { ModulosAtivos } from '../../../domain/permissoes/modulos-ativos.js';
 import { DataDeNegocio } from '../../../domain/valores/data-de-negocio.js';
 import type { Banco, Tx } from '../../../infra/db/banco.js';
+import { ErroPermissao } from '../../../shared/errors/index.js';
 import type { LeitorDeModulos } from '../../../shared/http/leitor-de-modulos.js';
 import type { AprovacoesPendentesRepository } from '../repositories/aprovacoes-pendentes.repository.js';
 import type {
@@ -55,6 +57,16 @@ export class ModulosDaEmpresaService implements LeitorDeModulos {
   /** Só os **contratados**, relidos na transação de quem grava: decidem a alçada do título novo (S5.4). */
   async contratadosNa(tx: Tx, organizacaoId: string): Promise<ModulosAtivos> {
     return this.resolver(await this.deps.assinaturas.lerCobertura(tx, organizacaoId));
+  }
+
+  /**
+   * O módulo segue contratado, relido na transação de quem grava (S6.8); senão, 403 `modulo_inativo` com
+   * `detalhes.modulo`, como `exigirModulo`. Sem trava: desligado logo depois da leitura, este pedido ainda
+   * passa.
+   */
+  async exigirContratado(tx: Tx, organizacaoId: string, modulo: Modulo): Promise<void> {
+    const contratados = await this.contratadosNa(tx, organizacaoId);
+    if (!contratados.tem(modulo)) throw new ErroPermissao('modulo_inativo', { modulo });
   }
 
   /** A assinatura que cobre a empresa hoje (RN-23), ou null (S2.6: `GET /organizacao/assinatura`). */

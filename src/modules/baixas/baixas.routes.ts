@@ -53,8 +53,9 @@ export function rotasBaixaMultipla(c: BaixasController, m: MiddlewaresTitulos): 
 }
 
 /**
- * /movimentacoes/:id/estornar (S6.7c): a cadeia da baixa com `baixas.estornar`. Fica aqui, e não em
- * `movimentacoes`, porque desfazer a baixa mexe nos títulos, e aquele módulo não os conhece.
+ * /movimentacoes/:id/estornar (S6.7c, S6.8b): a cadeia da baixa com `baixas.estornar`. Fica aqui, e não em
+ * `movimentacoes`, porque desfazer a baixa mexe nos títulos, e aquele módulo não os conhece. Sem
+ * `exigirModulo('bancario')`: só o que não é baixa o exige, e quem sabe o tipo é o service (D84 a).
  */
 export function rotasEstornos(c: EstornosController, m: MiddlewaresTitulos): Router {
   return Router().post(

@@ -209,6 +209,19 @@ export class CategoriasRepository {
          FOR NO KEY UPDATE`;
   }
 
+  /**
+   * A categoria que recebe um lançamento, travada `FOR SHARE`, como no rateio do título: ninguém a desativa
+   * nem muda a natureza até o COMMIT. `null` se não é da empresa.
+   */
+  async travarParaLancamento(tx: Tx, chave: ChaveDaCategoria): Promise<DadosDaCategoria | null> {
+    return primeira(
+      await tx.$queryRaw<unknown[]>`
+        SELECT ${COLUNAS} FROM categorias
+         WHERE organizacao_id = ${chave.organizacaoId}::uuid AND id = ${chave.id}::uuid
+           FOR SHARE`,
+    );
+  }
+
   /** D56 (P-36): a categoria aparece no rateio de algum título não cancelado da empresa. */
   async emUsoEmTitulo(tx: Tx, chave: ChaveDaCategoria): Promise<boolean> {
     const consulta = Prisma.sql`

@@ -752,10 +752,15 @@ Se falhar, nada muda no banco. Marque a migration que falhou e rode de novo: `np
   - Medição: estorno de 50 títulos no banco local, 10 rodadas, mediana / pior: quitados, 164 / 302 ms; parciais, 406 / 470 ms (corte de 3 s).
   - Notas resolvidas: mesma ordem de travas da S6.4, com estorno → reabrir título → parcela (S6.2b); `Titulo.baixas[]` diz que a movimentação pagou outros títulos e o total, e o livro busca por id (S6.6); estorno da movimentação inteira, subindo a `versao` de todos os títulos (D82 l, S6.5b, D83 b, d); repetir a chave de uma baixa já estornada responde 409 `baixa_estornada` (S6.4b, D83 j).
 - [x] **S6.F2 Entrada malformada dava 500.** Achados do QA da S6.7, em toda rota: texto com meio caractere (surrogate solto, `"\ud800"`) no corpo agora dá 400 `json_invalido`, na leitura do JSON (`src/shared/http/json-bem-formado.ts`); `:id` com percent-encoding inválido (`/titulos/%`) dá 400 `validacao`, no tratador de erros. Testes: `entrada-malformada.int.test.ts` e `erros.test.ts`.
-- [ ] **S6.8 Movimentações avulsas.** `POST /transferencias` (entre contas da mesma empresa, par vinculado), `POST /movimentacoes` (tarifa, rendimento, ajuste de saldo — sempre classificadas; ajuste exige justificativa).
+- [x] **S6.8 Movimentações avulsas.** `POST /transferencias` (entre contas da mesma empresa, par vinculado), `POST /movimentacoes` (tarifa, rendimento, ajuste de saldo — sempre classificadas; ajuste exige justificativa).
   - Da S6.7 (D83 h): liberar o estorno de transferência, tarifa, rendimento e ajuste, hoje 422 `movimentacao_nao_e_baixa`, e **decidir a permissão** (por exemplo, `bancario.movimentar`, de outro módulo, em vez de `baixas.estornar`).
   - Da S6.2a: o estorno de transferência usa `par_id` novo; `Estorno.de` não traz o id da original, então o service casa pela ordem. Trava as duas contas antes de lançar.
   - Da D72: `rendimento` é tipo próprio de movimentação (entrada, categoria financeira), não ajuste; já existe no banco e no domínio (S6.2a). Categoria financeira no rendimento e patrimonial no ajuste são conferidas pelo service. Ajuste só em categoria patrimonial, com justificativa.
+  - Como ficou (D84): `transferencias.criar` e `movimentacoes.criar` em `src/modules/avulsas` (`bancario.movimentar` e módulo `bancario`); o estorno de transferência, tarifa, rendimento e ajuste entrou em `movimentacoes.estornar`, com um roteiro por tipo em `src/modules/baixas` (`EstornoDeBaixa`, `EstornoDeAvulsa`). Domínio `avulsa.ts` e `acoes-da-movimentacao.ts`; erros novos `categoria_natureza_incompativel`, `saida_exige_aprovacao` e `movimentacao_estornada`; `movimentacao_nao_e_baixa` saiu; `movimentacao_antes_do_corte` diz a `contaId`. Sem migration, permissão nem variável nova. Rotas e guia do painel: `docs/02` §17; peças: `docs/04` P13.
+  - Testes em `src/modules/avulsas/__tests__/`: `transferencias.int.test.ts` (saldos, recusas, permissão, repetição); `avulsas.int.test.ts` (cenários em centavos, recusas em ordem, outra empresa, repetição); `avulsas-aprovacao.int.test.ts` (saída que cai em regra, regra por pai, mudança durante a espera); `avulsas-corridas.int.test.ts` (A→B e B→A, mesma chave, acesso perdido na espera); `avulsas.validators.test.ts`. Em `src/modules/baixas/__tests__/`: `estornos-avulsas.int.test.ts` (por tipo, pelas duas pernas, permissão, módulo, repetição), `estornos-avulsas-corridas.int.test.ts` e o apoio `apoio-da-avulsa.ts`. Fora: `avulsas-no-livro.int.test.ts` (`movimentacoes`), `avulsa.test.ts` e `acoes-da-movimentacao.test.ts` (domínio). Ajustados os testes de baixa e estorno (corte com `contaId`, tipos que passaram a ser estornáveis) e `contrato.test.ts`.
+  - `avulsas-bordas.int.test.ts` (limite de escritas, CSRF, corpos malformados, valores no teto), `avulsas-corridas-na-conta.int.test.ts` (contra baixa, estorno e mudança da conta, categoria ou centro; três contas em ciclo), `avulsas-faixas-da-regra.int.test.ts` (regras de aprovação na saída) e `avulsas-ciclo.int.test.ts` (sobra do cliente e operações sorteadas com o livro refeito). 12 de 12 quebras de propósito pegas
+  - Verificação: 4.651 de unidade; 5.497 de integração (256 arquivos).
+  - Revisões: código e segurança aprovaram com ressalvas (teste de CSRF e de limite, textos do contrato), resolvidas
 - [ ] **S6.9 Consultas.** `GET /movimentacoes` (filtros e cursor), `GET /contas/:id/extrato` (livro com saldo dia a dia), `GET /contas/saldos`.
   - Da revisão da S6.2a: avaliar índice por `data_efetiva` sem filtro de conta.
 - [ ] **S6.10 Conferência.** Job `saldos.conferir` (diário): `saldo_atual` × soma do livro; divergência gera alerta.
@@ -777,8 +782,11 @@ Se falhar, nada muda no banco. Marque a migration que falhou e rode de novo: `np
 - [ ] **S7.6 Sugestões.** Job `conciliacao.sugerir` (após importação e após baixas) + `GET /conciliacao/sugestoes?conta=`.
 - [ ] **S7.7 Conciliar.** `POST /conciliacao` (N:N, soma igual — RN-20), aceitar sugestão em lote, `POST /extratos/:linhaId/criar-movimentacao` (classificada, já conciliada).
   - Da S6.7 (D83 k): `POST /movimentacoes/:id/estornar` passa a **recusar movimentação conciliada** (desconciliar antes), com teste; conciliar e estornar travam a conta, para não correrem juntos. A original estornada e o estorno podem ser conciliados (pagamento devolvido aparece em duas linhas do extrato).
+  - Da S6.8: a recusa de conciliada entra nos **dois** roteiros de estorno (`EstornoDeBaixa` e `EstornoDeAvulsa`), depois da trava da conta.
+  - Da S6.8 (D84 f, P-64): decidir se a movimentação criada a partir da linha do extrato segue a trava de aprovação (`saida_exige_aprovacao`); ali o banco já debitou.
 - [ ] **S7.8 Desconciliar.** `POST /conciliacao/:id/desfazer` (justificativa, RN-19).
 - [ ] **S7.9 Consultas.** `GET /extratos` (filtro por situação de conciliação), `GET /conciliacao/pendentes` (contador do menu).
+  - Da S6.8 (P-63): o ajuste de saldo não tem linha no extrato e não pode ficar como pendente para sempre.
   - Testes: critérios "Bancário e conciliação".
 
 **Portão S7:** extratos e conciliação no contrato; estorno de movimentação conciliada recusado, com teste e trava da conta (D83 k).
@@ -797,6 +805,8 @@ Se falhar, nada muda no banco. Marque a migration que falhou e rode de novo: `np
 **Portão S8.**
 
 ### S9 — Grupos econômicos
+
+> Da S6.8 (P-65): tarifa, rendimento ou ajuste em categoria intragrupo hoje não gera espelho (RN-14); decidir se a avulsa passa a recusá-la.
 
 - [ ] **S9.1 Migration 11 `grupos_rls_consolidado`.** Políticas de leitura consolidada e escrita intragrupo (`02` §5.2); `operacoes_intragrupo`; `pessoas.organizacao_espelho_id`.
   - Testes: integração — sem vínculo de grupo: 0 linhas; `comGrupo` recusa escrita; intragrupo só entre empresas do mesmo grupo.

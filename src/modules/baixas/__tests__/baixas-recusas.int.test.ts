@@ -158,7 +158,7 @@ describe('conta: as recusas dela vêm antes de baixa_acima_do_aprovado', () => {
     expect(await pagarDe(cena.contaId, { dataEfetiva: '2025-12-31' })).toEqual({
       status: 422,
       codigo: 'movimentacao_antes_do_corte',
-      detalhes: { dataSaldoInicial: '2026-01-01' },
+      detalhes: { contaId: cena.contaId, dataSaldoInicial: '2026-01-01' },
     });
     expect(await pagarDe(cena.contaId)).toMatchObject({ status: 422, codigo: 'baixa_acima_do_aprovado' });
   });

@@ -18,7 +18,7 @@ import {
   REPETIDOS_DO_ESTORNO,
   REPETIDOS_DO_LIVRO,
   traduzindoRecusasDoLivro,
-} from '../services/recusas-do-livro.js';
+} from '../../movimentacoes/services/recusas-do-livro.js';
 import { baixar, cenaDaBaixa, type CenaDaBaixa } from './cenario-de-baixa-montada.js';
 
 afterAll(async () => {
@@ -191,6 +191,7 @@ describe('AlocacoesRepository e MovimentacoesRepository', () => {
       descricao: 'Baixa',
       estornoDeId: null,
       estornoId: null,
+      parId: null,
       alocacoes: [{ parcelaId: cena.parcelaId, ...alocacao }],
     });
     expect(await buscar(cena, 'outra-chave')).toBeNull();
@@ -201,7 +202,6 @@ describe('AlocacoesRepository e MovimentacoesRepository', () => {
 describe('o banco tem o que o código cita', () => {
   /** Adiadas das tabelas que a baixa grava e que ela não dispara. */
   const FORA_DA_BAIXA = {
-    movimentacoes_par: 'só movimentação com par (transferência)',
     parcelas_titulo_coerente: 'só INSERT ou DELETE de parcela',
     titulos_cancelado_sem_parcela_viva: 'só título que vai a cancelado',
     titulos_aprovacao_coerente: 'só título que vai a aguardando_aprovacao, rejeitado ou cancelado',

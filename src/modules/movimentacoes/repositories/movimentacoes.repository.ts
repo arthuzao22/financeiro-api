@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { TipoDeAvulsa } from '../../../domain/baixas/avulsa.js';
 import {
   SENTIDOS,
   TIPOS_DE_MOVIMENTACAO,
@@ -27,11 +28,33 @@ export interface NovaMovimentacao extends NovaLinha {
   readonly tipo: 'pagamento' | 'recebimento';
 }
 
+/** Tarifa, rendimento ou ajuste: uma conta só, sem par. */
+export interface NovaAvulsa extends NovaLinha {
+  readonly tipo: TipoDeAvulsa;
+}
+
+/** Uma das duas linhas da transferência; o gatilho `movimentacoes_par` confere a outra no COMMIT. */
+export interface NovaPerna extends NovaLinha {
+  readonly tipo: 'transferencia';
+  /** O mesmo nas duas. */
+  readonly parId: string;
+}
+
 /** A correção da original: mesma conta e valor, sentido inverso (RN-04). */
 export interface NovoEstorno extends NovaLinha {
   readonly tipo: 'estorno';
   readonly estornoDeId: string;
+  /** Só no estorno de transferência: novo, e o mesmo nas duas pernas. */
+  readonly parId?: string | null;
 }
+
+/** O que liga a linha a outra do livro. */
+interface Ligacoes {
+  readonly estornoDeId: string | null;
+  readonly parId: string | null;
+}
+
+const SEM_LIGACOES: Ligacoes = { estornoDeId: null, parId: null };
 
 export interface ChaveNoLivro {
   readonly organizacaoId: string;
@@ -41,6 +64,11 @@ export interface ChaveNoLivro {
 export interface IdNoLivro {
   readonly organizacaoId: string;
   readonly id: string;
+}
+
+export interface ParNoLivro {
+  readonly organizacaoId: string;
+  readonly parId: string;
 }
 
 /** Como está no livro: para comparar com o pedido que repete a chave e para estornar. */
@@ -56,9 +84,14 @@ export interface MovimentacaoGravada {
   readonly estornoDeId: string | null;
   /** O estorno desta, ou `null`. */
   readonly estornoId: string | null;
+  /** O comum às duas pernas de uma transferência ou do estorno dela; `null` no resto. */
+  readonly parId: string | null;
   /** Por parcela; vazia no que não é baixa. */
   readonly alocacoes: readonly AlocacaoNaParcela[];
 }
+
+/** As duas linhas de um par: a saída e a entrada. */
+export type ParGravado = readonly [saida: MovimentacaoGravada, entrada: MovimentacaoGravada];
 
 const LinhaDaMovimentacao = z.object({
   id: z.uuid(),
@@ -70,6 +103,7 @@ const LinhaDaMovimentacao = z.object({
   descricao: z.string(),
   estorno_de_id: z.uuid().nullable(),
   estorno_id: z.uuid().nullable(),
+  par_id: z.uuid().nullable(),
 });
 type LinhaDaMovimentacao = z.infer<typeof LinhaDaMovimentacao>;
 
@@ -105,18 +139,24 @@ function movimentacaoDe(
     descricao: linha.descricao,
     estornoDeId: linha.estorno_de_id,
     estornoId: linha.estorno_id,
+    parId: linha.par_id,
     alocacoes,
   };
 }
 
 /**
- * O livro (`movimentacoes`), sempre em `comTenant`. Só insere e lê: a linha não muda (RN-04). `created_at` é do
- * banco (o GRANT não deixa enviar) e o saldo da conta é somado pelo gatilho `movimentacoes_lancar`.
+ * O livro (`movimentacoes`), sempre em `comTenant`. Só insere e lê: a linha não muda (RN-04). `created_at` é
+ * do banco (o GRANT não deixa enviar) e o saldo da conta é somado pelo gatilho `movimentacoes_lancar`.
  */
 export class MovimentacoesRepository {
   /** Saldo que não cabe em `numeric(15,2)` → 422 `saldo_fora_do_limite`. */
-  async inserir(tx: Tx, nova: NovaMovimentacao): Promise<void> {
-    await this.inserirLinha(tx, nova, null);
+  async inserir(tx: Tx, nova: NovaMovimentacao | NovaAvulsa): Promise<void> {
+    await this.inserirLinha(tx, nova, SEM_LIGACOES);
+  }
+
+  /** Uma perna por vez, na mesma transação; o saldo que não cabe é recusado como em `inserir`. */
+  async inserirPerna(tx: Tx, nova: NovaPerna): Promise<void> {
+    await this.inserirLinha(tx, nova, { ...SEM_LIGACOES, parId: nova.parId });
   }
 
   /**
@@ -124,7 +164,8 @@ export class MovimentacoesRepository {
    * `movimentacoes_estorno_de_uk`; o saldo que não cabe é recusado como em `inserir`.
    */
   async inserirEstorno(tx: Tx, novo: NovoEstorno): Promise<void> {
-    await this.inserirLinha(tx, novo, novo.estornoDeId);
+    const { estornoDeId, parId = null } = novo;
+    await this.inserirLinha(tx, novo, { estornoDeId, parId });
   }
 
   /**
@@ -136,34 +177,50 @@ export class MovimentacoesRepository {
     return this.buscar(tx, organizacaoId, Prisma.sql`m.chave_idempotencia = ${chaveIdempotencia}`);
   }
 
-  /** `null` se não é desta empresa. Sem trava: `estornoId` só é definitivo com os títulos dela travados. */
+  /**
+   * `null` se não é desta empresa. Sem trava: `estornoId` só é definitivo lido depois de travar os títulos
+   * dela ou, na avulsa, a conta.
+   */
   async buscarPorId(tx: Tx, { organizacaoId, id }: IdNoLivro): Promise<MovimentacaoGravada | null> {
     return this.buscar(tx, organizacaoId, Prisma.sql`m.id = ${id}::uuid`);
   }
 
-  private async inserirLinha(tx: Tx, nova: NovaLinha, estornoDeId: string | null): Promise<void> {
+  /** As duas pernas, cada uma com o próprio estorno. Par incompleto não passa do COMMIT: é defeito nosso. */
+  async buscarPar(tx: Tx, { organizacaoId, parId }: ParNoLivro): Promise<ParGravado> {
+    const linhas = await this.lerLinhas(tx, organizacaoId, Prisma.sql`m.par_id = ${parId}::uuid`);
+    const saida = linhas.find(({ sentido }) => sentido === 'saida');
+    const entrada = linhas.find(({ sentido }) => sentido === 'entrada');
+    if (saida === undefined || entrada === undefined) throw new Error(`Par ${parId} sem as duas pernas.`);
+    return [movimentacaoDe(saida, []), movimentacaoDe(entrada, [])];
+  }
+
+  private async inserirLinha(tx: Tx, nova: NovaLinha, { estornoDeId, parId }: Ligacoes): Promise<void> {
     await recusandoSaldoForaDoLimite(
       async () => tx.$executeRaw`
         INSERT INTO movimentacoes (id, organizacao_id, conta_id, data_efetiva, valor, sentido, tipo, descricao,
-                                   estorno_de_id, origem, chave_idempotencia, criado_por)
+                                   estorno_de_id, par_id, origem, chave_idempotencia, criado_por)
         VALUES (${nova.id}::uuid, ${nova.organizacaoId}::uuid, ${nova.contaId}::uuid,
                 ${nova.dataEfetiva.paraTexto()}::date, ${nova.valor.paraDecimal()}::numeric, ${nova.sentido},
-                ${nova.tipo}, ${nova.descricao}, ${estornoDeId}::uuid, 'manual', ${nova.chaveIdempotencia},
-                ${nova.criadoPor}::uuid)`,
+                ${nova.tipo}, ${nova.descricao}, ${estornoDeId}::uuid, ${parId}::uuid, 'manual',
+                ${nova.chaveIdempotencia}, ${nova.criadoPor}::uuid)`,
     );
   }
 
   /** `qual` identifica no máximo uma na empresa. */
   private async buscar(tx: Tx, organizacaoId: string, qual: Prisma.Sql): Promise<MovimentacaoGravada | null> {
-    const linhas = await tx.$queryRaw<unknown[]>`
-      SELECT m.id, m.tipo, m.sentido, m.conta_id, m.data_efetiva::text AS data_efetiva,
-             m.valor::text AS valor, m.descricao, m.estorno_de_id, e.id AS estorno_id
-        FROM movimentacoes m
-        LEFT JOIN movimentacoes e ON e.organizacao_id = m.organizacao_id AND e.estorno_de_id = m.id
-       WHERE m.organizacao_id = ${organizacaoId}::uuid AND ${qual}`;
-    const [linha] = z.array(LinhaDaMovimentacao).parse(linhas);
+    const [linha] = await this.lerLinhas(tx, organizacaoId, qual);
     if (linha === undefined) return null;
     return movimentacaoDe(linha, await this.alocacoesDe(tx, organizacaoId, linha.id));
+  }
+
+  private async lerLinhas(tx: Tx, organizacaoId: string, quais: Prisma.Sql): Promise<LinhaDaMovimentacao[]> {
+    const linhas = await tx.$queryRaw<unknown[]>`
+      SELECT m.id, m.tipo, m.sentido, m.conta_id, m.data_efetiva::text AS data_efetiva,
+             m.valor::text AS valor, m.descricao, m.estorno_de_id, m.par_id, e.id AS estorno_id
+        FROM movimentacoes m
+        LEFT JOIN movimentacoes e ON e.organizacao_id = m.organizacao_id AND e.estorno_de_id = m.id
+       WHERE m.organizacao_id = ${organizacaoId}::uuid AND ${quais}`;
+    return z.array(LinhaDaMovimentacao).parse(linhas);
   }
 
   private async alocacoesDe(tx: Tx, organizacaoId: string, id: string): Promise<AlocacaoNaParcela[]> {
