@@ -2,6 +2,7 @@ import type { ParcelaDosEncargos, RegraDeEncargos } from '../titulos/regra-de-en
 import { Dinheiro } from '../valores/dinheiro.js';
 import { Percentual } from '../valores/percentual.js';
 import { encargosDas, type BaixaDaParcela } from './baixa-da-parcela.js';
+import type { PrincipalNaData } from './baixa-sugerida.js';
 
 /** D69 (b): 2% do principal pago ou R$ 50,00, o que for menor. */
 const PERCENTUAL_TOLERADO = Percentual.deTexto('2');
@@ -54,6 +55,15 @@ export class ToleranciaDeBaixa {
       informado.menorOuIgual(limite) || encargosDas([atual]).menorOuIgual(this.previstoDe(atual));
     const excesso = dentro ? Dinheiro.zero() : informado.subtrair(limite);
     return { previsto, tolerancia, limite, informado, excesso };
+  }
+
+  /** O que resta do limite ou, se for mais, o previsto desta baixa: a mesma exceção de `conferir`. */
+  maximoPara(anteriores: readonly BaixaDaParcela[], { principal, data }: PrincipalNaData): Dinheiro {
+    const semEncargo = { principal, data, multa: Dinheiro.zero(), juros: Dinheiro.zero() };
+    const { limite, informado: pagos } = this.conferir(anteriores, semEncargo);
+    const resta = limite.subtrair(pagos);
+    const previsto = this.previstoDe(semEncargo);
+    return resta.maiorQue(previsto) ? resta : previsto;
   }
 
   /** O saldo da época muda com estornos e só interessa ao desconto: vai o valor da parcela. */

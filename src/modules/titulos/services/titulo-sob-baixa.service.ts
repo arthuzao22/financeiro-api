@@ -66,7 +66,7 @@ export class TituloSobBaixaService {
     return this.deps.paraBaixa.travarParcelas(tx, chave);
   }
 
-  /** As não canceladas, só leitura. Leia o título antes: a `versao` dele denuncia a baixa no meio. */
+  /** As não canceladas, só leitura. Leia no mesmo retrato do título (`retratoUnico`). */
   async lerParcelas(tx: Tx, chave: ChaveDoTitulo): Promise<ParcelaParaBaixa[]> {
     return this.deps.paraBaixa.lerParcelas(tx, chave);
   }
@@ -82,7 +82,7 @@ export class TituloSobBaixaService {
     return cadastroAlteradoNaBaixa({ ...titulo, dadosMudaram });
   }
 
-  /** Categoria e centro de cada linha do rateio, para a alçada (D75). Trave o título antes. */
+  /** Categoria e centro de cada linha do rateio, para a alçada (D75). Para gravar, trave o título antes. */
   async rateioDo(tx: Tx, chave: ChaveDoTitulo): Promise<DestinoDoRateio[]> {
     return this.deps.paraBaixa.destinosDoRateio(tx, chave);
   }

@@ -1,6 +1,7 @@
 import type { FaixasDoTitulo } from '../aprovacoes/faixas-de-aprovacao.js';
 import { Dinheiro } from '../valores/dinheiro.js';
 import { encargosDas, type BaixaDaParcela } from './baixa-da-parcela.js';
+import type { PrincipalNaData } from './baixa-sugerida.js';
 import type { EncargosDasOutras } from './encargos-das-outras.js';
 import type { EncargosAcimaDoLimite, LimiteDeEncargos } from './limite-de-encargos.js';
 import type { ToleranciaDeBaixa } from './tolerancia-de-baixa.js';
@@ -39,6 +40,15 @@ export class LimiteSemAprovacao implements LimiteDeEncargos {
     return { codigo: 'encargos_exigem_aprovacao', limite, informado, excesso, totalComEncargos };
   }
 
+  /** O menor entre o que resta da faixa e, no título que já está nela, o que a tolerância aceita. */
+  maximoPara(anteriores: readonly BaixaDaParcela[], pagamento: PrincipalNaData): Dinheiro | null {
+    const { faixas, tolerancia } = this.dados;
+    const daFaixa = this.restaDaFaixa(encargosDas(anteriores));
+    if (!faixas.naFaixa) return daFaixa;
+    const daTolerancia = tolerancia.maximoPara(anteriores, pagamento);
+    return daFaixa?.menorQue(daTolerancia) === true ? daFaixa : daTolerancia;
+  }
+
   /** O que o resto do título ocupa da faixa. */
   private semEstaParcela(): Dinheiro {
     return this.dados.valorDoTitulo.somar(this.dados.encargosDasOutras.contam);
@@ -49,8 +59,19 @@ export class LimiteSemAprovacao implements LimiteDeEncargos {
     const { proxima } = this.dados.faixas;
     const semEstaParcela = this.semEstaParcela();
     if (proxima === null || semEstaParcela.somar(informado).menorQue(proxima)) return null;
-    const limite = proxima.subtrair(semEstaParcela).subtrair(UM_CENTAVO);
-    return limite.ehNegativo() ? Dinheiro.zero() : limite;
+    return this.ateAntesDe(proxima, Dinheiro.zero());
+  }
+
+  /** Quanto ainda cabe antes da próxima faixa, descontado o já pago nesta parcela; `null` = não há outra. */
+  private restaDaFaixa(pagos: Dinheiro): Dinheiro | null {
+    const { proxima } = this.dados.faixas;
+    return proxima === null ? null : this.ateAntesDe(proxima, pagos);
+  }
+
+  /** Um centavo antes de `proxima`, com o resto do título e `pagos`; nunca negativo. */
+  private ateAntesDe(proxima: Dinheiro, pagos: Dinheiro): Dinheiro {
+    const resta = proxima.subtrair(this.semEstaParcela()).subtrair(pagos).subtrair(UM_CENTAVO);
+    return resta.ehNegativo() ? Dinheiro.zero() : resta;
   }
 
   /** (b) */

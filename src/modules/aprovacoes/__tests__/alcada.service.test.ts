@@ -72,7 +72,14 @@ function montar({ regras = [regra()], modulos = ['aprovacoes'] }: Cenario = {}):
   const service = new AlcadaService({
     trava: { compartilhar: async () => anotar('trava', undefined) },
     modulos: { contratadosNa: async () => anotar('modulos', ModulosAtivos.daAssinatura(modulos)) },
-    regras: { travarAtivas: async () => anotar('regras', [...regras]) },
+    regras: {
+      travarAtivas: async () => anotar('regras', [...regras]),
+      travarCondicoesDasAtivas: async () => anotar('condições das regras', [...regras]),
+      lerCondicoesDasAtivas: async (_tx, organizacaoId) => {
+        expect(organizacaoId).toBe('empresa');
+        return anotar('condições sem trava', [...regras]);
+      },
+    },
     ancestrais: {
       categorias: async () => anotar('categorias', PAIS),
       centros: async () => anotar('centros', PAIS),
@@ -194,11 +201,11 @@ describe('AlcadaService.faixasPara (D75)', () => {
     },
   });
 
-  it('as mesmas travas de regraPara, na mesma ordem, e a próxima faixa', async () => {
+  it('as mesmas travas de regraPara, na mesma ordem, sem ler os níveis, e a próxima faixa', async () => {
     const { service, chamadas } = montar({ regras: [regra({ categoriaIds: ['marketing'] })] });
     const faixas = await service.faixasPara(txInerte(), consulta());
     expect(faixas).toEqual({ proxima: Dinheiro.deTexto('5000.00'), naFaixa: false });
-    expect(chamadas).toEqual(['trava', 'modulos', 'regras', 'categorias', 'centros']);
+    expect(chamadas).toEqual(['trava', 'modulos', 'condições das regras', 'categorias', 'centros']);
   });
 
   it('título já na faixa', async () => {
@@ -209,7 +216,7 @@ describe('AlcadaService.faixasPara (D75)', () => {
 
   it.each<[string, Cenario, readonly string[]]>([
     ['módulo não contratado: não lê as regras', { modulos: [] }, ['trava', 'modulos']],
-    ['sem regra ativa: não lê as árvores', { regras: [] }, ['trava', 'modulos', 'regras']],
+    ['sem regra ativa: não lê as árvores', { regras: [] }, ['trava', 'modulos', 'condições das regras']],
   ])('%s', async (_caso, cenario, esperadas) => {
     const { service, chamadas } = montar(cenario);
     expect(await service.faixasPara(txInerte(), consulta())).toBe(SEM_FAIXAS);
@@ -219,7 +226,27 @@ describe('AlcadaService.faixasPara (D75)', () => {
   it('título a receber: nenhuma consulta nem trava', async () => {
     const { service, chamadas } = montar();
     expect(await service.faixasPara(txInerte(), consulta({ tipo: 'receber' }))).toBe(SEM_FAIXAS);
+    expect(await service.faixasParaConsulta(txInerte(), consulta({ tipo: 'receber' }))).toBe(SEM_FAIXAS);
     expect(chamadas).toEqual([]);
+  });
+
+  describe('faixasParaConsulta (S6.5b2): as mesmas faixas, sem trava', () => {
+    it('módulos → regras → ancestrais', async () => {
+      const { service, chamadas } = montar({ regras: [regra({ categoriaIds: ['marketing'] })] });
+      const faixas = await service.faixasParaConsulta(txInerte(), consulta());
+      expect(faixas).toEqual(await service.faixasPara(txInerte(), consulta()));
+      expect(faixas).toEqual({ proxima: Dinheiro.deTexto('5000.00'), naFaixa: false });
+      expect(chamadas.slice(0, 4)).toEqual(['modulos', 'condições sem trava', 'categorias', 'centros']);
+    });
+
+    it.each<[string, Cenario, readonly string[]]>([
+      ['módulo não contratado', { modulos: [] }, ['modulos']],
+      ['sem regra ativa', { regras: [] }, ['modulos', 'condições sem trava']],
+    ])('%s', async (_caso, cenario, esperadas) => {
+      const { service, chamadas } = montar(cenario);
+      expect(await service.faixasParaConsulta(txInerte(), consulta())).toBe(SEM_FAIXAS);
+      expect(chamadas).toEqual(esperadas);
+    });
   });
 });
 

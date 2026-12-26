@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { DadosDoNivel } from '../../../domain/aprovacoes/nivel.js';
-import type { DadosDaRegra } from '../../../domain/aprovacoes/regra-de-aprovacao.js';
+import type { CondicoesDaRegra, DadosDaRegra } from '../../../domain/aprovacoes/regra-de-aprovacao.js';
 import { PAPEIS } from '../../../domain/permissoes/catalogo.js';
 import { TIPOS_DO_TITULO } from '../../../domain/titulos/titulo.maquina.js';
 import { Dinheiro } from '../../../domain/valores/dinheiro.js';
@@ -32,17 +32,20 @@ export interface EscritaDaRegra {
 /** Chave da trava que põe em fila as criações da mesma empresa (teto de regras). */
 const TRAVA_DA_CRIACAO = 'regras_aprovacao';
 
+const LinhaDasCondicoes = z.object({
+  id: z.uuid(),
+  nome: z.string(),
+  prioridade: z.number().int(),
+  ativo: z.boolean(),
+  tipo_titulo: z.enum(TIPOS_DO_TITULO),
+  valor_minimo: z.string().nullable(),
+  valor_maximo: z.string().nullable(),
+  categoria_ids: z.array(z.uuid()),
+  centro_custo_ids: z.array(z.uuid()),
+});
+const LinhasDasCondicoes = z.array(LinhaDasCondicoes);
 const LinhasDaRegra = z.array(
-  z.object({
-    id: z.uuid(),
-    nome: z.string(),
-    prioridade: z.number().int(),
-    ativo: z.boolean(),
-    tipo_titulo: z.enum(TIPOS_DO_TITULO),
-    valor_minimo: z.string().nullable(),
-    valor_maximo: z.string().nullable(),
-    categoria_ids: z.array(z.uuid()),
-    centro_custo_ids: z.array(z.uuid()),
+  LinhaDasCondicoes.extend({
     versao: z.number().int(),
     niveis: z.array(
       z.object({
@@ -57,10 +60,16 @@ const LinhasDaRegra = z.array(
 const LinhasTravadas = z.array(z.object({ id: z.uuid() }));
 const LinhasDeContagem = z.array(z.object({ total: z.number().int() }));
 
+const COLUNAS_DAS_CONDICOES = Prisma.sql`
+         r.id, r.nome, r.prioridade, r.ativo, r.tipo_titulo, r.valor_minimo::text AS valor_minimo,
+         r.valor_maximo::text AS valor_maximo, r.categoria_ids, r.centro_custo_ids`;
+
+/** Sem os níveis: com muitas regras e aprovadores, eles são quase todo o custo da leitura. */
+const SELECT_CONDICOES = Prisma.sql`SELECT ${COLUNAS_DAS_CONDICOES} FROM regras_aprovacao r`;
+
 /** Regra e níveis no mesmo comando: leitura sem trava nunca mistura duas versões. */
 const SELECT_REGRA = Prisma.sql`
-  SELECT r.id, r.nome, r.prioridade, r.ativo, r.tipo_titulo, r.valor_minimo::text AS valor_minimo,
-         r.valor_maximo::text AS valor_maximo, r.categoria_ids, r.centro_custo_ids, r.versao,
+  SELECT ${COLUNAS_DAS_CONDICOES}, r.versao,
          (SELECT coalesce(jsonb_agg(jsonb_build_object(
                    'ordem', n.ordem, 'aprovacoesMinimas', n.aprovacoes_minimas,
                    'usuarioIds', to_jsonb(n.aprovadores_usuario_ids), 'papel', n.aprovadores_papel)
@@ -69,7 +78,7 @@ const SELECT_REGRA = Prisma.sql`
            WHERE n.organizacao_id = r.organizacao_id AND n.regra_id = r.id) AS niveis
     FROM regras_aprovacao r`;
 
-function deLinha(linha: z.infer<typeof LinhasDaRegra>[number]): RegraGravada {
+function condicoesDe(linha: z.infer<typeof LinhaDasCondicoes>): CondicoesDaRegra {
   return {
     id: linha.id,
     nome: linha.nome,
@@ -80,9 +89,11 @@ function deLinha(linha: z.infer<typeof LinhasDaRegra>[number]): RegraGravada {
     valorMaximo: linha.valor_maximo === null ? null : Dinheiro.deTexto(linha.valor_maximo),
     categoriaIds: linha.categoria_ids,
     centroDeCustoIds: linha.centro_custo_ids,
-    versao: linha.versao,
-    niveis: linha.niveis,
   };
+}
+
+function deLinha(linha: z.infer<typeof LinhasDaRegra>[number]): RegraGravada {
+  return { ...condicoesDe(linha), versao: linha.versao, niveis: linha.niveis };
 }
 
 /**
@@ -124,17 +135,30 @@ export class RegrasDeAprovacaoRepository {
    * espera a edição em curso e segura a próxima até o fim da transação (S5.4). Só devolve as travadas.
    */
   async travarAtivas(tx: Tx, organizacaoId: string): Promise<RegraGravada[]> {
-    const travadas = await tx.$queryRaw<unknown[]>`
-      SELECT id FROM regras_aprovacao
-       WHERE organizacao_id = ${organizacaoId}::uuid AND ativo
-       ORDER BY id
-         FOR SHARE`;
-    const ids = LinhasTravadas.parse(travadas).map((linha) => linha.id);
+    const ids = await this.travarIdsDasAtivas(tx, organizacaoId);
     if (ids.length === 0) return [];
     const linhas = await tx.$queryRaw<unknown[]>`${SELECT_REGRA}
       WHERE r.organizacao_id = ${organizacaoId}::uuid AND r.id = ANY(${ids}::uuid[])
       ORDER BY r.id`;
     return LinhasDaRegra.parse(linhas).map(deLinha);
+  }
+
+  /** As mesmas travas de `travarAtivas`, lendo só as condições: para quem não usa os níveis. */
+  async travarCondicoesDasAtivas(tx: Tx, organizacaoId: string): Promise<CondicoesDaRegra[]> {
+    const ids = await this.travarIdsDasAtivas(tx, organizacaoId);
+    if (ids.length === 0) return [];
+    const linhas = await tx.$queryRaw<unknown[]>`${SELECT_CONDICOES}
+      WHERE r.organizacao_id = ${organizacaoId}::uuid AND r.id = ANY(${ids}::uuid[])
+      ORDER BY r.id`;
+    return LinhasDasCondicoes.parse(linhas).map(condicoesDe);
+  }
+
+  /** As condições das ativas, sem trava: só para consulta. */
+  async lerCondicoesDasAtivas(tx: Tx, organizacaoId: string): Promise<CondicoesDaRegra[]> {
+    const linhas = await tx.$queryRaw<unknown[]>`${SELECT_CONDICOES}
+      WHERE r.organizacao_id = ${organizacaoId}::uuid AND r.ativo
+      ORDER BY r.id`;
+    return LinhasDasCondicoes.parse(linhas).map(condicoesDe);
   }
 
   /** Põe em fila, até o fim da transação, as criações da empresa: a contagem não corre. */
@@ -183,6 +207,15 @@ export class RegrasDeAprovacaoRepository {
       DELETE FROM regra_niveis
        WHERE organizacao_id = ${escrita.organizacaoId}::uuid AND regra_id = ${escrita.regra.id}::uuid`;
     await this.inserirNiveis(tx, escrita);
+  }
+
+  private async travarIdsDasAtivas(tx: Tx, organizacaoId: string): Promise<string[]> {
+    const travadas = await tx.$queryRaw<unknown[]>`
+      SELECT id FROM regras_aprovacao
+       WHERE organizacao_id = ${organizacaoId}::uuid AND ativo
+       ORDER BY id
+         FOR SHARE`;
+    return LinhasTravadas.parse(travadas).map((linha) => linha.id);
   }
 
   private async inserirNiveis(tx: Tx, { organizacaoId, regra }: EscritaDaRegra): Promise<void> {

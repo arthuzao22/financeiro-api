@@ -9,6 +9,25 @@ export type { AdminNoBanco, AtorNoBanco, ContextoBanco };
 export interface OpcoesDeTransacao {
   /** Duração máxima; passado disso, o Prisma desfaz a transação. */
   readonly timeoutMs?: number;
+  /**
+   * Todas as leituras veem o banco como estava no começo (REPEATABLE READ). Só para transação que apenas lê e
+   * não trava: quem espera uma trava precisa reler o que mudou, e aqui receberia 40001. Ausente = READ
+   * COMMITTED.
+   */
+  readonly retratoUnico?: boolean;
+}
+
+/** Os nomes do Prisma; opção ausente = o padrão dele. */
+interface LimitesDoPrisma {
+  timeout?: number;
+  isolationLevel?: Prisma.TransactionIsolationLevel;
+}
+
+function limitesDe({ timeoutMs, retratoUnico }: OpcoesDeTransacao): LimitesDoPrisma {
+  return {
+    ...(timeoutMs !== undefined && { timeout: timeoutMs }),
+    ...(retratoUnico === true && { isolationLevel: 'RepeatableRead' }),
+  };
 }
 
 const LIGADO = 'on';
@@ -98,11 +117,10 @@ export class Banco {
     operacao: (tx: Tx) => Promise<T>,
     opcoes: OpcoesDeTransacao = {},
   ): Promise<T> {
-    const limites = opcoes.timeoutMs === undefined ? {} : { timeout: opcoes.timeoutMs };
     return this.prisma.$transaction(async (tx) => {
       await this.definirContexto(tx, contexto);
       return operacao(tx);
-    }, limites);
+    }, limitesDe(opcoes));
   }
 
   /** Banco fora ou lento responde `false`: quem decide o status HTTP é o health check. */

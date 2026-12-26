@@ -52,7 +52,7 @@ const RESUMO = [
   'gravou no meio desta. Auditoria baixa.pagar ou baixa.receber. Nome, documento ou dados bancários da',
   'pessoa alterados depois da aprovação não recusam a baixa: voltam em cadastroAlterado e ficam na',
   'auditoria. Antes de baixar, GET /titulos/{id}/baixas/previa traz a multa, os juros e o desconto',
-  'sugeridos e também cadastroAlterado. Ao receber é sempre',
+  'sugeridos, o limite de multa e juros ao pagar e também cadastroAlterado, que ao receber é sempre',
   'false. comprovanteArquivoId é opcional e entra na mesma transação, como anexo comprovante ligado à baixa',
   '(titulo.anexos[].movimentacaoId; auditoria titulo.anexar): arquivo inválido recusa a baixa inteira. Só',
   'pede as permissões desta rota, e o pedido de excesso não o recebe. Depois da baixa, use POST',

@@ -90,7 +90,7 @@ const TRAVA_DAS_PARCELAS = Prisma.sql`FOR UPDATE`;
 /**
  * O título e as parcelas como a baixa precisa. `travar*`, para baixar, na ordem global (título → parcelas →
  * contas): `valor_baixado` lido sem a trava pode ser de antes de outra baixa. `ler*`, para a prévia, é a
- * mesma consulta sem a trava. Nos dois, o título antes das parcelas.
+ * mesma consulta sem a trava, num retrato só.
  */
 export class TituloParaBaixaRepository {
   /** `FOR NO KEY UPDATE`, a fila de edições, agendamentos e baixas; `null` se não é desta empresa. */
@@ -124,7 +124,7 @@ export class TituloParaBaixaRepository {
     return this.buscarParcelas(tx, titulo, TRAVA_DAS_PARCELAS);
   }
 
-  /** As mesmas, sem esperar quem as travou. Leia o título antes. */
+  /** As mesmas, sem esperar quem as travou. No mesmo retrato do título (`retratoUnico`). */
   async lerParcelas(tx: Tx, titulo: ChaveDoTitulo): Promise<ParcelaParaBaixa[]> {
     return this.buscarParcelas(tx, titulo, SEM_TRAVA);
   }

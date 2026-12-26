@@ -1,5 +1,6 @@
 import type { Dinheiro } from '../valores/dinheiro.js';
 import { encargosDas, type BaixaDaParcela } from './baixa-da-parcela.js';
+import type { PrincipalNaData } from './baixa-sugerida.js';
 import type { EncargosAcimaDoLimite, LimiteDeEncargos } from './limite-de-encargos.js';
 
 /**
@@ -19,5 +20,13 @@ export class LimiteComTeto implements LimiteDeEncargos {
     if (acima === null) return null;
     const limite = acima.limite.maiorQue(this.teto) ? acima.limite : this.teto;
     return { ...acima, limite, excesso: acima.informado.subtrair(limite) };
+  }
+
+  /** O que resta do teto, se for mais do que o outro limite aceita; sem outro limite, o teto não cria um. */
+  maximoPara(anteriores: readonly BaixaDaParcela[], pagamento: PrincipalNaData): Dinheiro | null {
+    const semTeto = this.semTeto.maximoPara(anteriores, pagamento);
+    if (semTeto === null) return null;
+    const restaDoTeto = this.teto.subtrair(encargosDas(anteriores));
+    return restaDoTeto.maiorQue(semTeto) ? restaDoTeto : semTeto;
   }
 }

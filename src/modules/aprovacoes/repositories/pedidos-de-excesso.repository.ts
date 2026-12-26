@@ -54,8 +54,9 @@ const LinhasInseridas = z.array(z.object({ numero: z.number().int() }));
 /** Os pedidos de excesso de multa e juros (`parcela_id` preenchido), da empresa ativa (`comTenant`). */
 export class PedidosDeExcessoRepository {
   /**
-   * O maior teto aprovado e não derrubado de cada parcela do título, liquidadas inclusive. Chame com o título
-   * travado: decidir o pedido e editar o título o travam antes, então nada muda até o fim da transação.
+   * O maior teto aprovado e não derrubado de cada parcela do título, liquidadas inclusive. Só lê. Para
+   * gravar, chame com o título travado: decidir o pedido e editar o título o travam antes, então nada muda
+   * até o fim da transação. A prévia da baixa chama sem trava.
    */
   async tetosVigentes(tx: Tx, titulo: TituloDaSolicitacao): Promise<TetosPorParcela> {
     return this.tetos(tx, titulo, VIGENTES);

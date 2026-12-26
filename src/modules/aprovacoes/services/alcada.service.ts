@@ -4,7 +4,11 @@ import {
   type FaixasDoTitulo,
 } from '../../../domain/aprovacoes/faixas-de-aprovacao.js';
 import type { MotorDeAprovacao } from '../../../domain/aprovacoes/motor-de-aprovacao.js';
-import { montarRegra, type RegraDeAprovacao } from '../../../domain/aprovacoes/regra-de-aprovacao.js';
+import {
+  type CondicoesDaRegra,
+  montarRegra,
+  type RegraDeAprovacao,
+} from '../../../domain/aprovacoes/regra-de-aprovacao.js';
 import type {
   LinhaParaAprovacao,
   TituloParaAprovacao,
@@ -64,7 +68,10 @@ export type ResultadoDaAlcada =
 export interface DependenciasDaAlcada {
   readonly trava: Pick<TravaDoModuloRepository, 'compartilhar'>;
   readonly modulos: Pick<ModulosDaEmpresaService, 'contratadosNa'>;
-  readonly regras: Pick<RegrasDeAprovacaoRepository, 'travarAtivas'>;
+  readonly regras: Pick<
+    RegrasDeAprovacaoRepository,
+    'travarAtivas' | 'travarCondicoesDasAtivas' | 'lerCondicoesDasAtivas'
+  >;
   readonly ancestrais: Pick<AncestraisDosDestinosRepository, 'categorias' | 'centros'>;
   readonly motor: MotorDeAprovacao;
   readonly faixas: FaixasDeAprovacao;
@@ -108,14 +115,26 @@ export class AlcadaService {
   }
 
   /**
-   * Até onde multa e juros podem levar o título sem aprovação (D75), com as mesmas travas de `regraPara`. Módulo
-   * não contratado, mesmo com título aguardando, ou empresa sem regra: `SEM_FAIXAS` (D75 g).
+   * Até onde multa e juros podem levar o título sem aprovação (D75), com as mesmas travas de `regraPara`,
+   * mas sem ler os níveis, que não contam aqui. Módulo não contratado, mesmo com título aguardando, ou
+   * empresa sem regra: `SEM_FAIXAS` (D75 g).
    */
   async faixasPara(tx: Tx, consulta: TituloDaEmpresa): Promise<FaixasDoTitulo> {
     if (consulta.titulo.tipo !== 'pagar') return SEM_FAIXAS;
-    const regras = (await this.regrasVigentes(tx, { ...consulta, emAprovacao: false })) ?? [];
-    if (regras.length === 0) return SEM_FAIXAS;
-    return this.deps.faixas.doTitulo(await this.paraAprovacao(tx, consulta), regras.map(montarRegra));
+    if (!(await this.travarModulo(tx, { ...consulta, emAprovacao: false }))) return SEM_FAIXAS;
+    const regras = await this.deps.regras.travarCondicoesDasAtivas(tx, consulta.organizacaoId);
+    return this.faixasCom(tx, consulta, regras);
+  }
+
+  /**
+   * As de `faixasPara` sem trava nenhuma, para a prévia da baixa (S6.5b2): não espera quem muda a regra ou
+   * tira o módulo, e nada garante que valham depois. NUNCA para gravar.
+   */
+  async faixasParaConsulta(tx: Tx, consulta: TituloDaEmpresa): Promise<FaixasDoTitulo> {
+    const { organizacaoId, titulo } = consulta;
+    if (titulo.tipo !== 'pagar') return SEM_FAIXAS;
+    if (!(await this.contratada(tx, organizacaoId))) return SEM_FAIXAS;
+    return this.faixasCom(tx, consulta, await this.deps.regras.lerCondicoesDasAtivas(tx, organizacaoId));
   }
 
   /**
@@ -137,8 +156,8 @@ export class AlcadaService {
   }
 
   /**
-   * O módulo de aprovações é **contratado** (não só efetivo por haver título aguardando). Depois de
-   * `regraPara`, que segura a trava compartilhada: ninguém desliga o módulo no meio.
+   * O módulo de aprovações é **contratado** (não só efetivo por haver título aguardando). Para gravar, só
+   * depois de `regraPara`, que segura a trava compartilhada: ninguém desliga o módulo no meio.
    */
   async contratada(tx: Tx, organizacaoId: string): Promise<boolean> {
     return (await this.deps.modulos.contratadosNa(tx, organizacaoId)).tem('aprovacoes');
@@ -157,6 +176,15 @@ export class AlcadaService {
     return this.deps.motor.regraPara(await this.paraAprovacao(tx, consulta), regras);
   }
 
+  private async faixasCom(
+    tx: Tx,
+    consulta: TituloDaEmpresa,
+    regras: readonly CondicoesDaRegra[],
+  ): Promise<FaixasDoTitulo> {
+    if (regras.length === 0) return SEM_FAIXAS;
+    return this.deps.faixas.doTitulo(await this.paraAprovacao(tx, consulta), regras);
+  }
+
   private async paraAprovacao(tx: Tx, consulta: TituloDaEmpresa): Promise<TituloParaAprovacao> {
     const { tipo, valorTotal } = consulta.titulo;
     return { tipo, valorTotal, rateio: await this.comAncestrais(tx, consulta) };
@@ -164,12 +192,13 @@ export class AlcadaService {
 
   /** Trava compartilhada do módulo → contratados, em outro comando → regras ativas travadas; `null` = desligado. */
   private async regrasVigentes(tx: Tx, consulta: ConsultaDaAlcada): Promise<RegraGravada[] | null> {
-    await this.deps.trava.compartilhar(tx);
-    if (!(await this.sobAsRegras(tx, consulta))) return null;
+    if (!(await this.travarModulo(tx, consulta))) return null;
     return this.deps.regras.travarAtivas(tx, consulta.organizacaoId);
   }
 
-  private async sobAsRegras(tx: Tx, { organizacaoId, emAprovacao }: ConsultaDaAlcada): Promise<boolean> {
+  /** A trava compartilhada e, em outro comando, se as regras valem para o título. */
+  private async travarModulo(tx: Tx, { organizacaoId, emAprovacao }: ConsultaDaAlcada): Promise<boolean> {
+    await this.deps.trava.compartilhar(tx);
     if (emAprovacao) return true;
     return this.contratada(tx, organizacaoId);
   }

@@ -56,8 +56,8 @@ export class AlocacoesRepository {
   }
 
   /**
-   * As baixas sem estorno de cada parcela, por data: a base do limite de encargos (D69, D72 i, D75 a). Leia com
-   * o título e as parcelas já travados. Toda parcela pedida vem, mesmo sem baixa.
+   * As baixas sem estorno de cada parcela, por data: a base do limite de encargos (D69, D72 i, D75 a). Para
+   * gravar, com o título e as parcelas já travados. Toda parcela pedida vem, mesmo sem baixa.
    */
   async naoEstornadasPorParcela(tx: Tx, parcelas: ParcelasNoLivro): Promise<BaixasPorParcela> {
     const linhas = await tx.$queryRaw<unknown[]>`

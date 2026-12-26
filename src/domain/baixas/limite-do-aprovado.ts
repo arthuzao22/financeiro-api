@@ -1,4 +1,6 @@
+import type { Dinheiro } from '../valores/dinheiro.js';
 import type { BaixaDaParcela } from './baixa-da-parcela.js';
+import type { PrincipalNaData } from './baixa-sugerida.js';
 import type { EncargosAcimaDoLimite, LimiteDeEncargos } from './limite-de-encargos.js';
 import type { ToleranciaDeBaixa } from './tolerancia-de-baixa.js';
 
@@ -10,5 +12,9 @@ export class LimiteDoAprovado implements LimiteDeEncargos {
     const { limite, informado, excesso } = this.tolerancia.conferir(anteriores, atual);
     if (excesso.ehZero()) return null;
     return { codigo: 'baixa_acima_do_aprovado', limite, informado, excesso, totalComEncargos: null };
+  }
+
+  maximoPara(anteriores: readonly BaixaDaParcela[], pagamento: PrincipalNaData): Dinheiro {
+    return this.tolerancia.maximoPara(anteriores, pagamento);
   }
 }

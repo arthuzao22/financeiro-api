@@ -1,4 +1,10 @@
 import type { Baixa } from '../../../domain/baixas/baixa.js';
+import {
+  detalhesDoLimite,
+  type DetalhesDoLimite,
+  type EncargosAcimaDoLimite,
+  type LimiteNaPrevia,
+} from '../../../domain/baixas/limite-de-encargos.js';
 import type { Dinheiro } from '../../../domain/valores/dinheiro.js';
 
 export interface DadosDaPrevia {
@@ -8,6 +14,17 @@ export interface DadosDaPrevia {
   readonly saldo: Dinheiro;
   readonly baixa: Pick<Baixa, 'alocacao' | 'valorPago' | 'data'>;
   readonly cadastroAlterado: boolean;
+  readonly limite: LimiteNaPrevia | null;
+}
+
+/** O código e os `detalhes` do 422 da baixa. */
+export interface AcimaDoLimiteDto extends DetalhesDoLimite {
+  readonly codigo: EncargosAcimaDoLimite['codigo'];
+}
+
+export interface LimiteNaPreviaDto {
+  readonly maximo: string;
+  readonly acima: AcimaDoLimiteDto | null;
 }
 
 export interface PreviaDaBaixaDto {
@@ -21,10 +38,18 @@ export interface PreviaDaBaixaDto {
   readonly desconto: string;
   readonly valorPago: string;
   readonly cadastroAlterado: boolean;
+  readonly limite: LimiteNaPreviaDto | null;
+}
+
+function limiteDto({ maximo, acima }: LimiteNaPrevia): LimiteNaPreviaDto {
+  return {
+    maximo: maximo.paraDecimal(),
+    acima: acima === null ? null : { codigo: acima.codigo, ...detalhesDoLimite(acima) },
+  };
 }
 
 export class PreviaDaBaixaMapper {
-  paraDto({ versao, parcelaId, saldo, baixa, cadastroAlterado }: DadosDaPrevia): PreviaDaBaixaDto {
+  paraDto({ versao, parcelaId, saldo, baixa, cadastroAlterado, limite }: DadosDaPrevia): PreviaDaBaixaDto {
     const { principal, multa, juros, desconto } = baixa.alocacao;
     return {
       versao,
@@ -37,6 +62,7 @@ export class PreviaDaBaixaMapper {
       desconto: desconto.paraDecimal(),
       valorPago: baixa.valorPago.paraDecimal(),
       cadastroAlterado,
+      limite: limite === null ? null : limiteDto(limite),
     };
   }
 }

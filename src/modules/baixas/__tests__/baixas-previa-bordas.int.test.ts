@@ -1,6 +1,7 @@
 // S6.5b1 · QA da prévia da baixa: o dia da empresa, a baixa ainda sem COMMIT, o limite ao pagar depois da
 // prévia, as regras de cada parcela e a repetição (RN-03, RN-13, D69, D75, D80 i).
 import { afterAll, describe, expect, it } from 'vitest';
+import { montarLimiteDaPrevia } from '../../../composicao/baixas.js';
 import { montarTituloSobBaixa } from '../../../composicao/titulos.js';
 import { Ator } from '../../../domain/permissoes/ator.js';
 import { ModulosAtivos } from '../../../domain/permissoes/modulos-ativos.js';
@@ -55,6 +56,7 @@ async function preverEm(
   const service = new PreviaDaBaixaService({
     banco,
     titulos: montarTituloSobBaixa(),
+    limite: montarLimiteDaPrevia({ banco }),
     fuso: new FusoDaEmpresaRepository(),
     mapper: new PreviaDaBaixaMapper(),
     agora: () => new Date(agora),

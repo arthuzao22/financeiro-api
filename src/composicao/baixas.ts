@@ -89,10 +89,25 @@ function montarPedidoDeExcesso(base: Pick<Base, 'banco'>): PedidoDeExcessoServic
   });
 }
 
+/**
+ * O limite da prévia (S6.5b2): a mesma montagem, com a alçada que não trava o módulo nem as regras. NUNCA o
+ * use para baixar ou pedir o excesso, que ficam com o de `montarPecas`.
+ */
+export function montarLimiteDaPrevia(base: Pick<Base, 'banco'>): Pick<LimiteDaBaixaService, 'limiteDe'> {
+  const alcada = montarAlcada(base);
+  return new LimiteDaBaixaService({
+    alcada: { faixasPara: async (tx, consulta) => alcada.faixasParaConsulta(tx, consulta) },
+    titulos: montarTituloSobBaixa(),
+    livro: montarLivroDaBaixa(),
+    excessos: montarPedidosDeExcesso(),
+  });
+}
+
 function montarPrevia({ banco }: Pick<Base, 'banco'>): PreviaDaBaixaService {
   return new PreviaDaBaixaService({
     banco,
     titulos: montarTituloSobBaixa(),
+    limite: montarLimiteDaPrevia({ banco }),
     fuso: new FusoDaEmpresaRepository(),
     mapper: new PreviaDaBaixaMapper(),
     agora: () => new Date(),
@@ -101,8 +116,8 @@ function montarPrevia({ banco }: Pick<Base, 'banco'>): PreviaDaBaixaService {
 
 /**
  * /titulos/:id/baixas (S6.4b, S6.5): pagar, dentro do limite de multa e juros, ou receber; ver antes os
- * encargos sugeridos (S6.5b); e pedir o que passa do limite (S6.4e3). O serviço de arquivos, para o
- * comprovante (S6.4f2), é o mesmo do /arquivos.
+ * encargos sugeridos e o limite (S6.5b); e pedir o que passa do limite (S6.4e3). O serviço de arquivos, para
+ * o comprovante (S6.4f2), é o mesmo do /arquivos.
  */
 export function montarBaixas(
   base: Pick<Base, 'banco' | 'logger'>,

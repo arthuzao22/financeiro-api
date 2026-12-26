@@ -1,6 +1,6 @@
 import type { Dinheiro } from '../valores/dinheiro.js';
 import type { CriterioDaRegra } from './criterio-da-regra.js';
-import type { RegraDeAprovacao } from './regra-de-aprovacao.js';
+import type { CondicoesDaRegra } from './regra-de-aprovacao.js';
 import type { TituloParaAprovacao } from './titulo-para-aprovacao.js';
 
 /** Onde o título está em relação às regras que casam com o tipo e o destino dele. */
@@ -20,7 +20,7 @@ export class FaixasDeAprovacao {
     private readonly valor: CriterioDaRegra,
   ) {}
 
-  doTitulo(titulo: TituloParaAprovacao, regras: readonly RegraDeAprovacao[]): FaixasDoTitulo {
+  doTitulo(titulo: TituloParaAprovacao, regras: readonly CondicoesDaRegra[]): FaixasDoTitulo {
     const casam = regras.filter(
       (regra) => regra.ativo && this.semValor.every((criterio) => criterio.atende(regra, titulo)),
     );

@@ -15,7 +15,11 @@ import type {
   TetosPorParcela,
 } from '../../aprovacoes/services/pedidos-de-excesso.service.js';
 import type { LivroDaBaixaService } from '../../movimentacoes/services/livro-da-baixa.service.js';
-import type { TituloSobBaixaService } from '../../titulos/services/titulo-sob-baixa.service.js';
+import type {
+  ParcelaParaBaixa,
+  TituloParaBaixa,
+  TituloSobBaixaService,
+} from '../../titulos/services/titulo-sob-baixa.service.js';
 import type { BaixaConferida } from './conferencia-da-baixa.js';
 import type { PagamentoPretendido } from './pedido-de-baixa.js';
 
@@ -32,7 +36,13 @@ export interface LimitePreparado {
   readonly anteriores: readonly BaixaDaParcela[];
 }
 
-type PagamentoConferido = BaixaConferida<PagamentoPretendido>;
+/** A parcela que se vai baixar e o título dela; `parcelas` = todas as não canceladas. */
+export interface ParcelaALimitar {
+  readonly organizacaoId: string;
+  readonly titulo: Pick<TituloParaBaixa, 'id' | 'tipo' | 'aprovadoEm'>;
+  readonly parcelas: readonly ParcelaParaBaixa[];
+  readonly parcela: ParcelaParaBaixa;
+}
 
 const NAO_CONFERE: LimitePreparado = { limite: SEM_LIMITE, anteriores: [] };
 
@@ -40,29 +50,38 @@ const tetoDa = (parcelaId: string, tetos: TetosPorParcela): Dinheiro =>
   tetos.get(parcelaId) ?? Dinheiro.zero();
 
 /**
- * Qual limite de multa e juros vale para a baixa (D69, D75), com o título, as parcelas e a conta já travados.
- * Só trava e lê: a recusa fica com quem chama, depois da trava do vínculo.
+ * Qual limite de multa e juros vale para a baixa (D69, D75). Só trava e lê: a recusa fica com quem chama. A
+ * montagem é uma só; o que muda é a `alcada`, dada na composição: para baixar e pedir o excesso, com o
+ * título, as parcelas e a conta já travados, ela trava o módulo e as regras; para a prévia, nada é travado.
  */
 export class LimiteDaBaixaService {
   constructor(private readonly deps: DependenciasDoLimiteDaBaixa) {}
 
   /**
-   * Título a receber: sem limite, nada lido (D80 d). A pagar e aprovado: a tolerância da D69. Não aprovado e
-   * com multa ou juros: o limite da D75, com o módulo e as regras travados. Nos dois, o teto aprovado da
-   * parcela, se for maior (D72 a). Não aprovado e sem encargo: nada a conferir, nem regra ou teto lido (D75 c).
+   * Para baixar ou pedir o excesso; a recusa vem depois da trava do vínculo. Não aprovado e sem encargo: nada
+   * a conferir, nem regra ou teto lido (D75 c).
    */
-  async preparar(tx: Tx, conferida: PagamentoConferido): Promise<LimitePreparado> {
-    if (conferida.titulo.tipo === 'receber') return NAO_CONFERE;
-    if (conferida.titulo.aprovadoEm !== null) return this.doAprovado(tx, conferida);
-    const { multa, juros } = conferida.baixa.alocacao;
-    return multa.somar(juros).ehZero() ? NAO_CONFERE : this.semAprovacao(tx, conferida);
+  async preparar(tx: Tx, conferida: BaixaConferida<PagamentoPretendido>): Promise<LimitePreparado> {
+    const { pedido, titulo, parcelas, parcela, baixa } = conferida;
+    const { multa, juros } = baixa.alocacao;
+    if (titulo.aprovadoEm === null && multa.somar(juros).ehZero()) return NAO_CONFERE;
+    return this.limiteDe(tx, { organizacaoId: pedido.ator.organizacaoId, titulo, parcelas, parcela });
+  }
+
+  /**
+   * O limite, com ou sem encargo na baixa. Título a receber: nenhum, nada lido (D80 d). A pagar e aprovado: a
+   * tolerância da D69. Não aprovado: o limite da D75, pelo módulo e pelas regras. Nos dois, o teto aprovado
+   * da parcela, se for maior (D72 a).
+   */
+  async limiteDe(tx: Tx, alvo: ParcelaALimitar): Promise<LimitePreparado> {
+    if (alvo.titulo.tipo === 'receber') return NAO_CONFERE;
+    return alvo.titulo.aprovadoEm === null ? this.semAprovacao(tx, alvo) : this.doAprovado(tx, alvo);
   }
 
   private async doAprovado(
     tx: Tx,
-    { pedido, titulo, parcela }: PagamentoConferido,
+    { organizacaoId, titulo, parcela }: ParcelaALimitar,
   ): Promise<LimitePreparado> {
-    const { organizacaoId } = pedido.ator;
     const parcelaIds = [parcela.id];
     const porParcela = await this.deps.livro.baixasPorParcela(tx, { organizacaoId, parcelaIds });
     const tetos = await this.deps.excessos.tetosVigentes(tx, { organizacaoId, tituloId: titulo.id });
@@ -73,11 +92,10 @@ export class LimiteDaBaixaService {
     };
   }
 
-  private async semAprovacao(tx: Tx, conferida: PagamentoConferido): Promise<LimitePreparado> {
-    const { pedido, titulo, parcelas, parcela } = conferida;
-    const { organizacaoId } = pedido.ator;
+  private async semAprovacao(tx: Tx, alvo: ParcelaALimitar): Promise<LimitePreparado> {
+    const { organizacaoId, titulo, parcelas, parcela } = alvo;
     const valorDoTitulo = valorDasParcelas(parcelas);
-    const faixas = await this.faixasDo(tx, conferida, valorDoTitulo);
+    const faixas = await this.faixasDo(tx, alvo, valorDoTitulo);
     const parcelaIds = parcelas.map(({ id }) => id);
     const porParcela = await this.deps.livro.baixasPorParcela(tx, { organizacaoId, parcelaIds });
     const tetos = await this.deps.excessos.tetosVigentes(tx, { organizacaoId, tituloId: titulo.id });
@@ -95,10 +113,9 @@ export class LimiteDaBaixaService {
 
   private async faixasDo(
     tx: Tx,
-    { pedido, titulo }: PagamentoConferido,
+    { organizacaoId, titulo }: ParcelaALimitar,
     valorTotal: Dinheiro,
   ): Promise<FaixasDoTitulo> {
-    const { organizacaoId } = pedido.ator;
     const rateio = await this.deps.titulos.rateioDo(tx, { organizacaoId, id: titulo.id });
     return this.deps.alcada.faixasPara(tx, {
       organizacaoId,

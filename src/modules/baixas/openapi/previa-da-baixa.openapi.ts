@@ -22,9 +22,17 @@ const RESUMO = [
   'aguardando aprovação ou rejeitado → 422 aprovacao_pendente (detalhes.status); liquidado ou cancelado',
   '→ 409 transicao_invalida (detalhes.de); parcela de outro título ou cancelada → 404; 422',
   'parcela_liquidada; 422 data_efetiva_futura (detalhes.hoje); 422 baixa_acima_do_saldo',
-  '(detalhes.saldo). Não confere a conta, a data de corte nem o saldo dela depois da baixa, o',
-  'comprovante nem, ao pagar, o limite de multa e juros, que ainda não aparece aqui: a baixa pode ser',
-  'recusada por eles.',
+  '(detalhes.saldo). Ao pagar, limite.maximo é a maior soma de multa e juros que esta baixa aceita sem',
+  'nova aprovação, e limite.acima traz a recusa que a baixa daria com os sugeridos: a prévia responde 200',
+  'mesmo assim, e o excesso se pede em POST /titulos/{id}/baixas/excesso. limite null = nada limita: o',
+  'título é a receber ou, sem ter passado por aprovação, nenhuma regra de aprovação o alcança, nem',
+  'com multa e juros (ou o módulo de aprovações não está contratado). maximo vale para o principal e a data',
+  'desta prévia: mudou um deles, peça outra, sem recalcular. Só o teto já aprovado aumenta maximo; pedido',
+  'de excesso pendente, não. Não é garantia: regra, teto ou outra baixa podem mudar antes, regra que muda',
+  'não altera a versao, e quem decide é a baixa. acima.limite é o acumulado da parcela, com as baixas',
+  'anteriores, e não o que',
+  'ainda cabe. Não confere a conta, a data de corte nem o saldo dela depois da baixa, nem o comprovante: a',
+  'baixa pode ser recusada por eles.',
 ].join(' ');
 
 /** GET /titulos/:id/baixas/previa (S6.5b). */

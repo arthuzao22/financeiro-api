@@ -1,6 +1,7 @@
 // S6.5b1 · GET /titulos/:id/baixas/previa: os encargos sugeridos, ao pagar e ao receber (RN-13, D80 b, i).
 import request from 'supertest';
 import { afterAll, describe, expect, it } from 'vitest';
+import { montarLimiteDaPrevia } from '../../../composicao/baixas.js';
 import { montarTituloSobBaixa } from '../../../composicao/titulos.js';
 import { Ator } from '../../../domain/permissoes/ator.js';
 import { ModulosAtivos } from '../../../domain/permissoes/modulos-ativos.js';
@@ -151,7 +152,7 @@ describe('só lê', () => {
     expect([recusa.status, erroDe(recusa).codigo]).toEqual([409, 'estado_alterado']);
   });
 
-  it('outra baixa entre a leitura do título e a das parcelas: a versão devolvida já não vale', async () => {
+  it('outra baixa entre ler o título e as parcelas: o retrato é o de antes, a versão não vale', async () => {
     const cena = await cenaDePagamento({}, app);
     const titulo = await novoTitulo(cena);
     const titulos = montarTituloSobBaixa();
@@ -165,6 +166,7 @@ describe('só lê', () => {
         },
         cadastroAlterado: async (tx, empresa, lido) => titulos.cadastroAlterado(tx, empresa, lido),
       },
+      limite: montarLimiteDaPrevia({ banco }),
       fuso: { ler: async () => Promise.resolve('America/Sao_Paulo') },
       mapper: new PreviaDaBaixaMapper(),
       agora: () => new Date(),
@@ -175,7 +177,7 @@ describe('só lê', () => {
     );
     const entrada = { parcelaId: titulo.parcelas[0] ?? '' };
     const previa = await service.calcular({ ator, tituloId: titulo.tituloId, entrada });
-    expect([previa.versao, previa.saldo]).toEqual([titulo.versao, '600.00']);
+    expect([previa.versao, previa.saldo]).toEqual([titulo.versao, '1000.00']);
     const recusa = await baixarComo(cena, titulo, previa);
     expect([recusa.status, erroDe(recusa).codigo]).toEqual([409, 'estado_alterado']);
   });

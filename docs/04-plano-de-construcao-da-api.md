@@ -816,7 +816,15 @@ Regras de uso: `docs/02` §7 e §17.
 | `src/modules/baixas/controllers/baixas.controller.ts` | `previa`; o construtor recebe `{ servicos, validadores }` |
 | `src/composicao/baixas.ts` | `montarPrevia` |
 
-A prévia do limite ao pagar (S6.5b2, `docs/03`) ainda não existe.
+**Como ficou (S6.5b2).** O limite de multa e juros na prévia (D81); sem rota, migration, permissão nem erro novo.
+
+| Onde | Peça |
+| --- | --- |
+| `src/domain/baixas/` | `maximoPara` em `LimiteDeEncargos`, `SEM_LIMITE`, `LimiteDoAprovado`, `LimiteSemAprovacao`, `LimiteComTeto` e `ToleranciaDeBaixa`; em `limite-de-encargos.ts`, `limiteNaPrevia` e `detalhesDoLimite` (usada também por `exigirDentroDoLimite`) |
+| `src/modules/baixas/services/limite-da-baixa.service.ts` | `limiteDe` escolhe o limite, com ou sem encargo; `preparar` (baixa e pedido de excesso) sai cedo sem encargo no não aprovado e chama `limiteDe` |
+| `src/modules/aprovacoes/services/alcada.service.ts` | `faixasParaConsulta`: as faixas de `faixasPara` sem trava (`RegrasDeAprovacaoRepository.lerCondicoesDasAtivas`); as duas leem só as condições da regra, sem os níveis |
+| `src/modules/baixas/` | `PreviaDaBaixaService` recebe `limite`; `PreviaDaBaixaMapper` e `openapi/previa-da-baixa.respostas.ts` ganham `limite` |
+| `src/composicao/baixas.ts` | `montarLimiteDaPrevia`: o mesmo serviço com a alçada sem trava; nunca para gravar |
 
 ### P14 — Extratos e conciliação
 
