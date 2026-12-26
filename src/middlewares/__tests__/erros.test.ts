@@ -13,6 +13,9 @@ const montar = (rastreador = new RastreadorEmMemoria()): express.Express =>
     .get('/quebra', () => {
       throw new Error('banco caiu');
     })
+    .get('/decodificacao-interna', () => {
+      throw new URIError('URI malformed');
+    })
     .get('/validacao', () => {
       throw new ErroValidacao('validacao', [{ caminho: 'valor', mensagem: 'Obrigatório' }]);
     })
@@ -83,6 +86,23 @@ describe('tratarErros', () => {
     expect(grande.body).toMatchObject({ erro: { codigo: 'corpo_grande' } });
     expect(rastreador.erros).toEqual([]);
     expect(rastreador.alertas).toEqual([]);
+  });
+
+  it('id com percent-encoding inválido → 400 validacao, sem ir ao rastreador', async () => {
+    const rastreador = new RastreadorEmMemoria();
+    const resposta = await request(montar(rastreador)).get('/api/v1/titulos/%E0%A4%A');
+
+    expect(resposta.status).toBe(400);
+    expect(resposta.body).toMatchObject({ erro: { codigo: 'validacao', detalhes: { campos: [] } } });
+    expect(rastreador.erros).toEqual([]);
+  });
+
+  it('URIError do próprio código segue 500 e vai ao rastreador', async () => {
+    const rastreador = new RastreadorEmMemoria();
+    const resposta = await request(montar(rastreador)).get('/decodificacao-interna');
+
+    expect(resposta.status).toBe(500);
+    expect(rastreador.erros).toHaveLength(1);
   });
 
   it('o caminho enviado é o molde completo da rota (/api/v1/titulos/:id)', async () => {

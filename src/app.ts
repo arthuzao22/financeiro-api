@@ -34,6 +34,7 @@ import {
 import { rotasSaude } from './modules/saude/saude.routes.js';
 import { rotasParcelas } from './modules/titulos/parcelas.routes.js';
 import { rotasTitulos } from './modules/titulos/titulos.routes.js';
+import { recusarMeioCaractere } from './shared/http/json-bem-formado.js';
 
 const LIMITE_CORPO = '100kb';
 
@@ -47,7 +48,7 @@ export class App {
     app.set('trust proxy', this.container.env.valores.PROXIES_CONFIAVEIS);
     app.use(requestId());
     app.use(helmet());
-    app.use(express.json({ limit: LIMITE_CORPO }));
+    app.use(express.json({ limit: LIMITE_CORPO, reviver: recusarMeioCaractere }));
     app.use(cookieParser());
     app.use(this.container.middlewares.cors);
     app.use(this.container.middlewares.limitarGeral);

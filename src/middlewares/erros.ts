@@ -1,7 +1,7 @@
 import type { ErrorRequestHandler, Request, RequestHandler } from 'express';
 import { z } from 'zod';
 import type { RastreadorDeErros } from '../infra/observabilidade/rastreador-de-erros.js';
-import { AppError } from '../shared/errors/index.js';
+import { AppError, ErroValidacao } from '../shared/errors/index.js';
 import { Resposta } from '../shared/http/resposta.js';
 import { StatusHttp } from '../shared/http/status-http.js';
 import '../shared/http/requisicao.js';
@@ -46,13 +46,19 @@ function corpoGrandeDemais(erro: unknown): boolean {
   return typeof erro === 'object' && erro !== null && 'type' in erro && erro.type === 'entity.too.large';
 }
 
+/** `:id` com percent-encoding inválido (`/titulos/%`): o Express marca o `URIError` da rota com 400. */
+function enderecoMalformado(erro: unknown): boolean {
+  return erro instanceof URIError && 'status' in erro && erro.status === StatusHttp.REQUISICAO_INVALIDA;
+}
+
 /**
  * Converte qualquer erro na resposta padronizada. Detalhe de erro interno nunca vai ao cliente;
  * o erro inesperado (500) vai ao rastreador (log e, com `SENTRY_DSN`, Sentry), só com ids e o
  * molde da rota.
  */
 export function tratarErros(rastreador: RastreadorDeErros): ErrorRequestHandler {
-  return (erro: unknown, req, res, _next) => {
+  return (recebido: unknown, req, res, _next) => {
+    const erro = enderecoMalformado(recebido) ? new ErroValidacao('validacao') : recebido;
     if (erro instanceof AppError) {
       const contexto = { detalhes: erro.detalhes, requestId: req.requestId };
       res.status(erro.status).json(Resposta.erro(erro.codigo, erro.message, contexto));
