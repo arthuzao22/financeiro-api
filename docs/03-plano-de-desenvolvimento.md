@@ -927,7 +927,7 @@ Ajustes decididos no portão, antes da S7.1:
 | ~~P-07 (campos que voltam o título aprovado para aprovação)~~ | Resolvida pela D60 (a) em 21/12/2026 | — |
 | ~~P-10 (regras de aprovação sobrepostas)~~ | Resolvida pela D60 (e) em 21/12/2026 | — |
 | Arquivos OFX/CSV reais (Sicoob e mais um banco) | Portão S7 | Você manda |
-| P-06 (vencidos na projeção), P-11 (inadimplência) | S10 | Você |
+| ~~P-06 (vencidos na projeção), P-11 (inadimplência)~~ | Resolvidas pelas D92 e D93 em 26/12/2026 | — |
 | P-03 (cobrança no MVP) e conta sandbox Asaas | S12 | Você |
 | P-02 (provedor de pagamento), P-08 (fechamento de período; inclui cancelar título de mês fechado, D57 j) | Depois do MVP | Você |
 | P-17 (boletos recebidos por DDA: etapa, banco ou provedor, plano) | Antes de abrir a tarefa do DDA | Você |

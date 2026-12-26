@@ -115,6 +115,8 @@ O ZFlow já nasce como um ERP financeiro completo na estrutura: contas a pagar e
 | D89 | **Justificativa no desconto ao receber (P-55).** Decidido pelo usuário em 26/12/2026. Ao receber, desconto acima do sugerido pelo sistema exige justificativa; não há limite nem aprovação. Ex.: parcela de 1.000,00 recebida com 0,01 e desconto de 999,99 só entra com justificativa. Tarefa S6.F5 |
 | D90 | **Lançamento criado a partir do extrato não passa por aprovação (P-64).** Decidido pelo usuário em 26/12/2026, para a tarifa: o banco já debitou, então o sistema só registra, com quem lançou. Vale só para o que nasce da linha do extrato (S7.7); o lançamento manual segue a D84 f |
 | D91 | **Ajuste de saldo fora dos pendentes de conciliação (P-63).** Decidido pelo usuário em 26/12/2026. O ajuste não tem linha no extrato: aparece como "não precisa conciliar" e não conta como pendente, mas pode ser ligado a uma linha se ela existir (S7.9) |
+| D92 | **Vencidos no fluxo de caixa previsto (P-06).** Decidido pelo usuário em 26/12/2026. Título vencido e não pago aparece à parte, numa linha "vencidos", e não entra no saldo previsto dos próximos dias (S10) |
+| D93 | **Inadimplência (P-11).** Decidido pelo usuário em 26/12/2026. Conta a partir de 1 dia de atraso, separada por faixas: até 30, até 60, até 90 dias e acima (S10) |
 
 ---
 
@@ -364,12 +366,12 @@ Todos filtráveis e **exportáveis em Excel (.xlsx), CSV e PDF**. Exportações 
 | P-03 | Cobrança Asaas: última etapa do MVP ou primeira pós-MVP? | Última etapa do MVP (E10), se o primeiro cliente emitir boletos |
 | ~~P-04~~ | ~~Assinatura por empresa ou por grupo~~ | **Decidido em 11/12/2026: os dois (D16)** |
 | ~~P-05~~ | ~~Juros e multa a receber: cálculo automático na baixa ou só sugestão? E há limite para o desconto dado ao receber?~~ | **Resolvida pela D80: só sugestão (encargo omitido vale 0,00) e sem limite de desconto além do da D70 (c); reversível** |
-| P-06 | Vencidos em aberto no saldo projetado | Fora por padrão, com opção de incluir |
+| ~~P-06~~ | ~~Vencidos em aberto no saldo projetado~~ | **Resolvida pela D92 em 26/12/2026** |
 | ~~P-07~~ | ~~Quais campos editados num título aprovado voltam para aprovação~~ | **Resolvida pela D60 (a) em 21/12/2026: valor, vencimento, fornecedor, categoria/rateio, centro de custo, encargos e linha digitável. Conta prevista, data programada, competência, descrição, anexos e nota fiscal não. Número do documento também não (D61 h)** |
 | P-08 | Fechamento de período | Logo após o MVP: mês fechado bloqueia lançamento com competência ou data efetiva naquele mês; reabrir exige permissão e justificativa. Com o fechamento, a troca de fuso da empresa (D30) passa a exigir permissão e justificativa no padrão D20 |
 | ~~P-09~~ | ~~Tolerância de baixa acima do valor aprovado~~ | **Resolvida pela D69 em 23/12/2026: 0% no principal; multa e juros por atraso até 2% ou R$ 50,00 (o menor) sem nova aprovação; acima disso, nova solicitação. Detalhes na própria D69 (d a g) e na D70 (e)** |
 | ~~P-10~~ | ~~Sobreposição de regras de aprovação~~ | **Resolvida pela D60 (e) em 21/12/2026: a mais restritiva vale; no empate, a de maior prioridade (ordem completa na D61 b)** |
-| P-11 | Inadimplência: a partir de quantos dias? | 1 dia após o vencimento, com faixas de 30/60/90 |
+| ~~P-11~~ | ~~Inadimplência: a partir de quantos dias?~~ | **Resolvida pela D93 em 26/12/2026** |
 | P-17 | Boletos recebidos por DDA (§5.1): quando entra, qual banco ou provedor, em qual plano e se o boleto vira sugestão ou título direto | Logo após o MVP, junto com a integração bancária por API (mesma conexão do extrato). Banco ou agregador definido pelo banco do primeiro cliente. Entra no plano **Gestão**. Sempre **sugestão** para confirmar (protege contra boleto indevido ou fraudulento). Alternativa mais simples: ler o PDF do boleto recebido por e-mail ou upload, que cobre só os fornecedores que mandam o boleto |
 | ~~P-12~~ | ~~Uma empresa pode estar em mais de um grupo?~~ | **Decidido em 11/12/2026: não (D17)** |
 | ~~P-13~~ | ~~Moeda~~ | **Decidido em 11/12/2026: só BRL (D18)** |
