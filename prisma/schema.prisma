@@ -112,6 +112,9 @@ model Usuario {
   anexosVinculados      TituloAnexo[]          @relation("titulo_anexos_vinculado_por")
   anexosDesvinculados   TituloAnexo[]          @relation("titulo_anexos_desvinculado_por")
   notasFiscais          NotaFiscal[]
+  extratosImportados    ImportacaoExtrato[]    @relation("importacoes_extrato_criada_por")
+  extratosConfirmados   ImportacaoExtrato[]    @relation("importacoes_extrato_confirmada_por")
+  extratosDesfeitos     ImportacaoExtrato[]    @relation("importacoes_extrato_desfeita_por")
 
   @@map("usuarios")
 }
@@ -246,6 +249,7 @@ model Organizacao {
   titulos            Titulo[]
   movimentacoes      Movimentacao[]
   regrasAprovacao    RegraAprovacao[]
+  mapeamentosCsv     MapeamentoCsv[]
 
   /// Alvo da FK composta grupos_economicos (titular_organizacao_id, id).
   @@unique([id, grupoId], map: "organizacoes_id_grupo_uk")
@@ -441,26 +445,27 @@ model Notificacao {
 /// Arquivo privado no storage (igual ao ZGo). A chave sempre começa pelo prefixo da empresa.
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model Arquivo {
-  id                    String             @id @db.Uuid
-  organizacaoId         String             @map("organizacao_id") @db.Uuid
-  chaveStorage          String             @unique(map: "arquivos_chave_storage_uk") @map("chave_storage")
+  id                    String              @id @db.Uuid
+  organizacaoId         String              @map("organizacao_id") @db.Uuid
+  chaveStorage          String              @unique(map: "arquivos_chave_storage_uk") @map("chave_storage")
   mime                  String
-  tamanhoBytes          BigInt             @map("tamanho_bytes")
+  tamanhoBytes          BigInt              @map("tamanho_bytes")
   sha256                String?
   categoria             String
-  enviadoPor            String?            @map("enviado_por") @db.Uuid
+  enviadoPor            String?             @map("enviado_por") @db.Uuid
   /// Upload concluído no storage.
-  confirmadoEm          DateTime?          @map("confirmado_em") @db.Timestamptz(6)
-  createdAt             DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
-  organizacao           Organizacao        @relation(fields: [organizacaoId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "arquivos_organizacao_fk")
-  enviadoPorUsuario     Usuario?           @relation(fields: [enviadoPor], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "arquivos_enviado_por_fk")
-  faturasNfPdf          FaturaPlataforma[] @relation("faturas_plataforma_nf_pdf")
-  faturasNfXml          FaturaPlataforma[] @relation("faturas_plataforma_nf_xml")
-  faturasNfPdfDaEmpresa FaturaPlataforma[] @relation("faturas_plataforma_nf_pdf_org")
-  faturasNfXmlDaEmpresa FaturaPlataforma[] @relation("faturas_plataforma_nf_xml_org")
+  confirmadoEm          DateTime?           @map("confirmado_em") @db.Timestamptz(6)
+  createdAt             DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  organizacao           Organizacao         @relation(fields: [organizacaoId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "arquivos_organizacao_fk")
+  enviadoPorUsuario     Usuario?            @relation(fields: [enviadoPor], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "arquivos_enviado_por_fk")
+  faturasNfPdf          FaturaPlataforma[]  @relation("faturas_plataforma_nf_pdf")
+  faturasNfXml          FaturaPlataforma[]  @relation("faturas_plataforma_nf_xml")
+  faturasNfPdfDaEmpresa FaturaPlataforma[]  @relation("faturas_plataforma_nf_pdf_org")
+  faturasNfXmlDaEmpresa FaturaPlataforma[]  @relation("faturas_plataforma_nf_xml_org")
   anexosDeTitulo        TituloAnexo[]
-  notasFiscaisPdf       NotaFiscal[]       @relation("notas_fiscais_pdf")
-  notasFiscaisXml       NotaFiscal[]       @relation("notas_fiscais_xml")
+  notasFiscaisPdf       NotaFiscal[]        @relation("notas_fiscais_pdf")
+  notasFiscaisXml       NotaFiscal[]        @relation("notas_fiscais_xml")
+  importacoesDeExtrato  ImportacaoExtrato[]
 
   /// Alvo das FKs compostas (organizacao_id, arquivo_id) das próximas migrations.
   @@unique([organizacaoId, id], map: "arquivos_organizacao_id_uk")
@@ -646,25 +651,27 @@ model Pessoa {
 /// S6, muda pelas movimentações). Dados bancários não cifrados (da própria empresa; o RLS isola).
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model ContaFinanceira {
-  id                String         @id @db.Uuid
-  organizacaoId     String         @map("organizacao_id") @db.Uuid
+  id                String              @id @db.Uuid
+  organizacaoId     String              @map("organizacao_id") @db.Uuid
   /// `banco`, `caixa`, `gateway` ou `aplicacao`.
   tipo              String
-  nome              String         @db.Citext
+  nome              String              @db.Citext
   /// Código COMPE de 3 dígitos; com agencia e conta: os três juntos ou nenhum.
-  bancoCodigo       String?        @map("banco_codigo")
+  bancoCodigo       String?             @map("banco_codigo")
   agencia           String?
   conta             String?
-  saldoInicial      Decimal        @map("saldo_inicial") @db.Decimal(15, 2)
-  dataSaldoInicial  DateTime       @map("data_saldo_inicial") @db.Date
-  saldoAtual        Decimal        @map("saldo_atual") @db.Decimal(15, 2)
-  ativo             Boolean        @default(true)
-  versao            Int            @default(1)
-  createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt         DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
-  organizacao       Organizacao    @relation(fields: [organizacaoId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "contas_financeiras_organizacao_fk")
+  saldoInicial      Decimal             @map("saldo_inicial") @db.Decimal(15, 2)
+  dataSaldoInicial  DateTime            @map("data_saldo_inicial") @db.Date
+  saldoAtual        Decimal             @map("saldo_atual") @db.Decimal(15, 2)
+  ativo             Boolean             @default(true)
+  versao            Int                 @default(1)
+  createdAt         DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  organizacao       Organizacao         @relation(fields: [organizacaoId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "contas_financeiras_organizacao_fk")
   parcelasPrevistas Parcela[]
   movimentacoes     Movimentacao[]
+  mapeamentosCsv    MapeamentoCsv[]
+  importacoes       ImportacaoExtrato[]
 
   /// Alvo das FKs compostas (organizacao_id, conta_id) das próximas migrations.
   @@unique([organizacaoId, id], map: "contas_financeiras_organizacao_id_uk")
@@ -1091,4 +1098,172 @@ model MovimentacaoClassificacao {
   @@index([organizacaoId, categoriaId], map: "movimentacao_classificacoes_categoria_ix")
   @@index([organizacaoId, centroCustoId], map: "movimentacao_classificacoes_centro_custo_ix", where: raw("(centro_custo_id IS NOT NULL)"))
   @@map("movimentacao_classificacoes")
+}
+
+// ---------------------------------------------------------------------------
+// Migration 09 extratos (S7.2a, docs/04 P14; D97, D98, D100): importação do extrato do banco, prévia e linhas
+// do extrato. CHECKs, RLS, GRANTs por coluna, transições, imutabilidade e a conferência das linhas
+// ficam no migration.sql. A conciliação entra na 09b.
+// ---------------------------------------------------------------------------
+
+/// Como ler o CSV de um banco (`MapeamentoCsv` do domínio). A importação guarda uma cópia: editar aqui não
+/// muda importação antiga.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model MapeamentoCsv {
+  id            String           @id @db.Uuid
+  organizacaoId String           @map("organizacao_id") @db.Uuid
+  /// Nula: serve a qualquer conta da empresa. Não muda depois de criado (fora do GRANT de UPDATE).
+  contaId       String?          @map("conta_id") @db.Uuid
+  nome          String           @db.Citext
+  config        Json
+  ativo         Boolean          @default(true)
+  versao        Int              @default(1)
+  /// Só do banco: a aplicação não tem INSERT na coluna, e com dbgenerated() o Prisma não a envia.
+  createdAt     DateTime         @default(dbgenerated()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  organizacao   Organizacao      @relation(fields: [organizacaoId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "mapeamentos_csv_organizacao_fk")
+  conta         ContaFinanceira? @relation(fields: [organizacaoId, contaId], references: [organizacaoId, id], onDelete: NoAction, onUpdate: NoAction, map: "mapeamentos_csv_conta_fk")
+
+  @@unique([organizacaoId, id], map: "mapeamentos_csv_organizacao_id_uk")
+  /// Entre os ativos, por conta. NULLS NOT DISTINCT no migration.sql: os sem conta são um grupo só.
+  @@unique([organizacaoId, contaId, nome], map: "mapeamentos_csv_nome_uk", where: raw("ativo"))
+  @@map("mapeamentos_csv")
+}
+
+/// Um arquivo de extrato importado numa conta. Todo UPDATE é uma transição de `status`, conferida no banco;
+/// `confirmada_em`, `desfeita_em`, `expira_em`, `created_at` e `updated_at` são só do banco.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model ImportacaoExtrato {
+  id                      String            @id @db.Uuid
+  organizacaoId           String            @map("organizacao_id") @db.Uuid
+  contaId                 String            @map("conta_id") @db.Uuid
+  /// Categoria `extrato`, conferida no service.
+  arquivoId               String            @map("arquivo_id") @db.Uuid
+  /// `ofx` ou `csv`.
+  formato                 String
+  /// Cópia da configuração usada; se e só se `csv`.
+  mapeamento              Json?
+  /// `processando`, `pronta`, `falhou`, `confirmada`, `descartada`, `expirada` ou `desfeita`.
+  status                  String            @default("processando")
+  /// Se e só se `falhou`: código da recusa do arquivo ou da falha do processamento.
+  falhaCodigo             String?           @map("falha_codigo")
+  /// Até 20 `{ linha, posicao, codigo, campo }`, nunca o conteúdo do arquivo. Só em `falhou`.
+  falhaErros              Json?             @map("falha_erros")
+  /// `confere`, `diverge` ou `nao_informada` (`compararConta`). Nula até ficar `pronta`.
+  contaSituacao           String?           @map("conta_situacao")
+  /// As contas que o arquivo diz ter: `{ lida, outras }`.
+  contasDoArquivo         Json?             @map("contas_do_arquivo")
+  /// Aceite da conta divergente (D98): obrigatório para confirmar. Quem e quando: `confirmada_por` e `_em`.
+  contaDivergenteAceita   Boolean           @default(false) @map("conta_divergente_aceita")
+  /// Saldo que o banco escreveu no arquivo e a data dele; os dois ou nenhum.
+  saldoInformado          Decimal?          @map("saldo_informado") @db.Decimal(15, 2)
+  dataSaldoInformado      DateTime?         @map("data_saldo_informado") @db.Date
+  avisos                  String[]          @default([])
+  novas                   Int               @default(0)
+  jaImportadas            Int               @default(0) @map("ja_importadas")
+  possiveisDuplicadas     Int               @default(0) @map("possiveis_duplicadas")
+  ignoradas               Int               @default(0)
+  /// Lançamentos pendentes que o OFX traz e não importamos; só para mostrar na prévia.
+  pendentes               Int               @default(0)
+  /// Sete dias depois de criada. Vencida, não se confirma.
+  expiraEm                DateTime          @default(dbgenerated("(now() + '7 days'::interval)")) @map("expira_em") @db.Timestamptz(6)
+  criadaPor               String            @map("criada_por") @db.Uuid
+  confirmadaPor           String?           @map("confirmada_por") @db.Uuid
+  confirmadaEm            DateTime?         @map("confirmada_em") @db.Timestamptz(6)
+  /// Por que importar possível duplicada (RN-17): uma por importação, gravada só ao confirmar.
+  justificativaDuplicadas String?           @map("justificativa_duplicadas")
+  /// Os três se e só se `desfeita` (D97).
+  desfeitaPor             String?           @map("desfeita_por") @db.Uuid
+  desfeitaEm              DateTime?         @map("desfeita_em") @db.Timestamptz(6)
+  justificativaDesfazer   String?           @map("justificativa_desfazer")
+  versao                  Int               @default(1)
+  createdAt               DateTime          @default(dbgenerated()) @map("created_at") @db.Timestamptz(6)
+  updatedAt               DateTime          @default(dbgenerated()) @map("updated_at") @db.Timestamptz(6)
+  conta                   ContaFinanceira   @relation(fields: [organizacaoId, contaId], references: [organizacaoId, id], onDelete: NoAction, onUpdate: NoAction, map: "importacoes_extrato_conta_fk")
+  arquivo                 Arquivo           @relation(fields: [organizacaoId, arquivoId], references: [organizacaoId, id], onDelete: NoAction, onUpdate: NoAction, map: "importacoes_extrato_arquivo_fk")
+  criadaPorUsuario        Usuario           @relation("importacoes_extrato_criada_por", fields: [criadaPor], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "importacoes_extrato_criada_por_fk")
+  confirmadaPorUsuario    Usuario?          @relation("importacoes_extrato_confirmada_por", fields: [confirmadaPor], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "importacoes_extrato_confirmada_por_fk")
+  desfeitaPorUsuario      Usuario?          @relation("importacoes_extrato_desfeita_por", fields: [desfeitaPor], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "importacoes_extrato_desfeita_por_fk")
+  linhas                  ImportacaoLinha[]
+  extrato                 ExtratoLinha[]
+
+  @@unique([organizacaoId, id], map: "importacoes_extrato_organizacao_id_uk")
+  /// Alvo da FK de extrato_linhas (a linha é da conta da importação) e importações da conta (id é UUIDv7).
+  @@unique([organizacaoId, contaId, id], map: "importacoes_extrato_conta_uk")
+  /// Uma importação aberta por conta.
+  @@unique([organizacaoId, contaId], map: "importacoes_extrato_aberta_uk", where: raw("(status = ANY (ARRAY['processando'::text, 'pronta'::text]))"))
+  @@index([organizacaoId, arquivoId], map: "importacoes_extrato_arquivo_ix")
+  @@map("importacoes_extrato")
+}
+
+/// A prévia: o que veio no arquivo e como foi classificado. Só INSERT, com a importação `processando`.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model ImportacaoLinha {
+  id               String            @id @db.Uuid
+  organizacaoId    String            @map("organizacao_id") @db.Uuid
+  importacaoId     String            @map("importacao_id") @db.Uuid
+  /// Ordem no arquivo, a partir de 1, contando as ignoradas.
+  posicao          Int
+  /// `nova`, `ja_importada`, `possivel_duplicada` ou `ignorada`.
+  situacao         String
+  /// Obrigatório em `ignorada`, opcional em `possivel_duplicada`, nulo nas demais.
+  motivo           String?
+  /// Data, valor, impressão e ocorrência só podem faltar em `ignorada`.
+  data             DateTime?         @db.Date
+  /// Com sinal: negativo é saída.
+  valor            Decimal?          @db.Decimal(15, 2)
+  /// Vazia se o banco não informou. Cortada em 500 depois da impressão digital.
+  descricao        String
+  documento        String?
+  fitid            String?
+  /// SHA-256 em hex, sem a ocorrência.
+  impressaoDigital String?           @map("impressao_digital")
+  /// Distingue linhas iguais: 1 para a primeira.
+  ocorrencia       Int?
+  avisos           String[]          @default([])
+  importacao       ImportacaoExtrato @relation(fields: [organizacaoId, importacaoId], references: [organizacaoId, id], onDelete: NoAction, onUpdate: NoAction, map: "importacao_linhas_importacao_fk")
+  extrato          ExtratoLinha[]
+
+  @@unique([organizacaoId, importacaoId, posicao], map: "importacao_linhas_posicao_uk")
+  /// Alvo da FK de extrato_linhas.
+  @@unique([organizacaoId, importacaoId, id], map: "importacao_linhas_importacao_uk")
+  @@map("importacao_linhas")
+}
+
+/// Linha do extrato do banco: cópia da linha da prévia que foi aceita, com o mesmo `id`. Só INSERT, na
+/// transação que confirma a importação. `anulada_em` é gravada só pelo banco, ao desfazer a importação.
+/// A situação de conciliação não é coluna: vem dos itens de conciliação (09b).
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model ExtratoLinha {
+  id               String            @id @db.Uuid
+  organizacaoId    String            @map("organizacao_id") @db.Uuid
+  contaId          String            @map("conta_id") @db.Uuid
+  importacaoId     String            @map("importacao_id") @db.Uuid
+  posicao          Int
+  data             DateTime          @db.Date
+  /// Com sinal: negativo é saída. Nunca zero.
+  valor            Decimal           @db.Decimal(15, 2)
+  descricao        String
+  documento        String?
+  /// Nulo também quando a prévia tem FITID e a linha foi aceita apesar de repetir o de outra.
+  fitid            String?
+  impressaoDigital String            @map("impressao_digital")
+  ocorrencia       Int
+  /// Igual a `importacao.desfeita_em`; quem e por quê estão na importação.
+  anuladaEm        DateTime?         @map("anulada_em") @db.Timestamptz(6)
+  /// Só do banco: a aplicação não tem INSERT na coluna, e com dbgenerated() o Prisma não a envia.
+  createdAt        DateTime          @default(dbgenerated()) @map("created_at") @db.Timestamptz(6)
+  importacao       ImportacaoExtrato @relation(fields: [organizacaoId, contaId, importacaoId], references: [organizacaoId, contaId, id], onDelete: NoAction, onUpdate: NoAction, map: "extrato_linhas_importacao_fk")
+  linhaDaPrevia    ImportacaoLinha   @relation(fields: [organizacaoId, importacaoId, id], references: [organizacaoId, importacaoId, id], onDelete: NoAction, onUpdate: NoAction, map: "extrato_linhas_previa_fk")
+
+  /// Alvo da FK da conciliação (09b).
+  @@unique([organizacaoId, id], map: "extrato_linhas_organizacao_id_uk")
+  /// RN-07c, entre as não anuladas: desfazer libera a reimportação.
+  @@unique([organizacaoId, contaId, fitid], map: "extrato_linhas_fitid_uk", where: raw("((fitid IS NOT NULL) AND (anulada_em IS NULL))"))
+  @@unique([organizacaoId, contaId, impressaoDigital, ocorrencia], map: "extrato_linhas_impressao_uk", where: raw("(anulada_em IS NULL)"))
+  /// Extrato da conta, saldo conferido e sugestões.
+  @@index([organizacaoId, contaId, data, id], map: "extrato_linhas_conta_ix", where: raw("(anulada_em IS NULL)"))
+  /// Linhas da importação, anuladas inclusive (histórico e desfazer).
+  @@index([organizacaoId, importacaoId, posicao], map: "extrato_linhas_importacao_ix")
+  @@map("extrato_linhas")
 }
