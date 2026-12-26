@@ -91,20 +91,24 @@ describe('repetição da chave', () => {
     expect(comLiquidado.baixa).toEqual(primeira.baixa);
   });
 
-  it('baixa estornada: avisa com o título aberto e, cancelado, não', async () => {
+  it('baixa estornada: 409 (D83 j), e quem avisa é o título: aberto, sim; cancelado, não', async () => {
     const titulo = await aprovado(mesa);
     const chave = novaChave('baixas');
-    const repetir = async (): Promise<Response> => pagar(mesa, { titulo, corpo: PARCELA }, { chave });
-    const primeira = registradaDe(await repetir());
+    const primeira = registradaDe(await pagar(mesa, { titulo, corpo: PARCELA }, { chave }));
+    const repetir = async (): Promise<unknown> => {
+      await vencerReserva(chave);
+      return recusada(mesa, { titulo, corpo: PARCELA }, { chave });
+    };
+    const detalhes = { movimentacaoId: primeira.baixa.id };
+    const jaEstornada = { status: 409, codigo: 'baixa_estornada', detalhes };
     await trocarPix(mesa);
     await estornar(mesa, primeira);
-    await vencerReserva(chave);
-    expect(avisos(registradaDe(await repetir()))).toEqual([true, true]);
+    expect(await repetir()).toEqual(jaEstornada);
+    expect(await situacao(mesa, titulo.tituloId)).toEqual(['aberto', true]);
 
     await cancelarTitulo(titulo.tituloId);
-    await vencerReserva(chave);
-    const repetida = registradaDe(await repetir());
-    expect([repetida.titulo.status, ...avisos(repetida)]).toEqual(['cancelado', false, false]);
+    expect(await repetir()).toEqual(jaEstornada);
+    expect(await situacao(mesa, titulo.tituloId)).toEqual(['cancelado', false]);
   });
 });
 

@@ -81,10 +81,13 @@ const ENTRADA: EntradaRegistrarBaixa = {
 const GRAVADA: MovimentacaoGravada = {
   id: 'mov',
   tipo: 'pagamento',
+  sentido: 'saida',
   contaId: 'conta',
   dataEfetiva: ENTRADA.dataEfetiva,
   valor: ENTRADA.valorPago,
   descricao: 'Aluguel',
+  estornoDeId: null,
+  estornoId: null,
   alocacoes: [
     {
       parcelaId: 'p1',
@@ -594,6 +597,19 @@ describe('a chave do livro que já pagou', () => {
     ['descrição', { descricao: 'Outra' }],
   ])('%s diferente → 409 idempotencia_conflito', async (_campo, mudancas) => {
     expect(await codigoDe(montar({ gravada: GRAVADA }).pagar(mudancas))).toBe('idempotencia_conflito');
+  });
+
+  it('já estornada → 409 baixa_estornada; outro conteúdo ou sem permissão, a recusa de antes', async () => {
+    const gravada = { ...GRAVADA, estornoId: 'estorno-1' };
+    const { pagar, passos } = montar({ gravada });
+    await expect(pagar()).rejects.toMatchObject({
+      status: 409,
+      codigo: 'baixa_estornada',
+      detalhes: { movimentacaoId: 'mov' },
+    });
+    expect(passos).toEqual(['trava título', 'busca chave', VINCULO]);
+    expect(await codigoDe(pagar({ juros: reais('3.34') }))).toBe('idempotencia_conflito');
+    expect(await codigoDe(montar({ gravada, perdeuPermissao: true }).pagar())).toBe('sem_permissao');
   });
 
   it('a descrição igual à do título e a versão nova são o mesmo pedido', async () => {

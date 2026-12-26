@@ -160,6 +160,12 @@ const LinhaDoResumoDaLinha = z.object({
   valor_total: z.string(),
 });
 
+/** O título e a versão em que foi lido. */
+export interface VersaoLida {
+  readonly id: string;
+  readonly versao: number;
+}
+
 const LinhaTravada = z.object({ id: z.uuid(), status: z.enum(STATUS_DO_TITULO), versao: z.number().int() });
 
 const LinhaDoTitulo = z.object({
@@ -326,6 +332,20 @@ export class TitulosRepository {
        WHERE organizacao_id = ${chave.organizacaoId}::uuid AND id = ${chave.id}::uuid
          AND versao = ${versaoLida}`;
     return alteradas === 1;
+  }
+
+  /**
+   * O mesmo em vários, num comando só. `false` se algum mudou desde a leitura, não é da empresa ou veio
+   * repetido: os outros já subiram, então quem chama tem de recusar e desfazer a transação.
+   */
+  async subirVersoes(tx: Tx, organizacaoId: string, lidos: readonly VersaoLida[]): Promise<boolean> {
+    const ids = lidos.map(({ id }) => id);
+    const versoes = lidos.map(({ versao }) => versao);
+    const alteradas = await tx.$executeRaw`
+      UPDATE titulos SET versao = versao + 1, updated_at = now()
+        FROM unnest(${ids}::uuid[], ${versoes}::int[]) AS u(alvo_id, versao_lida)
+       WHERE organizacao_id = ${organizacaoId}::uuid AND id = u.alvo_id AND versao = u.versao_lida`;
+    return alteradas === lidos.length;
   }
 
   /**

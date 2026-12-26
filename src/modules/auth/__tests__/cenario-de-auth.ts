@@ -15,7 +15,7 @@ import {
 } from '../../../composicao/arquivos.js';
 import { montarCentralDeAprovacoes, montarRegrasDeAprovacao } from '../../../composicao/aprovacoes.js';
 import { montarAssinaturas } from '../../../composicao/assinaturas.js';
-import { montarBaixas } from '../../../composicao/baixas.js';
+import { montarBaixas, montarEstornos } from '../../../composicao/baixas.js';
 import { montarCadastro } from '../../../composicao/cadastro.js';
 import { montarCentrosDeCusto } from '../../../composicao/centros-de-custo.js';
 import { montarContasFinanceiras } from '../../../composicao/contas-financeiras.js';
@@ -163,6 +163,7 @@ export function novaAppCom(subst: Substitutos): Express {
       titulos: montarTitulos(base, arquivos),
       parcelas: montarParcelas(base),
       baixas: montarBaixas(base, arquivos),
+      estornos: montarEstornos(base),
       regrasDeAprovacao: montarRegrasDeAprovacao(base),
       centralDeAprovacoes: montarCentralDeAprovacoes(base),
     },

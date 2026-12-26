@@ -16308,6 +16308,15 @@
                                 "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
                                 "description": "String decimal sem sinal com 2 casas (ex.: \"1500.00\")"
                               },
+                              "valorDaMovimentacao": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                "description": "O total que a movimentação lançou na conta, com as outras parcelas e os outros títulos que ela pagou"
+                              },
+                              "pagouOutrosTitulos": {
+                                "type": "boolean",
+                                "description": "true = a mesma movimentação pagou parcela de outro título; o estorno desfaz todos juntos"
+                              },
                               "estornada": {
                                 "type": "boolean",
                                 "description": "A baixa foi desfeita: não conta no valorBaixado, mas aceita comprovante"
@@ -16317,10 +16326,11 @@
                                 "items": {
                                   "type": "string",
                                   "enum": [
-                                    "anexar_comprovante"
+                                    "anexar_comprovante",
+                                    "estornar"
                                   ]
                                 },
-                                "description": "anexar_comprovante (titulos.editar e baixas.registrar, título não cancelado; vale para anexar e tirar)"
+                                "description": "anexar_comprovante (titulos.editar e baixas.registrar, título não cancelado; vale para anexar e tirar) e estornar (baixas.estornar e titulos.ver, baixa não estornada: POST /movimentacoes/{id}/estornar, que desfaz a movimentação inteira)"
                               }
                             },
                             "required": [
@@ -16333,6 +16343,8 @@
                               "multa",
                               "juros",
                               "desconto",
+                              "valorDaMovimentacao",
+                              "pagouOutrosTitulos",
                               "estornada",
                               "acoesPermitidas"
                             ],
@@ -17583,6 +17595,15 @@
                                 "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
                                 "description": "String decimal sem sinal com 2 casas (ex.: \"1500.00\")"
                               },
+                              "valorDaMovimentacao": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                "description": "O total que a movimentação lançou na conta, com as outras parcelas e os outros títulos que ela pagou"
+                              },
+                              "pagouOutrosTitulos": {
+                                "type": "boolean",
+                                "description": "true = a mesma movimentação pagou parcela de outro título; o estorno desfaz todos juntos"
+                              },
                               "estornada": {
                                 "type": "boolean",
                                 "description": "A baixa foi desfeita: não conta no valorBaixado, mas aceita comprovante"
@@ -17592,10 +17613,11 @@
                                 "items": {
                                   "type": "string",
                                   "enum": [
-                                    "anexar_comprovante"
+                                    "anexar_comprovante",
+                                    "estornar"
                                   ]
                                 },
-                                "description": "anexar_comprovante (titulos.editar e baixas.registrar, título não cancelado; vale para anexar e tirar)"
+                                "description": "anexar_comprovante (titulos.editar e baixas.registrar, título não cancelado; vale para anexar e tirar) e estornar (baixas.estornar e titulos.ver, baixa não estornada: POST /movimentacoes/{id}/estornar, que desfaz a movimentação inteira)"
                               }
                             },
                             "required": [
@@ -17608,6 +17630,8 @@
                               "multa",
                               "juros",
                               "desconto",
+                              "valorDaMovimentacao",
+                              "pagouOutrosTitulos",
                               "estornada",
                               "acoesPermitidas"
                             ],
@@ -18858,6 +18882,15 @@
                                 "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
                                 "description": "String decimal sem sinal com 2 casas (ex.: \"1500.00\")"
                               },
+                              "valorDaMovimentacao": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                "description": "O total que a movimentação lançou na conta, com as outras parcelas e os outros títulos que ela pagou"
+                              },
+                              "pagouOutrosTitulos": {
+                                "type": "boolean",
+                                "description": "true = a mesma movimentação pagou parcela de outro título; o estorno desfaz todos juntos"
+                              },
                               "estornada": {
                                 "type": "boolean",
                                 "description": "A baixa foi desfeita: não conta no valorBaixado, mas aceita comprovante"
@@ -18867,10 +18900,11 @@
                                 "items": {
                                   "type": "string",
                                   "enum": [
-                                    "anexar_comprovante"
+                                    "anexar_comprovante",
+                                    "estornar"
                                   ]
                                 },
-                                "description": "anexar_comprovante (titulos.editar e baixas.registrar, título não cancelado; vale para anexar e tirar)"
+                                "description": "anexar_comprovante (titulos.editar e baixas.registrar, título não cancelado; vale para anexar e tirar) e estornar (baixas.estornar e titulos.ver, baixa não estornada: POST /movimentacoes/{id}/estornar, que desfaz a movimentação inteira)"
                               }
                             },
                             "required": [
@@ -18883,6 +18917,8 @@
                               "multa",
                               "juros",
                               "desconto",
+                              "valorDaMovimentacao",
+                              "pagouOutrosTitulos",
                               "estornada",
                               "acoesPermitidas"
                             ],
@@ -19874,6 +19910,15 @@
                                 "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
                                 "description": "String decimal sem sinal com 2 casas (ex.: \"1500.00\")"
                               },
+                              "valorDaMovimentacao": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                "description": "O total que a movimentação lançou na conta, com as outras parcelas e os outros títulos que ela pagou"
+                              },
+                              "pagouOutrosTitulos": {
+                                "type": "boolean",
+                                "description": "true = a mesma movimentação pagou parcela de outro título; o estorno desfaz todos juntos"
+                              },
                               "estornada": {
                                 "type": "boolean",
                                 "description": "A baixa foi desfeita: não conta no valorBaixado, mas aceita comprovante"
@@ -19883,10 +19928,11 @@
                                 "items": {
                                   "type": "string",
                                   "enum": [
-                                    "anexar_comprovante"
+                                    "anexar_comprovante",
+                                    "estornar"
                                   ]
                                 },
-                                "description": "anexar_comprovante (titulos.editar e baixas.registrar, título não cancelado; vale para anexar e tirar)"
+                                "description": "anexar_comprovante (titulos.editar e baixas.registrar, título não cancelado; vale para anexar e tirar) e estornar (baixas.estornar e titulos.ver, baixa não estornada: POST /movimentacoes/{id}/estornar, que desfaz a movimentação inteira)"
                               }
                             },
                             "required": [
@@ -19899,6 +19945,8 @@
                               "multa",
                               "juros",
                               "desconto",
+                              "valorDaMovimentacao",
+                              "pagouOutrosTitulos",
                               "estornada",
                               "acoesPermitidas"
                             ],
@@ -20869,6 +20917,15 @@
                                 "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
                                 "description": "String decimal sem sinal com 2 casas (ex.: \"1500.00\")"
                               },
+                              "valorDaMovimentacao": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                "description": "O total que a movimentação lançou na conta, com as outras parcelas e os outros títulos que ela pagou"
+                              },
+                              "pagouOutrosTitulos": {
+                                "type": "boolean",
+                                "description": "true = a mesma movimentação pagou parcela de outro título; o estorno desfaz todos juntos"
+                              },
                               "estornada": {
                                 "type": "boolean",
                                 "description": "A baixa foi desfeita: não conta no valorBaixado, mas aceita comprovante"
@@ -20878,10 +20935,11 @@
                                 "items": {
                                   "type": "string",
                                   "enum": [
-                                    "anexar_comprovante"
+                                    "anexar_comprovante",
+                                    "estornar"
                                   ]
                                 },
-                                "description": "anexar_comprovante (titulos.editar e baixas.registrar, título não cancelado; vale para anexar e tirar)"
+                                "description": "anexar_comprovante (titulos.editar e baixas.registrar, título não cancelado; vale para anexar e tirar) e estornar (baixas.estornar e titulos.ver, baixa não estornada: POST /movimentacoes/{id}/estornar, que desfaz a movimentação inteira)"
                               }
                             },
                             "required": [
@@ -20894,6 +20952,8 @@
                               "multa",
                               "juros",
                               "desconto",
+                              "valorDaMovimentacao",
+                              "pagouOutrosTitulos",
                               "estornada",
                               "acoesPermitidas"
                             ],
@@ -21859,6 +21919,15 @@
                                 "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
                                 "description": "String decimal sem sinal com 2 casas (ex.: \"1500.00\")"
                               },
+                              "valorDaMovimentacao": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                "description": "O total que a movimentação lançou na conta, com as outras parcelas e os outros títulos que ela pagou"
+                              },
+                              "pagouOutrosTitulos": {
+                                "type": "boolean",
+                                "description": "true = a mesma movimentação pagou parcela de outro título; o estorno desfaz todos juntos"
+                              },
                               "estornada": {
                                 "type": "boolean",
                                 "description": "A baixa foi desfeita: não conta no valorBaixado, mas aceita comprovante"
@@ -21868,10 +21937,11 @@
                                 "items": {
                                   "type": "string",
                                   "enum": [
-                                    "anexar_comprovante"
+                                    "anexar_comprovante",
+                                    "estornar"
                                   ]
                                 },
-                                "description": "anexar_comprovante (titulos.editar e baixas.registrar, título não cancelado; vale para anexar e tirar)"
+                                "description": "anexar_comprovante (titulos.editar e baixas.registrar, título não cancelado; vale para anexar e tirar) e estornar (baixas.estornar e titulos.ver, baixa não estornada: POST /movimentacoes/{id}/estornar, que desfaz a movimentação inteira)"
                               }
                             },
                             "required": [
@@ -21884,6 +21954,8 @@
                               "multa",
                               "juros",
                               "desconto",
+                              "valorDaMovimentacao",
+                              "pagouOutrosTitulos",
                               "estornada",
                               "acoesPermitidas"
                             ],
@@ -23126,6 +23198,15 @@
                                 "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
                                 "description": "String decimal sem sinal com 2 casas (ex.: \"1500.00\")"
                               },
+                              "valorDaMovimentacao": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                "description": "O total que a movimentação lançou na conta, com as outras parcelas e os outros títulos que ela pagou"
+                              },
+                              "pagouOutrosTitulos": {
+                                "type": "boolean",
+                                "description": "true = a mesma movimentação pagou parcela de outro título; o estorno desfaz todos juntos"
+                              },
                               "estornada": {
                                 "type": "boolean",
                                 "description": "A baixa foi desfeita: não conta no valorBaixado, mas aceita comprovante"
@@ -23135,10 +23216,11 @@
                                 "items": {
                                   "type": "string",
                                   "enum": [
-                                    "anexar_comprovante"
+                                    "anexar_comprovante",
+                                    "estornar"
                                   ]
                                 },
-                                "description": "anexar_comprovante (titulos.editar e baixas.registrar, título não cancelado; vale para anexar e tirar)"
+                                "description": "anexar_comprovante (titulos.editar e baixas.registrar, título não cancelado; vale para anexar e tirar) e estornar (baixas.estornar e titulos.ver, baixa não estornada: POST /movimentacoes/{id}/estornar, que desfaz a movimentação inteira)"
                               }
                             },
                             "required": [
@@ -23151,6 +23233,8 @@
                               "multa",
                               "juros",
                               "desconto",
+                              "valorDaMovimentacao",
+                              "pagouOutrosTitulos",
                               "estornada",
                               "acoesPermitidas"
                             ],
@@ -24105,6 +24189,15 @@
                                 "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
                                 "description": "String decimal sem sinal com 2 casas (ex.: \"1500.00\")"
                               },
+                              "valorDaMovimentacao": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                "description": "O total que a movimentação lançou na conta, com as outras parcelas e os outros títulos que ela pagou"
+                              },
+                              "pagouOutrosTitulos": {
+                                "type": "boolean",
+                                "description": "true = a mesma movimentação pagou parcela de outro título; o estorno desfaz todos juntos"
+                              },
                               "estornada": {
                                 "type": "boolean",
                                 "description": "A baixa foi desfeita: não conta no valorBaixado, mas aceita comprovante"
@@ -24114,10 +24207,11 @@
                                 "items": {
                                   "type": "string",
                                   "enum": [
-                                    "anexar_comprovante"
+                                    "anexar_comprovante",
+                                    "estornar"
                                   ]
                                 },
-                                "description": "anexar_comprovante (titulos.editar e baixas.registrar, título não cancelado; vale para anexar e tirar)"
+                                "description": "anexar_comprovante (titulos.editar e baixas.registrar, título não cancelado; vale para anexar e tirar) e estornar (baixas.estornar e titulos.ver, baixa não estornada: POST /movimentacoes/{id}/estornar, que desfaz a movimentação inteira)"
                               }
                             },
                             "required": [
@@ -24130,6 +24224,8 @@
                               "multa",
                               "juros",
                               "desconto",
+                              "valorDaMovimentacao",
+                              "pagouOutrosTitulos",
                               "estornada",
                               "acoesPermitidas"
                             ],
@@ -25128,6 +25224,15 @@
                                 "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
                                 "description": "String decimal sem sinal com 2 casas (ex.: \"1500.00\")"
                               },
+                              "valorDaMovimentacao": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                "description": "O total que a movimentação lançou na conta, com as outras parcelas e os outros títulos que ela pagou"
+                              },
+                              "pagouOutrosTitulos": {
+                                "type": "boolean",
+                                "description": "true = a mesma movimentação pagou parcela de outro título; o estorno desfaz todos juntos"
+                              },
                               "estornada": {
                                 "type": "boolean",
                                 "description": "A baixa foi desfeita: não conta no valorBaixado, mas aceita comprovante"
@@ -25137,10 +25242,11 @@
                                 "items": {
                                   "type": "string",
                                   "enum": [
-                                    "anexar_comprovante"
+                                    "anexar_comprovante",
+                                    "estornar"
                                   ]
                                 },
-                                "description": "anexar_comprovante (titulos.editar e baixas.registrar, título não cancelado; vale para anexar e tirar)"
+                                "description": "anexar_comprovante (titulos.editar e baixas.registrar, título não cancelado; vale para anexar e tirar) e estornar (baixas.estornar e titulos.ver, baixa não estornada: POST /movimentacoes/{id}/estornar, que desfaz a movimentação inteira)"
                               }
                             },
                             "required": [
@@ -25153,6 +25259,8 @@
                               "multa",
                               "juros",
                               "desconto",
+                              "valorDaMovimentacao",
+                              "pagouOutrosTitulos",
                               "estornada",
                               "acoesPermitidas"
                             ],
@@ -26575,7 +26683,7 @@
         "tags": [
           "Baixas"
         ],
-        "summary": "Exige baixas.registrar e também titulos.ver (devolve o título): sem uma delas, 403 sem_permissao. Paga ou recebe uma parcela, inteira ou em parte: lança a saída (título a pagar) ou a entrada (a receber) na conta, abate a parcela e, na última, liquida o título. principal = valorPago − multa − juros + desconto; só ele abate a parcela. multa, juros e desconto ausentes valem 0.00; diferentes dos calculados pela regra da parcela são aceitos e ficam na auditoria. A conta pode ficar negativa. Ao receber, multa e juros não têm limite nem pedido de excesso; encargo omitido vale 0.00 (o calculado não é aplicado sozinho) e o que passa do saldo da parcela é recusado (baixa_acima_do_saldo). dataEfetiva pode ser anterior à aprovação do título. Recusas, nesta ordem: título inexistente → 404; Idempotency-Key já usada numa baixa com outros dados → 409 idempotencia_conflito (com os mesmos, 201 com a baixa já gravada e o título de agora); versao do título diferente → 409 estado_alterado (detalhes.versao); aguardando aprovação ou rejeitado → 422 aprovacao_pendente (detalhes.status); liquidado ou cancelado → 409 transicao_invalida (detalhes.de); parcela de outro título ou cancelada → 404; 422 parcela_liquidada; 422 data_efetiva_futura (detalhes.hoje, no fuso da empresa); 422 baixa_sem_principal; 422 desconto_acima_do_principal; 422 baixa_acima_do_saldo (detalhes.saldo); 422 conta_inexistente ou conta_inativa (detalhes.contaId); 422 movimentacao_antes_do_corte (detalhes.dataSaldoInicial); com comprovanteArquivoId, 422 arquivo_inexistente ou arquivo_nao_confirmado (detalhes.arquivoId), 422 arquivo_de_outra_categoria (detalhes.arquivoId e esperada) e 409 anexo_ja_vinculado (detalhes.anexoId) se o arquivo já é anexo ativo deste título; 403 sem_permissao se a permissão, o vínculo ou a empresa caiu no meio do pedido; 422 baixa_acima_do_aprovado (detalhes.limite, informado e excesso: multa e juros somados nas baixas da parcela), só no título que passou por aprovação: passam o previsto na regra da parcela mais 2% do principal pago ou R$ 50,00, o que for menor; 422 encargos_exigem_aprovacao (detalhes.limite, informado e excesso: multa e juros somados nas baixas da parcela; totalComEncargos: o valor do título mais multa e juros de todas as parcelas), só no título que não passou por aprovação, com o módulo de aprovações contratado e multa ou juros nesta baixa: o total não pode alcançar o valor mínimo da próxima regra de aprovação e, se uma regra já vale para o valor do título, multa e juros seguem o mesmo limite do título aprovado; nos dois limites de multa e juros vale o teto aprovado da parcela (titulo.parcelas[].excesso.tetoAprovado), se for maior: limite é o maior dos dois, nunca a soma, e as outras parcelas que estão dentro do teto delas não ocupam a faixa de aprovação, mas entram em totalComEncargos; nas duas recusas, POST /titulos/{id}/baixas/excesso pede a aprovação; 422 saldo_fora_do_limite. Liquidar a parcela cancela o pedido de excesso pendente dela, sem aviso; a baixa parcial o mantém. Recusa não grava nada. 409 baixa_ja_registrada: outra requisição com a mesma chave gravou no meio desta. Auditoria baixa.pagar ou baixa.receber. Nome, documento ou dados bancários da pessoa alterados depois da aprovação não recusam a baixa: voltam em cadastroAlterado e ficam na auditoria. Antes de baixar, GET /titulos/{id}/baixas/previa traz a multa, os juros e o desconto sugeridos, o limite de multa e juros ao pagar e também cadastroAlterado, que ao receber é sempre false. comprovanteArquivoId é opcional e entra na mesma transação, como anexo comprovante ligado à baixa (titulo.anexos[].movimentacaoId; auditoria titulo.anexar): arquivo inválido recusa a baixa inteira. Só pede as permissões desta rota, e o pedido de excesso não o recebe. Depois da baixa, use POST /titulos/{id}/anexos com movimentacaoId. Na chave já usada, um comprovante que nunca foi ligado à baixa → 409 idempotencia_conflito; pedido sem ele não é comparado, e a repetição nunca anexa. A resposta fica guardada com a Idempotency-Key: refazer depois de uma recusa exige chave nova. Repetir a mesma chave é só para quem não recebeu a resposta; com requisicao_em_andamento persistente, releia o título antes de usar outra chave, porque a baixa pode já ter sido gravada. Na repetição, versao não é comparada. Limite de escritas de títulos compartilhado (30 por minuto).",
+        "summary": "Exige baixas.registrar e também titulos.ver (devolve o título): sem uma delas, 403 sem_permissao. Paga ou recebe uma parcela, inteira ou em parte: lança a saída (título a pagar) ou a entrada (a receber) na conta, abate a parcela e, na última, liquida o título. principal = valorPago − multa − juros + desconto; só ele abate a parcela. multa, juros e desconto ausentes valem 0.00; diferentes dos calculados pela regra da parcela são aceitos e ficam na auditoria. A conta pode ficar negativa. Ao receber, multa e juros não têm limite nem pedido de excesso; encargo omitido vale 0.00 (o calculado não é aplicado sozinho) e o que passa do saldo da parcela é recusado (baixa_acima_do_saldo). dataEfetiva pode ser anterior à aprovação do título. Recusas, nesta ordem: título inexistente → 404; Idempotency-Key já usada numa baixa com outros dados → 409 idempotencia_conflito; com os mesmos, 201 com a baixa já gravada e o título de agora ou, se ela já foi estornada, 409 baixa_estornada (detalhes.movimentacaoId): para pagar de novo, use chave nova (por até 48 h, a mesma chave ainda devolve a resposta guardada, mesmo depois do estorno); versao do título diferente → 409 estado_alterado (detalhes.versao); aguardando aprovação ou rejeitado → 422 aprovacao_pendente (detalhes.status); liquidado ou cancelado → 409 transicao_invalida (detalhes.de); parcela de outro título ou cancelada → 404; 422 parcela_liquidada; 422 data_efetiva_futura (detalhes.hoje, no fuso da empresa); 422 baixa_sem_principal; 422 desconto_acima_do_principal; 422 baixa_acima_do_saldo (detalhes.saldo); 422 conta_inexistente ou conta_inativa (detalhes.contaId); 422 movimentacao_antes_do_corte (detalhes.dataSaldoInicial); com comprovanteArquivoId, 422 arquivo_inexistente ou arquivo_nao_confirmado (detalhes.arquivoId), 422 arquivo_de_outra_categoria (detalhes.arquivoId e esperada) e 409 anexo_ja_vinculado (detalhes.anexoId) se o arquivo já é anexo ativo deste título; 403 sem_permissao se a permissão, o vínculo ou a empresa caiu no meio do pedido; 422 baixa_acima_do_aprovado (detalhes.limite, informado e excesso: multa e juros somados nas baixas da parcela), só no título que passou por aprovação: passam o previsto na regra da parcela mais 2% do principal pago ou R$ 50,00, o que for menor; 422 encargos_exigem_aprovacao (detalhes.limite, informado e excesso: multa e juros somados nas baixas da parcela; totalComEncargos: o valor do título mais multa e juros de todas as parcelas), só no título que não passou por aprovação, com o módulo de aprovações contratado e multa ou juros nesta baixa: o total não pode alcançar o valor mínimo da próxima regra de aprovação e, se uma regra já vale para o valor do título, multa e juros seguem o mesmo limite do título aprovado; nos dois limites de multa e juros vale o teto aprovado da parcela (titulo.parcelas[].excesso.tetoAprovado), se for maior: limite é o maior dos dois, nunca a soma, e as outras parcelas que estão dentro do teto delas não ocupam a faixa de aprovação, mas entram em totalComEncargos; nas duas recusas, POST /titulos/{id}/baixas/excesso pede a aprovação; 422 saldo_fora_do_limite. Liquidar a parcela cancela o pedido de excesso pendente dela, sem aviso; a baixa parcial o mantém. Recusa não grava nada. 409 baixa_ja_registrada: outra requisição com a mesma chave gravou no meio desta. Auditoria baixa.pagar ou baixa.receber. Nome, documento ou dados bancários da pessoa alterados depois da aprovação não recusam a baixa: voltam em cadastroAlterado e ficam na auditoria. Antes de baixar, GET /titulos/{id}/baixas/previa traz a multa, os juros e o desconto sugeridos, o limite de multa e juros ao pagar e também cadastroAlterado, que ao receber é sempre false. comprovanteArquivoId é opcional e entra na mesma transação, como anexo comprovante ligado à baixa (titulo.anexos[].movimentacaoId; auditoria titulo.anexar): arquivo inválido recusa a baixa inteira. Só pede as permissões desta rota, e o pedido de excesso não o recebe. Depois da baixa, use POST /titulos/{id}/anexos com movimentacaoId. Na chave já usada, um comprovante que nunca foi ligado à baixa → 409 idempotencia_conflito; pedido sem ele não é comparado, e a repetição nunca anexa. A resposta fica guardada com a Idempotency-Key: refazer depois de uma recusa exige chave nova. Repetir a mesma chave é só para quem não recebeu a resposta; com requisicao_em_andamento persistente, releia o título antes de usar outra chave, porque a baixa pode já ter sido gravada. Na repetição, versao não é comparada. Limite de escritas de títulos compartilhado (30 por minuto).",
         "security": [
           {
             "cookieSessao": [],
@@ -27092,6 +27200,15 @@
                                     "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
                                     "description": "String decimal sem sinal com 2 casas (ex.: \"1500.00\")"
                                   },
+                                  "valorDaMovimentacao": {
+                                    "type": "string",
+                                    "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                    "description": "O total que a movimentação lançou na conta, com as outras parcelas e os outros títulos que ela pagou"
+                                  },
+                                  "pagouOutrosTitulos": {
+                                    "type": "boolean",
+                                    "description": "true = a mesma movimentação pagou parcela de outro título; o estorno desfaz todos juntos"
+                                  },
                                   "estornada": {
                                     "type": "boolean",
                                     "description": "A baixa foi desfeita: não conta no valorBaixado, mas aceita comprovante"
@@ -27101,10 +27218,11 @@
                                     "items": {
                                       "type": "string",
                                       "enum": [
-                                        "anexar_comprovante"
+                                        "anexar_comprovante",
+                                        "estornar"
                                       ]
                                     },
-                                    "description": "anexar_comprovante (titulos.editar e baixas.registrar, título não cancelado; vale para anexar e tirar)"
+                                    "description": "anexar_comprovante (titulos.editar e baixas.registrar, título não cancelado; vale para anexar e tirar) e estornar (baixas.estornar e titulos.ver, baixa não estornada: POST /movimentacoes/{id}/estornar, que desfaz a movimentação inteira)"
                                   }
                                 },
                                 "required": [
@@ -27117,6 +27235,8 @@
                                   "multa",
                                   "juros",
                                   "desconto",
+                                  "valorDaMovimentacao",
+                                  "pagouOutrosTitulos",
                                   "estornada",
                                   "acoesPermitidas"
                                 ],
@@ -27632,12 +27752,13 @@
             }
           },
           "409": {
-            "description": "Estado alterado por outra requisição ou chave de idempotência reutilizada. Códigos desta rota: estado_alterado, transicao_invalida, anexo_ja_vinculado, baixa_ja_registrada, idempotencia_conflito, requisicao_em_andamento",
+            "description": "Estado alterado por outra requisição ou chave de idempotência reutilizada. Códigos desta rota: estado_alterado, transicao_invalida, anexo_ja_vinculado, baixa_ja_registrada, baixa_estornada, idempotencia_conflito, requisicao_em_andamento",
             "x-codigos": [
               "estado_alterado",
               "transicao_invalida",
               "anexo_ja_vinculado",
               "baixa_ja_registrada",
+              "baixa_estornada",
               "idempotencia_conflito",
               "requisicao_em_andamento"
             ],
@@ -28401,7 +28522,7 @@
         "tags": [
           "Baixas"
         ],
-        "summary": "Exige baixas.registrar e também titulos.ver: sem uma delas, 403 sem_permissao. Paga ou recebe de 1 a 50 parcelas, de um ou mais títulos, num movimento só da conta. É tudo ou nada: com uma recusa, nada é gravado. Os títulos precisam ser da mesma pessoa e do mesmo tipo (não se compensa pagar com receber). Cada parcela segue as regras de POST /titulos/{id}/baixas, inteira ou em parte, com multa, juros e desconto próprios (ausentes valem 0.00). versao é a do título (em GET /parcelas, titulo.versao), sobe uma vez por título e volta na resposta. 400 validacao, com o campo em detalhes.campos: título repetido, parcela repetida (mesmo em títulos diferentes), mais de 50 parcelas somadas, título sem parcela, ou valorTotal diferente da soma dos valorPago (a API não reparte o valor). Recusas dos itens: 422 lote_recusado, com detalhes.recusados na ordem do corpo, cada um { tituloId, parcelaId, codigo } e os detalhes que o mesmo código traz na baixa de uma parcela; sem parcelaId, a recusa é do título inteiro, e as parcelas dele não foram conferidas. Saem todas as da mesma etapa, em duas etapas: corrigida a primeira, a segunda ainda pode recusar. Ordem das recusas: 409 idempotencia_conflito, se a chave já foi usada com outros dados; 422 data_efetiva_futura (detalhes.hoje); 422 baixa_multipla_tipos_diferentes; 422 baixa_multipla_pessoas_diferentes; etapa 1, lote_recusado com nao_encontrado (título inexistente ou de outra empresa, ou parcela que não é dele ou foi cancelada), estado_alterado (versao), aprovacao_pendente (status), transicao_invalida (de), parcela_liquidada, baixa_sem_principal, desconto_acima_do_principal e baixa_acima_do_saldo (saldo); 422 conta_inexistente ou conta_inativa (detalhes.contaId); 422 movimentacao_antes_do_corte (detalhes.dataSaldoInicial); com comprovanteArquivoId, 422 arquivo_inexistente ou arquivo_nao_confirmado (detalhes.arquivoId), 422 arquivo_de_outra_categoria (detalhes.arquivoId e esperada) e 409 anexo_ja_vinculado (detalhes.anexoId) se o arquivo já é anexo ativo de um dos títulos; 403 sem_permissao se a permissão, o vínculo ou a empresa caiu no meio do pedido; etapa 2, lote_recusado com baixa_acima_do_aprovado (limite, informado e excesso) e encargos_exigem_aprovacao (também totalComEncargos); 422 saldo_fora_do_limite. Fora de lote_recusado, a recusa é do pedido inteiro e sai direta. Limite de multa e juros, só ao pagar: em encargos_exigem_aprovacao, os de todas as parcelas do mesmo título neste pedido somam-se aos das baixas anteriores, em qualquer ordem; títulos diferentes não se somam. baixa_acima_do_aprovado é por parcela. GET /titulos/{id}/baixas/previa calcula uma parcela por vez e não enxerga as outras do pedido: cada uma pode caber sozinha e a soma ser recusada aqui. POST /titulos/{id}/baixas/excesso também só vê uma parcela e, nesse caso, responde 422 excesso_desnecessario: baixe uma parte das parcelas e depois peça o excesso da que não couber. Liquidar a parcela cancela o pedido de excesso pendente dela, sem aviso; a baixa parcial o mantém. comprovanteArquivoId é opcional: um arquivo só, que vira um anexo comprovante em cada título, na mesma transação. O estorno desfaz sempre a movimentação inteira, com todas as parcelas, nunca uma só. Auditoria: uma baixa.pagar ou baixa.receber por parcela. A resposta fica guardada por 48 h com a Idempotency-Key: refazer depois de uma recusa exige chave nova. Repetir a chave é só para quem não recebeu a resposta, com o corpo idêntico: enquanto ela está guardada, outro corpo → 409 idempotencia_conflito, mesmo que só a ordem das parcelas ou a versao mude. Depois disso o livro reconhece a mesma baixa em qualquer ordem, sem comparar versao, e responde 201 com a baixa já gravada e os títulos de agora; conta, data, descrição, total, parcela ou valor diferente → 409 idempotencia_conflito, como o comprovante que não foi ligado a ela em todos os títulos (pedido sem ele não é comparado, e a repetição nunca anexa). 409 baixa_ja_registrada: outra requisição com a mesma chave gravou no meio desta. Com requisicao_em_andamento persistente, releia os títulos antes de usar outra chave, porque a baixa pode já ter sido gravada. O pedido conta 1 no limite de escritas de títulos, compartilhado (30 por minuto).",
+        "summary": "Exige baixas.registrar e também titulos.ver: sem uma delas, 403 sem_permissao. Paga ou recebe de 1 a 50 parcelas, de um ou mais títulos, num movimento só da conta. É tudo ou nada: com uma recusa, nada é gravado. Os títulos precisam ser da mesma pessoa e do mesmo tipo (não se compensa pagar com receber). Cada parcela segue as regras de POST /titulos/{id}/baixas, inteira ou em parte, com multa, juros e desconto próprios (ausentes valem 0.00). versao é a do título (em GET /parcelas, titulo.versao), sobe uma vez por título e volta na resposta. 400 validacao, com o campo em detalhes.campos: título repetido, parcela repetida (mesmo em títulos diferentes), mais de 50 parcelas somadas, título sem parcela, ou valorTotal diferente da soma dos valorPago (a API não reparte o valor). Recusas dos itens: 422 lote_recusado, com detalhes.recusados na ordem do corpo, cada um { tituloId, parcelaId, codigo } e os detalhes que o mesmo código traz na baixa de uma parcela; sem parcelaId, a recusa é do título inteiro, e as parcelas dele não foram conferidas. Saem todas as da mesma etapa, em duas etapas: corrigida a primeira, a segunda ainda pode recusar. Ordem das recusas: 409 idempotencia_conflito, se a chave já foi usada com outros dados; 422 data_efetiva_futura (detalhes.hoje); 422 baixa_multipla_tipos_diferentes; 422 baixa_multipla_pessoas_diferentes; etapa 1, lote_recusado com nao_encontrado (título inexistente ou de outra empresa, ou parcela que não é dele ou foi cancelada), estado_alterado (versao), aprovacao_pendente (status), transicao_invalida (de), parcela_liquidada, baixa_sem_principal, desconto_acima_do_principal e baixa_acima_do_saldo (saldo); 422 conta_inexistente ou conta_inativa (detalhes.contaId); 422 movimentacao_antes_do_corte (detalhes.dataSaldoInicial); com comprovanteArquivoId, 422 arquivo_inexistente ou arquivo_nao_confirmado (detalhes.arquivoId), 422 arquivo_de_outra_categoria (detalhes.arquivoId e esperada) e 409 anexo_ja_vinculado (detalhes.anexoId) se o arquivo já é anexo ativo de um dos títulos; 403 sem_permissao se a permissão, o vínculo ou a empresa caiu no meio do pedido; etapa 2, lote_recusado com baixa_acima_do_aprovado (limite, informado e excesso) e encargos_exigem_aprovacao (também totalComEncargos); 422 saldo_fora_do_limite. Fora de lote_recusado, a recusa é do pedido inteiro e sai direta. Limite de multa e juros, só ao pagar: em encargos_exigem_aprovacao, os de todas as parcelas do mesmo título neste pedido somam-se aos das baixas anteriores, em qualquer ordem; títulos diferentes não se somam. baixa_acima_do_aprovado é por parcela. GET /titulos/{id}/baixas/previa calcula uma parcela por vez e não enxerga as outras do pedido: cada uma pode caber sozinha e a soma ser recusada aqui. POST /titulos/{id}/baixas/excesso também só vê uma parcela e, nesse caso, responde 422 excesso_desnecessario: baixe uma parte das parcelas e depois peça o excesso da que não couber. Liquidar a parcela cancela o pedido de excesso pendente dela, sem aviso; a baixa parcial o mantém. comprovanteArquivoId é opcional: um arquivo só, que vira um anexo comprovante em cada título, na mesma transação. O estorno desfaz sempre a movimentação inteira, com todas as parcelas, nunca uma só. Auditoria: uma baixa.pagar ou baixa.receber por parcela. A resposta fica guardada por 48 h com a Idempotency-Key: refazer depois de uma recusa exige chave nova. Repetir a chave é só para quem não recebeu a resposta, com o corpo idêntico: enquanto ela está guardada, outro corpo → 409 idempotencia_conflito, mesmo que só a ordem das parcelas ou a versao mude. Depois disso o livro reconhece a mesma baixa em qualquer ordem, sem comparar versao, e responde 201 com a baixa já gravada e os títulos de agora ou, se ela já foi estornada, 409 baixa_estornada (detalhes.movimentacaoId): para pagar de novo, use chave nova (enquanto a resposta está guardada, ela volta mesmo depois do estorno); conta, data, descrição, total, parcela ou valor diferente → 409 idempotencia_conflito, como o comprovante que não foi ligado a ela em todos os títulos (pedido sem ele não é comparado, e a repetição nunca anexa). 409 baixa_ja_registrada: outra requisição com a mesma chave gravou no meio desta. Com requisicao_em_andamento persistente, releia os títulos antes de usar outra chave, porque a baixa pode já ter sido gravada. O pedido conta 1 no limite de escritas de títulos, compartilhado (30 por minuto).",
         "security": [
           {
             "cookieSessao": [],
@@ -28761,10 +28882,11 @@
             }
           },
           "409": {
-            "description": "Estado alterado por outra requisição ou chave de idempotência reutilizada. Códigos desta rota: anexo_ja_vinculado, baixa_ja_registrada, idempotencia_conflito, requisicao_em_andamento",
+            "description": "Estado alterado por outra requisição ou chave de idempotência reutilizada. Códigos desta rota: anexo_ja_vinculado, baixa_ja_registrada, baixa_estornada, idempotencia_conflito, requisicao_em_andamento",
             "x-codigos": [
               "anexo_ja_vinculado",
               "baixa_ja_registrada",
+              "baixa_estornada",
               "idempotencia_conflito",
               "requisicao_em_andamento"
             ],
@@ -28789,6 +28911,375 @@
               "arquivo_inexistente",
               "arquivo_nao_confirmado",
               "arquivo_de_outra_categoria",
+              "saldo_fora_do_limite"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas (limite_excedido). Códigos desta rota: limite_excedido",
+            "x-codigos": [
+              "limite_excedido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro interno (erro_interno); o detalhe fica no log com o requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Serviço indisponível no momento. Códigos desta rota: limite_indisponivel",
+            "x-codigos": [
+              "limite_indisponivel"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/movimentacoes/{id}/estornar": {
+      "post": {
+        "operationId": "movimentacoes.estornar",
+        "tags": [
+          "Baixas"
+        ],
+        "summary": "Exige baixas.estornar e também titulos.ver: sem uma delas, 403 sem_permissao. Quem baixou pode estornar. Desfaz uma baixa: o id é o da movimentação (baixas[].id em GET /titulos/{id}). A original não muda; entra no livro uma movimentação inversa, de mesma conta e valor, na dataEfetiva. É sempre a movimentação inteira: se ela pagou várias parcelas, de um ou mais títulos, todas são desfeitas juntas, nunca uma só. Antes de estornar, avise quando titulo.baixas[].pagouOutrosTitulos for true e mostre valorDaMovimentacao. dataEfetiva é obrigatória, da data da original até hoje no fuso da empresa: a da original em erro de digitação, a da devolução quando o banco devolveu o pagamento. O saldo da conta anda na hora, e a conta pode ficar negativa. O que reabre: volta a ser devido o principal; multa, juros e desconto da baixa deixam de contar. A parcela volta para aberta ou, se sobrou outra baixa, parcial; o título liquidado volta para aberto, e a versao de todo título pago sobe uma vez: releia antes de baixar de novo. A aprovação e o teto aprovado de multa e juros são mantidos: pagar de novo não pede nova aprovação. O agendamento e os comprovantes ficam. O pedido de excesso pendente continua; o que a liquidação cancelou não volta. Ordem das recusas: 400, 401, 403 e 429; 422 justificativa_obrigatoria (ausente ou com menos de 10 caracteres; acima de 500, 400 validacao); 404 nao_encontrado (inexistente ou de outra empresa); se a chave já gravou um estorno, 403 sem_permissao ou 409 idempotencia_conflito (outra movimentação ou outra data); 422 movimentacao_nao_e_baixa (detalhes.tipo: transferência, tarifa, rendimento, ajuste ou intragrupo); 422 data_efetiva_futura (detalhes.hoje); 422 estorno_nao_estornavel (é ela mesma um estorno: para refazer, dê nova baixa); 409 estorno_existente (detalhes.estornoId; sem detalhes se outro estorno gravou no meio deste); 422 estorno_antes_da_movimentacao (detalhes.dataEfetiva, a da original); 422 conta_inativa (detalhes.contaId: reative a conta e estorne com chave nova); 403 sem_permissao se a permissão, o vínculo ou a empresa caiu no meio do pedido; 422 saldo_fora_do_limite. Recusa não grava nada. A resposta fica guardada por 48 h com a Idempotency-Key, inclusive a recusa 4xx: refazer depois de uma recusa exige chave nova. Repetir a chave é só para quem não recebeu a resposta: depois das 48 h, a mesma movimentação com a mesma data responde 201 com o estorno já gravado e os títulos de agora, mesmo pagos de novo (a justificativa não é comparada). Auditoria: um baixa.estornar por parcela, na movimentação original, com a justificativa. Não envia notificação. Limite de escritas de títulos compartilhado (30 por minuto).",
+        "security": [
+          {
+            "cookieSessao": [],
+            "csrf": []
+          }
+        ],
+        "x-permissao": "baixas.estornar",
+        "x-modulo": "contas_a_pagar",
+        "x-idempotente": true,
+        "x-regras": [
+          "RN-01",
+          "RN-03",
+          "RN-04",
+          "RN-05",
+          "RN-13",
+          "RN-17",
+          "RN-18"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Chave única por ação (8 a 100 caracteres). Repetir com o mesmo corpo devolve a mesma resposta; com corpo diferente, 409 idempotencia_conflito.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 100
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "dataEfetiva": {
+                    "description": "Quando o dinheiro voltou, \"AAAA-MM-DD\": da data da movimentação até hoje, no fuso da empresa. Em erro de digitação, a data da própria movimentação; em pagamento devolvido, a da devolução",
+                    "type": "string",
+                    "format": "date",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                  },
+                  "justificativa": {
+                    "description": "Obrigatória, de 10 a 500 caracteres (RN-17)",
+                    "type": "string",
+                    "maxLength": 500,
+                    "pattern": "^[^\\u0000-\\u0009\\u000B-\\u000C\\u000E-\\u001F\\u007F-\\u009F\\u2028\\u2029]*$"
+                  }
+                },
+                "required": [
+                  "dataEfetiva"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "object",
+                      "properties": {
+                        "estorno": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                              "description": "Id do estorno no livro"
+                            },
+                            "estornoDeId": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                              "description": "A movimentação original"
+                            },
+                            "contaId": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                              "description": "A mesma da original"
+                            },
+                            "dataEfetiva": {
+                              "type": "string",
+                              "format": "date",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                            },
+                            "valor": {
+                              "type": "string",
+                              "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                              "description": "O total da original"
+                            },
+                            "sentido": {
+                              "type": "string",
+                              "enum": [
+                                "entrada",
+                                "saida"
+                              ],
+                              "description": "O contrário da original: entrada desfaz pagamento"
+                            },
+                            "descricao": {
+                              "type": "string",
+                              "description": "\"Estorno: \" e a descrição da original, até 200 caracteres"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "estornoDeId",
+                            "contaId",
+                            "dataEfetiva",
+                            "valor",
+                            "sentido",
+                            "descricao"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "titulos": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "aguardando_aprovacao",
+                                  "aberto",
+                                  "rejeitado",
+                                  "liquidado",
+                                  "cancelado"
+                                ],
+                                "description": "O liquidado volta para aberto; na repetição, o estado de agora"
+                              },
+                              "versao": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991,
+                                "description": "Sobe uma vez por estorno, mesmo no título que já estava aberto"
+                              },
+                              "cadastroAlterado": {
+                                "type": "boolean",
+                                "description": "true = nome, documento ou dados bancários da pessoa mudaram depois da primeira aprovação deste título: confira antes de pagar de novo. Sempre false ao receber"
+                              },
+                              "parcelas": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string",
+                                      "format": "uuid",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    },
+                                    "status": {
+                                      "type": "string",
+                                      "enum": [
+                                        "aberta",
+                                        "parcial",
+                                        "liquidada",
+                                        "cancelada"
+                                      ],
+                                      "description": "aberta, ou parcial se sobrou outra baixa; na repetição, o estado de agora"
+                                    },
+                                    "principalEstornado": {
+                                      "type": "string",
+                                      "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                      "description": "O que voltou a ser devido por este estorno"
+                                    },
+                                    "valorBaixado": {
+                                      "type": "string",
+                                      "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                      "description": "O principal que as outras baixas ainda pagam"
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "status",
+                                    "principalEstornado",
+                                    "valorBaixado"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "description": "Só as que a movimentação pagou, por id"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "status",
+                              "versao",
+                              "cadastroAlterado",
+                              "parcelas"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "Todos os que a movimentação pagou, por id; o resto deles, em GET /titulos/{id}"
+                        }
+                      },
+                      "required": [
+                        "estorno",
+                        "titulos"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos (validacao, json_invalido). Códigos desta rota: validacao, idempotency_key_obrigatoria",
+            "x-codigos": [
+              "validacao",
+              "idempotency_key_obrigatoria"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou sessão expirada (nao_autenticado). Códigos desta rota: nao_autenticado, sessao_invalida",
+            "x-codigos": [
+              "nao_autenticado",
+              "sessao_invalida"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão (sem_permissao, csrf_invalido, sem_organizacao_ativa, modulo_inativo e códigos específicos). Códigos desta rota: sem_organizacao_ativa, sem_permissao, csrf_invalido",
+            "x-codigos": [
+              "sem_organizacao_ativa",
+              "sem_permissao",
+              "csrf_invalido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado, ou de outra empresa (nao_encontrado). Códigos desta rota: nao_encontrado",
+            "x-codigos": [
+              "nao_encontrado"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Estado alterado por outra requisição ou chave de idempotência reutilizada. Códigos desta rota: estorno_existente, idempotencia_conflito, requisicao_em_andamento",
+            "x-codigos": [
+              "estorno_existente",
+              "idempotencia_conflito",
+              "requisicao_em_andamento"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra de negócio recusou (regra_violada e códigos específicos). Códigos desta rota: justificativa_obrigatoria, movimentacao_nao_e_baixa, data_efetiva_futura, estorno_nao_estornavel, estorno_antes_da_movimentacao, conta_inativa, saldo_fora_do_limite",
+            "x-codigos": [
+              "justificativa_obrigatoria",
+              "movimentacao_nao_e_baixa",
+              "data_efetiva_futura",
+              "estorno_nao_estornavel",
+              "estorno_antes_da_movimentacao",
+              "conta_inativa",
               "saldo_fora_do_limite"
             ],
             "content": {

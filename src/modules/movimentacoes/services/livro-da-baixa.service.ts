@@ -1,3 +1,4 @@
+import type { Movimentacao } from '../../../domain/baixas/movimentacao.js';
 import type { TipoDoTitulo } from '../../../domain/titulos/titulo.maquina.js';
 import type { DataDeNegocio } from '../../../domain/valores/data-de-negocio.js';
 import type { Dinheiro } from '../../../domain/valores/dinheiro.js';
@@ -16,6 +17,7 @@ import type {
 import type { FechamentoDaBaixaRepository } from '../repositories/fechamento-da-baixa.repository.js';
 import type {
   ChaveNoLivro,
+  IdNoLivro,
   MovimentacaoGravada,
   MovimentacoesRepository,
 } from '../repositories/movimentacoes.repository.js';
@@ -43,6 +45,13 @@ export interface LancamentoDaBaixa extends ChaveNoLivro {
   readonly criadoPor: string;
 }
 
+/** O estorno já conferido (`Estorno.de`), com a conta travada. */
+export interface LancamentoDoEstorno extends ChaveNoLivro, Omit<Movimentacao, 'tipo'> {
+  readonly estornoDeId: string;
+  readonly descricao: string;
+  readonly criadoPor: string;
+}
+
 /** Como a baixa de cada tipo de título aparece no livro. */
 const NO_LIVRO = {
   pagar: { tipo: 'pagamento', sentido: 'saida' },
@@ -58,6 +67,11 @@ export class LivroDaBaixaService {
     return this.deps.movimentacoes.buscarPorChave(tx, chave);
   }
 
+  /** Com o estorno dela, se houver; `null` se não é da empresa. Só leitura, sem trava. */
+  async buscarPorId(tx: Tx, chave: IdNoLivro): Promise<MovimentacaoGravada | null> {
+    return this.deps.movimentacoes.buscarPorId(tx, chave);
+  }
+
   /** As baixas não estornadas de cada parcela, a base do limite de encargos (D69 e, D75 a). */
   async baixasPorParcela(tx: Tx, parcelas: ParcelasNoLivro): Promise<BaixasPorParcela> {
     return this.deps.alocacoes.naoEstornadasPorParcela(tx, parcelas);
@@ -71,6 +85,13 @@ export class LivroDaBaixaService {
     await this.deps.movimentacoes.inserir(tx, { ...movimentacao, ...NO_LIVRO[tipo], id });
     await this.deps.alocacoes.inserirLote(tx, { organizacaoId, movimentacaoId: id, alocacoes });
     await this.deps.classificacoes.inserirLote(tx, { organizacaoId, movimentacaoId: id, classificacoes });
+    return id;
+  }
+
+  /** Só a linha do livro (o gatilho soma no saldo); títulos e parcelas, depois. Devolve o id do estorno. */
+  async lancarEstorno(tx: Tx, lancamento: LancamentoDoEstorno): Promise<string> {
+    const id = novoUuidV7();
+    await this.deps.movimentacoes.inserirEstorno(tx, { ...lancamento, tipo: 'estorno', id });
     return id;
   }
 

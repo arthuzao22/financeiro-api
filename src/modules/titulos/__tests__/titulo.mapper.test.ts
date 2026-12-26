@@ -103,6 +103,8 @@ const BAIXA: DadosDaBaixaDoTitulo = {
     juros: Dinheiro.deCentavos(3n),
     desconto: Dinheiro.deCentavos(101n),
   },
+  valorDaMovimentacao: Dinheiro.deCentavos(5922n),
+  pagouOutrosTitulos: true,
   estornada: false,
 };
 
@@ -122,15 +124,18 @@ describe('TituloMapper', () => {
       multa: '0.20',
       juros: '0.03',
       desconto: '1.01',
+      valorDaMovimentacao: '59.22',
+      pagouOutrosTitulos: true,
       estornada: false,
-      acoesPermitidas: ['anexar_comprovante'],
+      acoesPermitidas: ['anexar_comprovante', 'estornar'],
     };
-    expect(dto.baixas).toEqual([esperada, { ...esperada, id: outra.id, estornada: true }]);
+    const estornada = { id: outra.id, estornada: true, acoesPermitidas: ['anexar_comprovante'] };
+    expect(dto.baixas).toEqual([esperada, { ...esperada, ...estornada }]);
     const doOperador = mapper.paraDto(comBaixas, atorCom('operador'), HOJE);
     expect(doOperador.acoesPermitidas).toContain('anexar');
     expect(doOperador.baixas.map(({ acoesPermitidas }) => acoesPermitidas)).toEqual([[], []]);
     const cancelado = mapper.paraDto({ ...comBaixas, status: 'cancelado' }, atorCom('financeiro'), HOJE);
-    expect(cancelado.baixas.map(({ acoesPermitidas }) => acoesPermitidas)).toEqual([[], []]);
+    expect(cancelado.baixas.map(({ acoesPermitidas }) => acoesPermitidas)).toEqual([['estornar'], []]);
   });
 
   it('o teto aprovado e o pedido pendente de cada parcela saem em decimal, como no contrato', () => {

@@ -94,11 +94,19 @@ const BaixaDoTituloSchema = z.object({
   multa: DinheiroRespostaSchema,
   juros: DinheiroRespostaSchema,
   desconto: DinheiroRespostaSchema,
+  valorDaMovimentacao: DinheiroRespostaSchema.describe(
+    'O total que a movimentação lançou na conta, com as outras parcelas e os outros títulos que ela pagou',
+  ),
+  pagouOutrosTitulos: z
+    .boolean()
+    .describe('true = a mesma movimentação pagou parcela de outro título; o estorno desfaz todos juntos'),
   estornada: z.boolean().describe('A baixa foi desfeita: não conta no valorBaixado, mas aceita comprovante'),
   acoesPermitidas: z
     .array(z.enum(ACOES_DA_BAIXA_NO_PAINEL))
     .describe(
-      'anexar_comprovante (titulos.editar e baixas.registrar, título não cancelado; vale para anexar e tirar)',
+      'anexar_comprovante (titulos.editar e baixas.registrar, título não cancelado; vale para anexar e ' +
+        'tirar) e estornar (baixas.estornar e titulos.ver, baixa não estornada: POST ' +
+        '/movimentacoes/{id}/estornar, que desfaz a movimentação inteira)',
     ),
 }) satisfies z.ZodType<BaixaDoTituloDto>;
 

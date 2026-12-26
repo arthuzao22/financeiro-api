@@ -36,7 +36,7 @@ import {
   type ParcelaParaBaixa,
   type TituloParaBaixa,
 } from '../../titulos/repositories/titulo-para-baixa.repository.js';
-import { traduzindoRecusasDoLivro } from '../services/recusas-do-livro.js';
+import { REPETIDOS_DO_LIVRO, traduzindoRecusasDoLivro } from '../services/recusas-do-livro.js';
 
 const titulos = new TituloParaBaixaRepository();
 const categorias = new CategoriasPorFuncaoService(new CategoriasPorFuncaoRepository());
@@ -195,7 +195,8 @@ export async function baixar(
   pedido: PedidoDaBaixa,
   logger: Pick<Logger, 'warn'>,
 ): Promise<string> {
-  return traduzindoRecusasDoLivro({ logger, tituloIds: [cena.tituloId] }, async () =>
+  const alvo = { tituloIds: [cena.tituloId] };
+  return traduzindoRecusasDoLivro({ logger, repetidos: REPETIDOS_DO_LIVRO, alvo }, async () =>
     banco.comTenant(cena, async (tx) => naTransacao(tx, cena, pedido)),
   );
 }

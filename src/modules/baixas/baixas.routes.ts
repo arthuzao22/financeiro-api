@@ -1,23 +1,29 @@
 import { type RequestHandler, Router } from 'express';
+import type { PermissaoDaEmpresa } from '../../domain/permissoes/catalogo.js';
 import { comCorpo } from '../../shared/validators/com-corpo.js';
 import type { MiddlewaresTitulos } from '../titulos/titulos.routes.js';
 import type { BaixasController } from './controllers/baixas.controller.js';
+import type { EstornosController } from './controllers/estornos.controller.js';
 import { BaixaMultiplaValidator } from './validators/baixa-multipla.validator.js';
+import { EstornarValidator } from './validators/estornar.validator.js';
 import { PedirExcessoValidator } from './validators/pedir-excesso.validator.js';
 import { RegistrarBaixaValidator } from './validators/registrar-baixa.validator.js';
 
-/** `autenticar → csrf → contextoOrg → exigir('baixas.registrar') → exigir('titulos.ver')`. */
-const cadeiaDeLeitura = (m: MiddlewaresTitulos): RequestHandler[] => [
+const REGISTRAR = 'baixas.registrar';
+const ESTORNAR = 'baixas.estornar';
+
+/** `autenticar → csrf → contextoOrg → exigir(permissao) → exigir('titulos.ver')`. */
+const cadeiaDeLeitura = (m: MiddlewaresTitulos, permissao: PermissaoDaEmpresa): RequestHandler[] => [
   m.autenticar,
   m.csrf,
   m.contextoOrg,
-  m.exigir('baixas.registrar'),
+  m.exigir(permissao),
   m.exigir('titulos.ver'),
 ];
 
 /** A de leitura, o limite de escritas dos títulos (cada pedido conta 1) e a `Idempotency-Key`. */
-const cadeiaDeEscrita = (m: MiddlewaresTitulos): RequestHandler[] => [
-  ...cadeiaDeLeitura(m),
+const cadeiaDeEscrita = (m: MiddlewaresTitulos, permissao: PermissaoDaEmpresa): RequestHandler[] => [
+  ...cadeiaDeLeitura(m, permissao),
   ...m.limitarEscritaDeTitulos,
   m.idempotencia,
 ];
@@ -30,9 +36,9 @@ const cadeiaDeEscrita = (m: MiddlewaresTitulos): RequestHandler[] => [
  * mesmas permissões, sem o limite de escritas nem a idempotência.
  */
 export function rotasBaixas(c: BaixasController, m: MiddlewaresTitulos): Router {
-  const cadeia = cadeiaDeEscrita(m);
+  const cadeia = cadeiaDeEscrita(m, REGISTRAR);
   return Router()
-    .get('/:id/baixas/previa', ...cadeiaDeLeitura(m), c.previa)
+    .get('/:id/baixas/previa', ...cadeiaDeLeitura(m, REGISTRAR), c.previa)
     .post('/:id/baixas', ...cadeia, comCorpo(new RegistrarBaixaValidator(), c.registrar))
     .post('/:id/baixas/excesso', ...cadeia, comCorpo(new PedirExcessoValidator(), c.pedirExcesso));
 }
@@ -41,7 +47,19 @@ export function rotasBaixas(c: BaixasController, m: MiddlewaresTitulos): Router 
 export function rotasBaixaMultipla(c: BaixasController, m: MiddlewaresTitulos): Router {
   return Router().post(
     '/',
-    ...cadeiaDeEscrita(m),
+    ...cadeiaDeEscrita(m, REGISTRAR),
     comCorpo(new BaixaMultiplaValidator(), c.registrarMultipla),
+  );
+}
+
+/**
+ * /movimentacoes/:id/estornar (S6.7c): a cadeia da baixa com `baixas.estornar`. Fica aqui, e não em
+ * `movimentacoes`, porque desfazer a baixa mexe nos títulos, e aquele módulo não os conhece.
+ */
+export function rotasEstornos(c: EstornosController, m: MiddlewaresTitulos): Router {
+  return Router().post(
+    '/:id/estornar',
+    ...cadeiaDeEscrita(m, ESTORNAR),
+    comCorpo(new EstornarValidator(), c.estornar),
   );
 }

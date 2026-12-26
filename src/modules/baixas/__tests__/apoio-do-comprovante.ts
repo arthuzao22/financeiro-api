@@ -108,8 +108,13 @@ export async function noLivro(cena: CenaDePagamento): Promise<EmpresaDoLivro> {
   return { ...base, outraContaId, aPagar: '', aReceber: '' };
 }
 
-/** Estorna a baixa por SQL (a rota é da S6.7); parcela e título voltam. Devolve o id do estorno. */
-export async function estornar(cena: CenaDePagamento, { baixa }: Registrada): Promise<string> {
+/** A baixa simples ou a múltipla, como a rota a devolveu. */
+interface BaixaAEstornar {
+  readonly baixa: Pick<Registrada['baixa'], 'id' | 'contaId' | 'valorPago' | 'dataEfetiva'>;
+}
+
+/** Estorna a baixa por SQL, sem a rota (essa é `pedirEstorno`); parcela e título voltam. Devolve o id do estorno. */
+export async function estornar(cena: CenaDePagamento, { baixa }: BaixaAEstornar): Promise<string> {
   const { id, contaId, valorPago: valor, dataEfetiva: data } = baixa;
   return lancarUm(await noLivro(cena), estornoDe({ id, contaId, valor }, { data }));
 }

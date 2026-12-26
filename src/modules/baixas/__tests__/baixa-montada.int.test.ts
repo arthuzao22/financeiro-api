@@ -15,6 +15,7 @@ import { MovimentacoesRepository } from '../../movimentacoes/repositories/movime
 import {
   CHECAGENS_DO_LIVRO,
   RECUSAS_DO_LIVRO,
+  REPETIDOS_DO_ESTORNO,
   REPETIDOS_DO_LIVRO,
   traduzindoRecusasDoLivro,
 } from '../services/recusas-do-livro.js';
@@ -183,10 +184,13 @@ describe('AlocacoesRepository e MovimentacoesRepository', () => {
     expect(JSON.parse(JSON.stringify(await buscar(cena, 'chave-da-baixa')))).toEqual({
       id,
       tipo: 'pagamento',
+      sentido: 'saida',
       contaId: cena.contaId,
       dataEfetiva: '2027-03-11',
       valor: '110.00',
       descricao: 'Baixa',
+      estornoDeId: null,
+      estornoId: null,
       alocacoes: [{ parcelaId: cena.parcelaId, ...alocacao }],
     });
     expect(await buscar(cena, 'outra-chave')).toBeNull();
@@ -198,7 +202,6 @@ describe('o banco tem o que o código cita', () => {
   /** Adiadas das tabelas que a baixa grava e que ela não dispara. */
   const FORA_DA_BAIXA = {
     movimentacoes_par: 'só movimentação com par (transferência)',
-    movimentacoes_valor_baixado: 'só estorno',
     parcelas_titulo_coerente: 'só INSERT ou DELETE de parcela',
     titulos_cancelado_sem_parcela_viva: 'só título que vai a cancelado',
     titulos_aprovacao_coerente: 'só título que vai a aguardando_aprovacao, rejeitado ou cancelado',
@@ -215,7 +218,7 @@ describe('o banco tem o que o código cita', () => {
     expect(rows.map(({ nome }) => nome).sort()).toEqual(conhecidas.sort());
   });
 
-  it('cada texto traduzido está numa função de gatilho, e o índice da chave existe', async () => {
+  it('cada texto traduzido está numa função de gatilho, e os índices dos repetidos existem', async () => {
     const { rows } = await dono.query<{ corpo: string }>(
       `select string_agg(prosrc, ' ') as corpo from pg_proc
         where proname in ('movimentacoes_lancar', 'parcelas_baixa')`,
@@ -223,10 +226,9 @@ describe('o banco tem o que o código cita', () => {
     const corpo = rows[0]?.corpo ?? '';
     const textos = [...RECUSAS_DO_LIVRO.keys(), ...CHECAGENS_DO_LIVRO.keys()];
     expect(textos.filter((texto) => !corpo.includes(`'${texto}'`))).toEqual([]);
-    const indices = await dono.query(`select 1 from pg_indexes where indexname = any($1)`, [
-      [...REPETIDOS_DO_LIVRO.keys()],
-    ]);
-    expect(indices.rowCount).toBe(REPETIDOS_DO_LIVRO.size);
+    const nomes = new Set([...REPETIDOS_DO_LIVRO.keys(), ...REPETIDOS_DO_ESTORNO.keys()]);
+    const indices = await dono.query(`select 1 from pg_indexes where indexname = any($1)`, [[...nomes]]);
+    expect(indices.rowCount).toBe(nomes.size);
   });
 });
 
@@ -281,9 +283,9 @@ describe('recusas imediatas', () => {
     const cena = await cenaDaBaixa();
     await cancelarTitulo(cena.tituloId);
     const subir = Prisma.sql`update parcelas set valor_baixado = 1 where id = ${cena.parcelaId}::uuid`;
-    const gravacao = traduzindoRecusasDoLivro({ logger, tituloIds: [cena.tituloId] }, async () =>
-      executarComo(cena, subir),
-    );
+    const alvo = { tituloIds: [cena.tituloId] };
+    const traducao = { logger, repetidos: REPETIDOS_DO_LIVRO, alvo };
+    const gravacao = traduzindoRecusasDoLivro(traducao, async () => executarComo(cena, subir));
     await expect(gravacao).rejects.toMatchObject({ status: 409, codigo: 'estado_alterado' });
     esperarAviso(cena, 'parcelas: valor_baixado só aumenta com o título aberto');
   });

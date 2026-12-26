@@ -52,7 +52,9 @@ const RESUMO = [
   'recebeu a resposta, com o corpo idêntico: enquanto ela está guardada, outro corpo → 409',
   'idempotencia_conflito, mesmo que só a ordem das parcelas ou a versao mude. Depois disso o livro',
   'reconhece a mesma baixa em qualquer ordem, sem comparar versao, e responde 201 com a baixa já gravada e',
-  'os títulos de agora; conta, data, descrição, total, parcela ou valor diferente → 409',
+  'os títulos de agora ou, se ela já foi estornada, 409 baixa_estornada (detalhes.movimentacaoId): para',
+  'pagar de novo, use chave nova (enquanto a resposta está guardada, ela volta mesmo depois do estorno);',
+  'conta, data, descrição, total, parcela ou valor diferente → 409',
   'idempotencia_conflito, como o comprovante que não foi ligado a ela em todos os títulos (pedido sem ele',
   'não é comparado, e a repetição nunca anexa). 409 baixa_ja_registrada: outra requisição com a mesma chave',
   'gravou no meio desta. Com requisicao_em_andamento persistente, releia os títulos antes de usar outra',
@@ -91,6 +93,7 @@ export const ROTA_BAIXA_MULTIPLA: RotaDocumentada = {
     [CONFLITO]: [
       'anexo_ja_vinculado',
       'baixa_ja_registrada',
+      'baixa_estornada',
       'idempotencia_conflito',
       'requisicao_em_andamento',
     ],

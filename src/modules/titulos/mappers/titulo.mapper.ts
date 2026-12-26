@@ -55,7 +55,7 @@ export interface ParcelaDto {
   readonly versao: number;
 }
 
-/** O que uma baixa pagou de uma parcela deste título, com o `anexar_comprovante` dela (D78 c, h). */
+/** O que uma baixa pagou de uma parcela deste título, com o que se pode fazer com ela (D78 c, h; D83 n). */
 export interface BaixaDoTituloDto {
   /** O id da movimentação; com `parcelaId`, identifica a linha. */
   readonly id: string;
@@ -68,6 +68,9 @@ export interface BaixaDoTituloDto {
   readonly multa: string;
   readonly juros: string;
   readonly desconto: string;
+  /** O total na conta, com o que ela pagou de outras parcelas e títulos. */
+  readonly valorDaMovimentacao: string;
+  readonly pagouOutrosTitulos: boolean;
   readonly estornada: boolean;
   readonly acoesPermitidas: readonly AcaoDaBaixaNoPainel[];
 }
@@ -206,21 +209,25 @@ function parcelaParaDto(parcela: DadosDaParcela, hoje: DataDeNegocio): ParcelaDt
 
 function baixaParaDto(
   baixa: DadosDaBaixaDoTitulo,
-  acoesPermitidas: readonly AcaoDaBaixaNoPainel[],
+  statusDoTitulo: StatusDoTitulo,
+  ator: Ator,
 ): BaixaDoTituloDto {
-  const { principal, multa, juros, desconto } = baixa.alocacao;
+  const { estornada, alocacao } = baixa;
+  const { principal, multa, juros, desconto } = alocacao;
   return {
     id: baixa.id,
     parcelaId: baixa.parcelaId,
     contaId: baixa.contaId,
     dataEfetiva: baixa.dataEfetiva.paraTexto(),
-    valorPago: valorPagoDa(baixa.alocacao).paraDecimal(),
+    valorPago: valorPagoDa(alocacao).paraDecimal(),
     principal: principal.paraDecimal(),
     multa: multa.paraDecimal(),
     juros: juros.paraDecimal(),
     desconto: desconto.paraDecimal(),
-    estornada: baixa.estornada,
-    acoesPermitidas,
+    valorDaMovimentacao: baixa.valorDaMovimentacao.paraDecimal(),
+    pagouOutrosTitulos: baixa.pagouOutrosTitulos,
+    estornada,
+    acoesPermitidas: acoesDaBaixa({ statusDoTitulo, estornada }, ator),
   };
 }
 
@@ -309,7 +316,7 @@ export class TituloMapper {
       valorBaixado: valorBaixado.paraDecimal(),
       saldo: somar(parcelas.map(saldoDa)).paraDecimal(),
       parcelas: parcelas.map((parcela) => parcelaParaDto(parcela, hoje)),
-      baixas: dados.baixas.map((baixa) => baixaParaDto(baixa, acoesDaBaixa(dados.status, ator))),
+      baixas: dados.baixas.map((baixa) => baixaParaDto(baixa, dados.status, ator)),
       rateio: rateioParaDto(dados.rateio),
       anexos: dados.anexos.map(anexoParaDto),
       notaFiscal: notaParaDto(dados.notaFiscal),

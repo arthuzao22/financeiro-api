@@ -7,10 +7,16 @@ import type { RecusasDaBaixa } from './recusas-da-baixa.js';
 /** O pedido com os títulos travados e o dia da empresa. */
 export type BaixasEmCurso = BaixasAConferir<PedidoDeBaixas>;
 
+/** O que a resposta da baixa mostra da movimentação. */
+export type MovimentacaoDaBaixa = Pick<
+  MovimentacaoGravada,
+  'id' | 'contaId' | 'dataEfetiva' | 'valor' | 'descricao' | 'alocacoes'
+>;
+
 /** A baixa como está no livro, gravada agora ou quando a chave veio pela primeira vez. */
 export interface BaixasGravadas {
   /** As alocações na ordem do corpo. */
-  readonly movimentacao: Omit<MovimentacaoGravada, 'tipo'>;
+  readonly movimentacao: MovimentacaoDaBaixa;
   /** Os ids dos títulos que avisam (D79). */
   readonly cadastrosAlterados: ReadonlySet<string>;
 }

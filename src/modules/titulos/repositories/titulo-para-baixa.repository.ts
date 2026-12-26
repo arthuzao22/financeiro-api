@@ -34,6 +34,13 @@ export interface ParcelaParaBaixa extends PrincipalDaParcela, ParcelaDosEncargos
   readonly versao: number;
 }
 
+/** A parcela pelo id, em qualquer estado, para mostrar o que o estorno deixou. */
+export interface SituacaoDaParcela extends PrincipalDaParcela {
+  readonly id: string;
+  readonly tituloId: string;
+  readonly status: StatusDaParcela;
+}
+
 export interface DestinoDoRateio {
   readonly categoriaId: string;
   readonly centroDeCustoId: string | null;
@@ -76,6 +83,16 @@ const LinhasDoTitulo = z.array(
 const LinhasDoCadastro = z.array(z.object({ id: z.uuid(), mudaram: z.boolean() }));
 
 const LinhasDosDonos = z.array(z.object({ id: z.uuid(), titulo_id: z.uuid() }));
+
+const LinhasDasSituacoes = z.array(
+  z.object({
+    id: z.uuid(),
+    titulo_id: z.uuid(),
+    status: z.enum(STATUS_DA_PARCELA),
+    valor: z.string(),
+    valor_baixado: z.string(),
+  }),
+);
 
 const LinhasDasParcelas = z.array(
   z.object({
@@ -194,6 +211,25 @@ export class TituloParaBaixaRepository {
       SELECT id, titulo_id FROM parcelas
        WHERE organizacao_id = ${parcelas.organizacaoId}::uuid AND id = ANY(${[...parcelas.ids]}::uuid[])`;
     return new Map(LinhasDosDonos.parse(linhas).map((linha) => [linha.id, linha.titulo_id]));
+  }
+
+  /**
+   * Por id, sem trava, canceladas inclusive: a repetição do estorno pode vir depois de uma edição que as
+   * cancelou. A de outra empresa não vem.
+   */
+  async situacoesDasParcelas(tx: Tx, parcelas: ChavesDeParcelas): Promise<SituacaoDaParcela[]> {
+    const linhas = await tx.$queryRaw<unknown[]>`
+      SELECT id, titulo_id, status, valor::text AS valor, valor_baixado::text AS valor_baixado
+        FROM parcelas
+       WHERE organizacao_id = ${parcelas.organizacaoId}::uuid AND id = ANY(${[...parcelas.ids]}::uuid[])
+       ORDER BY id`;
+    return LinhasDasSituacoes.parse(linhas).map(({ id, status, ...linha }) => ({
+      id,
+      tituloId: linha.titulo_id,
+      status,
+      valor: Dinheiro.deTexto(linha.valor),
+      valorBaixado: Dinheiro.deTexto(linha.valor_baixado),
+    }));
   }
 
   /** Categoria e centro de cada linha do rateio. Só muda com o título travado. */

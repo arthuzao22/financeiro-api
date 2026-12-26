@@ -22,10 +22,13 @@ type Alocacao = MovimentacaoGravada['alocacoes'][number];
 const GRAVADA: MovimentacaoGravada = {
   id: 'mov',
   tipo: 'pagamento',
+  sentido: 'saida',
   contaId: 'conta',
   dataEfetiva: dia('2027-03-10'),
   valor: centavos(180_900n),
   descricao: 'Padrão',
+  estornoDeId: null,
+  estornoId: null,
   alocacoes: TODAS.map(alocacaoDe),
 };
 

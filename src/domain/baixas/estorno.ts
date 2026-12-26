@@ -10,8 +10,8 @@ import { exigirDataEfetiva } from './data-efetiva.js';
 import { sentidoInverso, type Movimentacao } from './movimentacao.js';
 
 export interface MovimentacaoGravada extends Movimentacao {
-  /** Já existe estorno dela (`estorno_de_id`). */
-  readonly estornada: boolean;
+  /** O estorno dela (quem a aponta por `estorno_de_id`), ou `null`. */
+  readonly estornoId: string | null;
 }
 
 export interface DataDoEstorno {
@@ -35,7 +35,7 @@ export class Estorno {
   /**
    * `originais`: a movimentação ou, na transferência, as duas pernas (uma não é desfeita sem a outra).
    * Recusa, nesta ordem: `data_efetiva_futura`; `estorno_nao_estornavel`; `estorno_intragrupo` (o outro
-   * lado está em outra empresa: S9); `estorno_existente` (409);
+   * lado está em outra empresa: S9); `estorno_existente` (409) com `detalhes.estornoId`;
    * `estorno_antes_da_movimentacao` com `detalhes.dataEfetiva`.
    */
   static de(originais: readonly MovimentacaoGravada[], { data, hoje }: DataDoEstorno): Estorno {
@@ -62,7 +62,8 @@ export class Estorno {
   private static conferir(original: MovimentacaoGravada, data: DataDeNegocio): void {
     if (original.tipo === 'estorno') throw new ErroRegra('estorno_nao_estornavel');
     if (original.tipo === 'intragrupo') throw new ErroRegra('estorno_intragrupo');
-    if (original.estornada) throw new ErroConflito('estorno_existente');
+    const { estornoId } = original;
+    if (estornoId !== null) throw new ErroConflito('estorno_existente', { estornoId });
     if (data.menorQue(original.dataEfetiva)) {
       const dataEfetiva = original.dataEfetiva.paraTexto();
       throw new ErroRegra('estorno_antes_da_movimentacao', { dataEfetiva });

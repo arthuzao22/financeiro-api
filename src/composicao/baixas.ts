@@ -2,17 +2,21 @@ import { Auditor } from '../infra/auditoria/auditor.js';
 import type { AlcadaService } from '../modules/aprovacoes/services/alcada.service.js';
 import type { PedidosDeExcessoService } from '../modules/aprovacoes/services/pedidos-de-excesso.service.js';
 import { BaixasController } from '../modules/baixas/controllers/baixas.controller.js';
+import { EstornosController } from '../modules/baixas/controllers/estornos.controller.js';
 import { BaixaMultiplaMapper } from '../modules/baixas/mappers/baixa-multipla.mapper.js';
 import { BaixaMapper } from '../modules/baixas/mappers/baixa.mapper.js';
+import { EstornoMapper } from '../modules/baixas/mappers/estorno.mapper.js';
 import { PedidoDeExcessoMapper } from '../modules/baixas/mappers/pedido-de-excesso.mapper.js';
 import { PreviaDaBaixaMapper } from '../modules/baixas/mappers/previa-da-baixa.mapper.js';
 import { BaixaMultiplaService } from '../modules/baixas/services/baixa-multipla.service.js';
 import { ComprovanteDoPedido } from '../modules/baixas/services/comprovante-do-pedido.js';
 import { ConferenciaDaBaixa } from '../modules/baixas/services/conferencia-da-baixa.js';
+import { EstornosService } from '../modules/baixas/services/estornos.service.js';
 import type { FachadaDaBaixa } from '../modules/baixas/services/fachada-da-baixa.js';
 import { FachadaDeUmaParcela } from '../modules/baixas/services/fachada-de-uma-parcela.js';
 import { FachadaDeVariasParcelas } from '../modules/baixas/services/fachada-de-varias-parcelas.js';
 import { GravacaoDaBaixa } from '../modules/baixas/services/gravacao-da-baixa.js';
+import { GravacaoDoEstorno } from '../modules/baixas/services/gravacao-do-estorno.js';
 import { LimiteDaBaixaService } from '../modules/baixas/services/limite-da-baixa.service.js';
 import { NucleoDaBaixa } from '../modules/baixas/services/nucleo-da-baixa.js';
 import { PedidoDeExcessoService } from '../modules/baixas/services/pedido-de-excesso.service.js';
@@ -21,6 +25,7 @@ import { RecusaUnica } from '../modules/baixas/services/recusa-unica.js';
 import type { RecusasDaBaixa } from '../modules/baixas/services/recusas-da-baixa.js';
 import { RecusasJuntas } from '../modules/baixas/services/recusas-juntas.js';
 import { RegistroDeBaixaService } from '../modules/baixas/services/registro-de-baixa.service.js';
+import { IdDaMovimentacaoValidator } from '../modules/baixas/validators/id-da-movimentacao.validator.js';
 import { PreviaDaBaixaValidator } from '../modules/baixas/validators/previa-da-baixa.validator.js';
 import type { ArquivosService } from '../modules/arquivos/services/arquivos.service.js';
 import type { VinculosDaEmpresaService } from '../modules/equipe/services/vinculos-da-empresa.service.js';
@@ -175,4 +180,23 @@ export function montarBaixas(
     },
     { idDoTitulo: new IdDoTituloValidator(), previa: new PreviaDaBaixaValidator() },
   );
+}
+
+/** /movimentacoes/:id/estornar (S6.7c): desfaz a baixa inteira. */
+export function montarEstornos({ banco, logger }: Pick<Base, 'banco' | 'logger'>): EstornosController {
+  const titulos = montarTituloSobBaixa();
+  const livro = montarLivroDaBaixa();
+  const estornos = new EstornosService({
+    banco,
+    logger,
+    titulos,
+    livro,
+    contas: montarContasParaLancamento(),
+    vinculos: montarVinculosDaEmpresa(),
+    gravacao: new GravacaoDoEstorno({ titulos, livro, auditor: new Auditor() }),
+    fuso: new FusoDaEmpresaRepository(),
+    mapper: new EstornoMapper(),
+    agora: () => new Date(),
+  });
+  return new EstornosController(estornos, new IdDaMovimentacaoValidator());
 }

@@ -12,6 +12,9 @@ export interface DadosDaBaixaDoTitulo {
   readonly contaId: string;
   readonly dataEfetiva: DataDeNegocio;
   readonly alocacao: Alocacao;
+  /** O que andou na conta, com a parte das outras parcelas e dos outros títulos. */
+  readonly valorDaMovimentacao: Dinheiro;
+  readonly pagouOutrosTitulos: boolean;
   readonly estornada: boolean;
 }
 
@@ -24,6 +27,8 @@ export const LinhaDaBaixaDoTitulo = z.object({
   multa: z.string(),
   juros: z.string(),
   desconto: z.string(),
+  valor_da_movimentacao: z.string(),
+  pagou_outros_titulos: z.boolean(),
   estornada: z.boolean(),
 });
 
@@ -37,7 +42,11 @@ export const baixasDoTitulo = (titulo: {
 }): Prisma.Sql => Prisma.sql`
   SELECT m.id, a.parcela_id, m.conta_id, m.data_efetiva::text AS data_efetiva,
          a.principal::text AS principal, a.multa::text AS multa, a.juros::text AS juros,
-         a.desconto::text AS desconto,
+         a.desconto::text AS desconto, m.valor::text AS valor_da_movimentacao,
+         EXISTS (SELECT 1 FROM movimentacao_alocacoes o
+                   JOIN parcelas q ON q.organizacao_id = o.organizacao_id AND q.id = o.parcela_id
+                  WHERE o.organizacao_id = m.organizacao_id AND o.movimentacao_id = m.id
+                    AND q.titulo_id <> p.titulo_id) AS pagou_outros_titulos,
          EXISTS (SELECT 1 FROM movimentacoes e
                   WHERE e.organizacao_id = m.organizacao_id AND e.estorno_de_id = m.id) AS estornada
     FROM parcelas p
@@ -58,6 +67,8 @@ export function baixaDoTituloDe(linha: z.infer<typeof LinhaDaBaixaDoTitulo>): Da
       juros: Dinheiro.deTexto(linha.juros),
       desconto: Dinheiro.deTexto(linha.desconto),
     },
+    valorDaMovimentacao: Dinheiro.deTexto(linha.valor_da_movimentacao),
+    pagouOutrosTitulos: linha.pagou_outros_titulos,
     estornada: linha.estornada,
   };
 }

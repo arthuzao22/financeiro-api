@@ -3,6 +3,7 @@ import { StatusHttp } from '../../../shared/http/status-http.js';
 import { RegistrarBaixaValidator } from '../validators/registrar-baixa.validator.js';
 import { ROTA_BAIXA_MULTIPLA } from './baixa-multipla.openapi.js';
 import { BaixaRegistradaSchema } from './baixas.respostas.js';
+import { ROTA_ESTORNAR } from './estornar.openapi.js';
 import { ROTA_PEDIR_EXCESSO } from './pedir-excesso.openapi.js';
 import { ROTA_PREVIA_DA_BAIXA } from './previa-da-baixa.openapi.js';
 
@@ -27,8 +28,10 @@ const RESUMO = [
   'têm limite nem pedido de excesso; encargo omitido vale 0.00 (o calculado não é aplicado sozinho) e o que',
   'passa do saldo da parcela é recusado (baixa_acima_do_saldo). dataEfetiva pode ser anterior à aprovação do',
   'título. Recusas, nesta ordem: título inexistente → 404; Idempotency-Key já usada numa baixa com outros',
-  'dados → 409 idempotencia_conflito (com os mesmos, 201 com a baixa já gravada e o título de agora); versao',
-  'do título diferente → 409 estado_alterado (detalhes.versao); aguardando aprovação ou rejeitado → 422',
+  'dados → 409 idempotencia_conflito; com os mesmos, 201 com a baixa já gravada e o título de agora ou, se',
+  'ela já foi estornada, 409 baixa_estornada (detalhes.movimentacaoId): para pagar de novo, use chave nova',
+  '(por até 48 h, a mesma chave ainda devolve a resposta guardada, mesmo depois do estorno); versao do',
+  'título diferente → 409 estado_alterado (detalhes.versao); aguardando aprovação ou rejeitado → 422',
   'aprovacao_pendente (detalhes.status); liquidado ou cancelado → 409 transicao_invalida (detalhes.de);',
   'parcela de outro título ou cancelada → 404; 422 parcela_liquidada; 422 data_efetiva_futura',
   '(detalhes.hoje, no fuso da empresa); 422 baixa_sem_principal; 422 desconto_acima_do_principal; 422',
@@ -99,6 +102,7 @@ const REGISTRAR: RotaDocumentada = {
       'transicao_invalida',
       'anexo_ja_vinculado',
       'baixa_ja_registrada',
+      'baixa_estornada',
       'idempotencia_conflito',
       'requisicao_em_andamento',
     ],
@@ -125,12 +129,13 @@ const REGISTRAR: RotaDocumentada = {
 };
 
 /**
- * Baixas a pagar (S6.4b) e a receber (S6.5), a prévia (S6.5b), o pedido de excesso de encargos (S6.4e3) e a
- * baixa de várias parcelas (S6.6c).
+ * Baixas a pagar (S6.4b) e a receber (S6.5), a prévia (S6.5b), o pedido de excesso de encargos (S6.4e3), a
+ * baixa de várias parcelas (S6.6c) e o estorno (S6.7c).
  */
 export const ROTAS_BAIXAS: readonly RotaDocumentada[] = [
   REGISTRAR,
   ROTA_PREVIA_DA_BAIXA,
   ROTA_PEDIR_EXCESSO,
   ROTA_BAIXA_MULTIPLA,
+  ROTA_ESTORNAR,
 ];

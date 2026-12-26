@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ErroConflito } from '../../../shared/errors/index.js';
+import { capturarAppError } from '../../estados/__tests__/capturar-app-error.js';
 import { capturarRegra, centavos, data } from '../../titulos/__tests__/apoio.js';
 import { Estorno, type MovimentacaoGravada } from '../estorno.js';
 import { Transferencia } from '../transferencia.js';
@@ -11,7 +12,7 @@ const pagamento: MovimentacaoGravada = {
   sentido: 'saida',
   valor: centavos(104333),
   dataEfetiva: data('2027-03-11'),
-  estornada: false,
+  estornoId: null,
 };
 const estornar = (originais: readonly MovimentacaoGravada[], em = '2027-04-05'): Estorno =>
   Estorno.de(originais, { data: data(em), hoje: HOJE });
@@ -43,8 +44,10 @@ describe('Estorno (RN-04)', () => {
     expect(capturarRegra(() => estornar([original], em)).codigo).toBe(codigo);
   });
 
-  it('E05: estornar de novo → 409, porque o livro já mudou', () => {
-    expect(() => estornar([{ ...pagamento, estornada: true }])).toThrow(ErroConflito);
+  it('E05: estornar de novo → 409 com o estorno que já existe, porque o livro já mudou', () => {
+    const erro = capturarAppError(() => estornar([{ ...pagamento, estornoId: 'estorno-1' }]));
+    expect(erro).toBeInstanceOf(ErroConflito);
+    expect(erro).toMatchObject({ codigo: 'estorno_existente', detalhes: { estornoId: 'estorno-1' } });
   });
 
   it.each<[string, [baixado: number, principal: number], [bigint, string]]>([
@@ -70,7 +73,7 @@ describe('Transferencia', () => {
     data: data('2027-04-01'),
   };
   const { saida, entrada } = Transferencia.entre(dados, HOJE);
-  const pernas = [saida, entrada].map((perna) => ({ ...perna, estornada: false }));
+  const pernas = [saida, entrada].map((perna) => ({ ...perna, estornoId: null }));
 
   it('X01: sai de uma conta e entra na outra, mesmo valor e data', () => {
     const comum = { tipo: 'transferencia', valor: centavos(50000), dataEfetiva: data('2027-04-01') };
@@ -101,8 +104,8 @@ describe('Transferencia', () => {
 
   it('nada, uma perna só ou pernas que não formam par: erro de programação', () => {
     const [uma, outra] = [
-      { ...saida, estornada: false },
-      { ...entrada, estornada: false },
+      { ...saida, estornoId: null },
+      { ...entrada, estornoId: null },
     ];
     expect(() => estornar([])).toThrow('ausente');
     const errados = [

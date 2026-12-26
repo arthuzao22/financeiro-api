@@ -3,7 +3,7 @@ import { montarArmazenamento, montarArquivos, montarServicoDeArquivos } from './
 import { type ControllersAssinaturas, montarAssinaturas } from './composicao/assinaturas.js';
 import { montarAuditoria } from './composicao/auditoria.js';
 import { montarAuth } from './composicao/auth.js';
-import { montarBaixas } from './composicao/baixas.js';
+import { montarBaixas, montarEstornos } from './composicao/baixas.js';
 import { montarCadastro } from './composicao/cadastro.js';
 import { montarCentrosDeCusto } from './composicao/centros-de-custo.js';
 import { montarContasFinanceiras } from './composicao/contas-financeiras.js';
@@ -30,6 +30,7 @@ import type { PlataformaAuditoriaController } from './modules/auditoria/controll
 import type { ArquivosService } from './modules/arquivos/services/arquivos.service.js';
 import type { ArquivosController } from './modules/arquivos/controllers/arquivos.controller.js';
 import type { BaixasController } from './modules/baixas/controllers/baixas.controller.js';
+import type { EstornosController } from './modules/baixas/controllers/estornos.controller.js';
 import type { SenhaController } from './modules/auth/controllers/senha.controller.js';
 import type { SegundoFatorController } from './modules/auth/controllers/segundo-fator.controller.js';
 import type { WebAuthController } from './modules/auth/controllers/web-auth.controller.js';
@@ -93,6 +94,8 @@ export interface Container extends Base {
     readonly parcelas: ParcelasController;
     /** Baixas de parcelas, uma ou várias de uma vez, da empresa ativa (S6.4b, S6.6c). */
     readonly baixas: BaixasController;
+    /** Estorno de baixas da empresa ativa (S6.7c). */
+    readonly estornos: EstornosController;
     /** Regras de aprovação da empresa ativa (S5.3). */
     readonly regrasDeAprovacao: RegrasDeAprovacaoController;
     /** Pendentes, histórico, aprovar e rejeitar títulos da empresa ativa (S5.5b, S5.5c). */
@@ -111,6 +114,7 @@ type ControllersDaEmpresa = Pick<
   | 'titulos'
   | 'parcelas'
   | 'baixas'
+  | 'estornos'
   | 'regrasDeAprovacao'
   | 'centralDeAprovacoes'
 >;
@@ -126,6 +130,7 @@ function montarControllersDaEmpresa(base: Base, arquivos: ArquivosService): Cont
     titulos: montarTitulos(base, arquivos),
     parcelas: montarParcelas(base),
     baixas: montarBaixas(base, arquivos),
+    estornos: montarEstornos(base),
     regrasDeAprovacao: montarRegrasDeAprovacao(base),
     centralDeAprovacoes: montarCentralDeAprovacoes(base),
   };

@@ -743,14 +743,17 @@ Se falhar, nada muda no banco. Marque a migration que falhou e rode de novo: `np
     - Como ficou: `comprovanteArquivoId` no corpo de `POST /baixas`, pelo `ComprovanteDoPedido` da S6.6b (um anexo por título; comparado na repetição). Testes: `baixas-multipla-repeticao.int.test.ts` (um anexo por título, repetição com e sem o arquivo, outro arquivo, `anexo_ja_vinculado` num dos títulos sem gravar nada). Verificação e revisões: as da S6.6c.
     - Medição do teto de 50 parcelas: o teto fica. Banco local, `synchronous_commit=on`, 10 rodadas, mediana / pior: 50 parcelas de 1 título, 445 / 490 ms; 50 títulos com comprovante, 974 / 1.038 ms; pior caso (50 títulos de 360 parcelas, comprovante, 100 regras cheias e encargo), 1.033 / 1.110 ms. Com 10 baixas simples na mesma conta ao mesmo tempo, o lote chegou a 1,6 s e a simples a 1,9 s, sem erro. São até 618 comandos por transação: cada 1 ms de distância até o banco soma cerca de 0,6 s (estimativa), então medir de novo no Render.
 - [x] **S6.F1 Filtro inválido dava 500.** Achado na revisão de segurança da S6.6: `GET /aprovacoes` (`valorMinimo` ou `valorMaximo` inválido com o outro válido) e `GET /titulos` e `/titulos/totais` (o mesmo com `competenciaDe` e `competenciaAte`) comparavam o texto recebido e quebravam. Agora a ordem só é conferida sem outro erro, e a resposta é 400 `validacao` no campo inválido. Testes: `listar-aprovacoes.validator.test.ts` e `consultas.validator.test.ts`.
-- [ ] **S6.7 Estorno.** `POST /movimentacoes/:id/estornar` (justificativa): movimentação inversa, devolve as alocações, reabre a parcela, ajusta o saldo; recusa `estorno_existente` e movimentação conciliada (precisa desconciliar antes).
-  - Das revisões da S6.2a: o estorno de transferência usa `par_id` novo; `Estorno.de` não traz o id da original, então o service casa pela ordem.
-  - Da revisão da S6.2b: mesma ordem de travas da S6.4; só depois gravar estorno → reabrir título → parcela. O estorno começa pelo livro e tem o mesmo risco de impasse.
-  - Da revisão da S6.6: `Titulo.baixas[]` precisa dizer que a movimentação pagou outros títulos, e o total dela, porque estornar por um reabre todos; o `LivroDaBaixaService` só busca por chave, falta buscar por id (`titulosDasParcelas` já dá os títulos a travar).
-  - Da D82 (l): o estorno é sempre da movimentação inteira, mesmo a de várias parcelas e títulos (baixa múltipla); trava e sobe a `versao` de **todos** os títulos que ela pagou.
-  - Da S6.4b: repetir a `Idempotency-Key` de uma baixa já estornada responde hoje 201 com a baixa gravada, pela chave do livro. Decidir o que responder e testar aqui.
-  - Da S6.5b: o estorno **precisa subir a `versao` do título**; senão, uma prévia lida antes dele ainda seria aceita pela baixa.
+- [x] **S6.7 Estorno.** `POST /movimentacoes/:id/estornar` (data e justificativa): movimentação inversa, devolve as alocações, reabre a parcela e o título, ajusta o saldo; recusa `estorno_existente`. Decisões: D83. A recusa de movimentação conciliada ficou para a S7.7 (D83 k).
+  - Como ficou: rota `movimentacoes.estornar` (`baixas.estornar` e `titulos.ver`) em `src/modules/baixas` (`EstornosService`, `GravacaoDoEstorno`), sem migration, permissão nem variável nova; `buscarPorId` e `lancarEstorno` no livro; `desfazer` em `TituloSobBaixaService`; 409 `baixa_estornada` nas duas rotas de baixa; `Titulo.baixas[]` com `valorDaMovimentacao`, `pagouOutrosTitulos` e a ação `estornar`. Rota e guia do painel: `docs/02` §17; peças: `docs/04` P13.
+  - Testes em `src/modules/baixas/__tests__/`: `estornos.int.test.ts` (uma e várias parcelas, recebimento, auditoria); `estornos-limites.int.test.ts` (encargos, desconto e teto depois do estorno); `estornos-recusas.int.test.ts` (data, justificativa, tipo, conta inativa, saldo, repetição da chave, corridas, permissões e outra empresa); `baixas-ja-estornada.int.test.ts` (chave da baixa estornada nas duas rotas); `estorno.test.ts` (descrição); apoio em `apoio-do-estorno.ts`. Fora da pasta: `estorno-no-livro.int.test.ts` (`movimentacoes`) e `titulos-desfazer-baixa.int.test.ts` (`titulos`). Ajustados: `estorno.test.ts` do domínio, `acoes-da-baixa.test.ts`, `titulo.mapper.test.ts`, `registro-de-baixa.test.ts`, `baixa-repetida.test.ts`, `baixa-montada.int.test.ts`, `baixas-cadastro-alterado-casos.int.test.ts`, `baixas-no-titulo.int.test.ts` e os apoios. O cenário de DRE e fluxo é da S10.
+  - Testes: `estornos-corridas.int.test.ts` (contra baixa simples e múltipla, edição, cancelamento, decisão, comprovante e conta, nas duas ordens; permissão, vínculo e empresa perdidos na espera, inclusive na repetição), `estornos-casos.int.test.ts` (cadastro alterado, excesso, agendamento, teto, tipos recusados) e `estornos-em-volume.int.test.ts` (ciclo sorteado de baixas e estornos com o livro refeito linha a linha; 50 títulos). 9 de 9 quebras de propósito pegas.
+  - Verificação: 4.627 de unidade; 5.346 de integração (245 arquivos).
+  - Revisões: código e segurança aprovaram com ressalvas, todas de teste que faltava, resolvidas; textos do contrato ajustados.
+  - Medição: estorno de 50 títulos no banco local, 10 rodadas, mediana / pior: quitados, 164 / 302 ms; parciais, 406 / 470 ms (corte de 3 s).
+  - Notas resolvidas: mesma ordem de travas da S6.4, com estorno → reabrir título → parcela (S6.2b); `Titulo.baixas[]` diz que a movimentação pagou outros títulos e o total, e o livro busca por id (S6.6); estorno da movimentação inteira, subindo a `versao` de todos os títulos (D82 l, S6.5b, D83 b, d); repetir a chave de uma baixa já estornada responde 409 `baixa_estornada` (S6.4b, D83 j).
 - [ ] **S6.8 Movimentações avulsas.** `POST /transferencias` (entre contas da mesma empresa, par vinculado), `POST /movimentacoes` (tarifa, rendimento, ajuste de saldo — sempre classificadas; ajuste exige justificativa).
+  - Da S6.7 (D83 h): liberar o estorno de transferência, tarifa, rendimento e ajuste, hoje 422 `movimentacao_nao_e_baixa`, e **decidir a permissão** (por exemplo, `bancario.movimentar`, de outro módulo, em vez de `baixas.estornar`).
+  - Da S6.2a: o estorno de transferência usa `par_id` novo; `Estorno.de` não traz o id da original, então o service casa pela ordem. Trava as duas contas antes de lançar.
   - Da D72: `rendimento` é tipo próprio de movimentação (entrada, categoria financeira), não ajuste; já existe no banco e no domínio (S6.2a). Categoria financeira no rendimento e patrimonial no ajuste são conferidas pelo service. Ajuste só em categoria patrimonial, com justificativa.
 - [ ] **S6.9 Consultas.** `GET /movimentacoes` (filtros e cursor), `GET /contas/:id/extrato` (livro com saldo dia a dia), `GET /contas/saldos`.
   - Da revisão da S6.2a: avaliar índice por `data_efetiva` sem filtro de conta.
@@ -772,11 +775,12 @@ Se falhar, nada muda no banco. Marque a migration que falhou e rode de novo: `np
 - [ ] **S7.5 Mapeamentos CSV.** `GET/POST/PATCH /mapeamentos-csv` + modelos prontos (Sicoob primeiro).
 - [ ] **S7.6 Sugestões.** Job `conciliacao.sugerir` (após importação e após baixas) + `GET /conciliacao/sugestoes?conta=`.
 - [ ] **S7.7 Conciliar.** `POST /conciliacao` (N:N, soma igual — RN-20), aceitar sugestão em lote, `POST /extratos/:linhaId/criar-movimentacao` (classificada, já conciliada).
+  - Da S6.7 (D83 k): `POST /movimentacoes/:id/estornar` passa a **recusar movimentação conciliada** (desconciliar antes), com teste; conciliar e estornar travam a conta, para não correrem juntos. A original estornada e o estorno podem ser conciliados (pagamento devolvido aparece em duas linhas do extrato).
 - [ ] **S7.8 Desconciliar.** `POST /conciliacao/:id/desfazer` (justificativa, RN-19).
 - [ ] **S7.9 Consultas.** `GET /extratos` (filtro por situação de conciliação), `GET /conciliacao/pendentes` (contador do menu).
   - Testes: critérios "Bancário e conciliação".
 
-**Portão S7:** extratos e conciliação no contrato.
+**Portão S7:** extratos e conciliação no contrato; estorno de movimentação conciliada recusado, com teste e trava da conta (D83 k).
 
 ### S8 — Recorrências
 
@@ -809,6 +813,8 @@ Se falhar, nada muda no banco. Marque a migration que falhou e rode de novo: `np
 > Só leitura. Nenhuma tabela nova de dados; só índices.
 >
 > Da D72: DRE e fluxo usam as movimentações originais e os estornos, cada um na sua data, nunca só as "vivas" (não estornadas).
+>
+> Da S6.7: o estorno não tem alocação nem classificação. Os relatórios buscam as duas na movimentação original (`estorno_de_id`), com o sinal trocado e a data do estorno.
 
 - [ ] **S10.1 Migration 12 `indices_leitura`.**
 - [ ] **S10.2 Domínio.** `MontadorDeFluxo` (realizado só com movimentações — RN-03; previsto com parcelas abertas; vencidos à parte — P-06; transferências internas somam zero), `MontadorDeDRE` (competência — RN-02; patrimoniais fora; encargos pela data da baixa), `Eliminacao` intragrupo (RN-15).

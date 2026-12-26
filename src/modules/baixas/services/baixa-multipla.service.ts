@@ -4,7 +4,7 @@ import type { OrigemRequisicao } from '../../../shared/http/origem.js';
 import type { BaixaMultiplaDto, TitulosBaixados } from '../mappers/baixa-multipla.mapper.js';
 import type { EntradaBaixaMultipla } from '../validators/baixa-multipla.validator.js';
 import type { NucleoDaBaixa } from './nucleo-da-baixa.js';
-import { traduzindoRecusasDoLivro } from './recusas-do-livro.js';
+import { REPETIDOS_DO_LIVRO, traduzindoRecusasDoLivro } from './recusas-do-livro.js';
 
 export interface DependenciasDaBaixaMultipla {
   /** O da `FachadaDeVariasParcelas`. */
@@ -29,8 +29,8 @@ export class BaixaMultiplaService {
     const { nucleo, logger } = this.deps;
     const { contaId, dataEfetiva, descricao, comprovanteArquivoId, titulos } = entrada;
     const pagamento = { contaId, dataEfetiva, descricao, comprovanteArquivoId, titulos };
-    const tituloIds = titulos.map(({ tituloId }) => tituloId);
-    return traduzindoRecusasDoLivro({ logger, tituloIds }, async () =>
+    const alvo = { tituloIds: titulos.map(({ tituloId }) => tituloId) };
+    return traduzindoRecusasDoLivro({ logger, repetidos: REPETIDOS_DO_LIVRO, alvo }, async () =>
       nucleo.registrar({ ...pagamento, ator, chave, origem }),
     );
   }

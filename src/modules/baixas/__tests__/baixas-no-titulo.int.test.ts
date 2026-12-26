@@ -31,6 +31,8 @@ afterAll(async () => {
 
 type Titulo = z.infer<typeof TituloSchema>;
 const ANEXAR = ['anexar_comprovante'];
+/** A que ainda vale, para quem pode tudo. */
+const TODAS = ['anexar_comprovante', 'estornar'];
 const DUAS = { total: '2000.00', parcelas: [PARCELA_T, PARCELA_T] };
 
 async function ler(cena: CenaDePagamento, tituloId: string, sessao = cena.sessao): Promise<Response> {
@@ -70,8 +72,9 @@ describe('D78 h: o que cada baixa mostra', () => {
     const comum = {
       parcelaId: titulo.parcelas[0],
       contaId: cena.contaId,
+      pagouOutrosTitulos: false,
       estornada: false,
-      acoesPermitidas: ANEXAR,
+      acoesPermitidas: TODAS,
     };
     const primeira = {
       ...comum,
@@ -79,6 +82,7 @@ describe('D78 h: o que cada baixa mostra', () => {
       id: parcial.baixa.id,
       dataEfetiva: '2026-12-11',
       valorPago: '409.34',
+      valorDaMovimentacao: '409.34',
       principal: '400.01',
       desconto: '0.00',
     };
@@ -94,6 +98,7 @@ describe('D78 h: o que cada baixa mostra', () => {
       id: final.baixa.id,
       dataEfetiva: '2026-12-12',
       valorPago: '589.98',
+      valorDaMovimentacao: '589.98',
       principal: '599.99',
       multa: '0.00',
       juros: '0.00',
@@ -139,13 +144,14 @@ describe('D78 h: o que cada baixa mostra', () => {
       }),
     );
     const { baixas } = await obter(cena, titulo.tituloId);
+    const daMovimentacao = { id, valorDaMovimentacao: '1490.93', pagouOutrosTitulos: true };
     expect(baixas).toMatchObject([
-      { id, parcelaId: p1, valorPago: '490.93', principal: '500.00', ...encargos },
-      { id, parcelaId: p2, valorPago: '300.00', principal: '300.00', desconto: '0.00' },
+      { ...daMovimentacao, parcelaId: p1, valorPago: '490.93', principal: '500.00', ...encargos },
+      { ...daMovimentacao, parcelaId: p2, valorPago: '300.00', principal: '300.00', desconto: '0.00' },
     ]);
     expect(baixas).toHaveLength(2);
     const doSegundo = (await obter(cena, outro.tituloId)).baixas;
-    expect(doSegundo).toMatchObject([{ id, parcelaId: doOutro, valorPago: '700.00' }]);
+    expect(doSegundo).toMatchObject([{ ...daMovimentacao, parcelaId: doOutro, valorPago: '700.00' }]);
     expect(doSegundo).toHaveLength(1);
   });
 
@@ -155,7 +161,7 @@ describe('D78 h: o que cada baixa mostra', () => {
     const recebimento = pagamento(cena, titulo, { tipo: 'recebimento', sentido: 'entrada' });
     const id = await lancarUm(await noLivro(cena), recebimento);
     const { baixas } = await obter(cena, titulo.tituloId);
-    expect(baixas).toMatchObject([{ id, valorPago: '100.00', acoesPermitidas: ANEXAR }]);
+    expect(baixas).toMatchObject([{ id, valorPago: '100.00', acoesPermitidas: TODAS }]);
   });
 });
 
@@ -169,7 +175,7 @@ describe('D78 b: a estornada', () => {
     const { baixas, valorBaixado } = await obter(cena, titulo.tituloId);
     expect(baixas).toMatchObject([
       { id: devolvida.baixa.id, valorPago: '100.00', estornada: true, acoesPermitidas: ANEXAR },
-      { id: viva.baixa.id, valorPago: '200.00', estornada: false, acoesPermitidas: ANEXAR },
+      { id: viva.baixa.id, valorPago: '200.00', estornada: false, acoesPermitidas: TODAS },
     ]);
     expect(baixas).toHaveLength(2);
     expect(valorBaixado).toBe('200.00');
@@ -206,7 +212,7 @@ describe('D78 c: quem pode e o fluxo do painel', () => {
     const titulo = await novoTitulo(cena);
     const { baixa } = await pagarOk(cena, titulo, { valorPago: '1000.00' });
     const casos: readonly [OpcoesDoMembro, string[]][] = [
-      [{ papel: 'financeiro' }, ANEXAR],
+      [{ papel: 'financeiro' }, TODAS],
       [{ papel: 'operador' }, []],
       [{ papel: 'operador', extras: ['baixas.registrar'] }, ANEXAR],
       [{ papel: 'aprovador', extras: ['baixas.registrar'] }, []],
@@ -226,7 +232,7 @@ describe('D78 c: quem pode e o fluxo do painel', () => {
     await pagarOk(cena, { tituloId, ...resto }, { valorPago: '1000.00' });
 
     const [baixa] = (await obter(cena, tituloId)).baixas;
-    expect(baixa?.acoesPermitidas).toEqual(ANEXAR);
+    expect(baixa?.acoesPermitidas).toEqual(TODAS);
     const movimentacaoId = baixa?.id ?? '';
     const arquivoId = await comprovanteNa(cena);
     const posto = await comprovar(cena, tituloId, { arquivoId, movimentacaoId });

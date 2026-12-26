@@ -6,7 +6,13 @@ import {
 } from '../../modules/equipe/__tests__/cenario-de-equipe.js';
 import { banco } from '../../modules/auth/__tests__/cenario-de-auth.js';
 import { inserirRegra, pendenteDe, porPapel } from '../../infra/db/__tests__/cenario-de-aprovacoes.js';
-import { dono, inserirPessoa } from '../../infra/db/__tests__/cenario-de-cadastros.js';
+import {
+  dono,
+  inserirAnalitica,
+  inserirConta,
+  inserirPessoa,
+} from '../../infra/db/__tests__/cenario-de-cadastros.js';
+import { lancarUm } from '../../infra/db/__tests__/cenario-do-livro.js';
 import { inserirTitulo } from '../../infra/db/__tests__/cenario-de-titulos.js';
 import { novoUuidV7 } from '../../infra/ids/uuid-v7.js';
 import type { RotaDoContrato } from './matriz-de-acesso.js';
@@ -240,6 +246,37 @@ const parcelaDaEmpresa: FornecedorDeRecurso['criar'] = async (organizacaoId) => 
   };
 };
 
+/** A baixa (`/movimentacoes/{id}`) que quitou o título de `parcelaDaEmpresa` (S6.7c). */
+const baixaDaEmpresa: FornecedorDeRecurso['criar'] = async (organizacaoId) => {
+  const parcela = await parcelaDaEmpresa(organizacaoId);
+  const parcelaId = parcela.parametros.id ?? '';
+  const { rows } = await dono.query<{ usuarioId: string; pessoaId: string }>(
+    `select t.criado_por as "usuarioId", t.pessoa_id as "pessoaId"
+       from titulos t join parcelas p on p.titulo_id = t.id where p.id = $1`,
+    [parcelaId],
+  );
+  const { usuarioId = '', pessoaId = '' } = rows[0] ?? {};
+  const contaId = await inserirConta({ organizacaoId });
+  const categoriaId = await inserirAnalitica({ organizacaoId });
+  const id = await lancarUm(
+    { organizacaoId, usuarioId, pessoaId, categoriaId, contaId },
+    { tipo: 'pagamento', valor: '100.00', alocacoes: [{ parcelaId, principal: '100.00' }] },
+  );
+  return {
+    parametros: { id },
+    retrato: async () => {
+      const { rows: gravado } = await dono.query<object>(
+        `select to_jsonb(c) as conta,
+                (select count(*) from movimentacoes m where m.organizacao_id = c.organizacao_id) as livro,
+                (select count(*) from auditoria_logs a where a.entidade_id = $2) as auditorias
+           from contas_financeiras c where c.id = $1`,
+        [contaId, id],
+      );
+      return { doTitulo: await parcela.retrato(), gravado };
+    },
+  };
+};
+
 /**
  * Anexo ativo (`/titulos/{id}/anexos/{anexoId}`) do título de `tituloDaEmpresa`, com um arquivo
  * confirmado da categoria `anexo_titulo` (S4.8). O retrato do título já traz os anexos.
@@ -427,6 +464,11 @@ export const FORNECEDORES: readonly FornecedorDeRecurso[] = [
   },
   { padrao: /^POST \/titulos\/\{id\}\/baixas$/, corpo: PAGAMENTO, criar: tituloDaEmpresa },
   { padrao: /^POST \/titulos\/\{id\}\/baixas\/excesso$/, corpo: PAGAMENTO, criar: tituloDaEmpresa },
+  {
+    padrao: /^POST \/movimentacoes\/\{id\}\/estornar$/,
+    corpo: { dataEfetiva: '2026-12-10', justificativa: 'Pago em duplicidade' },
+    criar: baixaDaEmpresa,
+  },
   {
     padrao: /^PATCH \/parcelas\/\{id\}\/agendamento$/,
     corpo: { versao: 1, dataProgramada: '2099-01-05' },

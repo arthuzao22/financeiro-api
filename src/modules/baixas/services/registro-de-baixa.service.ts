@@ -4,7 +4,7 @@ import type { BaixaRegistradaDto } from '../mappers/baixa.mapper.js';
 import type { NucleoDaBaixa } from './nucleo-da-baixa.js';
 import type { PedidoDeBaixa } from './pedido-de-baixa.js';
 import { comoPedidoDeBaixas } from './pedido-de-baixas.js';
-import { traduzindoRecusasDoLivro } from './recusas-do-livro.js';
+import { REPETIDOS_DO_LIVRO, traduzindoRecusasDoLivro } from './recusas-do-livro.js';
 
 export interface DependenciasDoRegistroDeBaixa {
   /** O da `FachadaDeUmaParcela`. */
@@ -18,7 +18,8 @@ export class RegistroDeBaixaService {
 
   async registrar(pedido: PedidoDeBaixa): Promise<BaixaRegistradaDto> {
     const { nucleo, logger } = this.deps;
-    return traduzindoRecusasDoLivro({ logger, tituloIds: [pedido.tituloId] }, async () =>
+    const alvo = { tituloIds: [pedido.tituloId] };
+    return traduzindoRecusasDoLivro({ logger, repetidos: REPETIDOS_DO_LIVRO, alvo }, async () =>
       nucleo.registrar(comoPedidoDeBaixas(pedido)),
     );
   }

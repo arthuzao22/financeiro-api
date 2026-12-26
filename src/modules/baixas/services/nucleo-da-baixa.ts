@@ -57,6 +57,10 @@ export function chaveDoLivro(
   return chaveDerivada({ usuarioId: ator.noBanco().usuarioId, operacao, chave, perna: PERNA });
 }
 
+function exigirNaoEstornada({ id: movimentacaoId, estornoId }: MovimentacaoGravada): void {
+  if (estornoId !== null) throw new ErroConflito('baixa_estornada', { movimentacaoId });
+}
+
 function exigirNoLimite({ parcela, baixa }: BaixaConferida, limites: LimitesPorParcela): void {
   const { limite, anteriores } = limiteDaParcela(limites, parcela.id);
   exigirDentroDoLimite(limite.conferir(anteriores, { ...baixa.alocacao, data: baixa.data }));
@@ -127,6 +131,7 @@ export class NucleoDaBaixa<Relido, Resposta> {
   /**
    * A chave já baixou. Mesmo pedido: a baixa gravada e os títulos de agora, sem gravar nem auditar. Outro
    * conteúdo, comprovante que nunca foi ligado a ela ou a mesma parcela em outro título: 409, nunca sucesso.
+   * Mesmo pedido de uma baixa já estornada: 409 também, porque não está paga (D83 j).
    */
   private async repetir(tx: Tx, emCurso: BaixasEmCurso, gravada: MovimentacaoGravada): Promise<Resposta> {
     const { pedido } = emCurso;
@@ -140,6 +145,7 @@ export class NucleoDaBaixa<Relido, Resposta> {
       (await this.parcelasSaoDosTitulos(tx, pedido)) &&
       (await comprovantes.mesmoDaBaixa(tx, pedido, movimentacao.id));
     if (!mesma) throw new ErroConflito('idempotencia_conflito');
+    exigirNaoEstornada(movimentacao);
     const relido = await fachada.reler(tx, emCurso);
     const cadastrosAlterados = await this.cadastrosAlterados(tx, emCurso);
     return fachada.paraDto({ movimentacao, cadastrosAlterados }, relido);
