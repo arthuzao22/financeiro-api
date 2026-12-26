@@ -46,7 +46,7 @@ const JUSTIFICATIVA = 'Desconto combinado com o cliente';
 const EXIGIDA = {
   status: 422,
   codigo: 'justificativa_obrigatoria',
-  detalhes: { minimo: 10, motivo: 'desconto_criado_ou_aumentado' },
+  detalhes: { minimo: 10, motivos: ['desconto_criado_ou_aumentado'] },
 };
 
 const comDesconto = (desconto: string, descontoAte = '2027-01-05'): object => ({

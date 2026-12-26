@@ -27,8 +27,8 @@ export interface EntradaEditarTitulo extends PedidoDeEdicao {
   readonly confirmarDuplicidade: boolean;
   /**
    * Aparada; exigida (≥ 10, 422 no service) com `confirmarDuplicidade`, ao mudar campo sensível de título
-   * aprovado e ao criar ou aumentar o desconto de título a receber (RN-17, D94). Sozinha não
-   * confirma duplicidade.
+   * aprovado e ao criar ou aumentar o desconto ou reduzir o valor de título a receber (RN-17, D94, D96).
+   * Sozinha não confirma duplicidade.
    */
   readonly justificativa?: string | undefined;
 }
@@ -80,7 +80,7 @@ export class EditarTituloValidator extends ValidadorEntrada<EntradaEditarTitulo>
         .describe('Segue apesar da possível duplicidade (RN-07b); exige titulos.confirmar_duplicidade'),
       justificativa: JustificativaSchema.describe(
         'Obrigatória (10 a 500) com confirmarDuplicidade, ao mudar campo sensível de título aprovado e ao ' +
-          'criar ou aumentar o desconto de título a receber (RN-17)',
+          'criar ou aumentar o desconto ou reduzir o valor de título a receber (RN-17)',
       ),
     })
     .strict()

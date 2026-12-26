@@ -1,4 +1,4 @@
-// S6.F6 · o que torna a justificativa obrigatória na edição, sozinho e junto (RN-17; D64 b, D94).
+// S6.F6 e S6.F7 · o que torna a justificativa obrigatória na edição (RN-17; D64 b, D94, D96).
 import { describe, expect, it } from 'vitest';
 import { camposSensiveisAlterados } from '../../../domain/titulos/campos-sensiveis.js';
 import { planejarEdicao } from '../../../domain/titulos/edicao-do-titulo.js';
@@ -10,7 +10,18 @@ import { T1, titulo } from './bancada-da-edicao.js';
 
 const DESCONTO = { encargos: { multa: '0', jurosAoMes: '0', desconto: '0.01', descontoAte: '2027-04-10' } };
 const MULTA = { encargos: { multa: '2', jurosAoMes: '0' } };
-const MOTIVO = { motivo: 'desconto_criado_ou_aumentado' };
+const MOTIVO = { motivos: ['desconto_criado_ou_aumentado'] };
+const total = (valor: string): object => ({
+  parcelamento: {
+    modo: 'partes_iguais',
+    valorTotal: valor,
+    quantidade: 1,
+    primeiroVencimento: '2027-04-10',
+    intervalo: { unidade: 'meses', quantidade: 1 },
+  },
+});
+const REDUZIDO = { motivos: ['valor_reduzido'] };
+const OS_DOIS = { motivos: ['desconto_criado_ou_aumentado', 'valor_reduzido'] };
 const CAMPOS = { camposSensiveis: ['encargos'] };
 
 /** A justificativa aceita, ou os detalhes da recusa. */
@@ -36,12 +47,22 @@ describe('justificativaDaEdicao', () => {
   it.each([
     ['a receber, desconto', receber, DESCONTO, recusa(MOTIVO)],
     [
-      'a receber aprovado, desconto: os dois motivos',
+      'a receber aprovado, desconto: campos e motivo',
       receberAprovado,
       DESCONTO,
       recusa({ ...CAMPOS, ...MOTIVO }),
     ],
     ['a receber aprovado, só a multa', receberAprovado, MULTA, recusa(CAMPOS)],
+    ['a receber, um centavo a menos', receber, total('8999.99'), recusa(REDUZIDO)],
+    ['a receber, um centavo a mais', receber, total('9000.01'), null],
+    ['a pagar, um centavo a menos', titulo(), total('8999.99'), null],
+    ['a receber, desconto e valor', receber, { ...DESCONTO, ...total('8999.99') }, recusa(OS_DOIS)],
+    [
+      'a receber aprovado, desconto e valor: os três motivos',
+      receberAprovado,
+      { ...DESCONTO, ...total('8999.99') },
+      recusa({ camposSensiveis: ['valor', 'rateio', 'encargos'], ...OS_DOIS }),
+    ],
     ['a receber, só a multa', receber, MULTA, null],
     ['a pagar aprovado, desconto', pagarAprovado, DESCONTO, recusa(CAMPOS)],
     ['a pagar, desconto', titulo(), DESCONTO, null],
