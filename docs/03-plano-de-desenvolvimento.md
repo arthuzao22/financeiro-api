@@ -98,7 +98,8 @@ Cada migration nasce com `npm run db:migrate:criar -- --name <nome>` e é comple
 | 08f | `aprovacoes_dados_de_pagamento` (`20261225141812_aprovacoes_dados_de_pagamento`) | S6.4g1 | `pessoas.versao_pagamento`, `aprovacao_decisoes.pessoa_versao_pagamento` e `titulos.pessoa_versao_aprovada`, com CHECKs, três gatilhos e o backfill 1 nos títulos aprovados abertos ou liquidados. Trava `titulos`, `aprovacao_decisoes` e `pessoas`, com `lock_timeout` de 400 ms; compatível com a API anterior. **No ar antes da API da S6.4g2** (`docs/02` §4.2 e §5.10) |
 | 08g | `movimentacoes_por_data` (`20261226120000_movimentacoes_por_data`) | S6.9a | Só o índice `movimentacoes_data_ix` `(organizacao_id, data_efetiva, id)`. Trava a escrita do livro enquanto é criado; a leitura segue |
 | 08h | `movimentacoes_pessoa` (`20261226150000_movimentacoes_pessoa`) | S6.F3 | `movimentacoes.pessoa_id` (FK composta, CHECK), preenchimento do livro existente, funções dos gatilhos e GRANT de INSERT na coluna. Vai no mesmo deploy da API nova |
-| 09 | `extratos_conciliacao` | S7.2 | `mapeamentos_csv`, `importacoes_extrato`, `importacao_linhas`, `extrato_linhas` (únicos por FITID e impressão digital), `conciliacoes`, `conciliacao_itens` |
+| 09 | `extratos_conciliacao` | S7.2a | `mapeamentos_csv`, `importacoes_extrato`, `importacao_linhas`, `extrato_linhas` (únicos por FITID e por impressão digital e ocorrência). Data depois de `20261226150000`, com `lock_timeout` |
+| 09b | `conciliacoes` (nome provisório) | S7.2b | `conciliacoes`, `conciliacao_itens`, conferência no COMMIT e recusa do estorno de movimentação conciliada |
 | 10 | `recorrencias` | S8.2 | `recorrencias`, `recorrencia_valores`, `recorrencia_geracoes` (único por data) |
 | 11 | `grupos_rls_consolidado` | S9.1 | Políticas de leitura consolidada e de escrita intragrupo nas tabelas financeiras e na contraparte de `auditoria_logs` e `eventos_outbox` (§5.2 do 02); `operacoes_intragrupo`; `pessoas.organizacao_espelho_id` |
 | 12 | `indices_leitura` | S10.1 | Índices de cobertura para fluxo, DRE e dashboard (com `organizacao_id` à frente) |
@@ -807,6 +808,11 @@ Ajustes decididos no portão, antes da S7.1:
   - Como ficou: regra de domínio `src/domain/titulos/desconto-na-edicao.ts` e `services/justificativa-da-edicao.ts` no módulo `titulos`; 422 `justificativa_obrigatoria` com `detalhes.motivo`; caracteres que parecem vazios deixaram de contar no mínimo (D20). Sem migration, rota, permissão nem variável nova; receber sem multa e juros segue sem justificativa (D95). Detalhe: `docs/02` §17.
   - Testes: `desconto-na-edicao.test.ts` (`src/domain/titulos/__tests__/`), `justificativa-da-edicao.test.ts` e `titulos-desconto-na-edicao.int.test.ts` (`src/modules/titulos/__tests__/`); ajustado `justificativa.test.ts` (`src/shared/validators`). No QA: `titulos-desconto-na-edicao-casos.int.test.ts` (chave repetida, duplicidade junto, `partes_iguais`, editar para 999,99 e receber 0,01) e `justificativa-em-branco.int.test.ts` (10 rotas).
 
+- [x] **S6.F7 Justificativa ao reduzir o valor na edição (D96; resolve a P-72).** Reduzir o valor de título a receber na edição exige justificativa.
+  - Como ficou: regra de domínio `src/domain/titulos/reducao-na-edicao.ts`, somada a `services/justificativa-da-edicao.ts`; o 422 passa a trazer `detalhes.motivos` (lista) no lugar de `detalhes.motivo` na edição; o das baixas não muda. Sem migration, rota, permissão nem variável nova. Detalhe: `docs/02` §17.
+  - Testes: `reducao-na-edicao.test.ts` (`src/domain/titulos/__tests__/`), `justificativa-da-edicao.test.ts` e `titulos-reducao-na-edicao.int.test.ts` (`src/modules/titulos/__tests__/`); ajustados `titulos-desconto-na-edicao.int.test.ts` e `titulos-desconto-na-edicao-casos.int.test.ts`.
+  - Verificação: 5.150 de unidade; 5.697 de integração.
+
 Ajustes S6.F3 a S6.F6, juntos:
 
 - Revisões: código e segurança aprovaram. Corrigidos antes de entrar: a 08h podia gravar a pessoa errada quando a troca e a baixa corriam juntas (passou a ordenar pela auditoria) e não tinha `lock_timeout`; faltava teste do registro dos destinos no worker. Quebras de propósito: 17, todas pegas. Sugestão para depois: o cadastro de pessoas travar com `FOR NO KEY UPDATE`, para a baixa não esperar por ele.
@@ -822,27 +828,75 @@ Ajustes S6.F3 a S6.F6, juntos:
 
 ### S7 — Extratos e conciliação
 
-> Começa com arquivos de exemplo no formato padrão (usuário, 26/12/2026). O portão da S7 só fecha com arquivos OFX/CSV reais do Sicoob e de outro banco testados. Os reais nunca entram no repositório, que está público: só versões anonimizadas.
+> Começa com arquivos de exemplo no formato padrão (usuário, 26/12/2026). O portão da S7 só fecha com arquivos OFX/CSV reais do Sicoob e de outro banco testados. Os reais nunca entram no repositório, que está público: só versões anonimizadas. Regras: D90, D91, D97 a D100.
 
-- [ ] **S7.1 Domínio.** `LeitorOfx`, `LeitorCsv` (com `MapeamentoCsv`), normalização de descrição, `ImpressaoDigital`, `PontuadorDeConciliacao` (valor exato, data ±N dias, semelhança de texto com nome/documento da pessoa).
-  - Testes: unidade com arquivos reais anonimizados.
-- [ ] **S7.2 Migration 09 `extratos_conciliacao`.** Ver a tabela.
-- [ ] **S7.3 Importar.** `POST /importacoes` (conta + arquivo enviado + mapeamento) → job `extratos.processar` → `GET /importacoes/:id` com a pré-visualização (novas, já importadas, possíveis duplicadas).
-- [ ] **S7.4 Confirmar ou descartar.** `POST /importacoes/:id/confirmar` (com a decisão sobre as possíveis duplicadas) → job grava `extrato_linhas`; `POST /importacoes/:id/descartar`.
-  - Testes: reimportar o mesmo OFX não cria linha (RN-07c); nada entra sem confirmação.
-- [ ] **S7.5 Mapeamentos CSV.** `GET/POST/PATCH /mapeamentos-csv` + modelos prontos (Sicoob primeiro).
-- [ ] **S7.6 Sugestões.** Job `conciliacao.sugerir` (após importação e após baixas) + `GET /conciliacao/sugestoes?conta=`.
-- [ ] **S7.7 Conciliar.** `POST /conciliacao` (N:N, soma igual — RN-20), aceitar sugestão em lote, `POST /extratos/:linhaId/criar-movimentacao` (classificada, já conciliada).
+Fatias, na ordem. A S7.1b, c e d podem correr em paralelo depois da a; a S7.2a e a S7.3a, com qualquer uma delas. A S7.2a e a b dividem o `schema.prisma`: em sequência.
+
+- [x] **S7.1a Tipos, codificação, valor e OFX.** Leitor próprio (SGML e XML), sem dependência nova, em `src/domain/extratos/`. Recusa `DOCTYPE`, `ENTITY`, comentário e CDATA. Depende: nada.
+  - Pronto: `textoDoArquivo` (codificação pelos bytes), `LeitorOfx`, valor e data sem ponto flutuante nem fuso, comparação da conta (D98), saldo informado e `ColetorDaLeitura` (ignoradas com motivo, erros e limites).
+  - Testes: unidade em `src/domain/extratos/__tests__/` (`campos-do-extrato`, `campos-do-extrato-limites`, `texto-do-arquivo`) e `ofx/__tests__/` (`leitor-ofx`, `leitor-ofx-vizinhos`): SGML, XML, vírgula, acento, arquivo hostil, 5 MB.
+- [x] **S7.1b CSV.** `LeitorCsv` com `MapeamentoCsv`: valor com sinal, com D/C ou débito e crédito separados. Depende: S7.1a.
+  - Pronto: cabeçalho obrigatório; a linha com data tem exatamente as células do cabeçalho; valor sem centavos é recusado em CSV separado por vírgula.
+  - Testes: unidade em `src/domain/extratos/csv/__tests__/` (`leitor-csv`, `leitor-csv-vizinhos`).
+  - Revisões dos leitores (S7.1a e b): 9 achados da revisão de código e 5 do QA, corrigidos.
+- [x] **S7.1c Impressão digital e classificador.** As regras de duplicidade (RN-07c, D100), com valores fixos. Depende: S7.1a.
+  - Pronto: `impressaoDigital` (versão `v1`) e `ClassificadorDeLinhas`, com custo linear sobre as linhas gravadas.
+  - Testes: unidade (`classificador-de-linhas`, `impressao-digital`).
+- [x] **S7.1d Pontuador e máquinas.** `PontuadorDeConciliacao` (`src/domain/conciliacao/`), `importacao.maquina.ts`, `conciliacao.maquina.ts`. Depende: S7.1a.
+  - Pronto: valor exato com sinal como condição, data e texto pontuam, `alta` ou `media`; máquinas da importação e da conciliação (`docs/02` §8).
+  - Testes: unidade (`src/domain/conciliacao/__tests__/` e `extratos/__tests__/importacao.maquina`).
+  - Revisões de duplicidade e sugestões (S7.1c e d): 6 achados, corrigidos.
+  - Verificação das fatias a a d: completa verde (5.150 unidade, 5.697 integração). Sem migration, rota, variável nem dependência nova.
+- [ ] **S7.2a Migration 09 `extratos_conciliacao`.** Importação, prévia e extrato (`docs/02` §4). Depende: nomes do desenho.
+  - Da S7.1: `mapeamentos_csv.conta_id` opcional; `posicao` nas linhas; `descricao` NOT NULL que aceita vazio; sem situação `com_erro`; a importação guarda `falha_codigo` e até 20 erros em jsonb, o resultado da comparação da conta e quem confirmou (D98), a justificativa, quem e quando desfez (D97) e a quantidade de `pendentes`.
+- [ ] **S7.2b Migration 09b.** Conciliações: soma exata, conta, vínculo único e estorno de conciliada recusado. Depende: S7.2a.
+- [ ] **S7.3a Leitura do arquivo.** `ler(chave, maximoBytes)` na porta `ArmazenamentoDeArquivos` e `ArquivosService.lerConteudo`, com o limite aplicado durante o download. Depende: nada.
+- [ ] **S7.3b Importar OFX, job e prévia.** `POST /importacoes` (conta + arquivo enviado) → job `extratos.processar` → `GET /importacoes/:id`. Uma importação aberta por conta. Depende: S7.1a, c, d, S7.2a e S7.3a.
+  - Da S7.1: o classificador recebe **todas** as linhas ativas (não anuladas) da conta, e não só as do período. A descrição é cortada em 500 caracteres só depois da impressão digital. A prévia mostra os `pendentes` do OFX e a conferência do saldo informado (diferença é aviso: não bloqueia nem cria ajuste). `acoesPermitidas` calcula `confirmar` com `faltaConfirmarConta: false`. O painel define o tipo do arquivo pela extensão, porque o navegador pode mandar um MIME que a política recusa.
+  - Testes: job repetido; duas importações simultâneas.
+- [ ] **S7.4 Confirmar e descartar.** `POST /importacoes/:id/confirmar` (síncrona; decisão sobre as possíveis duplicadas e aceite dos avisos, D98) e `/descartar`; desfazer a importação confirmada (D97; rota nova, nesta fatia); conta com extrato "em uso". Depende: S7.3b.
+  - Da S7.1: `temOutraAberta` é calculado com a conta travada; desfazer com outra importação `processando` ou `pronta` na conta responde 409 `importacao_em_andamento`, como o `POST /importacoes`. Expirar exige o prazo vencido. Auditoria: `importacao.confirmar`, `importacao.descartar`, `importacao.desfazer`.
+  - Testes: reimportar o mesmo OFX não cria linha (RN-07c); nada entra sem confirmação; 10.000 linhas dentro do prazo da transação.
+- [ ] **S7.5 Mapeamentos CSV e importação CSV.** `GET/POST/PATCH /mapeamentos-csv`. Antes dos arquivos reais sai só um modelo genérico. Depende: S7.1b e S7.4.
+  - Testes: editar o modelo não muda importação antiga.
+- [ ] **S7.6 Sugestões.** `GET /conciliacao/sugestoes?conta=`, calculadas na consulta, sem job nem tabela (D100). Depende: S7.1d, S7.2b e S7.4.
+  - Da S7.1: o pontuador recebe **todas** as linhas pendentes que disputam as candidatas, e não só as da página. Parcela só com saldo maior que zero, com `encargosEm = (data) => encargosSugeridos(parcela, { principal: saldo, data })`. Cada consulta é limitada a cerca de 1 milhão de pares de mesmo valor e data próxima (10.000 linhas x 1.000 candidatas levam cerca de 1 s e bloqueiam a API).
+  - Testes: valor e ±3 dias; medir a consulta.
+- [ ] **S7.7a Conciliar N:N.** `POST /conciliacao` (soma igual, RN-20) e recusa do estorno de conciliada. Depende: S7.2b e S7.4.
   - Da S6.7 (D83 k): `POST /movimentacoes/:id/estornar` passa a **recusar movimentação conciliada** (desconciliar antes), com teste; conciliar e estornar travam a conta, para não correrem juntos. A original estornada e o estorno podem ser conciliados (pagamento devolvido aparece em duas linhas do extrato).
-  - Da S6.8: a recusa de conciliada entra nos **dois** roteiros de estorno (`EstornoDeBaixa` e `EstornoDeAvulsa`), depois da trava da conta.
-  - Da S6.8 (D84 f, P-64): decidir se a movimentação criada a partir da linha do extrato segue a trava de aprovação (`saida_exige_aprovacao`); ali o banco já debitou.
+  - Da S6.8: a recusa entra nos **dois** roteiros de estorno (`EstornoDeBaixa` e `EstornoDeAvulsa`), depois da trava da conta.
+  - Testes: corrida entre conciliar e estornar.
+- [ ] **S7.7b Criar a partir da linha e aceitar em lote.** `POST /extratos/:linhaId/criar-movimentacao`: conta, data, valor e sentido vêm da linha; `origem = conciliacao`. Sem aprovação só a tarifa; ajuste de saldo de saída segue a regra (D90, D99). Depende: S7.6 e S7.7a.
   - Da S6.F5 (D89): a baixa criada pela conciliação passa por `conferirParcelas`, para herdar a exigência de justificativa no desconto ao receber.
-- [ ] **S7.8 Desconciliar.** `POST /conciliacao/:id/desfazer` (justificativa, RN-19).
-- [ ] **S7.9 Consultas.** `GET /extratos` (filtro por situação de conciliação), `GET /conciliacao/pendentes` (contador do menu).
-  - Da S6.8 (P-63): o ajuste de saldo não tem linha no extrato e não pode ficar como pendente para sempre.
+- [ ] **S7.8 Desconciliar e S7.9 Consultas.** `POST /conciliacao/:id/desfazer` (justificativa, RN-19); `GET /extratos` (filtro por situação) e `GET /conciliacao/pendentes` (contador do menu). Depende: S7.7a.
+  - Da S6.8 (P-63, D91): o ajuste de saldo não conta como pendente, mas pode ser ligado a uma linha. O mesmo vale para lançamento e estorno que nunca passaram no banco (D100 d).
   - Testes: critérios "Bancário e conciliação".
 
-**Portão S7:** extratos e conciliação no contrato; estorno de movimentação conciliada recusado, com teste e trava da conta (D83 k).
+**Portão S7:** extratos e conciliação no contrato; estorno de movimentação conciliada recusado, com teste e trava da conta (D83 k). Conferir nos arquivos reais:
+
+- o sinal dos valores;
+- se o FITID se mantém entre duas exportações e se o banco reaproveita o código;
+- o fuso das datas;
+- o formato de banco, agência e conta, para a comparação com a conta escolhida;
+- o `LEDGERBAL` (saldo do fim do período ou do momento da exportação);
+- as linhas de saldo;
+- linhas de continuação do histórico no CSV;
+- nome truncado na descrição (afeta a pontuação).
+
+Conferir também o que **hoje é recusado** (ou não funciona) e um banco poderia mandar:
+
+- CSV com as linhas terminadas em `;` sem o cabeçalho terminar em `;` (`colunas_a_mais`);
+- CSV que omite as células vazias no fim da linha (`colunas_a_menos`);
+- rodapé com data (menos células que o cabeçalho ou sem valor recusa; com data, valor e todas as células, um total entra como lançamento);
+- valor inteiro, sem centavos, em CSV separado por vírgula (`valor_sem_centavos`);
+- D/C grudado no valor, como `200,00D` (`valor_invalido`);
+- CSV sem cabeçalho (`cabecalho_nao_encontrado` ou `coluna_ausente`);
+- `<` solto na descrição do OFX (`arquivo_malformado`);
+- blocos do OFX 1.x sem fechamento (`arquivo_malformado` ou `arquivo_incompleto`);
+- elemento do OFX fora da lista do leitor, que foi **escrita de memória**, sem consultar a especificação (`arquivo_malformado` quando interrompe um campo na mesma linha);
+- banco, além do número, na comparação da conta (hoje só o número e a agência colada; agência de 1 ou 2 dígitos colada pede confirmação).
+
+Limite conhecido: duas compras iguais no mesmo dia, em CSVs separados que tragam só uma cada, contam como a mesma.
 
 ### S8 — Recorrências
 
@@ -927,6 +981,7 @@ Ajustes S6.F3 a S6.F6, juntos:
 - [ ] **S13.3 Observabilidade.** Sentry, alertas de outbox, saldo divergente e inbox parada.
   - Da auditoria da S6 (A2): configurar o alerta de saldo divergente para avisar a cada evento (divergências de empresas diferentes caem na mesma issue). A empresa e a quantidade já chegam no alerta (S6.F4).
 - [ ] **S13.4 Deploy.** Blueprint no Render (API, worker, Postgres com PITR, Key Value), domínio `api-zflow.zanart.com.br` (a confirmar), primeiro teste de restauração. **Só com sua confirmação.**
+  - Antes do deploy (S7): o **worker publicado** é condição para liberar a importação de extrato; sem ele (papel `zflow_jobs`), toda importação para em `processando`. Definir a limpeza das prévias descartadas e expiradas, que guardam descrições do banco (dado pessoal). Publicar a migration 09b fora do pico: o gatilho novo trava `movimentacoes` por pouco tempo.
   - Antes do deploy (segurança da S5.6a): (a) tipo novo de evento do outbox exige publicar o **worker antes da API**: o worker anterior manda tipo desconhecido ao log e o marca como processado, e o aviso some sem alerta (vale da S5.6b em diante, inclusive para `conta.criada` e `conta.primeira_transferencia`, S6.F4); em evento que já existe, só acrescentar campo opcional ao payload; (b) espera crescente entre as tentativas do outbox: hoje são 10 com cerca de 1 s entre elas, e uma queda de uns 10 s pode perder e-mail de senha ou de convite; (c) prazo de retenção dos eventos desistidos, que nunca são apagados, e `cadastro.documento_existente` guarda e-mail no payload (o prazo é decisão do usuário); (d) opcional: o convite comparar a empresa do payload com a do evento.
   - Antes do deploy: fechar o repositório no GitHub. Está público por ora, por escolha do usuário (21/12/2026), que vai fechá-lo depois.
   - Antes do deploy (achado da S5.2): o roteiro de rollback no cabeçalho das migrations termina em `prisma migrate resolve --rolled-back`. Confirmado na S5.6a: em migration já aplicada com sucesso ele dá erro (`P3012`); só vale para a que falhou. O roteiro certo é desfazer o DDL como dono do schema e apagar a linha da migration em `_prisma_migrations`, como no cabeçalho da 07e. As migrations anteriores não se editam: ao desfazer uma delas, troque o último passo do cabeçalho por esse `DELETE`.

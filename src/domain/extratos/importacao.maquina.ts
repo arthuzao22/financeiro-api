@@ -1,0 +1,123 @@
+import type { Guard } from '../estados/tipos.js';
+import { MaquinaDeEstados } from '../estados/maquina-de-estados.js';
+
+/** Estados da importação de extrato. */
+export const STATUS_DA_IMPORTACAO = [
+  'processando',
+  'pronta',
+  'falhou',
+  'confirmada',
+  'descartada',
+  'expirada',
+  'desfeita',
+] as const;
+export type StatusDaImportacao = (typeof STATUS_DA_IMPORTACAO)[number];
+
+export const ACOES_DA_IMPORTACAO = [
+  'concluir_leitura',
+  'falhar',
+  'confirmar',
+  'descartar',
+  'expirar',
+  'desfazer',
+] as const;
+export type AcaoDaImportacao = (typeof ACOES_DA_IMPORTACAO)[number];
+
+export interface ContextoDaImportacao {
+  /** A pré-visualização passou do prazo (`expira_em`). */
+  readonly prazoVencido: boolean;
+  /**
+   * O arquivo diz ser de outra conta e o pedido não confirma que é esta mesma (D98). A confirmação vem no
+   * próprio pedido: ao calcular `acoesPermitidas`, passe `false`, ou a ação sumiria da tela.
+   */
+  readonly faltaConfirmarConta: boolean;
+  /** Alguma linha da importação está numa conciliação ativa. */
+  readonly temLinhaConciliada: boolean;
+  /** A conta tem outra importação `processando` ou `pronta`. */
+  readonly temOutraAberta: boolean;
+}
+
+const noPrazoGuard: Guard<ContextoDaImportacao> = {
+  codigo: 'importacao_expirada',
+  permite: (contexto) => !contexto.prazoVencido,
+};
+
+const prazoVencidoGuard: Guard<ContextoDaImportacao> = {
+  codigo: 'importacao_no_prazo',
+  permite: (contexto) => contexto.prazoVencido,
+};
+
+/** D98: conta do arquivo diferente da escolhida exige confirmação explícita. */
+const contaConfirmadaGuard: Guard<ContextoDaImportacao> = {
+  codigo: 'conta_divergente_nao_confirmada',
+  permite: (contexto) => !contexto.faltaConfirmarConta,
+};
+
+/** D97: só se desfaz a importação sem nada conciliado; desconcilie antes. */
+const semConciliadaGuard: Guard<ContextoDaImportacao> = {
+  codigo: 'importacao_com_conciliacao',
+  permite: (contexto) => !contexto.temLinhaConciliada,
+};
+
+/**
+ * A outra foi comparada com as linhas desta. Desfeita esta, as que lá constam como já importadas não
+ * entrariam por nenhuma das duas, e os lançamentos sumiriam.
+ */
+const semOutraAbertaGuard: Guard<ContextoDaImportacao> = {
+  codigo: 'importacao_em_andamento',
+  permite: (contexto) => !contexto.temOutraAberta,
+};
+
+/**
+ * Ciclo de vida da importação. Nada entra no extrato sem `confirmar`.
+ *
+ *   processando --concluir_leitura--> pronta --confirmar (no prazo, conta confirmada)--> confirmada
+ *   processando --falhar--> falhou
+ *   processando | pronta --descartar--> descartada
+ *   pronta --expirar (prazo vencido e outra importação pedida)--> expirada
+ *   confirmada --desfazer (justificativa, nada conciliado, D97; nenhuma outra aberta na conta)--> desfeita
+ */
+export const maquinaDaImportacao = new MaquinaDeEstados<
+  StatusDaImportacao,
+  AcaoDaImportacao,
+  ContextoDaImportacao
+>({
+  nome: 'importacao',
+  estados: STATUS_DA_IMPORTACAO,
+  finais: ['falhou', 'descartada', 'expirada', 'desfeita'],
+  transicoes: [
+    ['concluir_leitura', { de: ['processando'], para: 'pronta', origens: ['sistema'] }],
+    ['falhar', { de: ['processando'], para: 'falhou', origens: ['sistema'] }],
+    [
+      'confirmar',
+      {
+        de: ['pronta'],
+        para: 'confirmada',
+        origens: ['painel'],
+        permissao: 'extratos.importar',
+        guards: [noPrazoGuard, contaConfirmadaGuard],
+      },
+    ],
+    [
+      'descartar',
+      {
+        de: ['processando', 'pronta'],
+        para: 'descartada',
+        origens: ['painel'],
+        permissao: 'extratos.importar',
+      },
+    ],
+    ['expirar', { de: ['pronta'], para: 'expirada', origens: ['sistema'], guards: [prazoVencidoGuard] }],
+    [
+      'desfazer',
+      {
+        de: ['confirmada'],
+        para: 'desfeita',
+        origens: ['painel'],
+        permissao: 'extratos.importar',
+        guards: [semConciliadaGuard, semOutraAbertaGuard],
+        exigeJustificativa: true,
+      },
+    ],
+  ],
+});
