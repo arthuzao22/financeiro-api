@@ -31,7 +31,8 @@ export const REPETIDOS_DO_LIVRO: Traducoes = new Map([
 
 export interface ContextoDaTraducao {
   readonly logger: Pick<Logger, 'warn'>;
-  readonly tituloId: string;
+  /** Os do pedido: o banco não diz qual deles recusou. */
+  readonly tituloIds: readonly string[];
 }
 
 function traduzir(chave: string | null, traducoes: Traducoes): AppError | null {
@@ -51,7 +52,7 @@ function recusaDoGatilho(erro: unknown): AppError | null {
  * O resto passa como veio (500).
  */
 export async function traduzindoRecusasDoLivro<T>(
-  { logger, tituloId }: ContextoDaTraducao,
+  { logger, tituloIds }: ContextoDaTraducao,
   gravacao: () => Promise<T>,
 ): Promise<T> {
   try {
@@ -60,7 +61,7 @@ export async function traduzindoRecusasDoLivro<T>(
     const doGatilho = recusaDoGatilho(erro);
     if (doGatilho === null) throw traduzir(restricaoDaUnicidade(erro), REPETIDOS_DO_LIVRO) ?? erro;
     const recusa = mensagemDaRecusa(erro) ?? mensagemDaChecagem(erro);
-    logger.warn({ tituloId, recusa, codigo: doGatilho.codigo }, 'baixa recusada pelo banco');
+    logger.warn({ tituloIds, recusa, codigo: doGatilho.codigo }, 'baixa recusada pelo banco');
     throw doGatilho;
   }
 }

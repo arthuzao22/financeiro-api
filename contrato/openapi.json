@@ -25937,7 +25937,8 @@
                           "versao": {
                             "type": "integer",
                             "minimum": -9007199254740991,
-                            "maximum": 9007199254740991
+                            "maximum": 9007199254740991,
+                            "description": "A da parcela, para agendar; para baixar, use titulo.versao"
                           },
                           "titulo": {
                             "type": "object",
@@ -26000,6 +26001,12 @@
                               "cadastroAlterado": {
                                 "type": "boolean",
                                 "description": "true = nome, documento ou dados bancários da pessoa mudaram depois da primeira aprovação: confira antes de pagar. Só avisa, não bloqueia. Sempre false fora do título a pagar, aberto e aprovado"
+                              },
+                              "versao": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991,
+                                "description": "A do título: mande-a para baixar as parcelas dele"
                               }
                             },
                             "required": [
@@ -26010,7 +26017,8 @@
                               "documentoNumero",
                               "pessoa",
                               "quantidadeDeParcelas",
-                              "cadastroAlterado"
+                              "cadastroAlterado",
+                              "versao"
                             ],
                             "additionalProperties": false
                           },
@@ -26023,7 +26031,7 @@
                                 "baixar"
                               ]
                             },
-                            "description": "agendar (titulos.editar; parcela aberta ou parcial de título aguardando aprovação, aberto ou rejeitado); baixar (baixas.registrar; parcela aberta ou parcial de título aberto: POST /titulos/{id}/baixas)"
+                            "description": "agendar (titulos.editar; parcela aberta ou parcial de título aguardando aprovação, aberto ou rejeitado); baixar (baixas.registrar; parcela aberta ou parcial de título aberto: POST /titulos/{id}/baixas ou, várias de uma vez, POST /baixas)"
                           }
                         },
                         "required": [
@@ -26315,7 +26323,8 @@
                         "versao": {
                           "type": "integer",
                           "minimum": -9007199254740991,
-                          "maximum": 9007199254740991
+                          "maximum": 9007199254740991,
+                          "description": "A da parcela, para agendar; para baixar, use titulo.versao"
                         },
                         "titulo": {
                           "type": "object",
@@ -26378,6 +26387,12 @@
                             "cadastroAlterado": {
                               "type": "boolean",
                               "description": "true = nome, documento ou dados bancários da pessoa mudaram depois da primeira aprovação: confira antes de pagar. Só avisa, não bloqueia. Sempre false fora do título a pagar, aberto e aprovado"
+                            },
+                            "versao": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991,
+                              "description": "A do título: mande-a para baixar as parcelas dele"
                             }
                           },
                           "required": [
@@ -26388,7 +26403,8 @@
                             "documentoNumero",
                             "pessoa",
                             "quantidadeDeParcelas",
-                            "cadastroAlterado"
+                            "cadastroAlterado",
+                            "versao"
                           ],
                           "additionalProperties": false
                         },
@@ -26401,7 +26417,7 @@
                               "baixar"
                             ]
                           },
-                          "description": "agendar (titulos.editar; parcela aberta ou parcial de título aguardando aprovação, aberto ou rejeitado); baixar (baixas.registrar; parcela aberta ou parcial de título aberto: POST /titulos/{id}/baixas)"
+                          "description": "agendar (titulos.editar; parcela aberta ou parcial de título aguardando aprovação, aberto ou rejeitado); baixar (baixas.registrar; parcela aberta ou parcial de título aberto: POST /titulos/{id}/baixas ou, várias de uma vez, POST /baixas)"
                         }
                       },
                       "required": [
@@ -28331,6 +28347,449 @@
               "movimentacao_antes_do_corte",
               "excesso_desnecessario",
               "teto_fora_do_limite"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas (limite_excedido). Códigos desta rota: limite_excedido",
+            "x-codigos": [
+              "limite_excedido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro interno (erro_interno); o detalhe fica no log com o requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Serviço indisponível no momento. Códigos desta rota: limite_indisponivel",
+            "x-codigos": [
+              "limite_indisponivel"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/baixas": {
+      "post": {
+        "operationId": "baixas.registrarMultipla",
+        "tags": [
+          "Baixas"
+        ],
+        "summary": "Exige baixas.registrar e também titulos.ver: sem uma delas, 403 sem_permissao. Paga ou recebe de 1 a 50 parcelas, de um ou mais títulos, num movimento só da conta. É tudo ou nada: com uma recusa, nada é gravado. Os títulos precisam ser da mesma pessoa e do mesmo tipo (não se compensa pagar com receber). Cada parcela segue as regras de POST /titulos/{id}/baixas, inteira ou em parte, com multa, juros e desconto próprios (ausentes valem 0.00). versao é a do título (em GET /parcelas, titulo.versao), sobe uma vez por título e volta na resposta. 400 validacao, com o campo em detalhes.campos: título repetido, parcela repetida (mesmo em títulos diferentes), mais de 50 parcelas somadas, título sem parcela, ou valorTotal diferente da soma dos valorPago (a API não reparte o valor). Recusas dos itens: 422 lote_recusado, com detalhes.recusados na ordem do corpo, cada um { tituloId, parcelaId, codigo } e os detalhes que o mesmo código traz na baixa de uma parcela; sem parcelaId, a recusa é do título inteiro, e as parcelas dele não foram conferidas. Saem todas as da mesma etapa, em duas etapas: corrigida a primeira, a segunda ainda pode recusar. Ordem das recusas: 409 idempotencia_conflito, se a chave já foi usada com outros dados; 422 data_efetiva_futura (detalhes.hoje); 422 baixa_multipla_tipos_diferentes; 422 baixa_multipla_pessoas_diferentes; etapa 1, lote_recusado com nao_encontrado (título inexistente ou de outra empresa, ou parcela que não é dele ou foi cancelada), estado_alterado (versao), aprovacao_pendente (status), transicao_invalida (de), parcela_liquidada, baixa_sem_principal, desconto_acima_do_principal e baixa_acima_do_saldo (saldo); 422 conta_inexistente ou conta_inativa (detalhes.contaId); 422 movimentacao_antes_do_corte (detalhes.dataSaldoInicial); com comprovanteArquivoId, 422 arquivo_inexistente ou arquivo_nao_confirmado (detalhes.arquivoId), 422 arquivo_de_outra_categoria (detalhes.arquivoId e esperada) e 409 anexo_ja_vinculado (detalhes.anexoId) se o arquivo já é anexo ativo de um dos títulos; 403 sem_permissao se a permissão, o vínculo ou a empresa caiu no meio do pedido; etapa 2, lote_recusado com baixa_acima_do_aprovado (limite, informado e excesso) e encargos_exigem_aprovacao (também totalComEncargos); 422 saldo_fora_do_limite. Fora de lote_recusado, a recusa é do pedido inteiro e sai direta. Limite de multa e juros, só ao pagar: em encargos_exigem_aprovacao, os de todas as parcelas do mesmo título neste pedido somam-se aos das baixas anteriores, em qualquer ordem; títulos diferentes não se somam. baixa_acima_do_aprovado é por parcela. GET /titulos/{id}/baixas/previa calcula uma parcela por vez e não enxerga as outras do pedido: cada uma pode caber sozinha e a soma ser recusada aqui. POST /titulos/{id}/baixas/excesso também só vê uma parcela e, nesse caso, responde 422 excesso_desnecessario: baixe uma parte das parcelas e depois peça o excesso da que não couber. Liquidar a parcela cancela o pedido de excesso pendente dela, sem aviso; a baixa parcial o mantém. comprovanteArquivoId é opcional: um arquivo só, que vira um anexo comprovante em cada título, na mesma transação. O estorno desfaz sempre a movimentação inteira, com todas as parcelas, nunca uma só. Auditoria: uma baixa.pagar ou baixa.receber por parcela. A resposta fica guardada por 48 h com a Idempotency-Key: refazer depois de uma recusa exige chave nova. Repetir a chave é só para quem não recebeu a resposta, com o corpo idêntico: enquanto ela está guardada, outro corpo → 409 idempotencia_conflito, mesmo que só a ordem das parcelas ou a versao mude. Depois disso o livro reconhece a mesma baixa em qualquer ordem, sem comparar versao, e responde 201 com a baixa já gravada e os títulos de agora; conta, data, descrição, total, parcela ou valor diferente → 409 idempotencia_conflito, como o comprovante que não foi ligado a ela em todos os títulos (pedido sem ele não é comparado, e a repetição nunca anexa). 409 baixa_ja_registrada: outra requisição com a mesma chave gravou no meio desta. Com requisicao_em_andamento persistente, releia os títulos antes de usar outra chave, porque a baixa pode já ter sido gravada. O pedido conta 1 no limite de escritas de títulos, compartilhado (30 por minuto).",
+        "security": [
+          {
+            "cookieSessao": [],
+            "csrf": []
+          }
+        ],
+        "x-permissao": "baixas.registrar",
+        "x-modulo": "contas_a_pagar",
+        "x-idempotente": true,
+        "x-regras": [
+          "RN-01",
+          "RN-03",
+          "RN-04",
+          "RN-05",
+          "RN-06",
+          "RN-09",
+          "RN-13",
+          "RN-18"
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Chave única por ação (8 a 100 caracteres). Repetir com o mesmo corpo devolve a mesma resposta; com corpo diferente, 409 idempotencia_conflito.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 100
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "contaId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                    "description": "Conta ativa da empresa de onde o dinheiro saiu ou em que entrou"
+                  },
+                  "dataEfetiva": {
+                    "description": "Quando o dinheiro saiu ou entrou, \"AAAA-MM-DD\": hoje ou passado no fuso da empresa",
+                    "type": "string",
+                    "format": "date",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                  },
+                  "valorTotal": {
+                    "description": "O que saiu da conta ou entrou nela: a soma exata dos valorPago. A API não reparte o valor",
+                    "type": "string",
+                    "pattern": "^(0|[1-9]\\d{0,12})(\\.\\d{1,2})?$"
+                  },
+                  "descricao": {
+                    "description": "Texto no livro; sem ele, \"Baixa múltipla (N parcelas)\" ou \"Baixa múltipla (1 parcela)\"",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                  },
+                  "comprovanteArquivoId": {
+                    "description": "Comprovante do pagamento ou do recebimento, anexado a cada título: arquivo da empresa, confirmado, da categoria anexo_baixa",
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "titulos": {
+                    "minItems": 1,
+                    "maxItems": 50,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "tituloId": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                          "description": "Título aberto; cada título aparece uma vez só"
+                        },
+                        "versao": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 9007199254740991,
+                          "description": "A versão lida do título (titulo.versao em GET /parcelas); se mudou, 422 lote_recusado com estado_alterado"
+                        },
+                        "parcelas": {
+                          "minItems": 1,
+                          "maxItems": 50,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "parcelaId": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                "description": "Parcela do título, aberta ou parcial"
+                              },
+                              "valorPago": {
+                                "description": "O que saiu da conta ou entrou nela: principal + multa + juros − desconto. Maior que zero",
+                                "type": "string",
+                                "pattern": "^(0|[1-9]\\d{0,12})(\\.\\d{1,2})?$"
+                              },
+                              "multa": {
+                                "description": "Multa incluída no valor pago",
+                                "default": "0.00",
+                                "type": "string",
+                                "pattern": "^(0|[1-9]\\d{0,12})(\\.\\d{1,2})?$"
+                              },
+                              "juros": {
+                                "description": "Juros incluídos no valor pago",
+                                "default": "0.00",
+                                "type": "string",
+                                "pattern": "^(0|[1-9]\\d{0,12})(\\.\\d{1,2})?$"
+                              },
+                              "desconto": {
+                                "description": "Desconto obtido (a pagar) ou concedido (a receber), menor que o principal",
+                                "default": "0.00",
+                                "type": "string",
+                                "pattern": "^(0|[1-9]\\d{0,12})(\\.\\d{1,2})?$"
+                              }
+                            },
+                            "required": [
+                              "parcelaId",
+                              "valorPago"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "As parcelas deste título, sem repetir"
+                        }
+                      },
+                      "required": [
+                        "tituloId",
+                        "versao",
+                        "parcelas"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "description": "Da mesma pessoa e do mesmo tipo, com 1 a 50 parcelas somando todos os títulos"
+                  }
+                },
+                "required": [
+                  "contaId",
+                  "dataEfetiva",
+                  "valorTotal",
+                  "titulos"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "object",
+                      "properties": {
+                        "baixa": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                              "description": "Id da movimentação no livro, uma para todas as parcelas"
+                            },
+                            "contaId": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "dataEfetiva": {
+                              "type": "string",
+                              "format": "date",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                            },
+                            "valorPago": {
+                              "type": "string",
+                              "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                              "description": "O total que saiu da conta ou entrou nela"
+                            },
+                            "descricao": {
+                              "type": "string",
+                              "description": "O texto gravado no livro"
+                            },
+                            "parcelas": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "tituloId": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  },
+                                  "parcelaId": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  },
+                                  "valorPago": {
+                                    "type": "string",
+                                    "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                    "description": "A parte desta parcela no movimento"
+                                  },
+                                  "principal": {
+                                    "type": "string",
+                                    "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                    "description": "valorPago − multa − juros + desconto; só ele abate a parcela"
+                                  },
+                                  "multa": {
+                                    "type": "string",
+                                    "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                    "description": "String decimal sem sinal com 2 casas (ex.: \"1500.00\")"
+                                  },
+                                  "juros": {
+                                    "type": "string",
+                                    "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                    "description": "String decimal sem sinal com 2 casas (ex.: \"1500.00\")"
+                                  },
+                                  "desconto": {
+                                    "type": "string",
+                                    "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                    "description": "String decimal sem sinal com 2 casas (ex.: \"1500.00\")"
+                                  }
+                                },
+                                "required": [
+                                  "tituloId",
+                                  "parcelaId",
+                                  "valorPago",
+                                  "principal",
+                                  "multa",
+                                  "juros",
+                                  "desconto"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "description": "Na ordem do corpo"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "contaId",
+                            "dataEfetiva",
+                            "valorPago",
+                            "descricao",
+                            "parcelas"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "titulos": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "aguardando_aprovacao",
+                                  "aberto",
+                                  "rejeitado",
+                                  "liquidado",
+                                  "cancelado"
+                                ]
+                              },
+                              "versao": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991,
+                                "description": "Sobe uma vez por baixa, com uma ou mais parcelas"
+                              },
+                              "cadastroAlterado": {
+                                "type": "boolean",
+                                "description": "true = nome, documento ou dados bancários da pessoa mudaram depois da primeira aprovação deste título. A baixa foi gravada do mesmo jeito. Vale também para o título que ela liquidou. Sempre false ao receber"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "status",
+                              "versao",
+                              "cadastroAlterado"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "Os títulos depois da baixa, na ordem do corpo; o resto deles, em GET /titulos/{id}"
+                        }
+                      },
+                      "required": [
+                        "baixa",
+                        "titulos"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos (validacao, json_invalido). Códigos desta rota: validacao, idempotency_key_obrigatoria",
+            "x-codigos": [
+              "validacao",
+              "idempotency_key_obrigatoria"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou sessão expirada (nao_autenticado). Códigos desta rota: nao_autenticado, sessao_invalida",
+            "x-codigos": [
+              "nao_autenticado",
+              "sessao_invalida"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão (sem_permissao, csrf_invalido, sem_organizacao_ativa, modulo_inativo e códigos específicos). Códigos desta rota: sem_organizacao_ativa, sem_permissao, csrf_invalido",
+            "x-codigos": [
+              "sem_organizacao_ativa",
+              "sem_permissao",
+              "csrf_invalido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Estado alterado por outra requisição ou chave de idempotência reutilizada. Códigos desta rota: anexo_ja_vinculado, baixa_ja_registrada, idempotencia_conflito, requisicao_em_andamento",
+            "x-codigos": [
+              "anexo_ja_vinculado",
+              "baixa_ja_registrada",
+              "idempotencia_conflito",
+              "requisicao_em_andamento"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra de negócio recusou (regra_violada e códigos específicos). Códigos desta rota: data_efetiva_futura, baixa_multipla_tipos_diferentes, baixa_multipla_pessoas_diferentes, lote_recusado, conta_inexistente, conta_inativa, movimentacao_antes_do_corte, arquivo_inexistente, arquivo_nao_confirmado, arquivo_de_outra_categoria, saldo_fora_do_limite",
+            "x-codigos": [
+              "data_efetiva_futura",
+              "baixa_multipla_tipos_diferentes",
+              "baixa_multipla_pessoas_diferentes",
+              "lote_recusado",
+              "conta_inexistente",
+              "conta_inativa",
+              "movimentacao_antes_do_corte",
+              "arquivo_inexistente",
+              "arquivo_nao_confirmado",
+              "arquivo_de_outra_categoria",
+              "saldo_fora_do_limite"
             ],
             "content": {
               "application/json": {

@@ -25,6 +25,7 @@ import type { BaixasGravadas, FachadaDaBaixa } from '../services/fachada-da-baix
 import { GravacaoDaBaixa } from '../services/gravacao-da-baixa.js';
 import { LimiteDaBaixaService } from '../services/limite-da-baixa.service.js';
 import { NucleoDaBaixa } from '../services/nucleo-da-baixa.js';
+import { OPERACAO_DE_VARIAS_PARCELAS } from '../services/fachada-de-varias-parcelas.js';
 import type { PedidoDeBaixas, TituloDoPedido } from '../services/pedido-de-baixas.js';
 import { RecusasJuntas } from '../services/recusas-juntas.js';
 
@@ -34,7 +35,7 @@ export const ORIGEM = { ip: null, userAgent: null, requestId: 'req' };
 
 /** O que a rota de várias parcelas dará (D82 i): aqui a resposta é o que o núcleo gravou. */
 export const FACHADA_DE_VARIAS: FachadaDaBaixa<null, BaixasGravadas> = {
-  operacao: 'baixas.registrarMultipla',
+  operacao: OPERACAO_DE_VARIAS_PARCELAS,
   transacao: { timeoutMs: 15_000 },
   recusas: new RecusasJuntas(),
   descricaoPadrao: ({ pedido }) => {

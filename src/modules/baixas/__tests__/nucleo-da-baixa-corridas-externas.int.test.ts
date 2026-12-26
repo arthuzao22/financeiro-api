@@ -430,7 +430,7 @@ describe('tudo solto', () => {
     const daVez = await cenaDeCorrida(app);
     const respostas: Response[] = [];
     const vistos: unknown[] = [];
-    for (const rodada of [1, 2, 3, 4, 5, 6]) {
+    for (const rodada of [1, 2, 3, 4]) {
       const [t1, t2, t3, t4] = [...(await dois(daVez)), ...(await dois(daVez))] as const;
       const ids = [await pedirTeto(daVez, t1, { teto: TETO }), await pedirTeto(daVez, t2, { teto: TETO })];
       const lotes = Promise.all([

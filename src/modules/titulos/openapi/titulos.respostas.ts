@@ -295,7 +295,7 @@ export const ParcelaDaAgendaSchema = z.object({
   dataPrevista: z.iso.date().describe('dataProgramada ou, sem ela, o vencimento'),
   contaPrevistaId: z.uuid().nullable(),
   status: z.enum(STATUS_DA_PARCELA),
-  versao: z.number().int(),
+  versao: z.number().int().describe('A da parcela, para agendar; para baixar, use titulo.versao'),
   titulo: z.object({
     id: z.uuid(),
     tipo: z.enum(TIPOS_DO_TITULO),
@@ -308,12 +308,14 @@ export const ParcelaDaAgendaSchema = z.object({
       .int()
       .describe('Parcelas não canceladas do título; no título cancelado, todas as dele'),
     cadastroAlterado: CadastroAlteradoSchema,
+    versao: z.number().int().describe('A do título: mande-a para baixar as parcelas dele'),
   }),
   acoesPermitidas: z
     .array(z.enum(ACOES_DA_PARCELA_NO_PAINEL))
     .describe(
       'agendar (titulos.editar; parcela aberta ou parcial de título aguardando aprovação, aberto ou rejeitado); ' +
-        'baixar (baixas.registrar; parcela aberta ou parcial de título aberto: POST /titulos/{id}/baixas)',
+        'baixar (baixas.registrar; parcela aberta ou parcial de título aberto: POST /titulos/{id}/baixas ' +
+        'ou, várias de uma vez, POST /baixas)',
     ),
 }) satisfies z.ZodType<ParcelaDaAgendaDto>;
 

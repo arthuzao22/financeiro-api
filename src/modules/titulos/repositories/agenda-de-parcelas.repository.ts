@@ -42,6 +42,7 @@ export interface TituloDaParcela {
   readonly documentoNumero: string | null;
   readonly pessoa: { readonly id: string; readonly nome: string };
   readonly quantidadeDeParcelas: number;
+  readonly versao: number;
   /** Desde a primeira aprovação (D79), em qualquer tipo e status: o aviso é `cadastroAlterado`. */
   readonly dadosDePagamentoMudaram: boolean;
 }
@@ -72,6 +73,7 @@ const LinhaDaAgenda = z.object({
   titulo_id: z.uuid(),
   titulo_tipo: z.enum(TIPOS_DO_TITULO),
   titulo_status: z.enum(STATUS_DO_TITULO),
+  titulo_versao: z.number().int(),
   descricao: z.string(),
   documento_numero: z.string().nullable(),
   pessoa_id: z.uuid(),
@@ -99,6 +101,7 @@ function parcelaDe(linha: z.infer<typeof LinhaDaAgenda>): DadosDaParcelaNaAgenda
       documentoNumero: linha.documento_numero,
       pessoa: { id: linha.pessoa_id, nome: linha.pessoa_nome },
       quantidadeDeParcelas: linha.quantidade_de_parcelas,
+      versao: linha.titulo_versao,
       dadosDePagamentoMudaram: linha.dados_de_pagamento_mudaram,
     },
   };
@@ -166,8 +169,8 @@ function selecionarDa(organizacaoId: string): Prisma.Sql {
     SELECT pa.id, pa.numero, pa.valor::text AS valor, pa.valor_baixado::text AS valor_baixado,
            pa.vencimento::text AS vencimento, pa.data_programada::text AS data_programada,
            pa.conta_prevista_id, pa.status, pa.versao,
-           t.id AS titulo_id, t.tipo AS titulo_tipo, t.status AS titulo_status, t.descricao,
-           t.documento_numero, p.id AS pessoa_id, p.nome AS pessoa_nome,
+           t.id AS titulo_id, t.tipo AS titulo_tipo, t.status AS titulo_status,
+           t.versao AS titulo_versao, t.descricao, t.documento_numero, p.id AS pessoa_id, p.nome AS pessoa_nome,
            ${DADOS_DE_PAGAMENTO_MUDARAM} AS dados_de_pagamento_mudaram,
            (SELECT count(*)::int FROM parcelas q
              WHERE q.organizacao_id = t.organizacao_id AND q.titulo_id = t.id

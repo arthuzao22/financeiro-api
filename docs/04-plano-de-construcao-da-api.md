@@ -847,6 +847,16 @@ Regras de uso: `docs/02` §7 e §17.
 | `src/domain/` | `somarEncargos` (`baixas/funcoes-dos-encargos.ts`) e `somarValores` (`valores/somar-valores.ts`) |
 | `src/composicao/baixas.ts` | `montarNucleoDaBaixa`, usado por `montarRegistroDeBaixa` |
 
+**Como ficou (S6.6c e S6.6d).** `POST /baixas`, com comprovante, e `titulo.versao` na agenda (D82 b a e, h a k), sem migration.
+
+| Onde | Peça |
+| --- | --- |
+| `src/modules/baixas/baixas.routes.ts` | `rotasBaixaMultipla`, montada em `/baixas` (`src/app.ts`); a cadeia de escrita é a de `POST /titulos/:id/baixas` |
+| `src/modules/baixas/` (entrada e saída) | `BaixaMultiplaValidator` (`MAXIMO_DE_PARCELAS` = 50); `BaixasController.registrarMultipla`; `BaixaMultiplaMapper`; `alocacao.mapper.ts` (`alocacaoParaDto`, usado também pelo `BaixaMapper`); `openapi/baixa-multipla.openapi.ts` e `baixa-multipla.respostas.ts` |
+| `src/modules/baixas/services/` | `BaixaMultiplaService`; `FachadaDeVariasParcelas` (`RecusasJuntas`, 15 s); `traduzindoRecusasDoLivro` recebe `tituloIds` |
+| `src/modules/titulos/` | `lerTitulos` no repository e `lerVarios` no service (releitura sem trava); `versao` do título em `AgendaDeParcelasRepository`, `ParcelaMapper` e `ParcelaDaAgendaSchema` |
+| `src/composicao/baixas.ts` | `montarBaixaMultipla` |
+
 ### P14 — Extratos e conciliação
 
 | Camada | Classes |

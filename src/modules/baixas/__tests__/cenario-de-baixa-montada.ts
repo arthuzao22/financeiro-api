@@ -195,7 +195,7 @@ export async function baixar(
   pedido: PedidoDaBaixa,
   logger: Pick<Logger, 'warn'>,
 ): Promise<string> {
-  return traduzindoRecusasDoLivro({ logger, tituloId: cena.tituloId }, async () =>
+  return traduzindoRecusasDoLivro({ logger, tituloIds: [cena.tituloId] }, async () =>
     banco.comTenant(cena, async (tx) => naTransacao(tx, cena, pedido)),
   );
 }

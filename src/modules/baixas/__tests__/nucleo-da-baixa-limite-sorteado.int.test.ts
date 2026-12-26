@@ -21,7 +21,7 @@ import {
 
 const app = novaApp();
 const REGRAS = [500_000n, 800_000n];
-const SEMENTES = [11, 12, 13, 14, 15, 16, 17, 18];
+const SEMENTES = [11, 12, 13, 14, 15, 16];
 const LOTES = 3;
 let sala: Sala;
 

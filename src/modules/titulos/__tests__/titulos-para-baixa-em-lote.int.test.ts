@@ -92,6 +92,14 @@ describe('TituloSobBaixaService: vários títulos', () => {
     expect(idsDe(alheio.id)).toEqual([]);
   });
 
+  it('S6.6c: a releitura traz só os da empresa, também sem o RLS para esconder o alheio', async () => {
+    const { empresa, a, b } = await doisTitulos();
+    const alheio = await completoDa(await criarEmpresaDeTitulos());
+    const chaves = { organizacaoId: empresa.organizacaoId, ids: [b.id, alheio.id, a.id] };
+    const lidos = await banco.comSistema(async (tx) => titulos.lerVarios(tx, chaves));
+    expect(lidos.map(({ id }) => id)).toEqual([a.id, b.id]);
+  });
+
   it('pedidos de trás para a frente, os títulos são travados do menor para o maior', async () => {
     const lote = await doisTitulos();
     const travados = await travandoComPausa(lote, { tabela: 'titulos', id: lote.a.id }, async () => {

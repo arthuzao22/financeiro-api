@@ -4,6 +4,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { dono, encerrarPools, inserirPessoa } from '../../../infra/db/__tests__/cenario-de-cadastros.js';
 import { saldoDe } from '../../../infra/db/__tests__/cenario-do-livro.js';
 import { encerrarTudo, novaApp } from '../../auth/__tests__/cenario-de-auth.js';
+import { auditadasEm } from './apoio-da-baixa-multipla.js';
 import { type Pagamento, recusadosEm, recusaDe } from './apoio-do-nucleo.js';
 import { alocacoesDe, loteNaCena, pagando, parcelaDe } from './apoio-do-lote.js';
 import { comTeto, novaSala, semAprovacao } from './apoio-do-teto.js';
@@ -30,14 +31,6 @@ async function situacaoDos(ids: readonly string[]): Promise<unknown[]> {
     [[...ids]],
   );
   return rows.map(({ status, versao }) => [status, versao]);
-}
-
-async function auditadasEm(movimentacaoId: string): Promise<unknown[]> {
-  const { rows } = await dono.query<{ depois: Record<string, unknown> }>(
-    `select depois from auditoria_logs where entidade_id = $1 and entidade_tipo = 'baixa' order by id`,
-    [movimentacaoId],
-  );
-  return rows.map(({ depois }) => depois);
 }
 
 const EM_DIA = { vencimento: '2026-12-10' };

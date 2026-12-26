@@ -147,6 +147,7 @@ function parcela(status: DadosDaParcelaNaAgenda['status'], vencimento: string): 
       pessoa: { id: '019b0000-0000-7000-8000-000000000002', nome: 'Cliente Y' },
       quantidadeDeParcelas: 3,
       dadosDePagamentoMudaram: false,
+      versao: 7,
     },
   };
 }

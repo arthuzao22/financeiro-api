@@ -2,13 +2,16 @@ import { Auditor } from '../infra/auditoria/auditor.js';
 import type { AlcadaService } from '../modules/aprovacoes/services/alcada.service.js';
 import type { PedidosDeExcessoService } from '../modules/aprovacoes/services/pedidos-de-excesso.service.js';
 import { BaixasController } from '../modules/baixas/controllers/baixas.controller.js';
+import { BaixaMultiplaMapper } from '../modules/baixas/mappers/baixa-multipla.mapper.js';
 import { BaixaMapper } from '../modules/baixas/mappers/baixa.mapper.js';
 import { PedidoDeExcessoMapper } from '../modules/baixas/mappers/pedido-de-excesso.mapper.js';
 import { PreviaDaBaixaMapper } from '../modules/baixas/mappers/previa-da-baixa.mapper.js';
+import { BaixaMultiplaService } from '../modules/baixas/services/baixa-multipla.service.js';
 import { ComprovanteDoPedido } from '../modules/baixas/services/comprovante-do-pedido.js';
 import { ConferenciaDaBaixa } from '../modules/baixas/services/conferencia-da-baixa.js';
 import type { FachadaDaBaixa } from '../modules/baixas/services/fachada-da-baixa.js';
 import { FachadaDeUmaParcela } from '../modules/baixas/services/fachada-de-uma-parcela.js';
+import { FachadaDeVariasParcelas } from '../modules/baixas/services/fachada-de-varias-parcelas.js';
 import { GravacaoDaBaixa } from '../modules/baixas/services/gravacao-da-baixa.js';
 import { LimiteDaBaixaService } from '../modules/baixas/services/limite-da-baixa.service.js';
 import { NucleoDaBaixa } from '../modules/baixas/services/nucleo-da-baixa.js';
@@ -16,6 +19,7 @@ import { PedidoDeExcessoService } from '../modules/baixas/services/pedido-de-exc
 import { PreviaDaBaixaService } from '../modules/baixas/services/previa-da-baixa.service.js';
 import { RecusaUnica } from '../modules/baixas/services/recusa-unica.js';
 import type { RecusasDaBaixa } from '../modules/baixas/services/recusas-da-baixa.js';
+import { RecusasJuntas } from '../modules/baixas/services/recusas-juntas.js';
 import { RegistroDeBaixaService } from '../modules/baixas/services/registro-de-baixa.service.js';
 import { PreviaDaBaixaValidator } from '../modules/baixas/validators/previa-da-baixa.validator.js';
 import type { ArquivosService } from '../modules/arquivos/services/arquivos.service.js';
@@ -101,6 +105,22 @@ export function montarRegistroDeBaixa(
   });
 }
 
+function montarBaixaMultipla(
+  { banco, logger }: Pick<Base, 'banco' | 'logger'>,
+  arquivos: ArquivosService,
+): BaixaMultiplaService {
+  const fachada = new FachadaDeVariasParcelas({
+    titulos: montarTituloSobBaixa(),
+    recusas: new RecusasJuntas(),
+    mapper: new BaixaMultiplaMapper(),
+  });
+  const agora = (): Date => new Date();
+  return new BaixaMultiplaService({
+    nucleo: montarNucleoDaBaixa({ banco }, { arquivos, agora, fachada }),
+    logger,
+  });
+}
+
 function montarPedidoDeExcesso(base: Pick<Base, 'banco'>): PedidoDeExcessoService {
   const pecas = montarPecas(base, new RecusaUnica());
   return new PedidoDeExcessoService({
@@ -139,8 +159,8 @@ function montarPrevia({ banco }: Pick<Base, 'banco'>): PreviaDaBaixaService {
 
 /**
  * /titulos/:id/baixas (S6.4b, S6.5): pagar, dentro do limite de multa e juros, ou receber; ver antes os
- * encargos sugeridos e o limite (S6.5b); e pedir o que passa do limite (S6.4e3). O serviço de arquivos, para
- * o comprovante (S6.4f2), é o mesmo do /arquivos.
+ * encargos sugeridos e o limite (S6.5b); e pedir o que passa do limite (S6.4e3). /baixas (S6.6c): várias
+ * parcelas de uma vez. O serviço de arquivos, para o comprovante (S6.4f2), é o mesmo do /arquivos.
  */
 export function montarBaixas(
   base: Pick<Base, 'banco' | 'logger'>,
@@ -149,6 +169,7 @@ export function montarBaixas(
   return new BaixasController(
     {
       registro: montarRegistroDeBaixa(base, arquivos),
+      multipla: montarBaixaMultipla(base, arquivos),
       previa: montarPrevia(base),
       excessos: montarPedidoDeExcesso(base),
     },

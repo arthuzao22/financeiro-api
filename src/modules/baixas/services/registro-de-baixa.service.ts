@@ -18,8 +18,7 @@ export class RegistroDeBaixaService {
 
   async registrar(pedido: PedidoDeBaixa): Promise<BaixaRegistradaDto> {
     const { nucleo, logger } = this.deps;
-    const { tituloId } = pedido;
-    return traduzindoRecusasDoLivro({ logger, tituloId }, async () =>
+    return traduzindoRecusasDoLivro({ logger, tituloIds: [pedido.tituloId] }, async () =>
       nucleo.registrar(comoPedidoDeBaixas(pedido)),
     );
   }

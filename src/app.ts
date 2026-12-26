@@ -17,7 +17,7 @@ import {
   rotasAssinaturasDaPlataforma,
 } from './modules/assinaturas/assinaturas.routes.js';
 import { type ControllersAuth, rotasAuth } from './modules/auth/auth.routes.js';
-import { rotasBaixas } from './modules/baixas/baixas.routes.js';
+import { rotasBaixaMultipla, rotasBaixas } from './modules/baixas/baixas.routes.js';
 import { rotasCadastro } from './modules/cadastro/cadastro.routes.js';
 import { rotasCentrosDeCusto } from './modules/centros-de-custo/centros-de-custo.routes.js';
 import { rotasContas } from './modules/contas-financeiras/contas.routes.js';
@@ -106,6 +106,7 @@ export class App {
       .use('/titulos', rotasTitulos(controllers.titulos, middlewares))
       .use('/titulos', rotasHistoricoDeAprovacao(controllers.centralDeAprovacoes, middlewares))
       .use('/titulos', rotasBaixas(controllers.baixas, middlewares))
+      .use('/baixas', rotasBaixaMultipla(controllers.baixas, middlewares))
       .use('/parcelas', rotasParcelas(controllers.parcelas, middlewares))
       .use('/aprovacoes/regras', rotasRegrasDeAprovacao(controllers.regrasDeAprovacao, middlewares))
       .use('/aprovacoes', rotasCentralDeAprovacoes(controllers.centralDeAprovacoes, middlewares));

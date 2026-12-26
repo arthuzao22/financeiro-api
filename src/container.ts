@@ -91,7 +91,7 @@ export interface Container extends Base {
     readonly titulos: TitulosController;
     /** Agenda por parcela da empresa ativa (S4.4). */
     readonly parcelas: ParcelasController;
-    /** Pagamento de parcelas da empresa ativa (S6.4b). */
+    /** Baixas de parcelas, uma ou várias de uma vez, da empresa ativa (S6.4b, S6.6c). */
     readonly baixas: BaixasController;
     /** Regras de aprovação da empresa ativa (S5.3). */
     readonly regrasDeAprovacao: RegrasDeAprovacaoController;

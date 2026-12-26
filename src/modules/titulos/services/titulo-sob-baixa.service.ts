@@ -78,6 +78,11 @@ export class TituloSobBaixaService {
     return exigirTitulo(await this.deps.paraBaixa.lerTitulo(tx, chave));
   }
 
+  /** Como estão agora, numa leitura só e por id, para a resposta da baixa de vários (S6.6c). */
+  async lerVarios(tx: Tx, chaves: ChavesDeTitulos): Promise<TituloParaBaixa[]> {
+    return this.deps.paraBaixa.lerTitulos(tx, chaves);
+  }
+
   /** As não canceladas, `FOR UPDATE` por id. Trave os títulos antes e use os ids que a trava devolveu. */
   async travarParcelas(tx: Tx, titulos: ChavesDeTitulos): Promise<ParcelasPorTitulo> {
     return this.deps.paraBaixa.travarParcelas(tx, titulos);

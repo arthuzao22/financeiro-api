@@ -34,6 +34,7 @@ export interface ParcelaDaAgendaDto {
     readonly pessoa: { readonly id: string; readonly nome: string };
     readonly quantidadeDeParcelas: number;
     readonly cadastroAlterado: boolean;
+    readonly versao: number;
   };
   readonly acoesPermitidas: AcaoDaParcelaNoPainel[];
 }
@@ -54,6 +55,7 @@ function tituloParaDto(titulo: TituloDaParcela): ParcelaDaAgendaDto['titulo'] {
     pessoa: titulo.pessoa,
     quantidadeDeParcelas: titulo.quantidadeDeParcelas,
     cadastroAlterado: cadastroAlterado({ ...titulo, dadosMudaram: titulo.dadosDePagamentoMudaram }),
+    versao: titulo.versao,
   };
 }
 

@@ -150,8 +150,13 @@ export class TituloParaBaixaRepository {
   /** Sem esperar quem o travou; `null` se não é desta empresa. */
   async lerTitulo(tx: Tx, chave: ChaveDoTitulo): Promise<TituloParaBaixa | null> {
     const { organizacaoId, id } = chave;
-    const [titulo = null] = await this.buscarTitulos(tx, { organizacaoId, ids: [id] }, SEM_TRAVA);
+    const [titulo = null] = await this.lerTitulos(tx, { organizacaoId, ids: [id] });
     return titulo;
+  }
+
+  /** Vários, por id, sem trava. O de outra empresa não vem. */
+  async lerTitulos(tx: Tx, chaves: ChavesDeTitulos): Promise<TituloParaBaixa[]> {
+    return this.buscarTitulos(tx, chaves, SEM_TRAVA);
   }
 
   /**

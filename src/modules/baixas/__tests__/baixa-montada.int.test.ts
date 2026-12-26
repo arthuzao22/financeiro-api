@@ -233,7 +233,7 @@ describe('o banco tem o que o código cita', () => {
 describe('recusas imediatas', () => {
   function esperarAviso(cena: CenaDaBaixa, recusa: string): void {
     expect(logs).toHaveLength(1);
-    expect(JSON.parse(logs[0] ?? '')).toMatchObject({ level: 40, tituloId: cena.tituloId, recusa });
+    expect(JSON.parse(logs[0] ?? '')).toMatchObject({ level: 40, tituloIds: [cena.tituloId], recusa });
   }
 
   it('conta inativa → 422 conta_inativa', async () => {
@@ -281,7 +281,7 @@ describe('recusas imediatas', () => {
     const cena = await cenaDaBaixa();
     await cancelarTitulo(cena.tituloId);
     const subir = Prisma.sql`update parcelas set valor_baixado = 1 where id = ${cena.parcelaId}::uuid`;
-    const gravacao = traduzindoRecusasDoLivro({ logger, tituloId: cena.tituloId }, async () =>
+    const gravacao = traduzindoRecusasDoLivro({ logger, tituloIds: [cena.tituloId] }, async () =>
       executarComo(cena, subir),
     );
     await expect(gravacao).rejects.toMatchObject({ status: 409, codigo: 'estado_alterado' });

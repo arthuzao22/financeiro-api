@@ -1,6 +1,7 @@
 import type { RotaDocumentada } from '../../../shared/http/documentacao.js';
 import { StatusHttp } from '../../../shared/http/status-http.js';
 import { RegistrarBaixaValidator } from '../validators/registrar-baixa.validator.js';
+import { ROTA_BAIXA_MULTIPLA } from './baixa-multipla.openapi.js';
 import { BaixaRegistradaSchema } from './baixas.respostas.js';
 import { ROTA_PEDIR_EXCESSO } from './pedir-excesso.openapi.js';
 import { ROTA_PREVIA_DA_BAIXA } from './previa-da-baixa.openapi.js';
@@ -123,5 +124,13 @@ const REGISTRAR: RotaDocumentada = {
   },
 };
 
-/** Baixas a pagar (S6.4b) e a receber (S6.5), a prévia (S6.5b) e o pedido de excesso de encargos (S6.4e3). */
-export const ROTAS_BAIXAS: readonly RotaDocumentada[] = [REGISTRAR, ROTA_PREVIA_DA_BAIXA, ROTA_PEDIR_EXCESSO];
+/**
+ * Baixas a pagar (S6.4b) e a receber (S6.5), a prévia (S6.5b), o pedido de excesso de encargos (S6.4e3) e a
+ * baixa de várias parcelas (S6.6c).
+ */
+export const ROTAS_BAIXAS: readonly RotaDocumentada[] = [
+  REGISTRAR,
+  ROTA_PREVIA_DA_BAIXA,
+  ROTA_PEDIR_EXCESSO,
+  ROTA_BAIXA_MULTIPLA,
+];
