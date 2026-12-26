@@ -776,8 +776,15 @@ Se falhar, nada muda no banco. Marque a migration que falhou e rode de novo: `np
   - Observação técnica: o `original_id` é calculado dentro da página, porque o `COALESCE` no `LATERAL`, com RLS, não usava o índice (2 s por página).
   - Verificação: 4.716 de unidade; 5.579 de integração.
   - Revisões: código e segurança aprovaram com ressalvas: pessoa da linha estável e explicada no contrato (P-70); custo de busca e extrato repetidos na lista de antes do deploy (S13).
-- [ ] **S6.10 Conferência.** Job `saldos.conferir` (diário): `saldo_atual` × soma do livro; divergência gera alerta.
+- [x] **S6.10 Conferência.** Job `saldos.conferir` (diário): `saldo_atual` × soma do livro; divergência gera alerta.
   - Testes: critérios de baixa e de saldo; **duas baixas simultâneas na mesma parcela → uma passa, a outra 409**; estorno duplo recusado; transferência soma zero.
+  - Como ficou (D86): job `saldos.conferir` (`ConferirSaldos` e `AvisoDeDivergencia` em `src/modules/movimentacoes/jobs/`, `ConferenciaDeSaldosRepository`, `src/composicao/conferencia-de-saldos.ts`), registrado no worker; notificação `saldo_divergente`. Só avisa. Sem rota, migration, GRANT, permissão ou variável nova. Detalhe: `docs/02` §10; peças: `docs/04` P13. Correção de divergência sem roteiro (P-69).
+  - Critérios da sprint, já cobertos: mesma parcela em `baixas-simultaneas.int.test.ts`; estorno duplo em `estornos-recusas.int.test.ts` (caso 18) e `livro-saldo.int.test.ts`; soma zero da transferência em `livro-saldo.int.test.ts`.
+  - Testes da conferência: `conferir-saldos.test.ts` (agenda, uma transação por empresa, alerta depois do COMMIT, falha que não para as outras, nada de valores); `aviso-de-divergencia.test.ts` (chave da semana, conteúdo do aviso, repetido e sem admin); `conferir-saldos.int.test.ts` (livro íntegro com lançamentos em andamento, um centavo a mais, semana seguinte, conta nova no mesmo dia, sem admin, empresa suspensa e conta inativa), todos em `src/modules/movimentacoes/__tests__/`; `src/composicao/__tests__/worker-sem-valkey.test.ts` (job agendado). No QA: `saldos-na-fila.int.test.ts` (pg-boss real: agenda, nova tentativa só do que faltou, disparos simultâneos com um aviso só, nenhum valor em aviso, log ou alerta) e a prova determinística do comando único em `conferir-saldos.int.test.ts`. S6.9 e S6.10: 12 quebras de propósito, todas pegas.
+  - Medição (banco local, conferência de uma empresa com 100 mil movimentações; mediana / pior): 64,5 / 74,7 ms. Serve para comparar, não para prever o Render.
+  - Produção: só roda com o worker publicado, que depende do papel `zflow_jobs` e de `DATABASE_URL_JOBS` (S13).
+  - Verificação: 4.716 de unidade; 5.579 de integração.
+  - Revisões: código e segurança aprovaram com ressalvas: o teste do comando único dependia de sorte e virou determinístico. Na S13, configurar a regra do Sentry para avisar a cada evento (divergências de empresas diferentes caem na mesma issue).
 
 **Portão S6:** dinheiro funcionando de ponta a ponta — **painel pode fazer baixas, contas, saldos e extrato interno.**
 

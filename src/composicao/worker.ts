@@ -9,6 +9,7 @@ import { OutboxRepository } from '../infra/outbox/outbox.repository.js';
 import type { DestinoDeEventos } from '../infra/outbox/evento-do-outbox.js';
 import { montarDestinosDeAprovacao } from './avisos-de-aprovacao.js';
 import type { Base } from './base.js';
+import { montarConferenciaDeSaldos } from './conferencia-de-saldos.js';
 import { montarEmails } from './emails.js';
 import { montarLembretesDeAprovacao } from './lembretes-de-aprovacao.js';
 import { montarDestinoDeNotificacoes } from './notificacoes.js';
@@ -67,7 +68,7 @@ export function montarWorker(container: Base): PecasDoWorker {
   ]);
   return {
     agendador,
-    jobs: [lembretes.job],
+    jobs: [montarConferenciaDeSaldos(container), lembretes.job],
     tarefas: [...tarefas, lembretes.tarefa],
     varreduras: [montarVarreduraDoOutbox(container, todos)],
   };
