@@ -22,8 +22,12 @@ export interface EntradaListarAprovacoes extends FiltrosDasPendentes {
   readonly limite: number;
 }
 
-/** `valorMinimo` ≤ `valorMaximo` (o mesmo valor vale); o erro aponta o máximo. */
+/**
+ * `valorMinimo` ≤ `valorMaximo` (o mesmo valor vale); o erro aponta o máximo. Com outro erro, o valor pode
+ * ainda ser o texto recebido: não compara.
+ */
 function exigirFaixa({ valorMinimo, valorMaximo }: FiltrosDasPendentes, contexto: z.RefinementCtx): void {
+  if (contexto.issues.length > 0) return;
   if (valorMinimo === undefined || valorMaximo === undefined || !valorMinimo.maiorQue(valorMaximo)) return;
   contexto.addIssue({
     code: 'custom',

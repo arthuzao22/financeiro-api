@@ -91,8 +91,12 @@ export function exigirOrdem<T>(par: Par<T>, contexto: z.RefinementCtx): void {
   contexto.addIssue({ code: 'custom', message: 'O início não pode ser depois do fim', path: [par.campo] });
 }
 
-/** `...De` ≤ `...Ate` nos dois pares (o mesmo valor vale); o erro aponta o `...Ate`. */
+/**
+ * `...De` ≤ `...Ate` nos dois pares (o mesmo valor vale); o erro aponta o `...Ate`. Com outro erro, a
+ * competência pode ainda ser o texto recebido: não compara.
+ */
 export function ordemDosPeriodos(filtros: FiltrosDosTitulos, contexto: z.RefinementCtx): void {
+  if (contexto.issues.length > 0) return;
   exigirOrdem(
     {
       de: filtros.vencimentoDe,

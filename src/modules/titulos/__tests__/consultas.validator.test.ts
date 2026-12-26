@@ -21,6 +21,18 @@ function caminhos<T>(validador: ValidadorEntrada<T>, consulta: unknown): string[
   return [];
 }
 
+describe.each([
+  ['ListarTitulosValidator', new ListarTitulosValidator()],
+  ['TotaisDosTitulosValidator', new TotaisDosTitulosValidator()],
+])('%s: competência inválida junto de uma válida', (_nome, validador) => {
+  it.each([
+    ['de inválida', { competenciaDe: '1999-01', competenciaAte: '2027-01' }, 'competenciaDe'],
+    ['ate inválida', { competenciaDe: '2027-01', competenciaAte: '1999-01' }, 'competenciaAte'],
+  ])('%s → 400 no campo dela', (_caso, consulta, caminho) => {
+    expect(caminhos(validador, consulta)).toEqual([caminho]);
+  });
+});
+
 describe('ListarTitulosValidator (D53)', () => {
   const validador = new ListarTitulosValidator();
 
