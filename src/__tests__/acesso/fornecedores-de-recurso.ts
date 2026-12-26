@@ -418,6 +418,11 @@ export const FORNECEDORES: readonly FornecedorDeRecurso[] = [
   },
   { padrao: /^GET \/contas\/\{id\}$/, criar: contaDaEmpresa(true) },
   {
+    padrao: /^GET \/contas\/\{id\}\/extrato$/,
+    consulta: { inicio: '2026-12-01', fim: '2026-12-31' },
+    criar: contaDaEmpresa(true),
+  },
+  {
     padrao: /^PATCH \/contas\/\{id\}$/,
     corpo: { versao: 1, nome: 'Outro nome' },
     criar: contaDaEmpresa(true),

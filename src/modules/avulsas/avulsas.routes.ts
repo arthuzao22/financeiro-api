@@ -26,7 +26,7 @@ export function rotasTransferencias(c: AvulsasController, m: MiddlewaresTitulos)
 
 /**
  * /movimentacoes (S6.8d): tarifa, rendimento e ajuste de saldo. Convive no prefixo com `rotasEstornos`
- * (`/:id/estornar`, em `baixas`): os caminhos não se cruzam.
+ * (`/:id/estornar`, em `baixas`) e com `rotasMovimentacoes` (`GET /`): os caminhos não se cruzam.
  */
 export function rotasAvulsas(c: AvulsasController, m: MiddlewaresTitulos): Router {
   return Router().post('/', ...cadeia(m), comCorpo(new LancarAvulsaValidator(), c.lancar));

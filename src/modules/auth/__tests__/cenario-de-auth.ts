@@ -7,6 +7,7 @@ import { Env } from '../../../config/env.js';
 import { montarAuditoria } from '../../../composicao/auditoria.js';
 import type { PecasAuth } from '../../../composicao/auth.js';
 import { montarBase, type Base } from '../../../composicao/base.js';
+import { montarLivroNasContas, montarMovimentacoes } from '../../../composicao/movimentacoes.js';
 import { montarNotificacoes } from '../../../composicao/notificacoes.js';
 import {
   montarArmazenamento,
@@ -166,6 +167,8 @@ export function novaAppCom(subst: Substitutos): Express {
       baixas: montarBaixas(base, arquivos),
       estornos: montarEstornos(base),
       avulsas: montarAvulsas(base),
+      movimentacoes: montarMovimentacoes(base),
+      livroNasContas: montarLivroNasContas(base),
       regrasDeAprovacao: montarRegrasDeAprovacao(base),
       centralDeAprovacoes: montarCentralDeAprovacoes(base),
     },

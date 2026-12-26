@@ -30214,6 +30214,922 @@
             }
           }
         }
+      },
+      "get": {
+        "operationId": "movimentacoes.listar",
+        "tags": [
+          "Movimentações"
+        ],
+        "summary": "O livro da empresa ativa: tudo que entrou e saiu das contas, uma linha por movimentação, da dataEfetiva mais nova para a mais antiga (e por id), por cursor. Exige titulos.ver e também cadastros.ver: sem uma delas, 403 sem_permissao na rota inteira. Filtros opcionais, combinados com E: contaId, inicio e fim (inclusivos), tipo, sentido e busca na descrição. A baixa de várias parcelas é uma linha só, com o total e todos os titulos; a transferência são duas, uma por conta. A estornada e o estorno aparecem os dois, cada um na sua data: nada some do livro. O estorno traz pessoa, titulos e categoria da original. Linhas de um dia do extrato: contaId e o mesmo dia em inicio e fim. Entre páginas nada se repete nem é pulado; o que for lançado em data já lida só aparece ao recarregar. Não há total por filtro: somar originais e estornos num recorte qualquer enganaria (com tipo=tarifa, a tarifa desfeita contaria e o estorno dela não). Para totais, use GET /contas/{id}/extrato e GET /contas/saldos.",
+        "security": [
+          {
+            "cookieSessao": []
+          }
+        ],
+        "x-permissao": "titulos.ver",
+        "x-modulo": "bancario",
+        "x-regras": [
+          "RN-01",
+          "RN-04",
+          "RN-06"
+        ],
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "limite",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            }
+          },
+          {
+            "name": "contaId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "Id de outra empresa ou inexistente: lista vazia, não 404",
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "inicio",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "dataEfetiva a partir deste dia (inclusive); vale sem o fim",
+              "type": "string",
+              "format": "date",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+            }
+          },
+          {
+            "name": "fim",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "dataEfetiva até este dia (inclusive); vale sem o inicio",
+              "type": "string",
+              "format": "date",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+            }
+          },
+          {
+            "name": "tipo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "Um só. O estorno tem tipo próprio: tipo=tarifa não traz o estorno da tarifa",
+              "type": "string",
+              "enum": [
+                "pagamento",
+                "recebimento",
+                "transferencia",
+                "intragrupo",
+                "tarifa",
+                "rendimento",
+                "ajuste_saldo",
+                "estorno"
+              ]
+            }
+          },
+          {
+            "name": "sentido",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "entrada",
+                "saida"
+              ]
+            }
+          },
+          {
+            "name": "busca",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "Parte da descrição da movimentação; não procura na pessoa nem no título",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100,
+              "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados",
+                    "meta"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                            "description": "Id no livro: é o de POST /movimentacoes/{id}/estornar"
+                          },
+                          "conta": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "nome": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "nome"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "dataEfetiva": {
+                            "type": "string",
+                            "format": "date",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                            "description": "O dia em que o dinheiro andou na conta"
+                          },
+                          "lancadaEm": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                            "description": "Quando foi gravada. Bem depois da dataEfetiva = lançamento em data passada"
+                          },
+                          "tipo": {
+                            "type": "string",
+                            "enum": [
+                              "pagamento",
+                              "recebimento",
+                              "transferencia",
+                              "intragrupo",
+                              "tarifa",
+                              "rendimento",
+                              "ajuste_saldo",
+                              "estorno"
+                            ],
+                            "description": "pagamento e recebimento são as baixas de títulos"
+                          },
+                          "sentido": {
+                            "type": "string",
+                            "enum": [
+                              "entrada",
+                              "saida"
+                            ]
+                          },
+                          "valor": {
+                            "type": "string",
+                            "pattern": "^(0|[1-9]\\d*)\\.\\d{2}$",
+                            "description": "Sempre positivo: o lado vem do sentido"
+                          },
+                          "descricao": {
+                            "type": "string"
+                          },
+                          "origem": {
+                            "type": "string",
+                            "enum": [
+                              "manual",
+                              "conciliacao",
+                              "provedor",
+                              "recorrencia"
+                            ]
+                          },
+                          "estornada": {
+                            "type": "boolean",
+                            "description": "Já foi desfeita por outra linha (estornoId); as duas aparecem"
+                          },
+                          "estornoId": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "A linha que desfez esta"
+                          },
+                          "estornoDeId": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "Só no estorno: a linha que ele desfaz"
+                          },
+                          "parId": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "O mesmo nas duas linhas de uma transferência ou do estorno dela"
+                          },
+                          "outraConta": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  },
+                                  "nome": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "nome"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "Só na transferência e no estorno dela: para onde foi (saida) ou de onde veio (entrada)"
+                          },
+                          "pessoa": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  },
+                                  "nome": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "nome"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "Só na baixa e no estorno dela: a pessoa atual do título, que pode ter mudado se a baixa foi estornada e o título editado; os outros dados, em /pessoas"
+                          },
+                          "titulos": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                "descricao": {
+                                  "type": "string"
+                                },
+                                "documentoNumero": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "descricao",
+                                "documentoNumero"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "description": "Os que a baixa pagou, cada um uma vez; no estorno, os da original; vazio no resto"
+                          },
+                          "categoria": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  },
+                                  "nome": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "nome"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "Só em tarifa, rendimento, ajuste_saldo e no estorno deles; a da baixa está no rateio do título"
+                          },
+                          "acoesPermitidas": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "estornar"
+                              ]
+                            },
+                            "description": "estornar = POST /movimentacoes/{id}/estornar; na transferência, desfaz as duas linhas. Vazia na estornada, no estorno e sem permissão. Conta inativa não a tira: o POST responde 422 conta_inativa"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "conta",
+                          "dataEfetiva",
+                          "lancadaEm",
+                          "tipo",
+                          "sentido",
+                          "valor",
+                          "descricao",
+                          "origem",
+                          "estornada",
+                          "estornoId",
+                          "estornoDeId",
+                          "parId",
+                          "outraConta",
+                          "pessoa",
+                          "titulos",
+                          "categoria",
+                          "acoesPermitidas"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "meta": {
+                      "type": "object",
+                      "required": [
+                        "proximoCursor"
+                      ],
+                      "properties": {
+                        "proximoCursor": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "Repasse em ?cursor= para a próxima página"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos (validacao, json_invalido). Códigos desta rota: validacao, cursor_invalido",
+            "x-codigos": [
+              "validacao",
+              "cursor_invalido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou sessão expirada (nao_autenticado). Códigos desta rota: nao_autenticado, sessao_invalida",
+            "x-codigos": [
+              "nao_autenticado",
+              "sessao_invalida"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão (sem_permissao, csrf_invalido, sem_organizacao_ativa, modulo_inativo e códigos específicos). Códigos desta rota: sem_organizacao_ativa, sem_permissao, modulo_inativo",
+            "x-codigos": [
+              "sem_organizacao_ativa",
+              "sem_permissao",
+              "modulo_inativo"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas (limite_excedido). Códigos desta rota: limite_excedido",
+            "x-codigos": [
+              "limite_excedido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro interno (erro_interno); o detalhe fica no log com o requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/contas/{id}/extrato": {
+      "get": {
+        "operationId": "contas.extrato",
+        "tags": [
+          "Contas"
+        ],
+        "summary": "O extrato de uma conta por dia: saldo anterior, entradas, saídas e saldo no fim de cada dia, somados do livro. Exige titulos.ver e também cadastros.ver: sem uma delas, 403 sem_permissao. Dá os dias; as linhas de um dia vêm de GET /movimentacoes com contaId e o mesmo dia em inicio e fim. inicio e fim são obrigatórios, até 366 dias contando os dois (acima, 400 validacao); fim no futuro vale. Dia sem movimento não vem: vale o saldo do dia anterior ou, antes do primeiro, o saldoAnterior. inicio antes da data de corte da conta é ajustado: a resposta traz o inicio usado (mostre esse). fim antes do corte: 422 extrato_antes_do_corte com detalhes.dataSaldoInicial. A estornada conta no dia dela e o estorno no dele, então os dois entram em entradas e saidas. Lançamento em data passada entra na dataEfetiva e muda o saldo daquele dia e de todos os seguintes: o extrato de um período antigo pode mudar (a lancadaEm da linha explica). Não há fechamento de período. Conta inativa tem extrato normal. Sem cursor: a resposta vem inteira.",
+        "security": [
+          {
+            "cookieSessao": []
+          }
+        ],
+        "x-permissao": "titulos.ver",
+        "x-modulo": "bancario",
+        "x-regras": [
+          "RN-01",
+          "RN-04",
+          "RN-06"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "inicio",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+              "description": "Primeiro dia; antes da data de corte da conta, vale o corte"
+            }
+          },
+          {
+            "name": "fim",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+              "description": "Último dia (inclusive), até 366 dias contando o inicio; pode ser no futuro"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "object",
+                      "properties": {
+                        "conta": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "nome": {
+                              "type": "string"
+                            },
+                            "tipo": {
+                              "type": "string",
+                              "enum": [
+                                "banco",
+                                "caixa",
+                                "gateway",
+                                "aplicacao"
+                              ]
+                            },
+                            "ativo": {
+                              "type": "boolean"
+                            },
+                            "dataSaldoInicial": {
+                              "type": "string",
+                              "format": "date",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                              "description": "Dia de corte: antes dele a conta não tem saldo"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "nome",
+                            "tipo",
+                            "ativo",
+                            "dataSaldoInicial"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "inicio": {
+                          "type": "string",
+                          "format": "date",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                          "description": "O usado: o pedido ou, se ele é antes do corte, a dataSaldoInicial"
+                        },
+                        "fim": {
+                          "type": "string",
+                          "format": "date",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                        },
+                        "saldoAnterior": {
+                          "type": "string",
+                          "pattern": "^-?(0|[1-9]\\d*)\\.\\d{2}$",
+                          "description": "Na abertura do inicio, antes de qualquer linha dele"
+                        },
+                        "entradas": {
+                          "type": "string",
+                          "pattern": "^(0|[1-9]\\d*)\\.\\d{2}$",
+                          "description": "Soma do período, com os estornos de saídas"
+                        },
+                        "saidas": {
+                          "type": "string",
+                          "pattern": "^(0|[1-9]\\d*)\\.\\d{2}$",
+                          "description": "Soma do período, com os estornos de entradas"
+                        },
+                        "saldoFinal": {
+                          "type": "string",
+                          "pattern": "^-?(0|[1-9]\\d*)\\.\\d{2}$",
+                          "description": "saldoAnterior + entradas - saidas: o do fim do período"
+                        },
+                        "dias": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "data": {
+                                "type": "string",
+                                "format": "date",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                              },
+                              "entradas": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9]\\d*)\\.\\d{2}$",
+                                "description": "String decimal sem sinal com 2 casas (ex.: \"1500.00\")"
+                              },
+                              "saidas": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9]\\d*)\\.\\d{2}$",
+                                "description": "String decimal sem sinal com 2 casas (ex.: \"1500.00\")"
+                              },
+                              "quantidade": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991,
+                                "description": "Linhas do dia. Diferente do que a lista trouxe: recarregue"
+                              },
+                              "saldo": {
+                                "type": "string",
+                                "pattern": "^-?(0|[1-9]\\d*)\\.\\d{2}$",
+                                "description": "No fim do dia"
+                              }
+                            },
+                            "required": [
+                              "data",
+                              "entradas",
+                              "saidas",
+                              "quantidade",
+                              "saldo"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "Só os dias com movimento, em ordem crescente; no que falta, vale o saldo do anterior"
+                        }
+                      },
+                      "required": [
+                        "conta",
+                        "inicio",
+                        "fim",
+                        "saldoAnterior",
+                        "entradas",
+                        "saidas",
+                        "saldoFinal",
+                        "dias"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos (validacao, json_invalido). Códigos desta rota: validacao",
+            "x-codigos": [
+              "validacao"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou sessão expirada (nao_autenticado). Códigos desta rota: nao_autenticado, sessao_invalida",
+            "x-codigos": [
+              "nao_autenticado",
+              "sessao_invalida"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão (sem_permissao, csrf_invalido, sem_organizacao_ativa, modulo_inativo e códigos específicos). Códigos desta rota: sem_organizacao_ativa, sem_permissao, modulo_inativo",
+            "x-codigos": [
+              "sem_organizacao_ativa",
+              "sem_permissao",
+              "modulo_inativo"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado, ou de outra empresa (nao_encontrado). Códigos desta rota: nao_encontrado",
+            "x-codigos": [
+              "nao_encontrado"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra de negócio recusou (regra_violada e códigos específicos). Códigos desta rota: extrato_antes_do_corte",
+            "x-codigos": [
+              "extrato_antes_do_corte"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas (limite_excedido). Códigos desta rota: limite_excedido",
+            "x-codigos": [
+              "limite_excedido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro interno (erro_interno); o detalhe fica no log com o requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/contas/saldos": {
+      "get": {
+        "operationId": "contas.saldos",
+        "tags": [
+          "Contas"
+        ],
+        "summary": "O saldo de agora de cada conta da empresa ativa, por nome, e o total. Todas as contas vêm, com ativo: o total soma também as inativas, que podem não estar zeradas, e as aplicações. Para mostrar só as ativas, avise que o total inclui as outras. Saldo em outra data: GET /contas/{id}/extrato. Sem o módulo bancario, o saldoAtual de cada conta continua em GET /contas. Sem paginação e sem filtro.",
+        "security": [
+          {
+            "cookieSessao": []
+          }
+        ],
+        "x-permissao": "cadastros.ver",
+        "x-modulo": "bancario",
+        "x-regras": [
+          "RN-06"
+        ],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "object",
+                      "properties": {
+                        "contas": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "nome": {
+                                "type": "string"
+                              },
+                              "tipo": {
+                                "type": "string",
+                                "enum": [
+                                  "banco",
+                                  "caixa",
+                                  "gateway",
+                                  "aplicacao"
+                                ]
+                              },
+                              "ativo": {
+                                "type": "boolean"
+                              },
+                              "saldoAtual": {
+                                "type": "string",
+                                "pattern": "^-?(0|[1-9]\\d*)\\.\\d{2}$",
+                                "description": "String decimal com sinal e 2 casas (ex.: \"-1500.00\"); nunca \"-0.00\""
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "nome",
+                              "tipo",
+                              "ativo",
+                              "saldoAtual"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "Ativas e inativas, por nome"
+                        },
+                        "total": {
+                          "type": "string",
+                          "pattern": "^-?(0|[1-9]\\d*)\\.\\d{2}$",
+                          "description": "Soma de todas as contas da lista, inativas e aplicações inclusive"
+                        }
+                      },
+                      "required": [
+                        "contas",
+                        "total"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou sessão expirada (nao_autenticado). Códigos desta rota: nao_autenticado, sessao_invalida",
+            "x-codigos": [
+              "nao_autenticado",
+              "sessao_invalida"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão (sem_permissao, csrf_invalido, sem_organizacao_ativa, modulo_inativo e códigos específicos). Códigos desta rota: sem_organizacao_ativa, sem_permissao, modulo_inativo",
+            "x-codigos": [
+              "sem_organizacao_ativa",
+              "sem_permissao",
+              "modulo_inativo"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas (limite_excedido). Códigos desta rota: limite_excedido",
+            "x-codigos": [
+              "limite_excedido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro interno (erro_interno); o detalhe fica no log com o requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/aprovacoes/regras": {

@@ -9,7 +9,7 @@ import { VersaoDaContaValidator } from './validators/versao-da-conta.validator.j
 /**
  * /contas (S3.6, núcleo, sem `exigirModulo`): leitura com `cadastros.ver`, escrita com
  * `cadastros.gerenciar`. `autenticar → csrf → contextoOrg → exigir → idempotencia (escritas)`.
- * A S6.9 monta `/saldos` antes de `/:id`.
+ * `/saldos` e `/:id/extrato` (S6.9) ficam em `rotasDoLivroNasContas`, montado antes deste.
  */
 export function rotasContas(c: ContasController, m: MiddlewaresDeCadastro): Router {
   const { leitura, escrita } = cadeiasDeCadastro(m);

@@ -23,6 +23,7 @@ import { rotasCadastro } from './modules/cadastro/cadastro.routes.js';
 import { rotasCentrosDeCusto } from './modules/centros-de-custo/centros-de-custo.routes.js';
 import { rotasContas } from './modules/contas-financeiras/contas.routes.js';
 import { rotasEquipe } from './modules/equipe/equipe.routes.js';
+import { rotasDoLivroNasContas, rotasMovimentacoes } from './modules/movimentacoes/movimentacoes.routes.js';
 import { rotasNotificacoes } from './modules/notificacoes/notificacoes.routes.js';
 import { rotasOrganizacao } from './modules/organizacoes/organizacoes.routes.js';
 import { rotasPessoas } from './modules/pessoas/pessoas.routes.js';
@@ -90,20 +91,24 @@ export class App {
       );
   }
 
-  /** Cadastros da empresa ativa (núcleo): pessoas, plano de contas, estrutura da DRE, contas e centros de custo. */
+  /**
+   * Cadastros da empresa ativa (núcleo): pessoas, plano de contas, estrutura da DRE, contas e centros de
+   * custo. O livro nas contas (S6.9) vem antes: `/contas/saldos` cairia no `/contas/:id`.
+   */
   private rotasDeCadastros(): Router {
     const { controllers, middlewares } = this.container;
     return Router()
       .use('/pessoas', rotasPessoas(controllers.pessoas, middlewares))
       .use('/categorias', rotasCategorias(controllers.categorias, middlewares))
       .use('/dre/estrutura', rotasEstruturaDre(controllers.estruturaDre, middlewares))
+      .use('/contas', rotasDoLivroNasContas(controllers.livroNasContas, middlewares))
       .use('/contas', rotasContas(controllers.contas, middlewares))
       .use('/centros-custo', rotasCentrosDeCusto(controllers.centrosDeCusto, middlewares));
   }
 
   /**
-   * Títulos a pagar e a receber, agenda por parcela (S4), baixas, estornos, transferências e avulsas (S6) e
-   * aprovações (S5: regras antes da central) da empresa ativa.
+   * Títulos a pagar e a receber, agenda por parcela (S4), baixas, estornos, transferências, avulsas e o
+   * livro (S6) e aprovações (S5: regras antes da central) da empresa ativa.
    */
   private rotasDeTitulos(): Router {
     const { controllers, middlewares } = this.container;
@@ -114,6 +119,7 @@ export class App {
       .use('/baixas', rotasBaixaMultipla(controllers.baixas, middlewares))
       .use('/movimentacoes', rotasEstornos(controllers.estornos, middlewares))
       .use('/movimentacoes', rotasAvulsas(controllers.avulsas, middlewares))
+      .use('/movimentacoes', rotasMovimentacoes(controllers.movimentacoes, middlewares))
       .use('/transferencias', rotasTransferencias(controllers.avulsas, middlewares))
       .use('/parcelas', rotasParcelas(controllers.parcelas, middlewares))
       .use('/aprovacoes/regras', rotasRegrasDeAprovacao(controllers.regrasDeAprovacao, middlewares))

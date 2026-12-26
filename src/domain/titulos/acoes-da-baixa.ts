@@ -1,3 +1,4 @@
+import { podeEstornarBaixa } from '../baixas/acoes-da-movimentacao.js';
 import type { AtorDaTransicao } from '../estados/tipos.js';
 import { aceitaDocumentos } from './acoes-do-titulo.js';
 import type { StatusDoTitulo } from './titulo.maquina.js';
@@ -23,7 +24,7 @@ export function acoesDaBaixa(
   const permitidas = {
     anexar_comprovante:
       ator.pode('titulos.editar') && ator.pode('baixas.registrar') && aceitaDocumentos(statusDoTitulo),
-    estornar: ator.pode('baixas.estornar') && ator.pode('titulos.ver') && !estornada,
+    estornar: podeEstornarBaixa({ estornada }, ator),
   };
   return ACOES_DA_BAIXA_NO_PAINEL.filter((acao) => permitidas[acao]);
 }

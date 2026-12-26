@@ -1037,6 +1037,8 @@ model Movimentacao {
   @@unique([organizacaoId, parId, sentido], map: "movimentacoes_par_uk", where: raw("(par_id IS NOT NULL)"))
   /// Extrato da conta.
   @@index([organizacaoId, contaId, dataEfetiva, id], map: "movimentacoes_conta_ix")
+  /// Livro sem conta: lista por data, e período do fluxo e da DRE.
+  @@index([organizacaoId, dataEfetiva, id], map: "movimentacoes_data_ix")
   @@map("movimentacoes")
 }
 

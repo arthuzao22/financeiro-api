@@ -10,6 +10,7 @@ import { DataDeNegocio } from '../../../domain/valores/data-de-negocio.js';
 import { Dinheiro } from '../../../domain/valores/dinheiro.js';
 import type { Tx } from '../../../infra/db/banco.js';
 import { Prisma } from '../../../infra/db/generated/client.js';
+import { CentavosSchema } from '../../../shared/sql/centavos.js';
 import { DADOS_DE_PAGAMENTO_MUDARAM } from './cadastro-alterado.sql.js';
 import { filtrosDosTitulos, type ConsultaFiltrada } from './filtros-dos-titulos.sql.js';
 
@@ -73,12 +74,6 @@ const LinhaDoResumo = z.object({
   proximo_vencimento: z.string().nullable(),
   vencido: z.boolean(),
 });
-
-/** Centavos inteiros em texto (`numeric(38,0)`): soma de qualquer tamanho sem passar por `number`. */
-const CentavosSchema = z
-  .string()
-  .regex(/^\d+$/)
-  .transform((texto) => Dinheiro.deCentavos(BigInt(texto)));
 
 const LinhaDosTotais = z.object({
   tipo: z.enum(TIPOS_DO_TITULO),

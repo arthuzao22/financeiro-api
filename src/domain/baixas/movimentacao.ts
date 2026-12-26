@@ -17,6 +17,10 @@ export const TIPOS_DE_MOVIMENTACAO = [
 ] as const;
 export type TipoDeMovimentacao = (typeof TIPOS_DE_MOVIMENTACAO)[number];
 
+/** Quem lançou a linha no livro. */
+export const ORIGENS_DA_MOVIMENTACAO = ['manual', 'conciliacao', 'provedor', 'recorrencia'] as const;
+export type OrigemDaMovimentacao = (typeof ORIGENS_DA_MOVIMENTACAO)[number];
+
 /** Uma linha do livro: dinheiro que entrou ou saiu de uma conta (RN-01, RN-04). */
 export interface Movimentacao {
   readonly contaId: string;
