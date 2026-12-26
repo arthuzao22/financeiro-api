@@ -36,7 +36,7 @@ export interface DependenciasDoRegistroDeBaixa {
   readonly conferencia: Pick<ConferenciaDaBaixa, 'conferir'>;
   readonly comprovantes: Pick<ComprovanteDaBaixaService, 'conferir' | 'gravar' | 'jaLigado'>;
   readonly limite: Pick<LimiteDaBaixaService, 'preparar'>;
-  readonly excessos: Pick<PedidosDeExcessoService, 'travarPendente' | 'encerrar'>;
+  readonly excessos: Pick<PedidosDeExcessoService, 'travarPendentes' | 'encerrar'>;
   readonly vinculos: Pick<VinculosDaEmpresaService, 'exigirDoProprio'>;
   readonly fuso: LeitorDoFuso;
   readonly auditor: Pick<Auditor, 'registrar'>;
@@ -125,13 +125,13 @@ export class RegistroDeBaixaService {
     const conferida = await this.deps.conferencia.conferir(tx, aConferir);
     await this.conferirComprovante(tx, aConferir.pedido);
     const { limite, anteriores } = await this.deps.limite.preparar(tx, conferida);
-    const pendente = await this.travarPedidoAEncerrar(tx, conferida);
+    const pendentes = await this.travarPedidosAEncerrar(tx, conferida);
     await this.deps.vinculos.exigirDoProprio(tx, aConferir.pedido.ator, PERMISSOES);
     const { pedido, hoje, titulo, parcela, baixa } = conferida;
     exigirDentroDoLimite(limite.conferir(anteriores, { ...baixa.alocacao, data: baixa.data }));
     const { ator, entrada } = pedido;
     const cadastroAlterado = await this.deps.titulos.cadastroAlterado(tx, ator.organizacaoId, titulo);
-    const id = await this.gravar(tx, { ...conferida, cadastroAlterado }, pendente);
+    const id = await this.gravar(tx, { ...conferida, cadastroAlterado }, pendentes);
     const relido = await this.deps.titulos.reler(tx, { id: titulo.id, ator, hoje });
     await this.deps.livro.conferirFechamento(tx);
     const { data: dataEfetiva, valorPago, alocacao } = baixa;
@@ -150,27 +150,30 @@ export class RegistroDeBaixaService {
   }
 
   /** Só a baixa que liquida a parcela encerra o pedido pendente dela (D74 e); a parcial o mantém (D77 f). */
-  private async travarPedidoAEncerrar(
+  private async travarPedidosAEncerrar(
     tx: Tx,
     { pedido, parcela, baixa }: BaixaConferida,
-  ): Promise<SolicitacaoTravada | null> {
-    if (baixa.situacao !== 'liquidada') return null;
+  ): Promise<readonly SolicitacaoTravada[]> {
+    if (baixa.situacao !== 'liquidada') return [];
     const { organizacaoId } = pedido.ator;
-    return this.deps.excessos.travarPendente(tx, { organizacaoId, parcelaId: parcela.id });
+    return this.deps.excessos.travarPendentes(tx, { organizacaoId, parcelaIds: [parcela.id] });
   }
 
   /** Livro → comprovante → parcela → título → auditoria → pedido de excesso. Devolve o id no livro. */
   private async gravar(
     tx: Tx,
     conferida: BaixaAGravar,
-    pendente: SolicitacaoTravada | null,
+    pendentes: readonly SolicitacaoTravada[],
   ): Promise<string> {
-    const { ator, origem } = conferida.pedido;
+    const { pedido, titulo, parcelas } = conferida;
+    const { ator, origem } = pedido;
     const id = await this.lancar(tx, conferida);
-    await this.anexarComprovante(tx, conferida.pedido, id);
-    await this.deps.titulos.aplicar(tx, { ...conferida, ator, origem });
+    await this.anexarComprovante(tx, pedido, id);
+    await this.deps.titulos.aplicar(tx, { ator, origem, titulo, parcelas, baixas: [conferida] });
     await this.auditar(tx, id, conferida);
-    if (pendente !== null) await this.deps.excessos.encerrar(tx, { pendente, ator, requisicao: origem });
+    if (pendentes.length > 0) {
+      await this.deps.excessos.encerrar(tx, { pendentes, ator, requisicao: origem });
+    }
     return id;
   }
 
@@ -187,10 +190,11 @@ export class RegistroDeBaixaService {
     const { ator, entrada } = pedido;
     return this.deps.livro.lancar(tx, {
       organizacaoId: ator.organizacaoId,
-      parcelaId: parcela.id,
       contaId: entrada.contaId,
       tipo: titulo.tipo,
-      baixa,
+      valor: baixa.valorPago,
+      dataEfetiva: baixa.data,
+      alocacoes: [{ parcelaId: parcela.id, ...baixa.alocacao }],
       classificacoes,
       descricao: entrada.descricao ?? titulo.descricao,
       chaveIdempotencia: chaveDoLivro(pedido),

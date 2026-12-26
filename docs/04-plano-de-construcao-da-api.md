@@ -826,6 +826,16 @@ Regras de uso: `docs/02` §7 e §17.
 | `src/modules/baixas/` | `PreviaDaBaixaService` recebe `limite`; `PreviaDaBaixaMapper` e `openapi/previa-da-baixa.respostas.ts` ganham `limite` |
 | `src/composicao/baixas.ts` | `montarLimiteDaPrevia`: o mesmo serviço com a alçada sem trava; nunca para gravar |
 
+**Como ficou (S6.6a).** Peças em lote para a baixa múltipla (D82), sem rota, migration, contrato nem erro novo; a baixa de um título as usa com um item.
+
+| Onde | Peça |
+| --- | --- |
+| `src/modules/titulos/repositories/titulo-para-baixa.repository.ts` | `travarTitulos` (no lugar de `travarTitulo`, traz `pessoaId`), `travarParcelas` de vários títulos (`ParcelasPorTitulo`), `destinosDosRateios` (no lugar de `destinosDoRateio`) e `comDadosDePagamentoMudados` (no lugar de `dadosDePagamentoMudaram`) |
+| `src/modules/titulos/services/titulo-sob-baixa.service.ts` | `travarVarios`, `travarParcelas` por título, `cadastrosAlterados`, `rateiosDe`; `aplicar` recebe `BaixasNoTitulo` (uma baixa por parcela): liquida o título ou sobe a `versao` uma vez |
+| `src/modules/movimentacoes/` | `AlocacoesRepository.inserirLote` (no lugar de `inserir`; um INSERT com `unnest`) e `AlocacaoNaParcela`; `LancamentoDaBaixa` com `valor`, `dataEfetiva` e `alocacoes[]`, e as classificações já somadas por componente |
+| `src/modules/aprovacoes/` | `PedidosDeExcessoRepository.travarPendentes` (por `id`) e `tetosVigentes` de vários títulos; `PedidosDeExcessoService.travarPendentes` e `encerrar` de vários (`executarEmLote`); `AlcadaService.faixasDeVarios` (módulo e regras uma vez), de que `faixasPara` é o caso de um |
+| `src/modules/baixas/services/` | `RegistroDeBaixaService`, `ConferenciaDaBaixa` e `LimiteDaBaixaService` passam um item às peças; o limite conjunto é da S6.6b |
+
 ### P14 — Extratos e conciliação
 
 | Camada | Classes |

@@ -129,7 +129,8 @@ export class AberturaDeExcessoService {
   }
 
   private async totalDo(tx: Tx, pedido: PedidoNaParcela): Promise<Dinheiro> {
-    const vigentes = await this.deps.pedidos.tetosVigentes(tx, pedido);
+    const { organizacaoId, tituloId } = pedido;
+    const vigentes = await this.deps.pedidos.tetosVigentes(tx, { organizacaoId, tituloIds: [tituloId] });
     const pendentes = await this.deps.pedidos.tetosPendentes(tx, pedido);
     const outras = pedido.outras.map(({ parcelaId, pagos }): EncargosDeOutraParcela => ({
       pagos,

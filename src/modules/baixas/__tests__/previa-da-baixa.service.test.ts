@@ -29,6 +29,7 @@ const TITULO: TituloParaBaixa = {
   tipo: 'pagar',
   status: 'aberto',
   descricao: 'Aluguel',
+  pessoaId: 'fornecedor',
   aprovadoEm: null,
   versao: 3,
 };

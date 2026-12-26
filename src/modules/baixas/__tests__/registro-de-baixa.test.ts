@@ -41,6 +41,7 @@ const TITULO: TituloParaBaixa = {
   tipo: 'pagar',
   status: 'aberto',
   descricao: 'Aluguel',
+  pessoaId: 'fornecedor',
   aprovadoEm: new Date('2027-02-20T12:00:00Z'),
   versao: 3,
 };
@@ -119,10 +120,13 @@ interface Cena {
   readonly agora?: string;
 }
 
+/** O lançamento com a parcela da primeira alocação à vista. */
+type LancamentoAnotado = LancamentoDaBaixa & { readonly parcelaId: string | undefined };
+
 interface Montada {
   readonly pagar: (mudancas?: Partial<EntradaRegistrarBaixa>) => Promise<BaixaRegistradaDto>;
   readonly passos: readonly string[];
-  readonly lancamentos: readonly LancamentoDaBaixa[];
+  readonly lancamentos: readonly LancamentoAnotado[];
   readonly auditorias: readonly RegistroDeAuditoria[];
 }
 
@@ -147,7 +151,8 @@ function conferenciaDe(cena: Cena, anotar: Anotar): ConferenciaDaBaixa {
       travarParcelas: async () => {
         await anotar('trava parcelas');
         // O repositório não traz as canceladas.
-        return [{ ...PARCELA, ...cena.parcela }].filter(({ status }) => status !== 'cancelada');
+        const parcelas = [{ ...PARCELA, ...cena.parcela }].filter(({ status }) => status !== 'cancelada');
+        return new Map([['titulo', parcelas]]);
       },
     },
     categorias: {
@@ -216,13 +221,13 @@ function limiteDe(cena: Cena, anotar: Anotar): LimiteDaBaixaService {
 
 function excessosDe(cena: Cena, anotar: Anotar): Dependencias['excessos'] {
   return {
-    travarPendente: async (_tx, parcela) => {
-      expect(parcela).toEqual({ organizacaoId: 'empresa', parcelaId: 'p1' });
+    travarPendentes: async (_tx, parcelas) => {
+      expect(parcelas).toEqual({ organizacaoId: 'empresa', parcelaIds: ['p1'] });
       await anotar(TRAVA_PEDIDO);
-      return cena.comPedido === true ? { id: 'pedido', versao: 1 } : null;
+      return cena.comPedido === true ? [{ id: 'pedido', versao: 1 }] : [];
     },
-    encerrar: async (_tx, { pendente, ator }) => {
-      expect([pendente.id, ator]).toEqual(['pedido', ATOR]);
+    encerrar: async (_tx, { pendentes: [pendente], ator }) => {
+      expect([pendente?.id, ator]).toEqual(['pedido', ATOR]);
       await anotar(ENCERRA_PEDIDO);
     },
   };
@@ -249,7 +254,7 @@ function comprovantesDe(cena: Cena, anotar: Anotar): Dependencias['comprovantes'
 
 function montar(cena: Cena = {}): Montada {
   const passos: string[] = [];
-  const lancamentos: LancamentoDaBaixa[] = [];
+  const lancamentos: LancamentoAnotado[] = [];
   const auditorias: RegistroDeAuditoria[] = [];
   const anotar = async (passo: string): Promise<void> => Promise.resolve(void passos.push(passo));
   const service = new RegistroDeBaixaService({
@@ -261,7 +266,8 @@ function montar(cena: Cena = {}): Montada {
         return cena.gravada ?? null;
       },
       lancar: async (_tx, lancamento) => {
-        lancamentos.push(lancamento);
+        const [alocacao] = lancamento.alocacoes;
+        lancamentos.push({ ...lancamento, parcelaId: alocacao?.parcelaId });
         await anotar('lança');
         return 'mov';
       },

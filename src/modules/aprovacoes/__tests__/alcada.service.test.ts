@@ -230,6 +230,27 @@ describe('AlcadaService.faixasPara (D75)', () => {
     expect(chamadas).toEqual([]);
   });
 
+  it('S6.6a: vários títulos, com uma trava e uma leitura só, cada um com a própria faixa', async () => {
+    const { service, chamadas } = montar({
+      regras: [regra({ categoriaIds: ['marketing'] }), regra({ id: 'regra-2', centroDeCustoIds: ['loja'] })],
+    });
+    const daLoja = [{ categoriaId: 'aluguel', centroDeCustoId: 'loja-norte' }];
+    const titulos = new Map([
+      ['abaixo', consulta().titulo],
+      ['na faixa', consulta({ valorTotal: Dinheiro.deTexto('5000.00'), rateio: daLoja }).titulo],
+      ['fora', consulta({ rateio: [{ categoriaId: 'aluguel', centroDeCustoId: null }] }).titulo],
+      ['a receber', consulta({ tipo: 'receber' }).titulo],
+    ]);
+    const faixas = await service.faixasDeVarios(txInerte(), { organizacaoId: 'empresa', titulos });
+    expect(Object.fromEntries(faixas)).toEqual({
+      abaixo: { proxima: Dinheiro.deTexto('5000.00'), naFaixa: false },
+      'na faixa': { proxima: null, naFaixa: true },
+      fora: SEM_FAIXAS,
+      'a receber': SEM_FAIXAS,
+    });
+    expect(chamadas).toEqual(['trava', 'modulos', 'condições das regras', 'categorias', 'centros']);
+  });
+
   describe('faixasParaConsulta (S6.5b2): as mesmas faixas, sem trava', () => {
     it('módulos → regras → ancestrais', async () => {
       const { service, chamadas } = montar({ regras: [regra({ categoriaIds: ['marketing'] })] });

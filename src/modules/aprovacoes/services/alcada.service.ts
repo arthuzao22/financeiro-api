@@ -42,6 +42,12 @@ export interface TituloDaEmpresa {
   readonly titulo: TituloNaAlcada;
 }
 
+export interface TitulosDaEmpresa {
+  readonly organizacaoId: string;
+  /** Por id. */
+  readonly titulos: ReadonlyMap<string, TituloNaAlcada>;
+}
+
 export interface ConsultaDaAlcada extends TituloDaEmpresa {
   /** O título já está em aprovação: as regras valem mesmo com o módulo desligado. */
   readonly emAprovacao: boolean;
@@ -78,9 +84,18 @@ export interface DependenciasDaAlcada {
   readonly doExcesso: RegraDoExcesso;
 }
 
+/** Cada categoria e cada centro com os ancestrais. */
+interface Arvores {
+  readonly categorias: ReadonlyMap<string, readonly string[]>;
+  readonly centros: ReadonlyMap<string, readonly string[]>;
+}
+
 const NAO_CONSULTADA: ResultadoDaAlcada = { situacao: null, regra: null };
 const MODULO_DESLIGADO: ResultadoDaAlcada = { situacao: 'modulo_desligado', regra: null };
 const SEM_REGRA: ResultadoDaAlcada = { situacao: 'sem_regra', regra: null };
+
+/** A chave do título consultado sozinho. */
+const O_UNICO = 'titulo';
 
 const semRepetir = (ids: readonly (string | null)[]): string[] =>
   [...new Set(ids)].filter((id): id is string => id !== null);
@@ -89,6 +104,16 @@ const semRepetir = (ids: readonly (string | null)[]): string[] =>
 function exigida<T>(valor: T | undefined, nome: string): T {
   if (valor === undefined) throw new Error(`Alçada: dado ausente na transação (${nome}).`);
   return valor;
+}
+
+function paraAprovacao(titulo: TituloNaAlcada, { categorias, centros }: Arvores): TituloParaAprovacao {
+  const { tipo, valorTotal } = titulo;
+  const rateio = titulo.rateio.map(({ categoriaId, centroDeCustoId }): LinhaParaAprovacao => ({
+    categoriaComAncestrais: exigida(categorias.get(categoriaId), 'categoria do rateio'),
+    centroComAncestrais:
+      centroDeCustoId === null ? [] : exigida(centros.get(centroDeCustoId), 'centro do rateio'),
+  }));
+  return { tipo, valorTotal, rateio };
 }
 
 /**
@@ -119,11 +144,26 @@ export class AlcadaService {
    * mas sem ler os níveis, que não contam aqui. Módulo não contratado, mesmo com título aguardando, ou
    * empresa sem regra: `SEM_FAIXAS` (D75 g).
    */
-  async faixasPara(tx: Tx, consulta: TituloDaEmpresa): Promise<FaixasDoTitulo> {
-    if (consulta.titulo.tipo !== 'pagar') return SEM_FAIXAS;
-    if (!(await this.travarModulo(tx, { ...consulta, emAprovacao: false }))) return SEM_FAIXAS;
-    const regras = await this.deps.regras.travarCondicoesDasAtivas(tx, consulta.organizacaoId);
-    return this.faixasCom(tx, consulta, regras);
+  async faixasPara(tx: Tx, { organizacaoId, titulo }: TituloDaEmpresa): Promise<FaixasDoTitulo> {
+    const faixas = await this.faixasDeVarios(tx, { organizacaoId, titulos: new Map([[O_UNICO, titulo]]) });
+    return exigida(faixas.get(O_UNICO), 'faixas do título');
+  }
+
+  /**
+   * As de `faixasPara` para vários títulos: trava o módulo e as regras uma vez e lê os ancestrais de todos
+   * os rateios juntos. Vem uma entrada por título; sem nenhum a pagar, nada é travado nem lido.
+   */
+  async faixasDeVarios(
+    tx: Tx,
+    { organizacaoId, titulos }: TitulosDaEmpresa,
+  ): Promise<ReadonlyMap<string, FaixasDoTitulo>> {
+    const semFaixas = new Map([...titulos.keys()].map((id) => [id, SEM_FAIXAS]));
+    const aPagar = new Map([...titulos].filter(([, { tipo }]) => tipo === 'pagar'));
+    if (aPagar.size === 0) return semFaixas;
+    if (!(await this.travarModulo(tx, { organizacaoId, emAprovacao: false }))) return semFaixas;
+    const regras = await this.deps.regras.travarCondicoesDasAtivas(tx, organizacaoId);
+    const faixas = await this.faixasCom(tx, { organizacaoId, titulos: aPagar }, regras);
+    return new Map([...semFaixas, ...faixas]);
   }
 
   /**
@@ -134,7 +174,9 @@ export class AlcadaService {
     const { organizacaoId, titulo } = consulta;
     if (titulo.tipo !== 'pagar') return SEM_FAIXAS;
     if (!(await this.contratada(tx, organizacaoId))) return SEM_FAIXAS;
-    return this.faixasCom(tx, consulta, await this.deps.regras.lerCondicoesDasAtivas(tx, organizacaoId));
+    const regras = await this.deps.regras.lerCondicoesDasAtivas(tx, organizacaoId);
+    const faixas = await this.faixasCom(tx, { organizacaoId, titulos: new Map([[O_UNICO, titulo]]) }, regras);
+    return exigida(faixas.get(O_UNICO), 'faixas do título');
   }
 
   /**
@@ -178,16 +220,25 @@ export class AlcadaService {
 
   private async faixasCom(
     tx: Tx,
-    consulta: TituloDaEmpresa,
+    { organizacaoId, titulos }: TitulosDaEmpresa,
     regras: readonly CondicoesDaRegra[],
-  ): Promise<FaixasDoTitulo> {
-    if (regras.length === 0) return SEM_FAIXAS;
-    return this.deps.faixas.doTitulo(await this.paraAprovacao(tx, consulta), regras);
+  ): Promise<ReadonlyMap<string, FaixasDoTitulo>> {
+    if (regras.length === 0) return new Map([...titulos.keys()].map((id) => [id, SEM_FAIXAS]));
+    const linhas = [...titulos.values()].flatMap(({ rateio }) => rateio);
+    const arvores = await this.arvoresDe(tx, organizacaoId, linhas);
+    return new Map(
+      [...titulos].map(([id, titulo]) => [
+        id,
+        this.deps.faixas.doTitulo(paraAprovacao(titulo, arvores), regras),
+      ]),
+    );
   }
 
-  private async paraAprovacao(tx: Tx, consulta: TituloDaEmpresa): Promise<TituloParaAprovacao> {
-    const { tipo, valorTotal } = consulta.titulo;
-    return { tipo, valorTotal, rateio: await this.comAncestrais(tx, consulta) };
+  private async paraAprovacao(
+    tx: Tx,
+    { organizacaoId, titulo }: TituloDaEmpresa,
+  ): Promise<TituloParaAprovacao> {
+    return paraAprovacao(titulo, await this.arvoresDe(tx, organizacaoId, titulo.rateio));
   }
 
   /** Trava compartilhada do módulo → contratados, em outro comando → regras ativas travadas; `null` = desligado. */
@@ -197,23 +248,20 @@ export class AlcadaService {
   }
 
   /** A trava compartilhada e, em outro comando, se as regras valem para o título. */
-  private async travarModulo(tx: Tx, { organizacaoId, emAprovacao }: ConsultaDaAlcada): Promise<boolean> {
+  private async travarModulo(
+    tx: Tx,
+    { organizacaoId, emAprovacao }: Omit<ConsultaDaAlcada, 'titulo'>,
+  ): Promise<boolean> {
     await this.deps.trava.compartilhar(tx);
     if (emAprovacao) return true;
     return this.contratada(tx, organizacaoId);
   }
 
-  private async comAncestrais(tx: Tx, consulta: TituloDaEmpresa): Promise<LinhaParaAprovacao[]> {
-    const { organizacaoId } = consulta;
-    const linhas = consulta.titulo.rateio;
+  private async arvoresDe(tx: Tx, organizacaoId: string, linhas: readonly LinhaNaAlcada[]): Promise<Arvores> {
     const categoriaIds = semRepetir(linhas.map((linha) => linha.categoriaId));
     const centroIds = semRepetir(linhas.map((linha) => linha.centroDeCustoId));
     const categorias = await this.deps.ancestrais.categorias(tx, { organizacaoId, ids: categoriaIds });
     const centros = await this.deps.ancestrais.centros(tx, { organizacaoId, ids: centroIds });
-    return linhas.map(({ categoriaId, centroDeCustoId }) => ({
-      categoriaComAncestrais: exigida(categorias.get(categoriaId), 'categoria do rateio'),
-      centroComAncestrais:
-        centroDeCustoId === null ? [] : exigida(centros.get(centroDeCustoId), 'centro do rateio'),
-    }));
+    return { categorias, centros };
   }
 }

@@ -84,7 +84,7 @@ export class LimiteDaBaixaService {
   ): Promise<LimitePreparado> {
     const parcelaIds = [parcela.id];
     const porParcela = await this.deps.livro.baixasPorParcela(tx, { organizacaoId, parcelaIds });
-    const tetos = await this.deps.excessos.tetosVigentes(tx, { organizacaoId, tituloId: titulo.id });
+    const tetos = await this.deps.excessos.tetosVigentes(tx, { organizacaoId, tituloIds: [titulo.id] });
     const limite = new LimiteDoAprovado(ToleranciaDeBaixa.da(parcela));
     return {
       limite: new LimiteComTeto(limite, tetoDa(parcela.id, tetos)),
@@ -98,7 +98,7 @@ export class LimiteDaBaixaService {
     const faixas = await this.faixasDo(tx, alvo, valorDoTitulo);
     const parcelaIds = parcelas.map(({ id }) => id);
     const porParcela = await this.deps.livro.baixasPorParcela(tx, { organizacaoId, parcelaIds });
-    const tetos = await this.deps.excessos.tetosVigentes(tx, { organizacaoId, tituloId: titulo.id });
+    const tetos = await this.deps.excessos.tetosVigentes(tx, { organizacaoId, tituloIds: [titulo.id] });
     const outras = parcelaIds
       .filter((id) => id !== parcela.id)
       .map((id) => ({ encargos: encargosDas(porParcela.get(id) ?? []), teto: tetoDa(id, tetos) }));

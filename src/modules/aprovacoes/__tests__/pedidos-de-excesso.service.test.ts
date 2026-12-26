@@ -18,19 +18,22 @@ const ator = Ator.doVinculo(
 );
 const requisicao = { ip: null, userAgent: null, requestId: 'req' };
 
-/** O service sobre a solicitação `s1`, gravada na versão 2; anota o que grava em `gravados`. */
+/** O service sobre solicitações gravadas na versão 2; anota o que grava em `gravados`. */
 function montar(): { readonly service: PedidosDeExcessoService; readonly gravados: unknown[] } {
   const gravados: unknown[] = [];
   const estados = new EstadoRepository(TABELAS_COM_ESTADO);
-  estados.lerStatus = async () =>
-    Promise.resolve({ status: 'pendente', organizacaoId: 'empresa', versao: 2 });
-  estados.mudarStatus = async (_tx, alvo, { de, para }) =>
-    Promise.resolve(void gravados.push([alvo.id, de, para]));
+  estados.lerStatusEmLote = async (_tx, _tabela, ids) =>
+    Promise.resolve(
+      new Map(ids.map((id) => [id, { status: 'pendente', organizacaoId: 'empresa', versao: 2 }])),
+    );
+  estados.mudarStatusEmLote = async (_tx, _tabela, { alvos }) =>
+    Promise.resolve(void gravados.push(...alvos.map(({ id, de, para }) => [id, de, para])));
   const auditor = new Auditor();
-  auditor.registrar = async (_tx, { acao, usuarioId }) =>
-    Promise.resolve(void gravados.push([acao, usuarioId]));
+  auditor.registrarLote = async (_tx, registros) =>
+    Promise.resolve(void gravados.push(...registros.map(({ acao, usuarioId }) => [acao, usuarioId])));
   const outbox = new OutboxPublisher();
-  outbox.publicar = async (_tx, { tipo, payload }) => Promise.resolve(void gravados.push([tipo, payload]));
+  outbox.publicarLote = async (_tx, eventos) =>
+    Promise.resolve(void gravados.push(...eventos.map(({ tipo, payload }) => [tipo, payload])));
   const executor = new ExecutorDeTransicao(estados, auditor, outbox);
   const service = new PedidosDeExcessoService({ pedidos: new PedidosDeExcessoRepository(), executor });
   return { service, gravados };
@@ -39,7 +42,7 @@ function montar(): { readonly service: PedidosDeExcessoService; readonly gravado
 describe('PedidosDeExcessoService.encerrar', () => {
   it('cancela pelo sistema, com uma auditoria de quem liquidou e um evento', async () => {
     const { service, gravados } = montar();
-    await service.encerrar(txInerte(), { pendente: { id: 's1', versao: 2 }, ator, requisicao });
+    await service.encerrar(txInerte(), { pendentes: [{ id: 's1', versao: 2 }], ator, requisicao });
     expect(gravados).toEqual([
       ['s1', 'pendente', 'cancelada'],
       ['aprovacao.cancelar', 'caio'],
@@ -49,8 +52,33 @@ describe('PedidosDeExcessoService.encerrar', () => {
 
   it('versão mudada desde a trava → 409, sem gravar', async () => {
     const { service, gravados } = montar();
-    const encerrando = service.encerrar(txInerte(), { pendente: { id: 's1', versao: 1 }, ator, requisicao });
+    const encerrando = service.encerrar(txInerte(), {
+      pendentes: [{ id: 's1', versao: 1 }],
+      ator,
+      requisicao,
+    });
     await expect(encerrando).rejects.toMatchObject({ codigo: 'estado_alterado' });
     expect(gravados).toEqual([]);
+  });
+
+  it('S6.6a: vários de uma vez, cada um com auditoria e evento; um com versão velha recusa todos', async () => {
+    const { service, gravados } = montar();
+    const [s1, s2] = [
+      { id: 's1', versao: 2 },
+      { id: 's2', versao: 2 },
+    ];
+    const velho = { pendentes: [s1, { ...s2, versao: 1 }], ator, requisicao };
+    await expect(service.encerrar(txInerte(), velho)).rejects.toMatchObject({ codigo: 'estado_alterado' });
+    expect(gravados).toEqual([]);
+    await service.encerrar(txInerte(), { pendentes: [s1, s2], ator, requisicao });
+    const evento = ['aprovacao.status_alterado', { acao: 'cancelar', de: 'pendente', para: 'cancelada' }];
+    expect(gravados).toEqual([
+      ['s1', 'pendente', 'cancelada'],
+      ['s2', 'pendente', 'cancelada'],
+      ['aprovacao.cancelar', 'caio'],
+      ['aprovacao.cancelar', 'caio'],
+      evento,
+      evento,
+    ]);
   });
 });

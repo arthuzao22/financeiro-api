@@ -1,11 +1,12 @@
-import type { Alocacao, Baixa } from '../../../domain/baixas/baixa.js';
 import type { TipoDoTitulo } from '../../../domain/titulos/titulo.maquina.js';
+import type { DataDeNegocio } from '../../../domain/valores/data-de-negocio.js';
+import type { Dinheiro } from '../../../domain/valores/dinheiro.js';
 import type { Tx } from '../../../infra/db/banco.js';
 import { novoUuidV7 } from '../../../infra/ids/uuid-v7.js';
 import type {
+  AlocacaoNaParcela,
   AlocacoesRepository,
   BaixasPorParcela,
-  ParcelaNoLivro,
   ParcelasNoLivro,
 } from '../repositories/alocacoes.repository.js';
 import type {
@@ -28,11 +29,15 @@ export interface DependenciasDoLivroDaBaixa {
   readonly fechamento: FechamentoDaBaixaRepository;
 }
 
-/** A baixa de uma parcela, já conferida e com a conta e as categorias travadas. */
-export interface LancamentoDaBaixa extends ParcelaNoLivro, ChaveNoLivro {
+/** A baixa de uma ou mais parcelas, já conferida e com a conta e as categorias travadas. */
+export interface LancamentoDaBaixa extends ChaveNoLivro {
   readonly tipo: TipoDoTitulo;
   readonly contaId: string;
-  readonly baixa: Pick<Baixa, 'valorPago' | 'data'> & { readonly alocacao: Alocacao };
+  /** Quanto anda na conta: a soma do que cada alocação pagou. */
+  readonly valor: Dinheiro;
+  readonly dataEfetiva: DataDeNegocio;
+  readonly alocacoes: readonly AlocacaoNaParcela[];
+  /** Já somadas por componente: duas do mesmo violam `movimentacao_classificacoes_destino_uk`. */
   readonly classificacoes: readonly ClassificacaoDoEncargo[];
   readonly descricao: string;
   readonly criadoPor: string;
@@ -58,24 +63,13 @@ export class LivroDaBaixaService {
     return this.deps.alocacoes.naoEstornadasPorParcela(tx, parcelas);
   }
 
-  /** Movimentação (o gatilho soma no saldo da conta) → alocação → classificações. Devolve o id no livro. */
+  /** Movimentação (o gatilho soma no saldo da conta) → alocações → classificações. Devolve o id no livro. */
   async lancar(tx: Tx, lancamento: LancamentoDaBaixa): Promise<string> {
-    const { organizacaoId, parcelaId, contaId, tipo, baixa, classificacoes } = lancamento;
-    const { descricao, chaveIdempotencia, criadoPor } = lancamento;
+    const { tipo, alocacoes, classificacoes, ...movimentacao } = lancamento;
+    const { organizacaoId } = movimentacao;
     const id = novoUuidV7();
-    await this.deps.movimentacoes.inserir(tx, {
-      id,
-      organizacaoId,
-      contaId,
-      ...NO_LIVRO[tipo],
-      valor: baixa.valorPago,
-      dataEfetiva: baixa.data,
-      descricao,
-      chaveIdempotencia,
-      criadoPor,
-    });
-    const alocacao = { id: novoUuidV7(), organizacaoId, movimentacaoId: id, parcelaId };
-    await this.deps.alocacoes.inserir(tx, { ...alocacao, alocacao: baixa.alocacao });
+    await this.deps.movimentacoes.inserir(tx, { ...movimentacao, ...NO_LIVRO[tipo], id });
+    await this.deps.alocacoes.inserirLote(tx, { organizacaoId, movimentacaoId: id, alocacoes });
     await this.deps.classificacoes.inserirLote(tx, { organizacaoId, movimentacaoId: id, classificacoes });
     return id;
   }

@@ -10,8 +10,11 @@ import { ErroConflito, ErroNaoEncontrado } from '../../../shared/errors/index.js
 import type { OrigemRequisicao } from '../../../shared/http/origem.js';
 import type { TituloDto, TituloMapper } from '../mappers/titulo.mapper.js';
 import type {
+  ChavesDeTitulos,
   DestinoDoRateio,
   ParcelaParaBaixa,
+  ParcelasPorTitulo,
+  RateiosPorTitulo,
   TituloParaBaixa,
   TituloParaBaixaRepository,
 } from '../repositories/titulo-para-baixa.repository.js';
@@ -26,20 +29,26 @@ export interface DependenciasDoTituloSobBaixa {
   readonly mapper: TituloMapper;
 }
 
-/** A baixa já lançada no livro, com o título e as parcelas como travados antes dela. */
-export interface BaixaNoTitulo {
-  readonly ator: Ator;
-  readonly origem: OrigemRequisicao;
-  readonly titulo: TituloParaBaixa;
-  readonly parcelas: readonly ParcelaParaBaixa[];
+export interface BaixaNaParcela {
   readonly parcela: ParcelaParaBaixa;
   readonly baixa: Pick<Baixa, 'situacao' | 'valorBaixado'>;
 }
 
-/** Esta baixa quita a parcela e as outras já estavam quitadas. */
-function quitaOTitulo({ parcelas, parcela, baixa }: BaixaNoTitulo): boolean {
-  const outras = parcelas.filter(({ id }) => id !== parcela.id);
-  return baixa.situacao === 'liquidada' && outras.every(({ status }) => status === 'liquidada');
+/** As baixas já lançadas no livro, uma por parcela, com o título e as parcelas como travados antes delas. */
+export interface BaixasNoTitulo {
+  readonly ator: Ator;
+  readonly origem: OrigemRequisicao;
+  readonly titulo: TituloParaBaixa;
+  /** Todas as não canceladas do título. */
+  readonly parcelas: readonly ParcelaParaBaixa[];
+  readonly baixas: readonly BaixaNaParcela[];
+}
+
+/** Toda parcela do título já estava quitada ou é quitada por uma destas baixas. */
+function quitamOTitulo({ parcelas, baixas }: BaixasNoTitulo): boolean {
+  const quitadas = baixas.filter(({ baixa }) => baixa.situacao === 'liquidada');
+  const ids = new Set(quitadas.map(({ parcela }) => parcela.id));
+  return parcelas.every(({ id, status }) => status === 'liquidada' || ids.has(id));
 }
 
 function exigirTitulo(titulo: TituloParaBaixa | null): TituloParaBaixa {
@@ -53,7 +62,14 @@ export class TituloSobBaixaService {
 
   /** `FOR NO KEY UPDATE`; inexistente ou de outra empresa → 404. */
   async travar(tx: Tx, chave: ChaveDoTitulo): Promise<TituloParaBaixa> {
-    return exigirTitulo(await this.deps.paraBaixa.travarTitulo(tx, chave));
+    const { organizacaoId, id } = chave;
+    const [titulo = null] = await this.travarVarios(tx, { organizacaoId, ids: [id] });
+    return exigirTitulo(titulo);
+  }
+
+  /** Num comando só, por id; o inexistente ou de outra empresa não vem, e quem chama o recusa. */
+  async travarVarios(tx: Tx, chaves: ChavesDeTitulos): Promise<TituloParaBaixa[]> {
+    return this.deps.paraBaixa.travarTitulos(tx, chaves);
   }
 
   /** Só leitura, para a prévia (S6.5b); inexistente ou de outra empresa → 404. */
@@ -61,9 +77,9 @@ export class TituloSobBaixaService {
     return exigirTitulo(await this.deps.paraBaixa.lerTitulo(tx, chave));
   }
 
-  /** As não canceladas, `FOR UPDATE` por id. Trave o título antes. */
-  async travarParcelas(tx: Tx, chave: ChaveDoTitulo): Promise<ParcelaParaBaixa[]> {
-    return this.deps.paraBaixa.travarParcelas(tx, chave);
+  /** As não canceladas, `FOR UPDATE` por id. Trave os títulos antes e use os ids que a trava devolveu. */
+  async travarParcelas(tx: Tx, titulos: ChavesDeTitulos): Promise<ParcelasPorTitulo> {
+    return this.deps.paraBaixa.travarParcelas(tx, titulos);
   }
 
   /** As não canceladas, só leitura. Leia no mesmo retrato do título (`retratoUnico`). */
@@ -72,29 +88,49 @@ export class TituloSobBaixaService {
   }
 
   /**
-   * O aviso da baixa e da prévia (D79), com o título já travado ou lido e a pessoa de agora. O título a
-   * receber nunca avisa, então nem lê a pessoa.
+   * O aviso da baixa e da prévia (D79), com o título já travado ou lido e a pessoa de agora.
    */
   async cadastroAlterado(tx: Tx, organizacaoId: string, titulo: TituloParaBaixa): Promise<boolean> {
-    if (titulo.tipo === 'receber') return false;
-    const chave = { organizacaoId, id: titulo.id };
-    const dadosMudaram = await this.deps.paraBaixa.dadosDePagamentoMudaram(tx, chave);
-    return cadastroAlteradoNaBaixa({ ...titulo, dadosMudaram });
+    return (await this.cadastrosAlterados(tx, organizacaoId, [titulo])).has(titulo.id);
+  }
+
+  /** Os que avisam, numa leitura só. O título a receber nunca avisa: sem nenhum a pagar, nem lê a pessoa. */
+  async cadastrosAlterados(
+    tx: Tx,
+    organizacaoId: string,
+    titulos: readonly TituloParaBaixa[],
+  ): Promise<ReadonlySet<string>> {
+    const aPagar = titulos.filter(({ tipo }) => tipo === 'pagar');
+    if (aPagar.length === 0) return new Set();
+    const chaves = { organizacaoId, ids: aPagar.map(({ id }) => id) };
+    const mudados = await this.deps.paraBaixa.comDadosDePagamentoMudados(tx, chaves);
+    const avisam = aPagar.filter((titulo) =>
+      cadastroAlteradoNaBaixa({ ...titulo, dadosMudaram: mudados.has(titulo.id) }),
+    );
+    return new Set(avisam.map(({ id }) => id));
   }
 
   /** Categoria e centro de cada linha do rateio, para a alçada (D75). Para gravar, trave o título antes. */
-  async rateioDo(tx: Tx, chave: ChaveDoTitulo): Promise<DestinoDoRateio[]> {
-    return this.deps.paraBaixa.destinosDoRateio(tx, chave);
+  async rateioDo(tx: Tx, { organizacaoId, id }: ChaveDoTitulo): Promise<readonly DestinoDoRateio[]> {
+    return (await this.rateiosDe(tx, { organizacaoId, ids: [id] })).get(id) ?? [];
   }
 
-  /** Parcela e depois título, porque `valor_baixado` só sobe com ele aberto. A versão do título sobe uma vez. */
-  async aplicar(tx: Tx, aplicada: BaixaNoTitulo): Promise<void> {
-    await this.baixarParcela(tx, aplicada);
-    if (quitaOTitulo(aplicada)) {
-      await this.liquidarTitulo(tx, aplicada);
+  /** Os de vários títulos, numa leitura só. */
+  async rateiosDe(tx: Tx, titulos: ChavesDeTitulos): Promise<RateiosPorTitulo> {
+    return this.deps.paraBaixa.destinosDosRateios(tx, titulos);
+  }
+
+  /**
+   * Todas as baixas do título na movimentação, de uma vez: primeiro as parcelas, porque `valor_baixado` só
+   * sobe com ele aberto, e depois o título. A versão dele sobe uma vez, e não uma por parcela.
+   */
+  async aplicar(tx: Tx, aplicadas: BaixasNoTitulo): Promise<void> {
+    for (const baixa of aplicadas.baixas) await this.baixarParcela(tx, aplicadas, baixa);
+    if (quitamOTitulo(aplicadas)) {
+      await this.liquidarTitulo(tx, aplicadas);
       return;
     }
-    const { ator, titulo } = aplicada;
+    const { ator, titulo } = aplicadas;
     const chave = { organizacaoId: ator.organizacaoId, id: titulo.id };
     if (!(await this.deps.titulos.subirVersao(tx, chave, titulo.versao))) {
       throw new ErroConflito('estado_alterado');
@@ -110,7 +146,11 @@ export class TituloSobBaixaService {
     return this.deps.mapper.paraDto(dados, ator, hoje);
   }
 
-  private async baixarParcela(tx: Tx, { ator, origem, parcela, baixa }: BaixaNoTitulo): Promise<void> {
+  private async baixarParcela(
+    tx: Tx,
+    { ator, origem }: BaixasNoTitulo,
+    { parcela, baixa }: BaixaNaParcela,
+  ): Promise<void> {
     await this.deps.executor.executar(tx, {
       maquina: maquinaDaParcela,
       alvo: { tabela: 'parcelas', id: parcela.id },
@@ -124,7 +164,7 @@ export class TituloSobBaixaService {
     });
   }
 
-  private async liquidarTitulo(tx: Tx, { ator, origem, titulo }: BaixaNoTitulo): Promise<void> {
+  private async liquidarTitulo(tx: Tx, { ator, origem, titulo }: BaixasNoTitulo): Promise<void> {
     await this.deps.executor.executar(tx, {
       maquina: maquinaDoTitulo,
       alvo: { tabela: 'titulos', id: titulo.id },

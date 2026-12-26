@@ -111,11 +111,12 @@ function montar(cena: Cena): Montada {
         tipo: 'pagar',
         status: 'aberto',
         descricao: 'Aluguel',
+        pessoaId: 'fornecedor',
         aprovadoEm: cena.aprovado ? new Date('2027-02-20T12:00:00Z') : null,
         versao: 3,
         ...cena.titulo,
       } as const),
-    travarParcelas: async () => anotar('parcelas', parcelasDe(cena)),
+    travarParcelas: async () => anotar('parcelas', new Map([['titulo', parcelasDe(cena)]])),
     rateioDo: async () => Promise.resolve([]),
   };
   const livro = { baixasPorParcela: async () => Promise.resolve(new Map([['p1', cena.pagas ?? []]])) };

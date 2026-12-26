@@ -142,12 +142,10 @@ async function gravarNoLivro(emCurso: EmCurso): Promise<string> {
     chaveIdempotencia: pedido.chave ?? id,
     criadoPor: cena.usuarioId,
   });
-  await alocacoes.inserir(tx, {
-    id: novoUuidV7(),
+  await alocacoes.inserirLote(tx, {
     organizacaoId,
     movimentacaoId: id,
-    parcelaId,
-    alocacao: baixa.alocacao,
+    alocacoes: [{ parcelaId, ...baixa.alocacao }],
   });
   await classificacoes.inserirLote(tx, { organizacaoId, movimentacaoId: id, classificacoes: encargos });
   return id;
@@ -180,10 +178,10 @@ async function mudarStatus({ tx, cena, baixa }: EmCurso, titulo: TituloParaBaixa
 }
 
 async function naTransacao(tx: Tx, cena: CenaDaBaixa, pedido: PedidoDaBaixa): Promise<string> {
-  const chave = { organizacaoId: cena.organizacaoId, id: cena.tituloId };
-  const titulo = await titulos.travarTitulo(tx, chave);
-  const [parcela] = await titulos.travarParcelas(tx, chave);
-  if (titulo === null || parcela === undefined) throw new Error('título do cenário não encontrado');
+  const chaves = { organizacaoId: cena.organizacaoId, ids: [cena.tituloId] };
+  const [titulo] = await titulos.travarTitulos(tx, chaves);
+  const [parcela] = (await titulos.travarParcelas(tx, chaves)).get(cena.tituloId) ?? [];
+  if (titulo === undefined || parcela === undefined) throw new Error('título do cenário não encontrado');
   const emCurso = { tx, cena, pedido, baixa: calcular(parcela, pedido) };
   const id = await gravarNoLivro(emCurso);
   if (pedido.semParcela !== true) await mudarStatus(emCurso, titulo);

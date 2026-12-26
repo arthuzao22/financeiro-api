@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import type { Alocacao } from '../../../domain/baixas/baixa.js';
 import {
   TIPOS_DE_MOVIMENTACAO,
   type Movimentacao,
@@ -8,6 +7,7 @@ import {
 import { DataDeNegocio } from '../../../domain/valores/data-de-negocio.js';
 import { Dinheiro } from '../../../domain/valores/dinheiro.js';
 import type { Tx } from '../../../infra/db/banco.js';
+import type { AlocacaoNaParcela } from './alocacoes.repository.js';
 import { recusandoSaldoForaDoLimite } from './saldo-fora-do-limite.js';
 
 /** Uma linha do livro lançada por uma pessoa (`origem = manual`): pagamento ou recebimento. */
@@ -26,10 +26,6 @@ export interface ChaveNoLivro {
   readonly chaveIdempotencia: string;
 }
 
-export interface AlocacaoGravada extends Alocacao {
-  readonly parcelaId: string;
-}
-
 /** O que a chave gravou, para comparar com o pedido que a repete. */
 export interface MovimentacaoGravada {
   readonly id: string;
@@ -39,7 +35,7 @@ export interface MovimentacaoGravada {
   readonly valor: Dinheiro;
   readonly descricao: string;
   /** Por parcela; vazia no que não é baixa. */
-  readonly alocacoes: readonly AlocacaoGravada[];
+  readonly alocacoes: readonly AlocacaoNaParcela[];
 }
 
 const LinhaDaMovimentacao = z.object({
@@ -58,7 +54,7 @@ const LinhaDaAlocacao = z.object({
   desconto: z.string(),
 });
 
-function alocacaoDe(linha: z.infer<typeof LinhaDaAlocacao>): AlocacaoGravada {
+function alocacaoDe(linha: z.infer<typeof LinhaDaAlocacao>): AlocacaoNaParcela {
   return {
     parcelaId: linha.parcela_id,
     principal: Dinheiro.deTexto(linha.principal),
@@ -108,7 +104,7 @@ export class MovimentacoesRepository {
     };
   }
 
-  private async alocacoesDe(tx: Tx, organizacaoId: string, id: string): Promise<AlocacaoGravada[]> {
+  private async alocacoesDe(tx: Tx, organizacaoId: string, id: string): Promise<AlocacaoNaParcela[]> {
     const linhas = await tx.$queryRaw<unknown[]>`
       SELECT parcela_id, principal::text AS principal, multa::text AS multa, juros::text AS juros,
              desconto::text AS desconto

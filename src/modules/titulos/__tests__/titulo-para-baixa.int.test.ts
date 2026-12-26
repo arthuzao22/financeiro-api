@@ -39,8 +39,9 @@ async function travar(
   organizacaoId = ator.organizacaoId,
 ): Promise<Travados> {
   return banco.comTenant(ator, async (tx) => {
-    const titulo = await repositorio.travarTitulo(tx, { organizacaoId, id });
-    return { titulo, parcelas: await repositorio.travarParcelas(tx, { organizacaoId, id }) };
+    const chaves = { organizacaoId, ids: [id] };
+    const [titulo = null] = await repositorio.travarTitulos(tx, chaves);
+    return { titulo, parcelas: (await repositorio.travarParcelas(tx, chaves)).get(id) ?? [] };
   });
 }
 

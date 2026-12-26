@@ -4,18 +4,18 @@ import type { BaixaDaParcela } from '../../../domain/baixas/baixa-da-parcela.js'
 import { DataDeNegocio } from '../../../domain/valores/data-de-negocio.js';
 import { Dinheiro } from '../../../domain/valores/dinheiro.js';
 import type { Tx } from '../../../infra/db/banco.js';
+import { novoUuidV7 } from '../../../infra/ids/uuid-v7.js';
 
-export interface NovaAlocacao {
-  readonly id: string;
-  readonly organizacaoId: string;
-  readonly movimentacaoId: string;
+/** Quanto de uma movimentação pagou uma parcela. */
+export interface AlocacaoNaParcela extends Alocacao {
   readonly parcelaId: string;
-  readonly alocacao: Alocacao;
 }
 
-export interface ParcelaNoLivro {
+export interface LoteDeAlocacoes {
   readonly organizacaoId: string;
-  readonly parcelaId: string;
+  readonly movimentacaoId: string;
+  /** Uma por parcela: a repetida viola `movimentacao_alocacoes_parcela_uk`. */
+  readonly alocacoes: readonly AlocacaoNaParcela[];
 }
 
 export interface ParcelasNoLivro {
@@ -45,14 +45,22 @@ const baixaDe = (linha: z.infer<typeof LinhasDaBaixa>[number]): BaixaDaParcela =
 
 /** Quanto de cada movimentação pagou cada parcela (`movimentacao_alocacoes`, RN-13). Só insere e lê. */
 export class AlocacoesRepository {
-  async inserir(tx: Tx, nova: NovaAlocacao): Promise<void> {
-    const { principal, juros, multa, desconto } = nova.alocacao;
+  /** Um INSERT para todas (unnest). */
+  async inserirLote(tx: Tx, { organizacaoId, movimentacaoId, alocacoes }: LoteDeAlocacoes): Promise<void> {
+    const ids = alocacoes.map(() => novoUuidV7());
+    const parcelas = alocacoes.map(({ parcelaId }) => parcelaId);
+    const principais = alocacoes.map(({ principal }) => principal.paraDecimal());
+    const juros = alocacoes.map((alocacao) => alocacao.juros.paraDecimal());
+    const multas = alocacoes.map(({ multa }) => multa.paraDecimal());
+    const descontos = alocacoes.map(({ desconto }) => desconto.paraDecimal());
     await tx.$executeRaw`
       INSERT INTO movimentacao_alocacoes (id, organizacao_id, movimentacao_id, parcela_id, principal, juros,
                                           multa, desconto)
-      VALUES (${nova.id}::uuid, ${nova.organizacaoId}::uuid, ${nova.movimentacaoId}::uuid,
-              ${nova.parcelaId}::uuid, ${principal.paraDecimal()}::numeric, ${juros.paraDecimal()}::numeric,
-              ${multa.paraDecimal()}::numeric, ${desconto.paraDecimal()}::numeric)`;
+      SELECT a.id, ${organizacaoId}::uuid, ${movimentacaoId}::uuid, a.parcela_id, a.principal, a.juros,
+             a.multa, a.desconto
+        FROM unnest(${ids}::uuid[], ${parcelas}::uuid[], ${principais}::numeric[], ${juros}::numeric[],
+                    ${multas}::numeric[], ${descontos}::numeric[])
+             AS a(id, parcela_id, principal, juros, multa, desconto)`;
   }
 
   /**

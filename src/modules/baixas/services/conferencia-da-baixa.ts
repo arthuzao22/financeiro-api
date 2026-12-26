@@ -62,7 +62,8 @@ export class ConferenciaDaBaixa {
     exigirTituloQueAceitaBaixa(titulo, pedido.ator);
     const { parcelaId, contaId, dataEfetiva: data, valorPago, multa, juros, desconto } = pedido.entrada;
     const { organizacaoId } = pedido.ator;
-    const parcelas = await this.deps.titulos.travarParcelas(tx, { organizacaoId, id: titulo.id });
+    const travadas = await this.deps.titulos.travarParcelas(tx, { organizacaoId, ids: [titulo.id] });
+    const parcelas = travadas.get(titulo.id) ?? [];
     const parcela = parcelaDevida(parcelas, parcelaId);
     const baixa = Baixa.registrar(parcela, { valorPago, encargos: { multa, juros, desconto }, data }, hoje);
     const conferida = { ...aConferir, parcelas, parcela, baixa };
