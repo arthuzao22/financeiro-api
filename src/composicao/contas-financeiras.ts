@@ -6,6 +6,7 @@ import { ContaMapper } from '../modules/contas-financeiras/mappers/conta.mapper.
 import { ContasRepository } from '../modules/contas-financeiras/repositories/contas.repository.js';
 import { FusoDaEmpresaRepository } from '../modules/organizacoes/repositories/fuso-da-empresa.repository.js';
 import { AvisosDaContaService } from '../modules/contas-financeiras/services/avisos-da-conta.service.js';
+import { ContasParaExtratoService } from '../modules/contas-financeiras/services/contas-para-extrato.service.js';
 import { ContasParaLancamentoService } from '../modules/contas-financeiras/services/contas-para-lancamento.service.js';
 import { ContasService } from '../modules/contas-financeiras/services/contas.service.js';
 import { IdDaContaValidator } from '../modules/contas-financeiras/validators/id-da-conta.validator.js';
@@ -16,6 +17,11 @@ import type { Base } from './base.js';
 /** A conta de um lançamento no livro, conferida e travada (S6.4b). */
 export function montarContasParaLancamento(): ContasParaLancamentoService {
   return new ContasParaLancamentoService(new ContasRepository());
+}
+
+/** A conta que recebe um extrato do banco (S7.3b). */
+export function montarContasParaExtrato(): ContasParaExtratoService {
+  return new ContasParaExtratoService(new ContasRepository());
 }
 
 /** Os avisos aos administradores (S6.F4), pelo outbox. */

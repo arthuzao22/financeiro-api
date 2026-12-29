@@ -24,12 +24,14 @@ afterAll(async () => {
 });
 
 describe('montarDestinosDoOutbox', () => {
-  const { destinos: dosEmails } = montarEmails(base, { enfileirar: async () => Promise.resolve() });
-  const destinos = montarDestinosDoOutbox(base, dosEmails);
+  const fila = { enfileirar: async () => Promise.resolve() };
+  const { destinos: dosEmails } = montarEmails(base, fila);
+  const destinos = montarDestinosDoOutbox(base, fila, dosEmails);
 
   it.each([
     'conta.criada',
     'conta.primeira_transferencia',
+    'importacao.criada',
     EVENTO_APROVACAO_ABERTA,
     EVENTO_STATUS_DA_APROVACAO,
     EVENTO_REGRA_MUDOU,

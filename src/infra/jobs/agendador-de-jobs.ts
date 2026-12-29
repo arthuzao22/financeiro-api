@@ -1,4 +1,5 @@
 import PgBoss from 'pg-boss';
+import { z } from 'zod';
 import type { Logger } from '../logger.js';
 import type { RastreadorDeErros } from '../observabilidade/rastreador-de-erros.js';
 import { uuidDaChave } from '../ids/uuid-de-chave.js';
@@ -13,6 +14,8 @@ import type {
 /** Todo agendamento do ZFlow segue o horário de Brasília (vencimentos, fechamento do dia). */
 export const FUSO_DOS_JOBS = 'America/Sao_Paulo';
 
+const DadosDoPedido = z.record(z.string(), z.string());
+
 /**
  * Jobs recorrentes e filas sob demanda (`TarefaDaFila`, com retentativa) no pg-boss. O pg-boss
  * cria e mantém o próprio schema, o que o usuário da API (com RLS) não pode fazer: a conexão é a
@@ -21,7 +24,7 @@ export const FUSO_DOS_JOBS = 'America/Sao_Paulo';
  */
 export class AgendadorDeJobs implements EnfileiradorDeJobs {
   private readonly boss: PgBoss;
-  private readonly retentativas = new Map<string, PoliticaDeRetentativa>();
+  private readonly opcoes = new Map<string, PgBoss.RetryOptions & { deadLetter?: string }>();
 
   constructor(
     urlConexao: string,
@@ -42,16 +45,15 @@ export class AgendadorDeJobs implements EnfileiradorDeJobs {
   }
 
   /**
-   * Enfileira com o id derivado da `chaveUnica` (o pg-boss ignora o id repetido) e a retentativa
-   * da fila (vale também se a fila já existia com outra configuração). Só depois do `iniciar`.
+   * Enfileira com o id derivado da `chaveUnica` (o pg-boss ignora o id repetido) e as opções
+   * da fila (valem também se a fila já existia com outra configuração). Só depois do `iniciar`.
    */
   async enfileirar(pedido: PedidoDeJob): Promise<void> {
     const { fila, dados, chaveUnica } = pedido;
-    const retentativa = this.retentativas.get(fila);
     await this.boss.send(fila, dados, {
       id: uuidDaChave(`${fila}:${chaveUnica}`),
       singletonKey: chaveUnica,
-      ...(retentativa === undefined ? {} : opcoesDeRetentativa(retentativa)),
+      ...this.opcoes.get(fila),
     });
   }
 
@@ -70,12 +72,34 @@ export class AgendadorDeJobs implements EnfileiradorDeJobs {
   }
 
   private async registrarTarefa(tarefa: TarefaDaFila): Promise<void> {
-    const { fila, retentativa } = tarefa;
-    this.retentativas.set(fila, retentativa);
-    await this.boss.createQueue(fila, { name: fila, ...opcoesDeRetentativa(retentativa) });
-    const executar = async (dados: unknown): Promise<void> => tarefa.executar(dados);
-    await this.boss.work(fila, async (lote) => {
-      for (const item of lote) await this.executar({ nome: fila, executar: async () => executar(item.data) });
+    const { fila, retentativa, aoEsgotar } = tarefa;
+    const opcoes = opcoesDeRetentativa(retentativa);
+    const mortos = aoEsgotar === undefined ? {} : await this.registrarEsgotados(tarefa, aoEsgotar);
+    this.opcoes.set(fila, { ...opcoes, ...mortos });
+    await this.boss.createQueue(fila, { name: fila, ...opcoes, ...mortos });
+    await this.trabalhar(fila, async ({ data }) => tarefa.executar(data));
+  }
+
+  /**
+   * O pg-boss põe na fila de mortos, na mesma transação em que marca a falha definitiva, mas refaz o morto sem
+   * esperar entre as tentativas. Por isso ele só é repassado à fila de `aoEsgotar`, que tem a retentativa dela.
+   */
+  private async registrarEsgotados(
+    { fila, retentativa }: TarefaDaFila,
+    aoEsgotar: TarefaDaFila,
+  ): Promise<{ deadLetter: string }> {
+    const deadLetter = `${fila}.esgotados`;
+    await this.registrarTarefa(aoEsgotar);
+    await this.boss.createQueue(deadLetter, { name: deadLetter, ...opcoesDeRetentativa(retentativa) });
+    await this.trabalhar(deadLetter, async ({ id, data }) =>
+      this.enfileirar({ fila: aoEsgotar.fila, dados: DadosDoPedido.parse(data), chaveUnica: id }),
+    );
+    return { deadLetter };
+  }
+
+  private async trabalhar(fila: string, executar: (item: PgBoss.Job) => Promise<void>): Promise<void> {
+    await this.boss.work(fila, async (lote: PgBoss.Job[]) => {
+      for (const item of lote) await this.executar({ nome: fila, executar: async () => executar(item) });
     });
   }
 

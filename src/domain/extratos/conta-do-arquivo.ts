@@ -18,7 +18,8 @@ export interface ContaEscolhida {
 }
 
 /** `diverge` pede confirmação de quem importa (D98): outro número, ou o mesmo em outro tipo de conta. */
-export type SituacaoDaConta = 'confere' | 'diverge' | 'nao_informada';
+export const SITUACOES_DA_CONTA = ['confere', 'diverge', 'nao_informada'] as const;
+export type SituacaoDaConta = (typeof SITUACOES_DA_CONTA)[number];
 
 /** O X depois de um número só existe como dígito verificador (o de `12345-6 CX` não é). */
 const X_VERIFICADOR = /\d\s?[-/]?\s?X$/i;

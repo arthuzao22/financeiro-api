@@ -14,6 +14,11 @@ export interface TarefaDaFila {
   /** Nome da fila, ex.: `auth.enviar-email`. */
   readonly fila: string;
   readonly retentativa: PoliticaDeRetentativa;
+  /**
+   * Recebe os mesmos `dados` quando as tentativas acabam, inclusive se o worker morreu no meio ou o job passou do
+   * tempo. Tem fila e retentativa próprias; registrada junto com esta.
+   */
+  readonly aoEsgotar?: TarefaDaFila;
   /** `dados` vem do JSON do job: a tarefa valida (Zod) antes de usar. */
   executar(dados: unknown): Promise<void>;
 }

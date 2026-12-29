@@ -6,7 +6,7 @@ import { AgendadorDeJobs, FUSO_DOS_JOBS } from '../agendador-de-jobs.js';
 import type { Job } from '../job.js';
 import type { TarefaDaFila } from '../tarefa-da-fila.js';
 
-type Trabalho = (lote?: readonly { data: unknown }[]) => Promise<void>;
+type Trabalho = (lote?: readonly { id?: string; data: unknown }[]) => Promise<void>;
 
 /** Estado do pg-boss falso: o que foi chamado e o trabalho registrado por fila. */
 const boss = vi.hoisted(() => ({
@@ -254,5 +254,59 @@ describe('AgendadorDeJobs: filas sob demanda (TarefaDaFila, S1.4)', () => {
     expect(boss.filas).toEqual(
       new Map([['recorrencias.gerar', { name: 'recorrencias.gerar', ...OPCOES_DE_RETENTATIVA }]]),
     );
+  });
+});
+
+describe('AgendadorDeJobs: tentativas esgotadas (aoEsgotar, S7.3b)', () => {
+  const comFim = (): { fim: ReturnType<typeof tarefa>; principal: TarefaDaFila } => {
+    const fim = { ...tarefa('x.encerrar'), retentativa: { tentativas: 10, intervaloSegundos: 60 } };
+    return { fim, principal: { ...tarefa('x'), aoEsgotar: fim } };
+  };
+
+  it('cria a fila de mortos antes da principal, que aponta para ela', async () => {
+    const { agendador } = montar();
+    await agendador.iniciar([], [comFim().principal]);
+    expect(boss.chamadas).toEqual([
+      'start',
+      'createQueue x.encerrar',
+      'work x.encerrar',
+      'createQueue x.esgotados',
+      'work x.esgotados',
+      'createQueue x',
+      'work x',
+    ]);
+    expect(boss.filas.get('x')).toEqual({
+      name: 'x',
+      ...OPCOES_DE_RETENTATIVA,
+      deadLetter: 'x.esgotados',
+    });
+  });
+
+  it('enfileirar também manda a fila de mortos: vale se a fila já existia sem ela', async () => {
+    const { agendador } = montar();
+    await agendador.iniciar([], [comFim().principal]);
+    await agendador.enfileirar({ fila: 'x', dados: {}, chaveUnica: 'k' });
+    expect(boss.enviados[0]?.opcoes).toMatchObject({ ...OPCOES_DE_RETENTATIVA, deadLetter: 'x.esgotados' });
+  });
+
+  it('o morto vira um job da outra fila, com os mesmos dados, a retentativa dela e um id só', async () => {
+    const { agendador } = montar();
+    await agendador.iniciar([], [comFim().principal]);
+    const morto = { id: 'job-1', data: { importacaoId: 'i' } };
+    await boss.trabalhos.get('x.esgotados')?.([morto]);
+    await boss.trabalhos.get('x.esgotados')?.([morto]);
+    const [um, outro] = boss.enviados;
+    expect(um).toEqual({
+      fila: 'x.encerrar',
+      dados: { importacaoId: 'i' },
+      opcoes: {
+        id: uuidDaChave('x.encerrar:job-1'),
+        singletonKey: 'job-1',
+        retryLimit: 10,
+        retryDelay: 60,
+        retryBackoff: true,
+      },
+    });
+    expect(outro).toEqual(um);
   });
 });

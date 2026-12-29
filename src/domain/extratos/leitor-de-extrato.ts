@@ -62,7 +62,8 @@ export interface ErroDeLinha extends LugarNoArquivo {
 }
 
 /** `tipo_e_sinal_divergentes`: tipo de saída positivo ou de entrada negativo; vale o sinal do valor. */
-export type AvisoDoLancamento = 'tipo_e_sinal_divergentes';
+export const AVISOS_DO_LANCAMENTO = ['tipo_e_sinal_divergentes'] as const;
+export type AvisoDoLancamento = (typeof AVISOS_DO_LANCAMENTO)[number];
 
 export interface Lancamento extends LugarNoArquivo {
   readonly data: DataDeNegocio;
@@ -76,8 +77,14 @@ export interface Lancamento extends LugarNoArquivo {
   readonly avisos: readonly AvisoDoLancamento[];
 }
 
-export type MotivoDeIgnorada =
-  'antes_do_corte' | 'data_futura' | 'linha_de_saldo' | 'sem_lancamento' | 'valor_zero';
+export const MOTIVOS_DE_IGNORADA = [
+  'antes_do_corte',
+  'data_futura',
+  'linha_de_saldo',
+  'sem_lancamento',
+  'valor_zero',
+] as const;
+export type MotivoDeIgnorada = (typeof MOTIVOS_DE_IGNORADA)[number];
 
 /** O que não entra, sempre com o motivo: nada some calado. */
 export interface LinhaIgnorada extends LugarNoArquivo {
@@ -95,7 +102,12 @@ export interface ContaDaLeitura {
   readonly outras: readonly ContaDoArquivo[];
 }
 
-export type AvisoDoArquivo = 'lancamentos_pendentes' | 'saldo_informado_ilegivel';
+export const AVISOS_DO_ARQUIVO = [
+  'lancamentos_pendentes',
+  'saldo_informado_ilegivel',
+  'outras_contas_cortadas',
+] as const;
+export type AvisoDoArquivo = (typeof AVISOS_DO_ARQUIVO)[number];
 
 export interface ExtratoLido {
   readonly tipo: 'lido';

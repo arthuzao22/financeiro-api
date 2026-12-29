@@ -28,6 +28,11 @@ export class Resposta {
     return { dados, meta: { proximoCursor } };
   }
 
+  /** Um recurso com uma lista dentro que pagina: `meta.proximoCursor` é o da lista. */
+  static comPagina<T>(dados: T, proximoCursor: string | null): RespostaSucesso<T> {
+    return { dados, meta: { proximoCursor } };
+  }
+
   static erro(codigo: string, mensagem: string, contexto: ContextoErro): RespostaErro {
     return { erro: { codigo, mensagem, detalhes: contexto.detalhes, requestId: contexto.requestId } };
   }

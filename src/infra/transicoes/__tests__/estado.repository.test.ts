@@ -54,6 +54,12 @@ describe('EstadoRepository (SQL montado, sem banco)', () => {
     expect(sql?.valores).toEqual(['fechado', EXEMPLO_ID, 'aberto', 3]);
   });
 
+  it('mudarStatus: lista vai num parâmetro só, para coluna text[]', async () => {
+    const { tx, capturados } = txQueCaptura({ afetadas: 1 });
+    await repositorio.mudarStatus(tx, ALVO, mudanca({ valor_baixado: ['um', 'dois'] }));
+    expect(capturados[0]?.valores[1]).toEqual(['um', 'dois']);
+  });
+
   it('mudarStatus: campos extras da lista vão no mesmo UPDATE como parâmetros', async () => {
     const { tx, capturados } = txQueCaptura({ afetadas: 1 });
     await repositorio.mudarStatus(tx, ALVO, mudanca({ valor_baixado: '150.25', fechado_em: FECHADO_EM }));

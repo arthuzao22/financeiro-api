@@ -1,6 +1,6 @@
 import { AgendadorDeJobs } from '../infra/jobs/agendador-de-jobs.js';
 import type { Job } from '../infra/jobs/job.js';
-import type { TarefaDaFila } from '../infra/jobs/tarefa-da-fila.js';
+import type { EnfileiradorDeJobs, TarefaDaFila } from '../infra/jobs/tarefa-da-fila.js';
 import { type ControleDaVarredura, VarreduraPeriodica } from '../infra/jobs/varredura-periodica.js';
 import { DespachanteDoOutbox } from '../infra/outbox/despachante-do-outbox.js';
 import { DestinoNoLog } from '../infra/outbox/destino-no-log.js';
@@ -12,6 +12,7 @@ import { montarDestinosDeConta } from './avisos-de-conta.js';
 import type { Base } from './base.js';
 import { montarConferenciaDeSaldos } from './conferencia-de-saldos.js';
 import { montarEmails } from './emails.js';
+import { montarDestinosDeExtrato, montarProcessamentoDeExtratos } from './extratos.js';
 import { montarLembretesDeAprovacao } from './lembretes-de-aprovacao.js';
 import { montarDestinoDeNotificacoes } from './notificacoes.js';
 
@@ -59,6 +60,7 @@ function montarVarreduraDoOutbox(
 /** Todo evento do outbox com destino próprio; o que faltar aqui só vai ao log. */
 export function montarDestinosDoOutbox(
   base: Base,
+  fila: EnfileiradorDeJobs,
   dosEmails: ReadonlyMap<string, DestinoDeEventos>,
 ): ReadonlyMap<string, DestinoDeEventos> {
   return new Map([
@@ -66,6 +68,7 @@ export function montarDestinosDoOutbox(
     montarDestinoDeNotificacoes(base),
     ...montarDestinosDeAprovacao(base),
     ...montarDestinosDeConta(base),
+    ...montarDestinosDeExtrato(fila),
   ]);
 }
 
@@ -78,7 +81,7 @@ export function montarWorker(container: Base): PecasDoWorker {
   return {
     agendador,
     jobs: [montarConferenciaDeSaldos(container), lembretes.job],
-    tarefas: [...tarefas, lembretes.tarefa],
-    varreduras: [montarVarreduraDoOutbox(container, montarDestinosDoOutbox(container, destinos))],
+    tarefas: [...tarefas, lembretes.tarefa, montarProcessamentoDeExtratos(container)],
+    varreduras: [montarVarreduraDoOutbox(container, montarDestinosDoOutbox(container, agendador, destinos))],
   };
 }

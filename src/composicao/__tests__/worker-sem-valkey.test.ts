@@ -45,7 +45,11 @@ describe('worker sem Valkey (o container do worker não abre socket)', () => {
       ['saldos.conferir', '0 3 * * *'],
       ['aprovacoes.lembrar', '0 8 * * *'],
     ]);
-    expect(pecas.tarefas.map(({ fila }) => fila)).toContain('aprovacoes.enviar-lembrete');
+    expect(pecas.tarefas.map(({ fila }) => fila)).toEqual(
+      expect.arrayContaining(['aprovacoes.enviar-lembrete', 'extratos.processar']),
+    );
+    const extratos = pecas.tarefas.find(({ fila }) => fila === 'extratos.processar');
+    expect(extratos?.aoEsgotar?.fila).toBe('extratos.encerrar');
     expect(clientes.criados).toBe(antes);
   });
 

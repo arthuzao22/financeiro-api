@@ -12,6 +12,8 @@ import {
   inserirConta,
   inserirPessoa,
 } from '../../infra/db/__tests__/cenario-de-cadastros.js';
+import { inserirArquivo } from '../../infra/db/__tests__/cenario-de-anexos.js';
+import { abrir } from '../../infra/db/__tests__/cenario-de-extratos.js';
 import { lancarUm } from '../../infra/db/__tests__/cenario-do-livro.js';
 import { inserirTitulo } from '../../infra/db/__tests__/cenario-de-titulos.js';
 import { novoUuidV7 } from '../../infra/ids/uuid-v7.js';
@@ -104,6 +106,20 @@ function pessoaDaEmpresa(ativo: boolean): FornecedorDeRecurso['criar'] {
     };
   };
 }
+
+/** Importação de extrato (`/importacoes/{id}`) da empresa dada, em `processando`. */
+const importacaoDaEmpresa: FornecedorDeRecurso['criar'] = async (organizacaoId) => {
+  const { usuarioId } = await criarMembro(organizacaoId, { papel: 'financeiro' });
+  const banco = { organizacaoId, tipo: 'banco', bancoCodigo: '756', agencia: '1', conta: '11' };
+  const contaId = await inserirConta(banco);
+  const arquivoId = await inserirArquivo(organizacaoId, 'extrato');
+  const id = await abrir({ organizacaoId, usuarioId, contaId, outraContaId: contaId, arquivoId }, dono);
+  return {
+    parametros: { id },
+    retrato: async () =>
+      (await dono.query<object>('select * from importacoes_extrato where id = $1', [id])).rows,
+  };
+};
 
 /** Linha soma ativa da DRE da empresa dada, gravada pelo sistema. */
 async function inserirLinhaDre(organizacaoId: string): Promise<string> {
@@ -499,6 +515,7 @@ export const FORNECEDORES: readonly FornecedorDeRecurso[] = [
     corpo: { versao: 1 },
     criar: centroDeCustoDaEmpresa(false),
   },
+  { padrao: /^GET \/importacoes\/\{id\}$/, criar: importacaoDaEmpresa },
   { padrao: /^GET \/aprovacoes\/regras\/\{id\}$/, criar: regraDeAprovacaoDaEmpresa },
   {
     padrao: /^PATCH \/aprovacoes\/regras\/\{id\}$/,

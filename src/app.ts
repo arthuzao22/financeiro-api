@@ -23,6 +23,7 @@ import { rotasCadastro } from './modules/cadastro/cadastro.routes.js';
 import { rotasCentrosDeCusto } from './modules/centros-de-custo/centros-de-custo.routes.js';
 import { rotasContas } from './modules/contas-financeiras/contas.routes.js';
 import { rotasEquipe } from './modules/equipe/equipe.routes.js';
+import { rotasImportacoes } from './modules/extratos/importacoes.routes.js';
 import { rotasDoLivroNasContas, rotasMovimentacoes } from './modules/movimentacoes/movimentacoes.routes.js';
 import { rotasNotificacoes } from './modules/notificacoes/notificacoes.routes.js';
 import { rotasOrganizacao } from './modules/organizacoes/organizacoes.routes.js';
@@ -108,7 +109,7 @@ export class App {
 
   /**
    * Títulos a pagar e a receber, agenda por parcela (S4), baixas, estornos, transferências, avulsas e o
-   * livro (S6) e aprovações (S5: regras antes da central) da empresa ativa.
+   * livro (S6), importação de extrato (S7) e aprovações (S5: regras antes da central) da empresa ativa.
    */
   private rotasDeTitulos(): Router {
     const { controllers, middlewares } = this.container;
@@ -121,6 +122,7 @@ export class App {
       .use('/movimentacoes', rotasAvulsas(controllers.avulsas, middlewares))
       .use('/movimentacoes', rotasMovimentacoes(controllers.movimentacoes, middlewares))
       .use('/transferencias', rotasTransferencias(controllers.avulsas, middlewares))
+      .use('/importacoes', rotasImportacoes(controllers.importacoes, middlewares))
       .use('/parcelas', rotasParcelas(controllers.parcelas, middlewares))
       .use('/aprovacoes/regras', rotasRegrasDeAprovacao(controllers.regrasDeAprovacao, middlewares))
       .use('/aprovacoes', rotasCentralDeAprovacoes(controllers.centralDeAprovacoes, middlewares));

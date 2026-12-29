@@ -13,6 +13,7 @@ import {
 import { ErroConflito, ErroRegra, ErroTransicao } from '../../../shared/errors/index.js';
 import type { OrigemRequisicao } from '../../../shared/http/origem.js';
 import { ExecutorDeTransicao } from '../executor-de-transicao.js';
+import type { ExecutorSemAuditoria } from '../executor-sem-auditoria.js';
 import type { PedidoTransicao } from '../pedido-transicao.js';
 import { TABELAS_COM_ESTADO, type TabelaComEstado } from '../tabelas-com-estado.js';
 import { ALVO, EXEMPLO_ID, ORGANIZACAO_ID, portasEmMemoria, tx } from './portas-em-memoria.js';
@@ -254,12 +255,37 @@ describe('ExecutorDeTransicao (portas em memória)', () => {
 });
 
 describe('TABELAS_COM_ESTADO', () => {
-  it('registra títulos, parcelas (P11) e solicitações (P12), cada uma com a sua lista fechada de colunas', () => {
+  it('registra títulos, parcelas (P11), solicitações (P12) e importações (P14), cada uma com a sua lista fechada de colunas', () => {
     expect(TABELAS_COM_ESTADO).toEqual({
       titulos: { colunas: ['aprovado_em', 'cancelado_motivo'] },
       parcelas: { colunas: ['valor_baixado'] },
       solicitacoes_aprovacao: { colunas: ['nivel_atual'] },
+      importacoes_extrato: {
+        colunas: [
+          'falha_codigo',
+          'falha_erros',
+          'conta_situacao',
+          'contas_do_arquivo',
+          'saldo_informado',
+          'data_saldo_informado',
+          'avisos',
+          'novas',
+          'ja_importadas',
+          'possiveis_duplicadas',
+          'ignoradas',
+          'pendentes',
+        ],
+      },
     });
-    expectTypeOf<TabelaComEstado>().toEqualTypeOf<'titulos' | 'parcelas' | 'solicitacoes_aprovacao'>();
+    expectTypeOf<TabelaComEstado>().toEqualTypeOf<
+      'titulos' | 'parcelas' | 'solicitacoes_aprovacao' | 'importacoes_extrato'
+    >();
+  });
+});
+
+describe('ExecutorSemAuditoria', () => {
+  it('não passa por ExecutorDeTransicao, nem o contrário: trocar um pelo outro não compila', () => {
+    expectTypeOf<ExecutorSemAuditoria>().not.toExtend<ExecutorDeTransicao>();
+    expectTypeOf<ExecutorDeTransicao>().not.toExtend<ExecutorSemAuditoria>();
   });
 });

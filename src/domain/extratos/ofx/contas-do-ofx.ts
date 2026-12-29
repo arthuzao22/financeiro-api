@@ -5,6 +5,7 @@ import {
   type ContaDoArquivo,
   type ContaEscolhida,
 } from '../conta-do-arquivo.js';
+import { cortarTexto } from '../cortar-texto.js';
 import type { ContaDaLeitura } from '../leitor-de-extrato.js';
 import { normalizarDescricao } from '../normalizador-de-descricao.js';
 import { RecusaDoArquivo } from '../recusa-do-arquivo.js';
@@ -33,7 +34,7 @@ function origemDoExtrato(extrato: BlocoDoOfx): (nome: string) => string | null {
   }
   return (nome) => {
     const texto = origem?.campo(nome).texto ?? '';
-    return texto === '' ? null : texto.slice(0, MAXIMO_DO_IDENTIFICADOR);
+    return texto === '' ? null : cortarTexto(texto, MAXIMO_DO_IDENTIFICADOR);
   };
 }
 

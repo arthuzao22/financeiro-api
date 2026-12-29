@@ -1,5 +1,8 @@
-/** Valor de uma coluna gravada junto com o status. */
-export type ValorDeCampo = string | number | boolean | Date | null;
+/**
+ * Valor de uma coluna gravada junto com o status. Lista vai para coluna `text[]`; dinheiro, data sem hora e
+ * jsonb vão como texto (o Postgres converte para o tipo da coluna).
+ */
+export type ValorDeCampo = string | number | boolean | Date | null | readonly string[];
 
 /**
  * Colunas gravadas no mesmo UPDATE do status (ex.: valor_baixado). Nunca id, organizacao_id,
@@ -25,6 +28,23 @@ export const TABELAS_COM_ESTADO = {
   parcelas: { colunas: ['valor_baixado'] },
   /** Máquina `aprovacao` (S5.2): `nivel_atual` anda junto ao avançar de nível. */
   solicitacoes_aprovacao: { colunas: ['nivel_atual'] },
+  /** Máquina `importacao` (S7.3b): o resultado da leitura anda junto ao concluir ou falhar. */
+  importacoes_extrato: {
+    colunas: [
+      'falha_codigo',
+      'falha_erros',
+      'conta_situacao',
+      'contas_do_arquivo',
+      'saldo_informado',
+      'data_saldo_informado',
+      'avisos',
+      'novas',
+      'ja_importadas',
+      'possiveis_duplicadas',
+      'ignoradas',
+      'pendentes',
+    ],
+  },
 } as const satisfies Readonly<Record<string, ConfiguracaoDeTabela>>;
 
 /** As tabelas que aceitam transição pelo executor. */

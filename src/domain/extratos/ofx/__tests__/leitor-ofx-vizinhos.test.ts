@@ -44,6 +44,14 @@ describe('OFX com blocos fora da ordem usual', () => {
   });
 });
 
+describe('OFX: identificador de conta longo demais', () => {
+  it('é cortado em 60 caracteres, sem partir o emoji da posição 60', () => {
+    const inteiro = `${'9'.repeat(59)}\u{1F600}`;
+    const { doArquivo } = lido(ler(extrato(transacao('-1'), conta(`${inteiro}77`)))).conta;
+    expect(doArquivo?.numero).toBe(inteiro);
+  });
+});
+
 describe('OFX: saldo, sinal, documento e situação', () => {
   it('o saldo do banco nunca vira lançamento, nem o disponível vira saldo', () => {
     const disponivel = '<AVAILBAL><BALAMT>9.00\n<DTASOF>20261220</AVAILBAL>';
