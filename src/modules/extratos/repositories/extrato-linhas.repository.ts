@@ -48,6 +48,10 @@ export class ExtratoLinhasRepository {
    * ou mesma data e valor. Dá o mesmo resultado que passar a conta inteira ao `ClassificadorDeLinhas`, porque
    * nenhuma regra dele liga linhas que não tenham uma das duas coisas em comum (a impressão digital inclui data
    * e valor). Regra nova sem isso: mude aqui também (`processar-extrato.int.test.ts` compara os dois jeitos).
+   *
+   * Lê a conta uma vez e procura cada linha em duas tabelas de hash. Sem JOIN de propósito: com a estatística
+   * de antes de a conta encher, o banco espera 1 linha dela e cruza as 200.000 com o arquivo, uma a uma
+   * (mais de 20 s; assim, 0,5 s com qualquer estatística).
    */
   async gravadasDoArquivo(
     tx: Tx,
@@ -58,19 +62,13 @@ export class ExtratoLinhasRepository {
     const datas = lancamentos.map(({ data }) => data.paraTexto());
     const valores = lancamentos.map(({ valor }) => valor.paraDecimal());
     const linhas = await tx.$queryRaw<unknown[]>`
-      WITH pares AS (SELECT DISTINCT p.data, p.valor
-                       FROM unnest(${datas}::date[], ${valores}::numeric[]) AS p(data, valor)),
-           achadas AS (
-        SELECT e.id FROM extrato_linhas e
-         WHERE e.organizacao_id = ${organizacaoId}::uuid AND e.conta_id = ${contaId}::uuid
-           AND e.anulada_em IS NULL AND e.fitid = ANY(${fitids}::text[])
-        UNION
-        SELECT e.id FROM extrato_linhas e JOIN pares p ON p.data = e.data AND p.valor = e.valor
-         WHERE e.organizacao_id = ${organizacaoId}::uuid AND e.conta_id = ${contaId}::uuid
-           AND e.anulada_em IS NULL)
       SELECT e.data::text AS data, e.valor::text AS valor, e.fitid, e.impressao_digital, e.ocorrencia
-        FROM extrato_linhas e JOIN achadas a ON a.id = e.id
-       WHERE e.organizacao_id = ${organizacaoId}::uuid
+        FROM extrato_linhas e
+       WHERE e.organizacao_id = ${organizacaoId}::uuid AND e.conta_id = ${contaId}::uuid
+         AND e.anulada_em IS NULL
+         AND (e.fitid IN (SELECT unnest(${fitids}::text[]))
+              OR (e.data, e.valor) IN (
+                SELECT p.data, p.valor FROM unnest(${datas}::date[], ${valores}::numeric[]) AS p(data, valor)))
        ORDER BY e.data, e.created_at, e.posicao, e.id`;
     return LinhasGravadas.parse(linhas).map(gravadaDe);
   }
