@@ -99,7 +99,7 @@ Cada migration nasce com `npm run db:migrate:criar -- --name <nome>` e é comple
 | 08g | `movimentacoes_por_data` (`20261226120000_movimentacoes_por_data`) | S6.9a | Só o índice `movimentacoes_data_ix` `(organizacao_id, data_efetiva, id)`. Trava a escrita do livro enquanto é criado; a leitura segue |
 | 08h | `movimentacoes_pessoa` (`20261226150000_movimentacoes_pessoa`) | S6.F3 | `movimentacoes.pessoa_id` (FK composta, CHECK), preenchimento do livro existente, funções dos gatilhos e GRANT de INSERT na coluna. Vai no mesmo deploy da API nova |
 | 09 | `extratos` (`20261227100000_extratos`) | S7.2a | `mapeamentos_csv`, `importacoes_extrato`, `importacao_linhas`, `extrato_linhas` (únicos por FITID e por impressão digital e ocorrência). Data depois de `20261226150000`, com `lock_timeout` |
-| 09b | `conciliacoes` (nome provisório) | S7.2b | `conciliacoes`, `conciliacao_itens`, conferência no COMMIT e recusa do estorno de movimentação conciliada |
+| 09b | `conciliacoes` (`20261228100000_conciliacoes`) | S7.2b | `conciliacoes`, `conciliacao_itens`, conferência no COMMIT, recusa do estorno de movimentação conciliada e do desfazer de importação com linha conciliada (`docs/02` §5.13) |
 | 10 | `recorrencias` | S8.2 | `recorrencias`, `recorrencia_valores`, `recorrencia_geracoes` (único por data) |
 | 11 | `grupos_rls_consolidado` | S9.1 | Políticas de leitura consolidada e de escrita intragrupo nas tabelas financeiras e na contraparte de `auditoria_logs` e `eventos_outbox` (§5.2 do 02); `operacoes_intragrupo`; `pessoas.organizacao_espelho_id` |
 | 12 | `indices_leitura` | S10.1 | Índices de cobertura para fluxo, DRE e dashboard (com `organizacao_id` à frente) |
@@ -853,8 +853,13 @@ Fatias, na ordem. A S7.1b, c e d podem correr em paralelo depois da a; a S7.2a e
   - Testes: `src/infra/db/__tests__/extratos-*.int.test.ts` (113; acesso, estados, corridas, 10.000 linhas); 5.223 de unidade; 5.819 de integração.
   - Revisões: segurança, duas rodadas, sem achado crítico ou alto; corrigidos a corrida entre desfazer e abrir, o formato de `falha_erros` e `avisos` e a lentidão com 10.000 linhas. A importação de possível duplicada passou a exigir justificativa, uma por importação (RN-17). QA: 6 regras quebradas de propósito, todas pegas.
   - Limite conhecido: com `importacao_linhas` ainda pequena, a chave estrangeira para a prévia guarda um plano ruim, e confirmar 10.000 linhas leva cerca de 4 s. Tratar na S7.4.
-- [ ] **S7.2b Migration 09b.** Conciliações: soma exata, conta, vínculo único e estorno de conciliada recusado. Depende: S7.2a.
-  - Da S7.4: ligar `temLinhaConciliada` (`contexto-da-importacao.ts`) e o gatilho `extrato_linhas_anuladas()`, para o desfazer recusar importação com linha conciliada.
+- [x] **S7.2b Migration 09b.** Conciliações: soma exata, conta, vínculo único e estorno de conciliada recusado. Depende: S7.2a.
+  - Como ficou: `20261228100000_conciliacoes`, com as duas tabelas, RLS, GRANT por coluna, conferência no COMMIT, recusa do estorno de conciliada e `extrato_linhas_anuladas()` recriada (`docs/02` §4 e §5.13). Conta inativa não concilia, mas desconcilia (D102); a original estornada e o estorno podem ser conciliados (D83 k). Sem rota, variável nem dependência nova.
+  - Medidas (conta com 200.000 linhas e 200.000 movimentações): conciliar 10.000 + 10.000 em 1,7 a 1,8 s; desfazer em 0,34 s; estornar em 12 ms; com plano ruim guardado, 0,95 s, contra 4,1 s sem a proteção.
+  - Publicação: o índice novo em `movimentacoes` segura gravações por 0,18 s com 200.000 linhas; `lock_timeout` de 400 ms (se desistir, `migrate resolve --rolled-back` e rodar de novo, cabeçalho do SQL); publicar fora do horário de pico.
+  - Testes: `src/infra/db/__tests__/conciliacoes-*.int.test.ts`; verificação completa verde, 5.283 de unidade e 6.129 de integração (312 arquivos).
+  - Revisões: segurança, 1 achado baixo, corrigido antes de aplicar (desfazer era recusado com `SET CONSTRAINTS ALL IMMEDIATE`). QA: 71 testes a mais e 10 regras quebradas de propósito, todas pegas.
+  - Achado na verificação: com a estatística do Postgres tirada antes de a conta encher, a leitura do extrato (S7.3b) e o `reimportar` do desfazer (S7.4) podiam passar de 20 s e 40 s; as duas consultas foram reescritas (menos de 1 s com qualquer estatística, `estatistica-velha.int.test.ts`). Para a S7.6 e a S7.7: buscar `extrato_linhas` por empresa, conta e `id`, ou só pela chave primária, porque o índice só por empresa e `id` saiu.
 - [x] **S7.3a Leitura do arquivo.** `ler(chave, maximoBytes)` na porta `ArmazenamentoDeArquivos` e `ArquivosService.lerConteudo`, com o limite aplicado durante o download. Depende: nada.
   - Como ficou: leitura em `ArmazenamentoVercelBlob` (30 s, `bytesAteOLimite`, `diagnosticoDaFalha`) e nas portas indisponível e em memória; erros em `docs/02` §13. Antes de qualquer rota, os leitores foram ajustados: `TRNAMT` fora de lançamento recusa o arquivo; o `ACCTTYPE` entra na comparação da conta (D98); o aviso de sinal usa todos os tipos, menos `CHECK`; `expirar` vale também de `processando`. Sem rota, migration, variável nem dependência nova.
   - Testes: `armazenamento-vercel-blob.test.ts`, `armazenamento-em-memoria.test.ts`, `diagnostico-da-falha.test.ts`, `arquivos-conteudo.int.test.ts` e os dos leitores e da máquina; 5.223 de unidade, 5.819 de integração.
@@ -885,7 +890,12 @@ Fatias, na ordem. A S7.1b, c e d podem correr em paralelo depois da a; a S7.2a e
   - Da S7.1: o pontuador recebe **todas** as linhas pendentes que disputam as candidatas, e não só as da página. Parcela só com saldo maior que zero, com `encargosEm = (data) => encargosSugeridos(parcela, { principal: saldo, data })`. Cada consulta é limitada a cerca de 1 milhão de pares de mesmo valor e data próxima (10.000 linhas x 1.000 candidatas levam cerca de 1 s e bloqueiam a API).
   - Testes: valor e ±3 dias; medir a consulta.
 - [ ] **S7.7a Conciliar N:N.** `POST /conciliacao` (soma igual, RN-20) e recusa do estorno de conciliada. Depende: S7.2b e S7.4.
-  - Da S7.4: ligar `temLinhaConciliada` (`contexto-da-importacao.ts`) e o gatilho `extrato_linhas_anuladas()`, para o desfazer recusar importação com linha conciliada.
+  - Da S7.2b (o banco já recusa; falta ligar na aplicação):
+    - `temLinhaConciliada` em `src/modules/extratos/services/contexto-da-importacao.ts` (vale para a ação e para `acoesPermitidas`); conferir também `transicoes-do-sistema.ts`.
+    - Traduzir `extrato_linhas: linha conciliada não se anula…` em `recusas-da-importacao.ts` (422 `importacao_com_conciliacao`).
+    - Traduzir `movimentacoes: movimentação conciliada não se estorna…` em `src/modules/movimentacoes/services/recusas-do-livro.ts`, com a recusa antes nos dois roteiros de estorno.
+    - `conciliacoes` entra em `src/infra/transicoes/tabelas-com-estado.ts`.
+    - O service confere antes do COMMIT, com a conta travada; `SET CONSTRAINTS ALL IMMEDIATE` antecipa o erro da conferência; itens por `createMany`.
   - Da S6.7 (D83 k): `POST /movimentacoes/:id/estornar` passa a **recusar movimentação conciliada** (desconciliar antes), com teste; conciliar e estornar travam a conta, para não correrem juntos. A original estornada e o estorno podem ser conciliados (pagamento devolvido aparece em duas linhas do extrato).
   - Da S6.8: a recusa entra nos **dois** roteiros de estorno (`EstornoDeBaixa` e `EstornoDeAvulsa`), depois da trava da conta.
   - Testes: corrida entre conciliar e estornar.

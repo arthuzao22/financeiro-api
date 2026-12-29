@@ -115,6 +115,8 @@ model Usuario {
   extratosImportados    ImportacaoExtrato[]    @relation("importacoes_extrato_criada_por")
   extratosConfirmados   ImportacaoExtrato[]    @relation("importacoes_extrato_confirmada_por")
   extratosDesfeitos     ImportacaoExtrato[]    @relation("importacoes_extrato_desfeita_por")
+  conciliacoesCriadas   Conciliacao[]          @relation("conciliacoes_criada_por")
+  conciliacoesDesfeitas Conciliacao[]          @relation("conciliacoes_desfeita_por")
 
   @@map("usuarios")
 }
@@ -672,6 +674,7 @@ model ContaFinanceira {
   movimentacoes     Movimentacao[]
   mapeamentosCsv    MapeamentoCsv[]
   importacoes       ImportacaoExtrato[]
+  conciliacoes      Conciliacao[]
 
   /// Alvo das FKs compostas (organizacao_id, conta_id) das próximas migrations.
   @@unique([organizacaoId, id], map: "contas_financeiras_organizacao_id_uk")
@@ -1040,9 +1043,12 @@ model Movimentacao {
   alocacoes         MovimentacaoAlocacao[]
   classificacoes    MovimentacaoClassificacao[]
   comprovantes      TituloAnexo[]
+  conciliacoes      ConciliacaoItem[]
 
   /// Alvo das FKs compostas.
   @@unique([organizacaoId, id], map: "movimentacoes_organizacao_id_uk")
+  /// Alvo da FK de conciliacao_itens (a movimentação é da conta da conciliação).
+  @@unique([organizacaoId, contaId, id], map: "movimentacoes_conta_uk")
   @@unique([organizacaoId, chaveIdempotencia], map: "movimentacoes_chave_idempotencia_uk")
   @@unique([organizacaoId, estornoDeId], map: "movimentacoes_estorno_de_uk", where: raw("(estorno_de_id IS NOT NULL)"))
   @@unique([organizacaoId, parId, sentido], map: "movimentacoes_par_uk", where: raw("(par_id IS NOT NULL)"))
@@ -1232,7 +1238,7 @@ model ImportacaoLinha {
 
 /// Linha do extrato do banco: cópia da linha da prévia que foi aceita, com o mesmo `id`. Só INSERT, na
 /// transação que confirma a importação. `anulada_em` é gravada só pelo banco, ao desfazer a importação.
-/// A situação de conciliação não é coluna: vem dos itens de conciliação (09b).
+/// A situação de conciliação não é coluna: é ter item ativo em conciliacao_itens.
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model ExtratoLinha {
   id               String            @id @db.Uuid
@@ -1255,9 +1261,10 @@ model ExtratoLinha {
   createdAt        DateTime          @default(dbgenerated()) @map("created_at") @db.Timestamptz(6)
   importacao       ImportacaoExtrato @relation(fields: [organizacaoId, contaId, importacaoId], references: [organizacaoId, contaId, id], onDelete: NoAction, onUpdate: NoAction, map: "extrato_linhas_importacao_fk")
   linhaDaPrevia    ImportacaoLinha   @relation(fields: [organizacaoId, importacaoId, id], references: [organizacaoId, importacaoId, id], onDelete: NoAction, onUpdate: NoAction, map: "extrato_linhas_previa_fk")
+  conciliacoes     ConciliacaoItem[]
 
-  /// Alvo da FK da conciliação (09b).
-  @@unique([organizacaoId, id], map: "extrato_linhas_organizacao_id_uk")
+  /// Alvo da FK de conciliacao_itens (a linha é da conta da conciliação).
+  @@unique([organizacaoId, contaId, id], map: "extrato_linhas_conta_uk")
   /// RN-07c, entre as não anuladas: desfazer libera a reimportação.
   @@unique([organizacaoId, contaId, fitid], map: "extrato_linhas_fitid_uk", where: raw("((fitid IS NOT NULL) AND (anulada_em IS NULL))"))
   @@unique([organizacaoId, contaId, impressaoDigital, ocorrencia], map: "extrato_linhas_impressao_uk", where: raw("(anulada_em IS NULL)"))
@@ -1266,4 +1273,63 @@ model ExtratoLinha {
   /// Linhas da importação, anuladas inclusive (histórico e desfazer).
   @@index([organizacaoId, importacaoId, posicao], map: "extrato_linhas_importacao_ix")
   @@map("extrato_linhas")
+}
+
+// ---------------------------------------------------------------------------
+// Migration 09b conciliacoes (S7.2b, docs/04 P14): quais linhas do extrato são quais movimentações (N:N).
+// CHECKs, RLS, GRANTs, a soma exata (RN-20, conferida no COMMIT), a imutabilidade e a recusa do estorno de
+// movimentação conciliada ficam no migration.sql.
+// ---------------------------------------------------------------------------
+
+/// Linhas do extrato ligadas a movimentações da mesma conta, com somas iguais (RN-20). Estado pela
+/// `maquinaDaConciliacao`: o único UPDATE é desfazer (RN-19), e o banco solta os itens. `desfeita_em`,
+/// `created_at` e `updated_at` são só do banco.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model Conciliacao {
+  id                    String            @id @db.Uuid
+  organizacaoId         String            @map("organizacao_id") @db.Uuid
+  contaId               String            @map("conta_id") @db.Uuid
+  /// `ativa` ou `desfeita`.
+  status                String            @default("ativa")
+  criadaPor             String            @map("criada_por") @db.Uuid
+  /// Os três se e só se `desfeita` (RN-17).
+  desfeitaPor           String?           @map("desfeita_por") @db.Uuid
+  desfeitaEm            DateTime?         @map("desfeita_em") @db.Timestamptz(6)
+  justificativaDesfazer String?           @map("justificativa_desfazer")
+  versao                Int               @default(1)
+  createdAt             DateTime          @default(dbgenerated()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime          @default(dbgenerated()) @map("updated_at") @db.Timestamptz(6)
+  conta                 ContaFinanceira   @relation(fields: [organizacaoId, contaId], references: [organizacaoId, id], onDelete: NoAction, onUpdate: NoAction, map: "conciliacoes_conta_fk")
+  criadaPorUsuario      Usuario           @relation("conciliacoes_criada_por", fields: [criadaPor], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "conciliacoes_criada_por_fk")
+  desfeitaPorUsuario    Usuario?          @relation("conciliacoes_desfeita_por", fields: [desfeitaPor], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "conciliacoes_desfeita_por_fk")
+  itens                 ConciliacaoItem[]
+
+  /// Alvo da FK de conciliacao_itens e conciliações da conta (id é UUIDv7).
+  @@unique([organizacaoId, contaId, id], map: "conciliacoes_conta_uk")
+  @@map("conciliacoes")
+}
+
+/// Uma linha do extrato ou uma movimentação dentro da conciliação. Só INSERT, na transação que cria a
+/// conciliação; `ativo` só muda pelo banco, ao desfazer.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model ConciliacaoItem {
+  id             String        @id @db.Uuid
+  organizacaoId  String        @map("organizacao_id") @db.Uuid
+  conciliacaoId  String        @map("conciliacao_id") @db.Uuid
+  /// A da conciliação: as três FKs passam por ela, então linha e movimentação são da mesma conta.
+  contaId        String        @map("conta_id") @db.Uuid
+  /// Exatamente um dos dois.
+  extratoLinhaId String?       @map("extrato_linha_id") @db.Uuid
+  movimentacaoId String?       @map("movimentacao_id") @db.Uuid
+  /// `true` se e só se a conciliação está `ativa`.
+  ativo          Boolean       @default(true)
+  conciliacao    Conciliacao   @relation(fields: [organizacaoId, contaId, conciliacaoId], references: [organizacaoId, contaId, id], onDelete: NoAction, onUpdate: NoAction, map: "conciliacao_itens_conciliacao_fk")
+  extratoLinha   ExtratoLinha? @relation(fields: [organizacaoId, contaId, extratoLinhaId], references: [organizacaoId, contaId, id], onDelete: NoAction, onUpdate: NoAction, map: "conciliacao_itens_linha_fk")
+  movimentacao   Movimentacao? @relation(fields: [organizacaoId, contaId, movimentacaoId], references: [organizacaoId, contaId, id], onDelete: NoAction, onUpdate: NoAction, map: "conciliacao_itens_movimentacao_fk")
+
+  /// Cada linha e cada movimentação em no máximo uma conciliação ativa.
+  @@unique([organizacaoId, extratoLinhaId], map: "conciliacao_itens_linha_uk", where: raw("(ativo AND (extrato_linha_id IS NOT NULL))"))
+  @@unique([organizacaoId, movimentacaoId], map: "conciliacao_itens_movimentacao_uk", where: raw("(ativo AND (movimentacao_id IS NOT NULL))"))
+  @@index([organizacaoId, conciliacaoId, id], map: "conciliacao_itens_conciliacao_ix")
+  @@map("conciliacao_itens")
 }
