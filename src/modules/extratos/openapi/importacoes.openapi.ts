@@ -53,6 +53,9 @@ const RESUMO_DE_VER = [
   'pelo banco é comparado com o que a conta teria: diferença é só aviso.',
 ].join(' ');
 
+const ACESSO_NA_ESPERA =
+  'Quem perde o módulo ou a permissão enquanto o pedido espera a conta recebe 403, e nada é gravado.';
+
 const RESUMO_DE_CONFIRMAR = [
   'Leva ao extrato da conta todas as linhas novas e as possíveis duplicadas escolhidas em duplicadasAceitas',
   '(pela posicao). Não muda saldo, livro, DRE nem fluxo de caixa. As já importadas e as ignoradas não',
@@ -64,6 +67,7 @@ const RESUMO_DE_CONFIRMAR = [
   'detalhes.quantidade; 422 linha_nao_e_possivel_duplicada, com detalhes.posicoes; 422',
   'justificativa_obrigatoria. Recusada, nada é gravado. Enquanto a conta tiver linha de extrato não desfeita,',
   'tipo, saldo inicial e data de corte dela não mudam.',
+  ACESSO_NA_ESPERA,
   'A resposta fica guardada por 48 h com a Idempotency-Key, inclusive a recusa 4xx: tentar de novo depois de',
   'uma recusa exige chave nova. Auditoria: importacao.confirmar.',
 ].join(' ');
@@ -72,6 +76,7 @@ const RESUMO_DE_DESCARTAR = [
   'Desiste de uma importação processando ou pronta, mesmo vencida ou de conta inativa, e libera a conta para',
   'outra. Nada entra no extrato. Ordem das recusas: 404; 409 estado_alterado, com detalhes.versao; 409',
   'transicao_invalida.',
+  ACESSO_NA_ESPERA,
   'A resposta fica guardada por 48 h com a Idempotency-Key, inclusive a recusa 4xx: tentar de novo depois de',
   'uma recusa exige chave nova. Auditoria: importacao.descartar.',
 ].join(' ');
@@ -84,6 +89,7 @@ const RESUMO_DE_DESFAZER = [
   '(uma linha conciliada basta: desfaça a conciliação antes; desfazer também sai de acoesPermitidas); 409',
   'importacao_em_andamento, com detalhes.importacaoId (outra processando ou pronta na conta, mesmo vencida:',
   'descarte-a antes); 422 justificativa_obrigatoria.',
+  ACESSO_NA_ESPERA,
   'A resposta fica guardada por 48 h com a Idempotency-Key, inclusive a recusa 4xx: tentar de novo depois de',
   'uma recusa exige chave nova. Auditoria: importacao.desfazer.',
 ].join(' ');

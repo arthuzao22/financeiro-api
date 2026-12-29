@@ -46,6 +46,8 @@ import { FusoDaEmpresaRepository } from '../modules/organizacoes/repositories/fu
 import { montarArmazenamento, montarServicoDeArquivos } from './arquivos.js';
 import type { Base } from './base.js';
 import { montarContasParaExtrato } from './contas-financeiras.js';
+import { montarVinculosDaEmpresa } from './equipe.js';
+import { montarModulosDaEmpresa } from './organizacoes.js';
 import { montarExecutorDeTransicao, montarExecutorSemAuditoria } from './transicoes.js';
 
 /** 5 novas tentativas, a partir de 30 segundos e dobrando: cobre uns 15 minutos de storage fora do ar. */
@@ -70,6 +72,8 @@ function montarAcoesDaPessoa({
     banco,
     importacoes,
     contas: montarContasParaExtrato(),
+    modulos: montarModulosDaEmpresa({ banco }),
+    vinculos: montarVinculosDaEmpresa(),
     executor: montarExecutorDeTransicao(),
     mapper: new ImportacaoMapper(),
   });

@@ -13,6 +13,8 @@ import type {
   ContaDoExtrato,
   ContasParaExtratoService,
 } from '../../contas-financeiras/services/contas-para-extrato.service.js';
+import type { VinculosDaEmpresaService } from '../../equipe/services/vinculos-da-empresa.service.js';
+import type { ModulosDaEmpresaService } from '../../organizacoes/services/modulos-da-empresa.service.js';
 import type { ImportacaoDto, ImportacaoMapper } from '../mappers/importacao.mapper.js';
 import type {
   ChaveDaImportacao,
@@ -28,6 +30,8 @@ export interface DependenciasDasAcoes {
   readonly banco: Banco;
   readonly importacoes: ImportacoesRepository;
   readonly contas: ContasParaExtratoService;
+  readonly modulos: Pick<ModulosDaEmpresaService, 'exigirContratado'>;
+  readonly vinculos: Pick<VinculosDaEmpresaService, 'exigirDoProprio'>;
   readonly executor: ExecutorDeTransicao;
   readonly mapper: ImportacaoMapper;
 }
@@ -61,17 +65,23 @@ export interface MudancaPedida extends AcaoPedida {
 export class AcoesDaPessoa {
   constructor(private readonly deps: DependenciasDasAcoes) {}
 
-  /** Uma transação com a conta travada antes da importação. 404 se não existe ou é de outra empresa. */
+  /**
+   * Uma transação com a conta travada antes da importação. 404 se não existe ou é de outra empresa. Depois das
+   * duas, módulo e próprio vínculo são relidos: quem perdeu o acesso na espera recebe 403 (S7.F1).
+   */
   async comTrava<T>(
     { ator, id }: PedidoNaImportacao,
     operacao: (tx: Tx, travada: ImportacaoTravada) => Promise<T>,
   ): Promise<T> {
     const noBanco = ator.noBanco();
     const chave = { id, organizacaoId: noBanco.organizacaoId };
+    const naTransacao = async (tx: Tx): Promise<T> => {
+      const travada = await this.travar(tx, chave);
+      await this.relerAcesso(tx, ator);
+      return operacao(tx, travada);
+    };
     return traduzindoRecusasDaImportacao(async () =>
-      this.deps.banco.comTenant(noBanco, async (tx) => operacao(tx, await this.travar(tx, chave)), {
-        timeoutMs: DURACAO_MAXIMA_MS,
-      }),
+      this.deps.banco.comTenant(noBanco, naTransacao, { timeoutMs: DURACAO_MAXIMA_MS }),
     );
   }
 
@@ -105,6 +115,11 @@ export class AcoesDaPessoa {
   async dto(tx: Tx, { chave, conta }: ImportacaoTravada, ator: Ator): Promise<ImportacaoDto> {
     const importacao = this.existente(await this.deps.importacoes.obter(tx, chave));
     return this.deps.mapper.paraDto({ importacao, conta, conferencia: null }, ator);
+  }
+
+  private async relerAcesso(tx: Tx, ator: Ator): Promise<void> {
+    await this.deps.modulos.exigirContratado(tx, ator.organizacaoId, 'bancario');
+    await this.deps.vinculos.exigirDoProprio(tx, ator, ['extratos.importar']);
   }
 
   private async travar(tx: Tx, chave: ChaveDaImportacao): Promise<ImportacaoTravada> {

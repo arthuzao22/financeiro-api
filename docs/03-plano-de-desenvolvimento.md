@@ -910,8 +910,10 @@ Fatias, na ordem. A S7.1b, c e d podem correr em paralelo depois da a; a S7.2a e
   - Medidas, com 200.000 linhas e 200.000 movimentações: conciliar 500 + 500 em 0,3 a 0,7 s; estorno até 0,2 s; desfazer importação de 10.000 linhas até 0,7 s.
   - Verificação: 5.387 de unidade e 6.440 de integração. Revisões: QA independente sem defeitos; segurança e código aprovados na segunda rodada, com o acesso relido depois da trava da conta.
   - **Não publicar sem a S7.8:** até lá não há rota para desfazer uma conciliação errada.
-- [ ] **S7.F1 Acesso relido nas ações da importação.** Achado na revisão da S7.7a: confirmar, descartar e desfazer importação conferem módulo, vínculo e permissão só na entrada. Quem perde o acesso enquanto o pedido espera a trava da conta ainda conclui. Reler na transação, depois das travas, como baixas e estornos já fazem.
+- [x] **S7.F1 Acesso relido nas ações da importação.** Achado na revisão da S7.7a: confirmar, descartar e desfazer importação conferem módulo, vínculo e permissão só na entrada. Quem perde o acesso enquanto o pedido espera a trava da conta ainda conclui. Reler na transação, depois das travas, como baixas e estornos já fazem.
   - Testes: permissão negada, vínculo suspenso, empresa suspensa e módulo desligado durante a espera → 403 e nada gravado.
+  - Como ficou: `AcoesDaPessoa.comTrava` relê módulo e próprio vínculo depois de travar conta e importação. Criar importação e modelo de CSV seguem conferindo só na entrada: não mexem no livro nem no extrato gravado.
+  - Verificação: junto com a S7.7a.
 - [ ] **S7.7b Criar a partir da linha e aceitar em lote.** `POST /extratos/:linhaId/criar-movimentacao`: conta, data, valor e sentido vêm da linha; `origem = conciliacao`. Sem aprovação só a tarifa; ajuste de saldo de saída segue a regra (D90, D99). Depende: S7.6 e S7.7a.
   - Da S6.F5 (D89): a baixa criada pela conciliação passa por `conferirParcelas`, para herdar a exigência de justificativa no desconto ao receber.
 - [ ] **S7.8 Desconciliar e S7.9 Consultas.** `POST /conciliacao/:id/desfazer` (justificativa, RN-19); `GET /extratos` (filtro por situação) e `GET /conciliacao/pendentes` (contador do menu). Depende: S7.7a.
