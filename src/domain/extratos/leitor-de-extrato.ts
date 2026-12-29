@@ -106,6 +106,7 @@ export const AVISOS_DO_ARQUIVO = [
   'lancamentos_pendentes',
   'saldo_informado_ilegivel',
   'outras_contas_cortadas',
+  'sem_valor_negativo',
 ] as const;
 export type AvisoDoArquivo = (typeof AVISOS_DO_ARQUIVO)[number];
 

@@ -31171,7 +31171,7 @@
         "tags": [
           "Extratos"
         ],
-        "summary": "Pede a leitura de um extrato OFX para uma conta. O arquivo já foi enviado e confirmado em /arquivos, com a categoria extrato. Responde 201 na hora, com status processando: a leitura é feita pelo servidor e o resultado (pronta ou falhou) sai em GET /importacoes/{id}. Nada entra no extrato antes de confirmar. Uma importação aberta (processando ou pronta) por conta; a que passou de 7 dias dá lugar à nova. O mesmo arquivo pode ser importado de novo: as linhas que já entraram aparecem como ja_importada. Ordem das recusas: 422 arquivo_inexistente (ou de outra empresa), arquivo_nao_confirmado ou arquivo_de_outra_categoria, com detalhes.arquivoId; 422 conta_inexistente (ou de outra empresa), conta_inativa ou conta_nao_aceita_extrato (caixa), com detalhes.contaId; 409 importacao_em_andamento com detalhes.importacaoId, a aberta. A resposta fica guardada por 48 h com a Idempotency-Key, inclusive a recusa 4xx: tentar de novo depois de uma recusa exige chave nova. Auditoria: importacao.criar. Limite de escritas compartilhado com os títulos (30 por minuto).",
+        "summary": "Pede a leitura de um extrato para uma conta: CSV com mapeamentoId, OFX sem ele. O arquivo já foi enviado e confirmado em /arquivos, com a categoria extrato. No CSV, a config do modelo é copiada para a importação na hora: mudar ou desativar o modelo depois não a alcança. Responde 201 na hora, com status processando: a leitura é feita pelo servidor e o resultado (pronta ou falhou) sai em GET /importacoes/{id}. Nada entra no extrato antes de confirmar. Uma importação aberta (processando ou pronta) por conta; a que passou de 7 dias dá lugar à nova. O mesmo arquivo pode ser importado de novo: as linhas que já entraram aparecem como ja_importada. Ordem das recusas: 422 arquivo_inexistente (ou de outra empresa), arquivo_nao_confirmado ou arquivo_de_outra_categoria, com detalhes.arquivoId; 422 arquivo_de_outro_formato, com detalhes.campo e detalhes.esperado (OFX: application/x-ofx ou text/plain; CSV: text/csv ou text/plain); 422 conta_inexistente (ou de outra empresa), conta_inativa ou conta_nao_aceita_extrato (caixa), com detalhes.contaId; 422 mapeamento_csv_inexistente (ou de outra empresa), mapeamento_csv_de_outra_conta ou mapeamento_csv_inativo, com detalhes.mapeamentoId; 409 importacao_em_andamento com detalhes.importacaoId, a aberta. A resposta fica guardada por 48 h com a Idempotency-Key, inclusive a recusa 4xx: tentar de novo depois de uma recusa exige chave nova. Auditoria: importacao.criar. Limite de escritas compartilhado com os títulos (30 por minuto).",
         "security": [
           {
             "cookieSessao": [],
@@ -31215,7 +31215,13 @@
                     "type": "string",
                     "format": "uuid",
                     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-                    "description": "Arquivo OFX da categoria extrato, já confirmado em /arquivos"
+                    "description": "Arquivo da categoria extrato, já confirmado em /arquivos"
+                  },
+                  "mapeamentoId": {
+                    "description": "Modelo de /mapeamentos-csv, ativo, desta conta ou geral: o arquivo é CSV. Sem ele, o arquivo é OFX",
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                   }
                 },
                 "required": [
@@ -31259,8 +31265,179 @@
                         "formato": {
                           "type": "string",
                           "enum": [
-                            "ofx"
+                            "ofx",
+                            "csv"
                           ]
+                        },
+                        "mapeamento": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "separador": {
+                                  "type": "string",
+                                  "enum": [
+                                    ";",
+                                    ",",
+                                    "\t",
+                                    "|"
+                                  ],
+                                  "description": "Ponto e vírgula, vírgula, tabulação ou barra vertical"
+                                },
+                                "decimal": {
+                                  "type": "string",
+                                  "enum": [
+                                    "virgula",
+                                    "ponto"
+                                  ],
+                                  "description": "O que separa os centavos"
+                                },
+                                "formatoDaData": {
+                                  "type": "string",
+                                  "enum": [
+                                    "dd/mm/aaaa",
+                                    "dd/mm/aa",
+                                    "dd-mm-aaaa",
+                                    "aaaa-mm-dd"
+                                  ]
+                                },
+                                "linhaDoCabecalho": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 100,
+                                  "description": "Linha do arquivo com os nomes das colunas, a partir de 1; o CSV precisa ter uma"
+                                },
+                                "colunaDaData": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 100,
+                                  "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$",
+                                  "description": "Nome igual ao do cabeçalho, inclusive maiúsculas e acentos"
+                                },
+                                "colunasDaDescricao": {
+                                  "minItems": 1,
+                                  "maxItems": 10,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 100,
+                                    "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                                  },
+                                  "description": "Juntadas na ordem, com um espaço"
+                                },
+                                "colunaDoDocumento": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 100,
+                                      "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "valor": {
+                                  "oneOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "modo": {
+                                          "type": "string",
+                                          "const": "com_sinal"
+                                        },
+                                        "coluna": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 100,
+                                          "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                                        }
+                                      },
+                                      "required": [
+                                        "modo",
+                                        "coluna"
+                                      ],
+                                      "additionalProperties": false,
+                                      "description": "Uma coluna, com o sinal no próprio valor"
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "modo": {
+                                          "type": "string",
+                                          "const": "com_dc"
+                                        },
+                                        "coluna": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 100,
+                                          "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                                        },
+                                        "colunaDaLetra": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 100,
+                                          "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                                        }
+                                      },
+                                      "required": [
+                                        "modo",
+                                        "coluna",
+                                        "colunaDaLetra"
+                                      ],
+                                      "additionalProperties": false,
+                                      "description": "O valor numa coluna e a letra D ou C em outra"
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "modo": {
+                                          "type": "string",
+                                          "const": "debito_credito"
+                                        },
+                                        "colunaDeDebito": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 100,
+                                          "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                                        },
+                                        "colunaDeCredito": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 100,
+                                          "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                                        }
+                                      },
+                                      "required": [
+                                        "modo",
+                                        "colunaDeDebito",
+                                        "colunaDeCredito"
+                                      ],
+                                      "additionalProperties": false,
+                                      "description": "Uma coluna para as saídas e outra para as entradas"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "separador",
+                                "decimal",
+                                "formatoDaData",
+                                "linhaDoCabecalho",
+                                "colunaDaData",
+                                "colunasDaDescricao",
+                                "colunaDoDocumento",
+                                "valor"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Só no csv: a cópia da config do modelo na hora de criar. Mudar o modelo depois não a muda"
                         },
                         "status": {
                           "type": "string",
@@ -31505,7 +31682,8 @@
                             "enum": [
                               "lancamentos_pendentes",
                               "saldo_informado_ilegivel",
-                              "outras_contas_cortadas"
+                              "outras_contas_cortadas",
+                              "sem_valor_negativo"
                             ]
                           }
                         },
@@ -31593,6 +31771,7 @@
                         "contaId",
                         "arquivoId",
                         "formato",
+                        "mapeamento",
                         "status",
                         "falha",
                         "contaDoArquivo",
@@ -31674,14 +31853,18 @@
             }
           },
           "422": {
-            "description": "Regra de negócio recusou (regra_violada e códigos específicos). Códigos desta rota: arquivo_inexistente, arquivo_nao_confirmado, arquivo_de_outra_categoria, conta_inexistente, conta_inativa, conta_nao_aceita_extrato",
+            "description": "Regra de negócio recusou (regra_violada e códigos específicos). Códigos desta rota: arquivo_inexistente, arquivo_nao_confirmado, arquivo_de_outra_categoria, arquivo_de_outro_formato, conta_inexistente, conta_inativa, conta_nao_aceita_extrato, mapeamento_csv_inexistente, mapeamento_csv_de_outra_conta, mapeamento_csv_inativo",
             "x-codigos": [
               "arquivo_inexistente",
               "arquivo_nao_confirmado",
               "arquivo_de_outra_categoria",
+              "arquivo_de_outro_formato",
               "conta_inexistente",
               "conta_inativa",
-              "conta_nao_aceita_extrato"
+              "conta_nao_aceita_extrato",
+              "mapeamento_csv_inexistente",
+              "mapeamento_csv_de_outra_conta",
+              "mapeamento_csv_inativo"
             ],
             "content": {
               "application/json": {
@@ -31828,8 +32011,179 @@
                         "formato": {
                           "type": "string",
                           "enum": [
-                            "ofx"
+                            "ofx",
+                            "csv"
                           ]
+                        },
+                        "mapeamento": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "separador": {
+                                  "type": "string",
+                                  "enum": [
+                                    ";",
+                                    ",",
+                                    "\t",
+                                    "|"
+                                  ],
+                                  "description": "Ponto e vírgula, vírgula, tabulação ou barra vertical"
+                                },
+                                "decimal": {
+                                  "type": "string",
+                                  "enum": [
+                                    "virgula",
+                                    "ponto"
+                                  ],
+                                  "description": "O que separa os centavos"
+                                },
+                                "formatoDaData": {
+                                  "type": "string",
+                                  "enum": [
+                                    "dd/mm/aaaa",
+                                    "dd/mm/aa",
+                                    "dd-mm-aaaa",
+                                    "aaaa-mm-dd"
+                                  ]
+                                },
+                                "linhaDoCabecalho": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 100,
+                                  "description": "Linha do arquivo com os nomes das colunas, a partir de 1; o CSV precisa ter uma"
+                                },
+                                "colunaDaData": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 100,
+                                  "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$",
+                                  "description": "Nome igual ao do cabeçalho, inclusive maiúsculas e acentos"
+                                },
+                                "colunasDaDescricao": {
+                                  "minItems": 1,
+                                  "maxItems": 10,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 100,
+                                    "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                                  },
+                                  "description": "Juntadas na ordem, com um espaço"
+                                },
+                                "colunaDoDocumento": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 100,
+                                      "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "valor": {
+                                  "oneOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "modo": {
+                                          "type": "string",
+                                          "const": "com_sinal"
+                                        },
+                                        "coluna": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 100,
+                                          "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                                        }
+                                      },
+                                      "required": [
+                                        "modo",
+                                        "coluna"
+                                      ],
+                                      "additionalProperties": false,
+                                      "description": "Uma coluna, com o sinal no próprio valor"
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "modo": {
+                                          "type": "string",
+                                          "const": "com_dc"
+                                        },
+                                        "coluna": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 100,
+                                          "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                                        },
+                                        "colunaDaLetra": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 100,
+                                          "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                                        }
+                                      },
+                                      "required": [
+                                        "modo",
+                                        "coluna",
+                                        "colunaDaLetra"
+                                      ],
+                                      "additionalProperties": false,
+                                      "description": "O valor numa coluna e a letra D ou C em outra"
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "modo": {
+                                          "type": "string",
+                                          "const": "debito_credito"
+                                        },
+                                        "colunaDeDebito": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 100,
+                                          "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                                        },
+                                        "colunaDeCredito": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 100,
+                                          "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                                        }
+                                      },
+                                      "required": [
+                                        "modo",
+                                        "colunaDeDebito",
+                                        "colunaDeCredito"
+                                      ],
+                                      "additionalProperties": false,
+                                      "description": "Uma coluna para as saídas e outra para as entradas"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "separador",
+                                "decimal",
+                                "formatoDaData",
+                                "linhaDoCabecalho",
+                                "colunaDaData",
+                                "colunasDaDescricao",
+                                "colunaDoDocumento",
+                                "valor"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Só no csv: a cópia da config do modelo na hora de criar. Mudar o modelo depois não a muda"
                         },
                         "status": {
                           "type": "string",
@@ -32074,7 +32428,8 @@
                             "enum": [
                               "lancamentos_pendentes",
                               "saldo_informado_ilegivel",
-                              "outras_contas_cortadas"
+                              "outras_contas_cortadas",
+                              "sem_valor_negativo"
                             ]
                           }
                         },
@@ -32271,6 +32626,7 @@
                         "contaId",
                         "arquivoId",
                         "formato",
+                        "mapeamento",
                         "status",
                         "falha",
                         "contaDoArquivo",
@@ -32507,8 +32863,179 @@
                         "formato": {
                           "type": "string",
                           "enum": [
-                            "ofx"
+                            "ofx",
+                            "csv"
                           ]
+                        },
+                        "mapeamento": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "separador": {
+                                  "type": "string",
+                                  "enum": [
+                                    ";",
+                                    ",",
+                                    "\t",
+                                    "|"
+                                  ],
+                                  "description": "Ponto e vírgula, vírgula, tabulação ou barra vertical"
+                                },
+                                "decimal": {
+                                  "type": "string",
+                                  "enum": [
+                                    "virgula",
+                                    "ponto"
+                                  ],
+                                  "description": "O que separa os centavos"
+                                },
+                                "formatoDaData": {
+                                  "type": "string",
+                                  "enum": [
+                                    "dd/mm/aaaa",
+                                    "dd/mm/aa",
+                                    "dd-mm-aaaa",
+                                    "aaaa-mm-dd"
+                                  ]
+                                },
+                                "linhaDoCabecalho": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 100,
+                                  "description": "Linha do arquivo com os nomes das colunas, a partir de 1; o CSV precisa ter uma"
+                                },
+                                "colunaDaData": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 100,
+                                  "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$",
+                                  "description": "Nome igual ao do cabeçalho, inclusive maiúsculas e acentos"
+                                },
+                                "colunasDaDescricao": {
+                                  "minItems": 1,
+                                  "maxItems": 10,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 100,
+                                    "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                                  },
+                                  "description": "Juntadas na ordem, com um espaço"
+                                },
+                                "colunaDoDocumento": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 100,
+                                      "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "valor": {
+                                  "oneOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "modo": {
+                                          "type": "string",
+                                          "const": "com_sinal"
+                                        },
+                                        "coluna": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 100,
+                                          "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                                        }
+                                      },
+                                      "required": [
+                                        "modo",
+                                        "coluna"
+                                      ],
+                                      "additionalProperties": false,
+                                      "description": "Uma coluna, com o sinal no próprio valor"
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "modo": {
+                                          "type": "string",
+                                          "const": "com_dc"
+                                        },
+                                        "coluna": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 100,
+                                          "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                                        },
+                                        "colunaDaLetra": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 100,
+                                          "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                                        }
+                                      },
+                                      "required": [
+                                        "modo",
+                                        "coluna",
+                                        "colunaDaLetra"
+                                      ],
+                                      "additionalProperties": false,
+                                      "description": "O valor numa coluna e a letra D ou C em outra"
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "modo": {
+                                          "type": "string",
+                                          "const": "debito_credito"
+                                        },
+                                        "colunaDeDebito": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 100,
+                                          "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                                        },
+                                        "colunaDeCredito": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 100,
+                                          "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                                        }
+                                      },
+                                      "required": [
+                                        "modo",
+                                        "colunaDeDebito",
+                                        "colunaDeCredito"
+                                      ],
+                                      "additionalProperties": false,
+                                      "description": "Uma coluna para as saídas e outra para as entradas"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "separador",
+                                "decimal",
+                                "formatoDaData",
+                                "linhaDoCabecalho",
+                                "colunaDaData",
+                                "colunasDaDescricao",
+                                "colunaDoDocumento",
+                                "valor"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Só no csv: a cópia da config do modelo na hora de criar. Mudar o modelo depois não a muda"
                         },
                         "status": {
                           "type": "string",
@@ -32753,7 +33280,8 @@
                             "enum": [
                               "lancamentos_pendentes",
                               "saldo_informado_ilegivel",
-                              "outras_contas_cortadas"
+                              "outras_contas_cortadas",
+                              "sem_valor_negativo"
                             ]
                           }
                         },
@@ -32870,6 +33398,7 @@
                         "contaId",
                         "arquivoId",
                         "formato",
+                        "mapeamento",
                         "status",
                         "falha",
                         "contaDoArquivo",
@@ -33120,8 +33649,179 @@
                         "formato": {
                           "type": "string",
                           "enum": [
-                            "ofx"
+                            "ofx",
+                            "csv"
                           ]
+                        },
+                        "mapeamento": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "separador": {
+                                  "type": "string",
+                                  "enum": [
+                                    ";",
+                                    ",",
+                                    "\t",
+                                    "|"
+                                  ],
+                                  "description": "Ponto e vírgula, vírgula, tabulação ou barra vertical"
+                                },
+                                "decimal": {
+                                  "type": "string",
+                                  "enum": [
+                                    "virgula",
+                                    "ponto"
+                                  ],
+                                  "description": "O que separa os centavos"
+                                },
+                                "formatoDaData": {
+                                  "type": "string",
+                                  "enum": [
+                                    "dd/mm/aaaa",
+                                    "dd/mm/aa",
+                                    "dd-mm-aaaa",
+                                    "aaaa-mm-dd"
+                                  ]
+                                },
+                                "linhaDoCabecalho": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 100,
+                                  "description": "Linha do arquivo com os nomes das colunas, a partir de 1; o CSV precisa ter uma"
+                                },
+                                "colunaDaData": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 100,
+                                  "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$",
+                                  "description": "Nome igual ao do cabeçalho, inclusive maiúsculas e acentos"
+                                },
+                                "colunasDaDescricao": {
+                                  "minItems": 1,
+                                  "maxItems": 10,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 100,
+                                    "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                                  },
+                                  "description": "Juntadas na ordem, com um espaço"
+                                },
+                                "colunaDoDocumento": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 100,
+                                      "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "valor": {
+                                  "oneOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "modo": {
+                                          "type": "string",
+                                          "const": "com_sinal"
+                                        },
+                                        "coluna": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 100,
+                                          "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                                        }
+                                      },
+                                      "required": [
+                                        "modo",
+                                        "coluna"
+                                      ],
+                                      "additionalProperties": false,
+                                      "description": "Uma coluna, com o sinal no próprio valor"
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "modo": {
+                                          "type": "string",
+                                          "const": "com_dc"
+                                        },
+                                        "coluna": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 100,
+                                          "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                                        },
+                                        "colunaDaLetra": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 100,
+                                          "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                                        }
+                                      },
+                                      "required": [
+                                        "modo",
+                                        "coluna",
+                                        "colunaDaLetra"
+                                      ],
+                                      "additionalProperties": false,
+                                      "description": "O valor numa coluna e a letra D ou C em outra"
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "modo": {
+                                          "type": "string",
+                                          "const": "debito_credito"
+                                        },
+                                        "colunaDeDebito": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 100,
+                                          "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                                        },
+                                        "colunaDeCredito": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 100,
+                                          "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                                        }
+                                      },
+                                      "required": [
+                                        "modo",
+                                        "colunaDeDebito",
+                                        "colunaDeCredito"
+                                      ],
+                                      "additionalProperties": false,
+                                      "description": "Uma coluna para as saídas e outra para as entradas"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "separador",
+                                "decimal",
+                                "formatoDaData",
+                                "linhaDoCabecalho",
+                                "colunaDaData",
+                                "colunasDaDescricao",
+                                "colunaDoDocumento",
+                                "valor"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Só no csv: a cópia da config do modelo na hora de criar. Mudar o modelo depois não a muda"
                         },
                         "status": {
                           "type": "string",
@@ -33366,7 +34066,8 @@
                             "enum": [
                               "lancamentos_pendentes",
                               "saldo_informado_ilegivel",
-                              "outras_contas_cortadas"
+                              "outras_contas_cortadas",
+                              "sem_valor_negativo"
                             ]
                           }
                         },
@@ -33454,6 +34155,7 @@
                         "contaId",
                         "arquivoId",
                         "formato",
+                        "mapeamento",
                         "status",
                         "falha",
                         "contaDoArquivo",
@@ -33690,8 +34392,179 @@
                         "formato": {
                           "type": "string",
                           "enum": [
-                            "ofx"
+                            "ofx",
+                            "csv"
                           ]
+                        },
+                        "mapeamento": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "separador": {
+                                  "type": "string",
+                                  "enum": [
+                                    ";",
+                                    ",",
+                                    "\t",
+                                    "|"
+                                  ],
+                                  "description": "Ponto e vírgula, vírgula, tabulação ou barra vertical"
+                                },
+                                "decimal": {
+                                  "type": "string",
+                                  "enum": [
+                                    "virgula",
+                                    "ponto"
+                                  ],
+                                  "description": "O que separa os centavos"
+                                },
+                                "formatoDaData": {
+                                  "type": "string",
+                                  "enum": [
+                                    "dd/mm/aaaa",
+                                    "dd/mm/aa",
+                                    "dd-mm-aaaa",
+                                    "aaaa-mm-dd"
+                                  ]
+                                },
+                                "linhaDoCabecalho": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 100,
+                                  "description": "Linha do arquivo com os nomes das colunas, a partir de 1; o CSV precisa ter uma"
+                                },
+                                "colunaDaData": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 100,
+                                  "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$",
+                                  "description": "Nome igual ao do cabeçalho, inclusive maiúsculas e acentos"
+                                },
+                                "colunasDaDescricao": {
+                                  "minItems": 1,
+                                  "maxItems": 10,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 100,
+                                    "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                                  },
+                                  "description": "Juntadas na ordem, com um espaço"
+                                },
+                                "colunaDoDocumento": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 100,
+                                      "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "valor": {
+                                  "oneOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "modo": {
+                                          "type": "string",
+                                          "const": "com_sinal"
+                                        },
+                                        "coluna": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 100,
+                                          "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                                        }
+                                      },
+                                      "required": [
+                                        "modo",
+                                        "coluna"
+                                      ],
+                                      "additionalProperties": false,
+                                      "description": "Uma coluna, com o sinal no próprio valor"
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "modo": {
+                                          "type": "string",
+                                          "const": "com_dc"
+                                        },
+                                        "coluna": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 100,
+                                          "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                                        },
+                                        "colunaDaLetra": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 100,
+                                          "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                                        }
+                                      },
+                                      "required": [
+                                        "modo",
+                                        "coluna",
+                                        "colunaDaLetra"
+                                      ],
+                                      "additionalProperties": false,
+                                      "description": "O valor numa coluna e a letra D ou C em outra"
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "modo": {
+                                          "type": "string",
+                                          "const": "debito_credito"
+                                        },
+                                        "colunaDeDebito": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 100,
+                                          "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                                        },
+                                        "colunaDeCredito": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 100,
+                                          "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                                        }
+                                      },
+                                      "required": [
+                                        "modo",
+                                        "colunaDeDebito",
+                                        "colunaDeCredito"
+                                      ],
+                                      "additionalProperties": false,
+                                      "description": "Uma coluna para as saídas e outra para as entradas"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "separador",
+                                "decimal",
+                                "formatoDaData",
+                                "linhaDoCabecalho",
+                                "colunaDaData",
+                                "colunasDaDescricao",
+                                "colunaDoDocumento",
+                                "valor"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Só no csv: a cópia da config do modelo na hora de criar. Mudar o modelo depois não a muda"
                         },
                         "status": {
                           "type": "string",
@@ -33936,7 +34809,8 @@
                             "enum": [
                               "lancamentos_pendentes",
                               "saldo_informado_ilegivel",
-                              "outras_contas_cortadas"
+                              "outras_contas_cortadas",
+                              "sem_valor_negativo"
                             ]
                           }
                         },
@@ -34061,6 +34935,7 @@
                         "contaId",
                         "arquivoId",
                         "formato",
+                        "mapeamento",
                         "status",
                         "falha",
                         "contaDoArquivo",
@@ -34200,6 +35075,2102 @@
             "x-codigos": [
               "limite_indisponivel"
             ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/mapeamentos-csv": {
+      "get": {
+        "operationId": "mapeamentosCsv.listar",
+        "tags": [
+          "Extratos"
+        ],
+        "summary": "Modelos que dizem como ler o extrato CSV de um banco, por nome e sem paginação. Com contaId, os que servem para a conta: os dela e os gerais (contaId null). Para importar, ofereça só os ativos",
+        "security": [
+          {
+            "cookieSessao": []
+          }
+        ],
+        "x-permissao": "extratos.importar",
+        "x-modulo": "bancario",
+        "parameters": [
+          {
+            "name": "contaId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "Os modelos que servem para a conta: os dela e os gerais",
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "ativo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "Sem o filtro, ativos e inativos",
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "contaId": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "null: serve a qualquer conta da empresa"
+                          },
+                          "nome": {
+                            "type": "string"
+                          },
+                          "config": {
+                            "type": "object",
+                            "properties": {
+                              "separador": {
+                                "type": "string",
+                                "enum": [
+                                  ";",
+                                  ",",
+                                  "\t",
+                                  "|"
+                                ],
+                                "description": "Ponto e vírgula, vírgula, tabulação ou barra vertical"
+                              },
+                              "decimal": {
+                                "type": "string",
+                                "enum": [
+                                  "virgula",
+                                  "ponto"
+                                ],
+                                "description": "O que separa os centavos"
+                              },
+                              "formatoDaData": {
+                                "type": "string",
+                                "enum": [
+                                  "dd/mm/aaaa",
+                                  "dd/mm/aa",
+                                  "dd-mm-aaaa",
+                                  "aaaa-mm-dd"
+                                ]
+                              },
+                              "linhaDoCabecalho": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 100,
+                                "description": "Linha do arquivo com os nomes das colunas, a partir de 1; o CSV precisa ter uma"
+                              },
+                              "colunaDaData": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 100,
+                                "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$",
+                                "description": "Nome igual ao do cabeçalho, inclusive maiúsculas e acentos"
+                              },
+                              "colunasDaDescricao": {
+                                "minItems": 1,
+                                "maxItems": 10,
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 100,
+                                  "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                                },
+                                "description": "Juntadas na ordem, com um espaço"
+                              },
+                              "colunaDoDocumento": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 100,
+                                    "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "valor": {
+                                "oneOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "modo": {
+                                        "type": "string",
+                                        "const": "com_sinal"
+                                      },
+                                      "coluna": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 100,
+                                        "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                                      }
+                                    },
+                                    "required": [
+                                      "modo",
+                                      "coluna"
+                                    ],
+                                    "additionalProperties": false,
+                                    "description": "Uma coluna, com o sinal no próprio valor"
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "modo": {
+                                        "type": "string",
+                                        "const": "com_dc"
+                                      },
+                                      "coluna": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 100,
+                                        "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                                      },
+                                      "colunaDaLetra": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 100,
+                                        "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                                      }
+                                    },
+                                    "required": [
+                                      "modo",
+                                      "coluna",
+                                      "colunaDaLetra"
+                                    ],
+                                    "additionalProperties": false,
+                                    "description": "O valor numa coluna e a letra D ou C em outra"
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "modo": {
+                                        "type": "string",
+                                        "const": "debito_credito"
+                                      },
+                                      "colunaDeDebito": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 100,
+                                        "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                                      },
+                                      "colunaDeCredito": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 100,
+                                        "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                                      }
+                                    },
+                                    "required": [
+                                      "modo",
+                                      "colunaDeDebito",
+                                      "colunaDeCredito"
+                                    ],
+                                    "additionalProperties": false,
+                                    "description": "Uma coluna para as saídas e outra para as entradas"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "separador",
+                              "decimal",
+                              "formatoDaData",
+                              "linhaDoCabecalho",
+                              "colunaDaData",
+                              "colunasDaDescricao",
+                              "colunaDoDocumento",
+                              "valor"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "ativo": {
+                            "type": "boolean"
+                          },
+                          "versao": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991,
+                            "description": "Enviada de volta no PATCH (trava otimista)"
+                          },
+                          "acoesPermitidas": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "alterar",
+                                "desativar",
+                                "ativar"
+                              ]
+                            },
+                            "description": "Pela situação; as três são o PATCH, e desativar e ativar mandam ativo"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "contaId",
+                          "nome",
+                          "config",
+                          "ativo",
+                          "versao",
+                          "acoesPermitidas"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos (validacao, json_invalido). Códigos desta rota: validacao",
+            "x-codigos": [
+              "validacao"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou sessão expirada (nao_autenticado). Códigos desta rota: nao_autenticado, sessao_invalida",
+            "x-codigos": [
+              "nao_autenticado",
+              "sessao_invalida"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão (sem_permissao, csrf_invalido, sem_organizacao_ativa, modulo_inativo e códigos específicos). Códigos desta rota: sem_organizacao_ativa, sem_permissao, modulo_inativo",
+            "x-codigos": [
+              "sem_organizacao_ativa",
+              "sem_permissao",
+              "modulo_inativo"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas (limite_excedido). Códigos desta rota: limite_excedido",
+            "x-codigos": [
+              "limite_excedido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro interno (erro_interno); o detalhe fica no log com o requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "mapeamentosCsv.criar",
+        "tags": [
+          "Extratos"
+        ],
+        "summary": "Salva um modelo ativo, de uma conta ou geral. Ordem das recusas: 422 mapeamento_csv_coluna_em_conflito, com detalhes.coluna (data, valor, letra, débito, crédito e descrição não dividem coluna; o documento só pode repetir uma da descrição); 422 conta_inexistente (ou de outra empresa), conta_inativa ou conta_nao_aceita_extrato (caixa), com detalhes.contaId; 409 mapeamento_csv_nome_existente (entre os ativos da mesma conta, ou entre os gerais, sem diferenciar maiúsculas). Separador e decimal podem ser os dois vírgula, desde que o banco escreva o valor entre aspas. Auditoria: mapeamento_csv.criar",
+        "security": [
+          {
+            "cookieSessao": [],
+            "csrf": []
+          }
+        ],
+        "x-permissao": "extratos.importar",
+        "x-modulo": "bancario",
+        "x-idempotente": true,
+        "x-regras": [
+          "RN-18"
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Chave única por ação (8 a 100 caracteres). Repetir com o mesmo corpo devolve a mesma resposta; com corpo diferente, 409 idempotencia_conflito.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 100
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "contaId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Só esta conta usa o modelo; null: qualquer conta da empresa. Não muda depois"
+                  },
+                  "nome": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100,
+                    "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$",
+                    "description": "Único entre os modelos ativos da mesma conta (ou dos gerais)"
+                  },
+                  "config": {
+                    "type": "object",
+                    "properties": {
+                      "separador": {
+                        "type": "string",
+                        "enum": [
+                          ";",
+                          ",",
+                          "\t",
+                          "|"
+                        ],
+                        "description": "Ponto e vírgula, vírgula, tabulação ou barra vertical"
+                      },
+                      "decimal": {
+                        "type": "string",
+                        "enum": [
+                          "virgula",
+                          "ponto"
+                        ],
+                        "description": "O que separa os centavos"
+                      },
+                      "formatoDaData": {
+                        "type": "string",
+                        "enum": [
+                          "dd/mm/aaaa",
+                          "dd/mm/aa",
+                          "dd-mm-aaaa",
+                          "aaaa-mm-dd"
+                        ]
+                      },
+                      "linhaDoCabecalho": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 100,
+                        "description": "Linha do arquivo com os nomes das colunas, a partir de 1; o CSV precisa ter uma"
+                      },
+                      "colunaDaData": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100,
+                        "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$",
+                        "description": "Nome igual ao do cabeçalho, inclusive maiúsculas e acentos"
+                      },
+                      "colunasDaDescricao": {
+                        "minItems": 1,
+                        "maxItems": 10,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 100,
+                          "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                        },
+                        "description": "Juntadas na ordem, com um espaço"
+                      },
+                      "colunaDoDocumento": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 100,
+                            "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "valor": {
+                        "oneOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "modo": {
+                                "type": "string",
+                                "const": "com_sinal"
+                              },
+                              "coluna": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 100,
+                                "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                              }
+                            },
+                            "required": [
+                              "modo",
+                              "coluna"
+                            ],
+                            "additionalProperties": false,
+                            "description": "Uma coluna, com o sinal no próprio valor"
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "modo": {
+                                "type": "string",
+                                "const": "com_dc"
+                              },
+                              "coluna": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 100,
+                                "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                              },
+                              "colunaDaLetra": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 100,
+                                "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                              }
+                            },
+                            "required": [
+                              "modo",
+                              "coluna",
+                              "colunaDaLetra"
+                            ],
+                            "additionalProperties": false,
+                            "description": "O valor numa coluna e a letra D ou C em outra"
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "modo": {
+                                "type": "string",
+                                "const": "debito_credito"
+                              },
+                              "colunaDeDebito": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 100,
+                                "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                              },
+                              "colunaDeCredito": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 100,
+                                "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                              }
+                            },
+                            "required": [
+                              "modo",
+                              "colunaDeDebito",
+                              "colunaDeCredito"
+                            ],
+                            "additionalProperties": false,
+                            "description": "Uma coluna para as saídas e outra para as entradas"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "separador",
+                      "decimal",
+                      "formatoDaData",
+                      "linhaDoCabecalho",
+                      "colunaDaData",
+                      "colunasDaDescricao",
+                      "colunaDoDocumento",
+                      "valor"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "contaId",
+                  "nome",
+                  "config"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "contaId": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "null: serve a qualquer conta da empresa"
+                        },
+                        "nome": {
+                          "type": "string"
+                        },
+                        "config": {
+                          "type": "object",
+                          "properties": {
+                            "separador": {
+                              "type": "string",
+                              "enum": [
+                                ";",
+                                ",",
+                                "\t",
+                                "|"
+                              ],
+                              "description": "Ponto e vírgula, vírgula, tabulação ou barra vertical"
+                            },
+                            "decimal": {
+                              "type": "string",
+                              "enum": [
+                                "virgula",
+                                "ponto"
+                              ],
+                              "description": "O que separa os centavos"
+                            },
+                            "formatoDaData": {
+                              "type": "string",
+                              "enum": [
+                                "dd/mm/aaaa",
+                                "dd/mm/aa",
+                                "dd-mm-aaaa",
+                                "aaaa-mm-dd"
+                              ]
+                            },
+                            "linhaDoCabecalho": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 100,
+                              "description": "Linha do arquivo com os nomes das colunas, a partir de 1; o CSV precisa ter uma"
+                            },
+                            "colunaDaData": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 100,
+                              "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$",
+                              "description": "Nome igual ao do cabeçalho, inclusive maiúsculas e acentos"
+                            },
+                            "colunasDaDescricao": {
+                              "minItems": 1,
+                              "maxItems": 10,
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 100,
+                                "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                              },
+                              "description": "Juntadas na ordem, com um espaço"
+                            },
+                            "colunaDoDocumento": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 100,
+                                  "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "valor": {
+                              "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "modo": {
+                                      "type": "string",
+                                      "const": "com_sinal"
+                                    },
+                                    "coluna": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 100,
+                                      "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                                    }
+                                  },
+                                  "required": [
+                                    "modo",
+                                    "coluna"
+                                  ],
+                                  "additionalProperties": false,
+                                  "description": "Uma coluna, com o sinal no próprio valor"
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "modo": {
+                                      "type": "string",
+                                      "const": "com_dc"
+                                    },
+                                    "coluna": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 100,
+                                      "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                                    },
+                                    "colunaDaLetra": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 100,
+                                      "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                                    }
+                                  },
+                                  "required": [
+                                    "modo",
+                                    "coluna",
+                                    "colunaDaLetra"
+                                  ],
+                                  "additionalProperties": false,
+                                  "description": "O valor numa coluna e a letra D ou C em outra"
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "modo": {
+                                      "type": "string",
+                                      "const": "debito_credito"
+                                    },
+                                    "colunaDeDebito": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 100,
+                                      "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                                    },
+                                    "colunaDeCredito": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 100,
+                                      "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                                    }
+                                  },
+                                  "required": [
+                                    "modo",
+                                    "colunaDeDebito",
+                                    "colunaDeCredito"
+                                  ],
+                                  "additionalProperties": false,
+                                  "description": "Uma coluna para as saídas e outra para as entradas"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "separador",
+                            "decimal",
+                            "formatoDaData",
+                            "linhaDoCabecalho",
+                            "colunaDaData",
+                            "colunasDaDescricao",
+                            "colunaDoDocumento",
+                            "valor"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "ativo": {
+                          "type": "boolean"
+                        },
+                        "versao": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "Enviada de volta no PATCH (trava otimista)"
+                        },
+                        "acoesPermitidas": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "alterar",
+                              "desativar",
+                              "ativar"
+                            ]
+                          },
+                          "description": "Pela situação; as três são o PATCH, e desativar e ativar mandam ativo"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "contaId",
+                        "nome",
+                        "config",
+                        "ativo",
+                        "versao",
+                        "acoesPermitidas"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos (validacao, json_invalido). Códigos desta rota: validacao, idempotency_key_obrigatoria",
+            "x-codigos": [
+              "validacao",
+              "idempotency_key_obrigatoria"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou sessão expirada (nao_autenticado). Códigos desta rota: nao_autenticado, sessao_invalida",
+            "x-codigos": [
+              "nao_autenticado",
+              "sessao_invalida"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão (sem_permissao, csrf_invalido, sem_organizacao_ativa, modulo_inativo e códigos específicos). Códigos desta rota: sem_organizacao_ativa, sem_permissao, modulo_inativo, csrf_invalido",
+            "x-codigos": [
+              "sem_organizacao_ativa",
+              "sem_permissao",
+              "modulo_inativo",
+              "csrf_invalido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Estado alterado por outra requisição ou chave de idempotência reutilizada. Códigos desta rota: mapeamento_csv_nome_existente, idempotencia_conflito, requisicao_em_andamento",
+            "x-codigos": [
+              "mapeamento_csv_nome_existente",
+              "idempotencia_conflito",
+              "requisicao_em_andamento"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra de negócio recusou (regra_violada e códigos específicos). Códigos desta rota: mapeamento_csv_coluna_em_conflito, conta_inexistente, conta_inativa, conta_nao_aceita_extrato",
+            "x-codigos": [
+              "mapeamento_csv_coluna_em_conflito",
+              "conta_inexistente",
+              "conta_inativa",
+              "conta_nao_aceita_extrato"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas (limite_excedido). Códigos desta rota: limite_excedido",
+            "x-codigos": [
+              "limite_excedido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro interno (erro_interno); o detalhe fica no log com o requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/mapeamentos-csv/generico": {
+      "get": {
+        "operationId": "mapeamentosCsv.generico",
+        "tags": [
+          "Extratos"
+        ],
+        "summary": "Ponto de partida para preencher um modelo novo; não é o formato de nenhum banco. Nada fica gravado na empresa: a pessoa ajusta aos nomes das colunas do arquivo dela e salva com POST /mapeamentos-csv",
+        "security": [
+          {
+            "cookieSessao": []
+          }
+        ],
+        "x-permissao": "extratos.importar",
+        "x-modulo": "bancario",
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "object",
+                      "properties": {
+                        "nome": {
+                          "type": "string",
+                          "description": "Sugestão"
+                        },
+                        "config": {
+                          "type": "object",
+                          "properties": {
+                            "separador": {
+                              "type": "string",
+                              "enum": [
+                                ";",
+                                ",",
+                                "\t",
+                                "|"
+                              ],
+                              "description": "Ponto e vírgula, vírgula, tabulação ou barra vertical"
+                            },
+                            "decimal": {
+                              "type": "string",
+                              "enum": [
+                                "virgula",
+                                "ponto"
+                              ],
+                              "description": "O que separa os centavos"
+                            },
+                            "formatoDaData": {
+                              "type": "string",
+                              "enum": [
+                                "dd/mm/aaaa",
+                                "dd/mm/aa",
+                                "dd-mm-aaaa",
+                                "aaaa-mm-dd"
+                              ]
+                            },
+                            "linhaDoCabecalho": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 100,
+                              "description": "Linha do arquivo com os nomes das colunas, a partir de 1; o CSV precisa ter uma"
+                            },
+                            "colunaDaData": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 100,
+                              "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$",
+                              "description": "Nome igual ao do cabeçalho, inclusive maiúsculas e acentos"
+                            },
+                            "colunasDaDescricao": {
+                              "minItems": 1,
+                              "maxItems": 10,
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 100,
+                                "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                              },
+                              "description": "Juntadas na ordem, com um espaço"
+                            },
+                            "colunaDoDocumento": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 100,
+                                  "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "valor": {
+                              "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "modo": {
+                                      "type": "string",
+                                      "const": "com_sinal"
+                                    },
+                                    "coluna": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 100,
+                                      "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                                    }
+                                  },
+                                  "required": [
+                                    "modo",
+                                    "coluna"
+                                  ],
+                                  "additionalProperties": false,
+                                  "description": "Uma coluna, com o sinal no próprio valor"
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "modo": {
+                                      "type": "string",
+                                      "const": "com_dc"
+                                    },
+                                    "coluna": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 100,
+                                      "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                                    },
+                                    "colunaDaLetra": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 100,
+                                      "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                                    }
+                                  },
+                                  "required": [
+                                    "modo",
+                                    "coluna",
+                                    "colunaDaLetra"
+                                  ],
+                                  "additionalProperties": false,
+                                  "description": "O valor numa coluna e a letra D ou C em outra"
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "modo": {
+                                      "type": "string",
+                                      "const": "debito_credito"
+                                    },
+                                    "colunaDeDebito": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 100,
+                                      "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                                    },
+                                    "colunaDeCredito": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 100,
+                                      "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                                    }
+                                  },
+                                  "required": [
+                                    "modo",
+                                    "colunaDeDebito",
+                                    "colunaDeCredito"
+                                  ],
+                                  "additionalProperties": false,
+                                  "description": "Uma coluna para as saídas e outra para as entradas"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "separador",
+                            "decimal",
+                            "formatoDaData",
+                            "linhaDoCabecalho",
+                            "colunaDaData",
+                            "colunasDaDescricao",
+                            "colunaDoDocumento",
+                            "valor"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "nome",
+                        "config"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou sessão expirada (nao_autenticado). Códigos desta rota: nao_autenticado, sessao_invalida",
+            "x-codigos": [
+              "nao_autenticado",
+              "sessao_invalida"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão (sem_permissao, csrf_invalido, sem_organizacao_ativa, modulo_inativo e códigos específicos). Códigos desta rota: sem_organizacao_ativa, sem_permissao, modulo_inativo",
+            "x-codigos": [
+              "sem_organizacao_ativa",
+              "sem_permissao",
+              "modulo_inativo"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas (limite_excedido). Códigos desta rota: limite_excedido",
+            "x-codigos": [
+              "limite_excedido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro interno (erro_interno); o detalhe fica no log com o requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/mapeamentos-csv/{id}": {
+      "get": {
+        "operationId": "mapeamentosCsv.obter",
+        "tags": [
+          "Extratos"
+        ],
+        "summary": "Um modelo da empresa ativa, ativo ou inativo",
+        "security": [
+          {
+            "cookieSessao": []
+          }
+        ],
+        "x-permissao": "extratos.importar",
+        "x-modulo": "bancario",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "contaId": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "null: serve a qualquer conta da empresa"
+                        },
+                        "nome": {
+                          "type": "string"
+                        },
+                        "config": {
+                          "type": "object",
+                          "properties": {
+                            "separador": {
+                              "type": "string",
+                              "enum": [
+                                ";",
+                                ",",
+                                "\t",
+                                "|"
+                              ],
+                              "description": "Ponto e vírgula, vírgula, tabulação ou barra vertical"
+                            },
+                            "decimal": {
+                              "type": "string",
+                              "enum": [
+                                "virgula",
+                                "ponto"
+                              ],
+                              "description": "O que separa os centavos"
+                            },
+                            "formatoDaData": {
+                              "type": "string",
+                              "enum": [
+                                "dd/mm/aaaa",
+                                "dd/mm/aa",
+                                "dd-mm-aaaa",
+                                "aaaa-mm-dd"
+                              ]
+                            },
+                            "linhaDoCabecalho": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 100,
+                              "description": "Linha do arquivo com os nomes das colunas, a partir de 1; o CSV precisa ter uma"
+                            },
+                            "colunaDaData": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 100,
+                              "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$",
+                              "description": "Nome igual ao do cabeçalho, inclusive maiúsculas e acentos"
+                            },
+                            "colunasDaDescricao": {
+                              "minItems": 1,
+                              "maxItems": 10,
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 100,
+                                "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                              },
+                              "description": "Juntadas na ordem, com um espaço"
+                            },
+                            "colunaDoDocumento": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 100,
+                                  "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "valor": {
+                              "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "modo": {
+                                      "type": "string",
+                                      "const": "com_sinal"
+                                    },
+                                    "coluna": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 100,
+                                      "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                                    }
+                                  },
+                                  "required": [
+                                    "modo",
+                                    "coluna"
+                                  ],
+                                  "additionalProperties": false,
+                                  "description": "Uma coluna, com o sinal no próprio valor"
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "modo": {
+                                      "type": "string",
+                                      "const": "com_dc"
+                                    },
+                                    "coluna": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 100,
+                                      "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                                    },
+                                    "colunaDaLetra": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 100,
+                                      "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                                    }
+                                  },
+                                  "required": [
+                                    "modo",
+                                    "coluna",
+                                    "colunaDaLetra"
+                                  ],
+                                  "additionalProperties": false,
+                                  "description": "O valor numa coluna e a letra D ou C em outra"
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "modo": {
+                                      "type": "string",
+                                      "const": "debito_credito"
+                                    },
+                                    "colunaDeDebito": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 100,
+                                      "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                                    },
+                                    "colunaDeCredito": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 100,
+                                      "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                                    }
+                                  },
+                                  "required": [
+                                    "modo",
+                                    "colunaDeDebito",
+                                    "colunaDeCredito"
+                                  ],
+                                  "additionalProperties": false,
+                                  "description": "Uma coluna para as saídas e outra para as entradas"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "separador",
+                            "decimal",
+                            "formatoDaData",
+                            "linhaDoCabecalho",
+                            "colunaDaData",
+                            "colunasDaDescricao",
+                            "colunaDoDocumento",
+                            "valor"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "ativo": {
+                          "type": "boolean"
+                        },
+                        "versao": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "Enviada de volta no PATCH (trava otimista)"
+                        },
+                        "acoesPermitidas": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "alterar",
+                              "desativar",
+                              "ativar"
+                            ]
+                          },
+                          "description": "Pela situação; as três são o PATCH, e desativar e ativar mandam ativo"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "contaId",
+                        "nome",
+                        "config",
+                        "ativo",
+                        "versao",
+                        "acoesPermitidas"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos (validacao, json_invalido). Códigos desta rota: validacao",
+            "x-codigos": [
+              "validacao"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou sessão expirada (nao_autenticado). Códigos desta rota: nao_autenticado, sessao_invalida",
+            "x-codigos": [
+              "nao_autenticado",
+              "sessao_invalida"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão (sem_permissao, csrf_invalido, sem_organizacao_ativa, modulo_inativo e códigos específicos). Códigos desta rota: sem_organizacao_ativa, sem_permissao, modulo_inativo",
+            "x-codigos": [
+              "sem_organizacao_ativa",
+              "sem_permissao",
+              "modulo_inativo"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado, ou de outra empresa (nao_encontrado). Códigos desta rota: nao_encontrado",
+            "x-codigos": [
+              "nao_encontrado"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas (limite_excedido). Códigos desta rota: limite_excedido",
+            "x-codigos": [
+              "limite_excedido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro interno (erro_interno); o detalhe fica no log com o requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "mapeamentosCsv.alterar",
+        "tags": [
+          "Extratos"
+        ],
+        "summary": "Muda nome, config (inteira) ou ativo; ausente mantém, e a conta não muda. Não há exclusão: desative com ativo false. As importações já criadas não mudam, nem a que está processando: cada uma guarda a cópia da config. Sem mudança real, devolve o atual sem gravar. Ordem das recusas: 404; 409 estado_alterado, com detalhes.versao; 422 mapeamento_csv_coluna_em_conflito, com detalhes.coluna; 409 mapeamento_csv_nome_existente (também ao reativar). Auditoria: mapeamento_csv.alterar, só com o que mudou",
+        "security": [
+          {
+            "cookieSessao": [],
+            "csrf": []
+          }
+        ],
+        "x-permissao": "extratos.importar",
+        "x-modulo": "bancario",
+        "x-idempotente": true,
+        "x-regras": [
+          "RN-18"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Chave única por ação (8 a 100 caracteres). Repetir com o mesmo corpo devolve a mesma resposta; com corpo diferente, 409 idempotencia_conflito.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 100
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "versao": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991,
+                    "description": "A versão lida do modelo (409 estado_alterado se mudou)"
+                  },
+                  "nome": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100,
+                    "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                  },
+                  "config": {
+                    "description": "Inteira: não há alteração campo a campo",
+                    "type": "object",
+                    "properties": {
+                      "separador": {
+                        "type": "string",
+                        "enum": [
+                          ";",
+                          ",",
+                          "\t",
+                          "|"
+                        ],
+                        "description": "Ponto e vírgula, vírgula, tabulação ou barra vertical"
+                      },
+                      "decimal": {
+                        "type": "string",
+                        "enum": [
+                          "virgula",
+                          "ponto"
+                        ],
+                        "description": "O que separa os centavos"
+                      },
+                      "formatoDaData": {
+                        "type": "string",
+                        "enum": [
+                          "dd/mm/aaaa",
+                          "dd/mm/aa",
+                          "dd-mm-aaaa",
+                          "aaaa-mm-dd"
+                        ]
+                      },
+                      "linhaDoCabecalho": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 100,
+                        "description": "Linha do arquivo com os nomes das colunas, a partir de 1; o CSV precisa ter uma"
+                      },
+                      "colunaDaData": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100,
+                        "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$",
+                        "description": "Nome igual ao do cabeçalho, inclusive maiúsculas e acentos"
+                      },
+                      "colunasDaDescricao": {
+                        "minItems": 1,
+                        "maxItems": 10,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 100,
+                          "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                        },
+                        "description": "Juntadas na ordem, com um espaço"
+                      },
+                      "colunaDoDocumento": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 100,
+                            "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "valor": {
+                        "oneOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "modo": {
+                                "type": "string",
+                                "const": "com_sinal"
+                              },
+                              "coluna": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 100,
+                                "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                              }
+                            },
+                            "required": [
+                              "modo",
+                              "coluna"
+                            ],
+                            "additionalProperties": false,
+                            "description": "Uma coluna, com o sinal no próprio valor"
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "modo": {
+                                "type": "string",
+                                "const": "com_dc"
+                              },
+                              "coluna": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 100,
+                                "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                              },
+                              "colunaDaLetra": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 100,
+                                "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                              }
+                            },
+                            "required": [
+                              "modo",
+                              "coluna",
+                              "colunaDaLetra"
+                            ],
+                            "additionalProperties": false,
+                            "description": "O valor numa coluna e a letra D ou C em outra"
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "modo": {
+                                "type": "string",
+                                "const": "debito_credito"
+                              },
+                              "colunaDeDebito": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 100,
+                                "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                              },
+                              "colunaDeCredito": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 100,
+                                "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                              }
+                            },
+                            "required": [
+                              "modo",
+                              "colunaDeDebito",
+                              "colunaDeCredito"
+                            ],
+                            "additionalProperties": false,
+                            "description": "Uma coluna para as saídas e outra para as entradas"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "separador",
+                      "decimal",
+                      "formatoDaData",
+                      "linhaDoCabecalho",
+                      "colunaDaData",
+                      "colunasDaDescricao",
+                      "colunaDoDocumento",
+                      "valor"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "ativo": {
+                    "description": "false desativa: o modelo não serve mais para importar",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "versao"
+                ],
+                "additionalProperties": false,
+                "minProperties": 2
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "contaId": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "null: serve a qualquer conta da empresa"
+                        },
+                        "nome": {
+                          "type": "string"
+                        },
+                        "config": {
+                          "type": "object",
+                          "properties": {
+                            "separador": {
+                              "type": "string",
+                              "enum": [
+                                ";",
+                                ",",
+                                "\t",
+                                "|"
+                              ],
+                              "description": "Ponto e vírgula, vírgula, tabulação ou barra vertical"
+                            },
+                            "decimal": {
+                              "type": "string",
+                              "enum": [
+                                "virgula",
+                                "ponto"
+                              ],
+                              "description": "O que separa os centavos"
+                            },
+                            "formatoDaData": {
+                              "type": "string",
+                              "enum": [
+                                "dd/mm/aaaa",
+                                "dd/mm/aa",
+                                "dd-mm-aaaa",
+                                "aaaa-mm-dd"
+                              ]
+                            },
+                            "linhaDoCabecalho": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 100,
+                              "description": "Linha do arquivo com os nomes das colunas, a partir de 1; o CSV precisa ter uma"
+                            },
+                            "colunaDaData": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 100,
+                              "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$",
+                              "description": "Nome igual ao do cabeçalho, inclusive maiúsculas e acentos"
+                            },
+                            "colunasDaDescricao": {
+                              "minItems": 1,
+                              "maxItems": 10,
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 100,
+                                "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                              },
+                              "description": "Juntadas na ordem, com um espaço"
+                            },
+                            "colunaDoDocumento": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 100,
+                                  "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "valor": {
+                              "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "modo": {
+                                      "type": "string",
+                                      "const": "com_sinal"
+                                    },
+                                    "coluna": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 100,
+                                      "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                                    }
+                                  },
+                                  "required": [
+                                    "modo",
+                                    "coluna"
+                                  ],
+                                  "additionalProperties": false,
+                                  "description": "Uma coluna, com o sinal no próprio valor"
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "modo": {
+                                      "type": "string",
+                                      "const": "com_dc"
+                                    },
+                                    "coluna": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 100,
+                                      "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                                    },
+                                    "colunaDaLetra": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 100,
+                                      "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                                    }
+                                  },
+                                  "required": [
+                                    "modo",
+                                    "coluna",
+                                    "colunaDaLetra"
+                                  ],
+                                  "additionalProperties": false,
+                                  "description": "O valor numa coluna e a letra D ou C em outra"
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "modo": {
+                                      "type": "string",
+                                      "const": "debito_credito"
+                                    },
+                                    "colunaDeDebito": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 100,
+                                      "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                                    },
+                                    "colunaDeCredito": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 100,
+                                      "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890-\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$"
+                                    }
+                                  },
+                                  "required": [
+                                    "modo",
+                                    "colunaDeDebito",
+                                    "colunaDeCredito"
+                                  ],
+                                  "additionalProperties": false,
+                                  "description": "Uma coluna para as saídas e outra para as entradas"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "separador",
+                            "decimal",
+                            "formatoDaData",
+                            "linhaDoCabecalho",
+                            "colunaDaData",
+                            "colunasDaDescricao",
+                            "colunaDoDocumento",
+                            "valor"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "ativo": {
+                          "type": "boolean"
+                        },
+                        "versao": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "Enviada de volta no PATCH (trava otimista)"
+                        },
+                        "acoesPermitidas": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "alterar",
+                              "desativar",
+                              "ativar"
+                            ]
+                          },
+                          "description": "Pela situação; as três são o PATCH, e desativar e ativar mandam ativo"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "contaId",
+                        "nome",
+                        "config",
+                        "ativo",
+                        "versao",
+                        "acoesPermitidas"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos (validacao, json_invalido). Códigos desta rota: validacao, idempotency_key_obrigatoria",
+            "x-codigos": [
+              "validacao",
+              "idempotency_key_obrigatoria"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou sessão expirada (nao_autenticado). Códigos desta rota: nao_autenticado, sessao_invalida",
+            "x-codigos": [
+              "nao_autenticado",
+              "sessao_invalida"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão (sem_permissao, csrf_invalido, sem_organizacao_ativa, modulo_inativo e códigos específicos). Códigos desta rota: sem_organizacao_ativa, sem_permissao, modulo_inativo, csrf_invalido",
+            "x-codigos": [
+              "sem_organizacao_ativa",
+              "sem_permissao",
+              "modulo_inativo",
+              "csrf_invalido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado, ou de outra empresa (nao_encontrado). Códigos desta rota: nao_encontrado",
+            "x-codigos": [
+              "nao_encontrado"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Estado alterado por outra requisição ou chave de idempotência reutilizada. Códigos desta rota: estado_alterado, mapeamento_csv_nome_existente, idempotencia_conflito, requisicao_em_andamento",
+            "x-codigos": [
+              "estado_alterado",
+              "mapeamento_csv_nome_existente",
+              "idempotencia_conflito",
+              "requisicao_em_andamento"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra de negócio recusou (regra_violada e códigos específicos). Códigos desta rota: mapeamento_csv_coluna_em_conflito",
+            "x-codigos": [
+              "mapeamento_csv_coluna_em_conflito"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas (limite_excedido). Códigos desta rota: limite_excedido",
+            "x-codigos": [
+              "limite_excedido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro interno (erro_interno); o detalhe fica no log com o requestId",
             "content": {
               "application/json": {
                 "schema": {

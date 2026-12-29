@@ -22,7 +22,7 @@ import { montarCadastro } from '../../../composicao/cadastro.js';
 import { montarCentrosDeCusto } from '../../../composicao/centros-de-custo.js';
 import { montarContasFinanceiras } from '../../../composicao/contas-financeiras.js';
 import { montarEquipe } from '../../../composicao/equipe.js';
-import { montarImportacoes } from '../../../composicao/extratos.js';
+import { montarImportacoes, montarMapeamentosCsv } from '../../../composicao/extratos.js';
 import { montarMiddlewares } from '../../../composicao/middlewares.js';
 import { montarModulosDaEmpresa, montarOrganizacoes } from '../../../composicao/organizacoes.js';
 import { montarPessoas } from '../../../composicao/pessoas.js';
@@ -171,6 +171,7 @@ export function novaAppCom(subst: Substitutos): Express {
       movimentacoes: montarMovimentacoes(base),
       livroNasContas: montarLivroNasContas(base),
       importacoes: montarImportacoes(base, arquivos),
+      mapeamentosCsv: montarMapeamentosCsv(base),
       regrasDeAprovacao: montarRegrasDeAprovacao(base),
       centralDeAprovacoes: montarCentralDeAprovacoes(base),
     },

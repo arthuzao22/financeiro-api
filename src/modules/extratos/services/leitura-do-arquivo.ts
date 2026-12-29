@@ -10,8 +10,8 @@ import { ErroRegra } from '../../../shared/errors/index.js';
 import type { ArquivosService } from '../../arquivos/services/arquivos.service.js';
 import type { FormatoDoExtrato, ImportacaoALer } from '../repositories/importacoes.repository.js';
 
-/** Recebe a importação porque o leitor do CSV depende do mapeamento gravado nela (S7.5). */
-export type FabricaDeLeitor = (importacao: ImportacaoALer) => LeitorDeExtrato;
+/** Recebe a importação porque o leitor do CSV depende do mapeamento gravado nela. `null` se ele não serve. */
+export type FabricaDeLeitor = (importacao: ImportacaoALer) => LeitorDeExtrato | null;
 export type LeitoresPorFormato = Readonly<Record<FormatoDoExtrato, FabricaDeLeitor>>;
 
 /** Recusado pela leitura ou, antes dela, pelo `ArquivosService` (o código é o do erro 422). */
@@ -39,6 +39,7 @@ export class LeituraDoArquivo {
     const texto = await this.textoDe(noBanco, importacao.arquivoId);
     if (texto.tipo === 'recusado') return { ler: () => recusado(texto.codigo) };
     const leitor = this.leitores[importacao.formato](importacao);
+    if (leitor === null) return { ler: () => recusado('mapeamento_invalido') };
     return { ler: (contexto) => leitor.ler(texto.texto, contexto) };
   }
 

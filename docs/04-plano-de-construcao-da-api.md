@@ -903,7 +903,7 @@ Regras de uso: `docs/02` §7 e §17.
 
 ### P14 — Extratos e conciliação
 
-Domínio pronto (S7.1a a S7.1d), migration 09 (S7.2a), leitura do arquivo (S7.3a) importação OFX com prévia (S7.3b) e confirmar, descartar e desfazer (S7.4); o resto planejado. Fatias e dependências no `docs/03` S7. Regras: D90, D91, D97 a D100.
+Domínio pronto (S7.1a a S7.1d), migration 09 (S7.2a), leitura do arquivo (S7.3a) importação OFX com prévia (S7.3b), confirmar, descartar e desfazer (S7.4) e modelos de CSV com importação CSV (S7.5); o resto planejado. Fatias e dependências no `docs/03` S7. Regras: D90, D91, D97 a D100.
 
 | Camada | Peças |
 | --- | --- |
@@ -916,7 +916,8 @@ Domínio pronto (S7.1a a S7.1d), migration 09 (S7.2a), leitura do arquivo (S7.3a
 | `extratos` (pronto, S7.3b) | `rotasImportacoes`, `ImportacoesController`; `ImportacoesService` (criar), `PreviaService`, `ProcessamentoDeExtratosService`, `LeituraDoArquivo` (serviço; `LeitoresPorFormato`), `TransicoesDoSistema`, `traduzindoRecusasDaImportacao`, `semConteudoNoErro`; `ImportacoesRepository`, `ImportacaoLinhasRepository`, `ExtratoLinhasRepository`, `linhasDaPrevia`; `ImportacaoMapper`; `CriarImportacaoValidator`, `IdDaImportacaoValidator`, `VerPreviaValidator`; `ImportacaoSchema`, `PreviaSchema`, `ROTAS_IMPORTACOES`; composição em `src/composicao/extratos.ts` |
 | fora do módulo (pronto, S7.3b) | `ContasParaExtratoService` (`contas-financeiras`: `travarParaImportar`, `obter`, `travar`); `SemAuditoria`, `ExecutorSemAuditoria` e `montarExecutorSemAuditoria`; `TarefaDaFila.aoEsgotar` (`AgendadorDeJobs`: fila `<fila>.esgotados`); `cortarTexto` (`domain/extratos/cortar-texto.ts`); `avisosGravados`; `contasGravadas`, `descricaoGravada` (`domain/extratos/limites-da-gravacao.ts`); `Resposta.comPagina` |
 | `extratos` (pronto, S7.4) | `AcoesDaPessoa` (trava, confere e muda o status com auditoria), `ConfirmacaoDaImportacaoService`, `DesistenciaDaImportacaoService` (descartar e desfazer), `conferirConfirmacao` (`services/regras-da-confirmacao.ts`), `contextoDaImportacao`, `previaDesatualizada`; `LinhasDesfeitasRepository`, `UsoNoExtratoRepository`; `ConfirmarImportacaoValidator`, `DescartarImportacaoValidator`, `DesfazerImportacaoValidator`; `ImportacaoConfirmadaSchema`, `ImportacaoDesfeitaSchema`; `UsoEmQualquerLugar` (`contas-financeiras`) |
-| `extratos` (planejado) | `ExtratosController`, `MapeamentosCsvController`; `ExtratosService`, `MapeamentosCsvService` e repository de mapeamentos |
+| `extratos` (pronto, S7.5) | `rotasMapeamentosCsv`, `MapeamentosCsvController`, `MapeamentosCsvService`, `MapeamentoDaImportacaoService`, `traduzindoConflitosDoMapeamento`, `retratoDoMapeamento`; `MapeamentosCsvRepository`, `MapeamentoCsvMapper`; `ConfigDoMapeamentoSchema`, `CriarMapeamentoCsvValidator`, `AlterarMapeamentoCsvValidator`, `ListarMapeamentosCsvValidator`, `IdDoMapeamentoCsvValidator`; `MapeamentoCsvSchema`, `ModeloGenericoSchema`, `ROTAS_MAPEAMENTOS_CSV`; no domínio, `colunaEmConflito` e `MODELO_GENERICO` (`extratos/csv/`) |
+| `extratos` (planejado) | `ExtratosController`, `ExtratosService` |
 | `conciliacao` | `ConciliacaoController`; `ConciliacaoService` (conciliar N:N com soma igual, RN-20; criar movimentação a partir da linha via `MovimentacoesService`; desfazer com justificativa, RN-19), `SugestoesService` (calcula na consulta); `ConciliacoesRepository` |
 | Job (pronto, S7.3b) | `ProcessarExtrato` (fila `extratos.processar`), criado pelo destino `EnfileirarProcessamento` do evento `importacao.criada`; `EncerrarLeitura` (fila `extratos.encerrar`, `aoEsgotar` do anterior), com `EncerramentoDaLeituraService`. A confirmação é síncrona e não há job de sugestão |
 

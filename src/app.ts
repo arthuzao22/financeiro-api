@@ -24,6 +24,7 @@ import { rotasCentrosDeCusto } from './modules/centros-de-custo/centros-de-custo
 import { rotasContas } from './modules/contas-financeiras/contas.routes.js';
 import { rotasEquipe } from './modules/equipe/equipe.routes.js';
 import { rotasImportacoes } from './modules/extratos/importacoes.routes.js';
+import { rotasMapeamentosCsv } from './modules/extratos/mapeamentos-csv.routes.js';
 import { rotasDoLivroNasContas, rotasMovimentacoes } from './modules/movimentacoes/movimentacoes.routes.js';
 import { rotasNotificacoes } from './modules/notificacoes/notificacoes.routes.js';
 import { rotasOrganizacao } from './modules/organizacoes/organizacoes.routes.js';
@@ -123,6 +124,7 @@ export class App {
       .use('/movimentacoes', rotasMovimentacoes(controllers.movimentacoes, middlewares))
       .use('/transferencias', rotasTransferencias(controllers.avulsas, middlewares))
       .use('/importacoes', rotasImportacoes(controllers.importacoes, middlewares))
+      .use('/mapeamentos-csv', rotasMapeamentosCsv(controllers.mapeamentosCsv, middlewares))
       .use('/parcelas', rotasParcelas(controllers.parcelas, middlewares))
       .use('/aprovacoes/regras', rotasRegrasDeAprovacao(controllers.regrasDeAprovacao, middlewares))
       .use('/aprovacoes', rotasCentralDeAprovacoes(controllers.centralDeAprovacoes, middlewares));

@@ -5,15 +5,16 @@ import {
   type StatusDaImportacao,
 } from '../../../domain/extratos/importacao.maquina.js';
 import { AVISOS_DO_ARQUIVO, type AvisoDoArquivo } from '../../../domain/extratos/leitor-de-extrato.js';
+import type { MapeamentoCsv } from '../../../domain/extratos/csv/mapeamento-csv.js';
 import type { ContasDoArquivo } from '../../../domain/extratos/limites-da-gravacao.js';
 import type { SaldoInformado } from '../../../domain/extratos/saldo-informado.js';
 import { DataDeNegocio } from '../../../domain/valores/data-de-negocio.js';
 import { Dinheiro } from '../../../domain/valores/dinheiro.js';
 import type { Tx } from '../../../infra/db/banco.js';
 import { Prisma } from '../../../infra/db/generated/client.js';
+import { ConfigDoMapeamentoSchema } from '../validators/config-do-mapeamento.js';
 
-/** O CSV entra na S7.5. */
-export const FORMATOS_DO_EXTRATO = ['ofx'] as const;
+export const FORMATOS_DO_EXTRATO = ['ofx', 'csv'] as const;
 export type FormatoDoExtrato = (typeof FORMATOS_DO_EXTRATO)[number];
 
 export interface ChaveDaImportacao {
@@ -25,6 +26,8 @@ export interface NovaImportacao extends ChaveDaImportacao {
   readonly contaId: string;
   readonly arquivoId: string;
   readonly formato: FormatoDoExtrato;
+  /** Só no CSV: a cópia que vale para esta importação, mesmo que o modelo mude depois. */
+  readonly mapeamento: MapeamentoCsv | null;
   readonly criadaPor: string;
 }
 
@@ -33,6 +36,8 @@ export interface ImportacaoALer {
   readonly contaId: string;
   readonly arquivoId: string;
   readonly formato: FormatoDoExtrato;
+  /** Nulo no OFX, ou se o gravado não é um mapeamento válido. */
+  readonly mapeamento: MapeamentoCsv | null;
   readonly status: StatusDaImportacao;
 }
 
@@ -62,6 +67,7 @@ export interface DadosDaImportacao {
   readonly contaId: string;
   readonly arquivoId: string;
   readonly formato: FormatoDoExtrato;
+  readonly mapeamento: MapeamentoCsv | null;
   readonly status: StatusDaImportacao;
   readonly falha: { readonly codigo: string; readonly erros: readonly ErroDaFalha[] } | null;
   readonly contaSituacao: SituacaoDaConta | null;
@@ -89,6 +95,8 @@ const LinhaALer = z.object({
   conta_id: z.uuid(),
   arquivo_id: z.uuid(),
   formato: z.enum(FORMATOS_DO_EXTRATO),
+  // Inválido vira nulo em vez de erro: a importação segue visível e pode ser descartada.
+  mapeamento: ConfigDoMapeamentoSchema.nullable().catch(null),
   status: z.enum(STATUS_DA_IMPORTACAO),
 });
 
@@ -139,6 +147,7 @@ function importacaoDe(linha: Linha): DadosDaImportacao {
     contaId: linha.conta_id,
     arquivoId: linha.arquivo_id,
     formato: linha.formato,
+    mapeamento: linha.mapeamento,
     status: linha.status,
     falha: codigo === null ? null : { codigo, erros: linha.falha_erros ?? [] },
     contaSituacao: linha.conta_situacao,
@@ -168,10 +177,12 @@ function importacaoDe(linha: Linha): DadosDaImportacao {
 export class ImportacoesRepository {
   /** Nasce `processando`. Outra aberta na conta estoura `23505` (`importacoes_extrato_aberta_uk`). */
   async criar(tx: Tx, nova: NovaImportacao): Promise<void> {
+    const mapeamento = nova.mapeamento === null ? null : JSON.stringify(nova.mapeamento);
     await tx.$executeRaw`
-      INSERT INTO importacoes_extrato (id, organizacao_id, conta_id, arquivo_id, formato, criada_por)
+      INSERT INTO importacoes_extrato (id, organizacao_id, conta_id, arquivo_id, formato, mapeamento,
+                                       criada_por)
       VALUES (${nova.id}::uuid, ${nova.organizacaoId}::uuid, ${nova.contaId}::uuid, ${nova.arquivoId}::uuid,
-              ${nova.formato}, ${nova.criadaPor}::uuid)`;
+              ${nova.formato}, ${mapeamento}::jsonb, ${nova.criadaPor}::uuid)`;
   }
 
   /** A `processando` ou `pronta` da conta: no máximo uma. Chame com a conta travada. */
@@ -185,12 +196,12 @@ export class ImportacoesRepository {
 
   async obterParaLer(tx: Tx, chave: ChaveDaImportacao): Promise<ImportacaoALer | null> {
     const linhas = await tx.$queryRaw<unknown[]>`
-      SELECT conta_id, arquivo_id, formato, status FROM importacoes_extrato
+      SELECT conta_id, arquivo_id, formato, mapeamento, status FROM importacoes_extrato
        WHERE id = ${chave.id}::uuid AND organizacao_id = ${chave.organizacaoId}::uuid`;
     const [linha] = z.array(LinhaALer).parse(linhas);
     if (linha === undefined) return null;
-    const { conta_id: contaId, arquivo_id: arquivoId, formato, status } = linha;
-    return { contaId, arquivoId, formato, status };
+    const { conta_id: contaId, arquivo_id: arquivoId, ...resto } = linha;
+    return { contaId, arquivoId, ...resto };
   }
 
   async obter(tx: Tx, chave: ChaveDaImportacao): Promise<DadosDaImportacao | null> {
@@ -204,8 +215,8 @@ export class ImportacoesRepository {
 
   private async ler(tx: Tx, chave: ChaveDaImportacao, trava: Prisma.Sql): Promise<DadosDaImportacao | null> {
     const linhas = await tx.$queryRaw<unknown[]>`
-      SELECT i.id, i.conta_id, i.arquivo_id, i.formato, i.status, i.falha_codigo, i.falha_erros,
-             i.conta_situacao, i.contas_do_arquivo, i.saldo_informado::text AS saldo_informado,
+      SELECT i.id, i.conta_id, i.arquivo_id, i.formato, i.mapeamento, i.status, i.falha_codigo,
+             i.falha_erros, i.conta_situacao, i.contas_do_arquivo, i.saldo_informado::text AS saldo_informado,
              i.data_saldo_informado::text AS data_saldo_informado, i.avisos, i.novas, i.ja_importadas,
              i.possiveis_duplicadas, i.ignoradas, i.pendentes, i.expira_em, i.expira_em <= now() AS vencida,
              EXISTS (SELECT 1 FROM importacoes_extrato o

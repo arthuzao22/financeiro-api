@@ -1,3 +1,4 @@
+import { LeitorCsv } from '../domain/extratos/csv/leitor-csv.js';
 import { LeitorOfx } from '../domain/extratos/ofx/leitor-ofx.js';
 import { Auditor } from '../infra/auditoria/auditor.js';
 import { novoUuidV7 } from '../infra/ids/uuid-v7.js';
@@ -9,15 +10,18 @@ import {
   ImportacoesController,
   type ServicosDasImportacoes,
 } from '../modules/extratos/controllers/importacoes.controller.js';
+import { MapeamentosCsvController } from '../modules/extratos/controllers/mapeamentos-csv.controller.js';
 import { EnfileirarProcessamento } from '../modules/extratos/eventos/enfileirar-processamento.destino.js';
 import { EVENTO_IMPORTACAO_CRIADA } from '../modules/extratos/eventos/eventos-da-importacao.js';
 import { EncerrarLeitura } from '../modules/extratos/jobs/encerrar-leitura.tarefa.js';
 import { ProcessarExtrato } from '../modules/extratos/jobs/processar-extrato.tarefa.js';
 import { ImportacaoMapper } from '../modules/extratos/mappers/importacao.mapper.js';
+import { MapeamentoCsvMapper } from '../modules/extratos/mappers/mapeamento-csv.mapper.js';
 import { ExtratoLinhasRepository } from '../modules/extratos/repositories/extrato-linhas.repository.js';
 import { ImportacaoLinhasRepository } from '../modules/extratos/repositories/importacao-linhas.repository.js';
 import { ImportacoesRepository } from '../modules/extratos/repositories/importacoes.repository.js';
 import { LinhasDesfeitasRepository } from '../modules/extratos/repositories/linhas-desfeitas.repository.js';
+import { MapeamentosCsvRepository } from '../modules/extratos/repositories/mapeamentos-csv.repository.js';
 import { AcoesDaPessoa } from '../modules/extratos/services/acoes-da-pessoa.js';
 import { ConfirmacaoDaImportacaoService } from '../modules/extratos/services/confirmacao-da-importacao.service.js';
 import { DesistenciaDaImportacaoService } from '../modules/extratos/services/desistencia-da-importacao.service.js';
@@ -27,10 +31,14 @@ import {
   type LeitoresPorFormato,
   LeituraDoArquivo,
 } from '../modules/extratos/services/leitura-do-arquivo.js';
+import { MapeamentoDaImportacaoService } from '../modules/extratos/services/mapeamento-da-importacao.service.js';
+import { MapeamentosCsvService } from '../modules/extratos/services/mapeamentos-csv.service.js';
 import { PreviaService } from '../modules/extratos/services/previa.service.js';
 import { ProcessamentoDeExtratosService } from '../modules/extratos/services/processamento-de-extratos.service.js';
 import { TransicoesDoSistema } from '../modules/extratos/services/transicoes-do-sistema.js';
 import { IdDaImportacaoValidator } from '../modules/extratos/validators/id-da-importacao.validator.js';
+import { IdDoMapeamentoCsvValidator } from '../modules/extratos/validators/id-do-mapeamento-csv.validator.js';
+import { ListarMapeamentosCsvValidator } from '../modules/extratos/validators/listar-mapeamentos-csv.validator.js';
 import { VerPreviaValidator } from '../modules/extratos/validators/ver-previa.validator.js';
 import { FusoDaEmpresaRepository } from '../modules/organizacoes/repositories/fuso-da-empresa.repository.js';
 import { montarArmazenamento, montarServicoDeArquivos } from './arquivos.js';
@@ -44,7 +52,10 @@ const RETENTATIVA_DO_PROCESSAMENTO = { tentativas: 5, intervaloSegundos: 30 } as
 /** 10 novas tentativas, a partir de 1 minuto e dobrando: cerca de um dia de banco recusando a gravação. */
 const RETENTATIVA_DO_ENCERRAMENTO = { tentativas: 10, intervaloSegundos: 60 } as const;
 
-const LEITORES: LeitoresPorFormato = { ofx: () => new LeitorOfx() };
+const LEITORES: LeitoresPorFormato = {
+  ofx: () => new LeitorOfx(),
+  csv: ({ mapeamento }) => (mapeamento === null ? null : new LeitorCsv(mapeamento)),
+};
 
 const montarLinhas = (): ImportacaoLinhasRepository => new ImportacaoLinhasRepository(() => novoUuidV7());
 
@@ -89,6 +100,7 @@ export function montarImportacoes(
   const importacoes = new ImportacoesService({
     ...comum,
     arquivos,
+    mapeamentos: new MapeamentoDaImportacaoService(new MapeamentosCsvRepository()),
     transicoes: new TransicoesDoSistema(montarExecutorSemAuditoria()),
     outbox: new OutboxPublisher(),
     auditor: new Auditor(),
@@ -102,6 +114,20 @@ export function montarImportacoes(
   const validadores = { id: new IdDaImportacaoValidator(), previa: new VerPreviaValidator() };
   const servicos = { importacoes, previa, ...montarAcoesDaPessoa({ banco }) };
   return new ImportacoesController(servicos, validadores);
+}
+
+/** /mapeamentos-csv (S7.5). */
+export function montarMapeamentosCsv({ banco }: Pick<Base, 'banco'>): MapeamentosCsvController {
+  const service = new MapeamentosCsvService({
+    banco,
+    mapeamentos: new MapeamentosCsvRepository(),
+    contas: montarContasParaExtrato(),
+    mapper: new MapeamentoCsvMapper(),
+    auditor: new Auditor(),
+    novoId: () => novoUuidV7(),
+  });
+  const validadores = { id: new IdDoMapeamentoCsvValidator(), listar: new ListarMapeamentosCsvValidator() };
+  return new MapeamentosCsvController(service, validadores);
 }
 
 /** `importacao.criada` vira job: entra no mapa por tipo do worker. */

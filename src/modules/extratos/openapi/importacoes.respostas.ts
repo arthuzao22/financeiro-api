@@ -11,6 +11,7 @@ import type {
 } from '../mappers/importacao.mapper.js';
 import { FORMATOS_DO_EXTRATO } from '../repositories/importacoes.repository.js';
 import { MOTIVOS_NA_PREVIA, SITUACOES_NA_PREVIA } from '../repositories/linha-da-previa.js';
+import { ConfigDoMapeamentoSchema } from '../validators/config-do-mapeamento.js';
 
 const DinheiroComSinalSchema = z
   .string()
@@ -80,6 +81,9 @@ export const ImportacaoSchema = z
     contaId: z.uuid(),
     arquivoId: z.uuid(),
     formato: z.enum(FORMATOS_DO_EXTRATO),
+    mapeamento: ConfigDoMapeamentoSchema.nullable().describe(
+      'Só no csv: a cópia da config do modelo na hora de criar. Mudar o modelo depois não a muda',
+    ),
     status: z.enum(STATUS_DA_IMPORTACAO).describe('Consulte de novo enquanto for processando'),
     falha: FalhaSchema.nullable().describe('Só em falhou'),
     contaDoArquivo: ContaDoArquivoSchema.nullable().describe('null até a leitura acabar'),

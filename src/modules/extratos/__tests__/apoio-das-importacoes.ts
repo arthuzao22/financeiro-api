@@ -143,17 +143,21 @@ export const ofx = (
     `</BANKTRANLIST>\n${resto}</STMTRS>\n</OFX>\n`,
   ].join('\n');
 
-/** O arquivo como a pessoa o envia: no storage e, por padrão, confirmado. */
+export interface Envio {
+  readonly confirmadoEm?: Date | null;
+  readonly mime?: 'application/x-ofx' | 'text/csv' | 'text/plain';
+}
+
+/** O arquivo como a pessoa o envia: no storage e, por padrão, OFX confirmado. */
 export async function enviar(
   cena: Cena,
-  texto: string,
-  confirmadoEm: Date | null = new Date(),
+  texto: string | Uint8Array,
+  { confirmadoEm = new Date(), mime = 'application/x-ofx' }: Envio = {},
 ): Promise<string> {
   const id = novoUuidV7();
   const { organizacaoId } = cena;
   const chaveStorage = `org/${organizacaoId}/extrato/2026/12/${id}.ofx`;
-  const conteudo = new TextEncoder().encode(texto);
-  const mime = 'application/x-ofx';
+  const conteudo = typeof texto === 'string' ? new TextEncoder().encode(texto) : texto;
   const tamanhoBytes = BigInt(conteudo.length);
   const dados = { id, organizacaoId, chaveStorage, mime, categoria: 'extrato', tamanhoBytes };
   await banco.comSistema(async (tx) => tx.arquivo.create({ data: { ...dados, confirmadoEm } }));

@@ -99,7 +99,7 @@ export class NotaFiscalDoTituloService {
         id: arquivoId,
         organizacaoId: emCurso.chave.organizacaoId,
         categoria: 'nota_fiscal',
-        formato: { campo, mime },
+        formato: { campo, mimes: [mime] },
       });
     }
   }

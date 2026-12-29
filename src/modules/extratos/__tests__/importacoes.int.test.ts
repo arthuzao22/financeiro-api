@@ -241,7 +241,7 @@ describe('recusas ao criar', () => {
     const cena = await novaCena(bancada);
     const { organizacaoId } = cena;
     const arquivoId = await enviar(cena, ofx([{ valor: 100n }]));
-    const pendente = await enviar(cena, ofx([{ valor: 100n }]), null);
+    const pendente = await enviar(cena, ofx([{ valor: 100n }]), { confirmadoEm: null });
     const anexo = await inserirArquivo(organizacaoId);
     const caixa = await inserirConta({ organizacaoId });
     await dono.query('update contas_financeiras set ativo = false where id = $1', [cena.outraContaId]);

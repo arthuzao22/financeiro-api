@@ -10,7 +10,7 @@ import { montarCentrosDeCusto } from './composicao/centros-de-custo.js';
 import { montarContasFinanceiras } from './composicao/contas-financeiras.js';
 import { montarBase, montarRedis, type Base } from './composicao/base.js';
 import { montarEquipe } from './composicao/equipe.js';
-import { montarImportacoes } from './composicao/extratos.js';
+import { montarImportacoes, montarMapeamentosCsv } from './composicao/extratos.js';
 import { montarLivroNasContas, montarMovimentacoes } from './composicao/movimentacoes.js';
 import { montarNotificacoes } from './composicao/notificacoes.js';
 import { type MiddlewaresContainer, montarMiddlewares } from './composicao/middlewares.js';
@@ -43,6 +43,7 @@ import type { CentrosDeCustoController } from './modules/centros-de-custo/contro
 import type { ContasController } from './modules/contas-financeiras/controllers/contas.controller.js';
 import type { EquipeController } from './modules/equipe/controllers/equipe.controller.js';
 import type { ImportacoesController } from './modules/extratos/controllers/importacoes.controller.js';
+import type { MapeamentosCsvController } from './modules/extratos/controllers/mapeamentos-csv.controller.js';
 import type { ContasExtratoController } from './modules/movimentacoes/controllers/contas-extrato.controller.js';
 import type { MovimentacoesController } from './modules/movimentacoes/controllers/movimentacoes.controller.js';
 import type { NotificacoesController } from './modules/notificacoes/controllers/notificacoes.controller.js';
@@ -111,6 +112,8 @@ export interface Container extends Base {
     readonly livroNasContas: ContasExtratoController;
     /** Importação do extrato do banco da empresa ativa (S7.3b). */
     readonly importacoes: ImportacoesController;
+    /** Modelos de leitura do extrato CSV da empresa ativa (S7.5). */
+    readonly mapeamentosCsv: MapeamentosCsvController;
     /** Regras de aprovação da empresa ativa (S5.3). */
     readonly regrasDeAprovacao: RegrasDeAprovacaoController;
     /** Pendentes, histórico, aprovar e rejeitar títulos da empresa ativa (S5.5b, S5.5c). */
@@ -134,6 +137,7 @@ type ControllersDaEmpresa = Pick<
   | 'movimentacoes'
   | 'livroNasContas'
   | 'importacoes'
+  | 'mapeamentosCsv'
   | 'regrasDeAprovacao'
   | 'centralDeAprovacoes'
 >;
@@ -154,6 +158,7 @@ function montarControllersDaEmpresa(base: Base, arquivos: ArquivosService): Cont
     movimentacoes: montarMovimentacoes(base),
     livroNasContas: montarLivroNasContas(base),
     importacoes: montarImportacoes(base, arquivos),
+    mapeamentosCsv: montarMapeamentosCsv(base),
     regrasDeAprovacao: montarRegrasDeAprovacao(base),
     centralDeAprovacoes: montarCentralDeAprovacoes(base),
   };

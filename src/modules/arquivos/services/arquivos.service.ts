@@ -45,10 +45,10 @@ export interface EnvioPreparado {
   readonly envio: UrlDeEnvio;
 }
 
-/** O formato exigido no vínculo e o campo do pedido que aponta para o arquivo (só a NF, D58 d). */
+/** Os formatos aceitos no vínculo e o campo do pedido que aponta para o arquivo (NF, D58 d; extrato, S7.5). */
 export interface FormatoDoVinculo {
   readonly campo: string;
-  readonly mime: string;
+  readonly mimes: readonly string[];
 }
 
 /** Arquivo que outro módulo vai ligar a um registro seu, na transação dele. */
@@ -145,14 +145,15 @@ export class ArquivosService {
    * transação de quem liga. Da empresa (de outra ou inexistente: 422 `arquivo_inexistente` com
    * `detalhes.arquivoId`), confirmado (422 `arquivo_nao_confirmado` com `detalhes.arquivoId`), da categoria pedida (422
    * `arquivo_de_outra_categoria` com `arquivoId` e `esperada`) e, se pedido, do formato (422
-   * `arquivo_de_outro_formato` com `campo` e `esperado`). Sem trava: categoria e mime não mudam e
-   * a confirmação só vai de nulo a preenchida.
+   * `arquivo_de_outro_formato` com `campo` e `esperado`, os aceitos separados por vírgula). Sem
+   * trava: categoria e mime não mudam e a confirmação só vai de nulo a preenchida.
    */
   async exigirParaVinculo(tx: Tx, pedido: PedidoDeVinculo): Promise<void> {
     const { formato } = pedido;
     const arquivo = await this.obterDaCategoria(tx, pedido);
-    if (formato === undefined || arquivo.mime === formato.mime) return;
-    throw new ErroRegra('arquivo_de_outro_formato', { campo: formato.campo, esperado: formato.mime });
+    if (formato === undefined || formato.mimes.includes(arquivo.mime)) return;
+    const { campo, mimes } = formato;
+    throw new ErroRegra('arquivo_de_outro_formato', { campo, esperado: mimes.join(', ') });
   }
 
   /**

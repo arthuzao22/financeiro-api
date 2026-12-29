@@ -16,6 +16,7 @@ import { inserirArquivo } from '../../infra/db/__tests__/cenario-de-anexos.js';
 import { abrir } from '../../infra/db/__tests__/cenario-de-extratos.js';
 import { lancarUm } from '../../infra/db/__tests__/cenario-do-livro.js';
 import { inserirTitulo } from '../../infra/db/__tests__/cenario-de-titulos.js';
+import { MODELO_GENERICO } from '../../domain/extratos/csv/modelo-generico.js';
 import { novoUuidV7 } from '../../infra/ids/uuid-v7.js';
 import type { RotaDoContrato } from './matriz-de-acesso.js';
 
@@ -118,6 +119,19 @@ const importacaoDaEmpresa: FornecedorDeRecurso['criar'] = async (organizacaoId) 
     parametros: { id },
     retrato: async () =>
       (await dono.query<object>('select * from importacoes_extrato where id = $1', [id])).rows,
+  };
+};
+
+/** Modelo geral de CSV (`/mapeamentos-csv/{id}`) da empresa dada. */
+const mapeamentoCsvDaEmpresa: FornecedorDeRecurso['criar'] = async (organizacaoId) => {
+  const id = novoUuidV7();
+  await dono.query(
+    `insert into mapeamentos_csv (id, organizacao_id, nome, config) values ($1, $2, 'Modelo de B', $3)`,
+    [id, organizacaoId, MODELO_GENERICO.config],
+  );
+  return {
+    parametros: { id },
+    retrato: async () => (await dono.query<object>('select * from mapeamentos_csv where id = $1', [id])).rows,
   };
 };
 
@@ -530,6 +544,12 @@ export const FORNECEDORES: readonly FornecedorDeRecurso[] = [
     padrao: /^POST \/importacoes\/\{id\}\/desfazer$/,
     corpo: { versao: 1, justificativa: 'Conta errada' },
     criar: importacaoDaEmpresa,
+  },
+  { padrao: /^GET \/mapeamentos-csv\/\{id\}$/, criar: mapeamentoCsvDaEmpresa },
+  {
+    padrao: /^PATCH \/mapeamentos-csv\/\{id\}$/,
+    corpo: { versao: 1, nome: 'Outro nome' },
+    criar: mapeamentoCsvDaEmpresa,
   },
   { padrao: /^GET \/aprovacoes\/regras\/\{id\}$/, criar: regraDeAprovacaoDaEmpresa },
   {

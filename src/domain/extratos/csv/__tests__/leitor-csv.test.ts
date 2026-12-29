@@ -48,6 +48,20 @@ describe('as três formas do valor', () => {
     expect(valores(lido(simples(...linhas)))).toEqual([-20_000n, -20_000n, -20_000n, 20_000n]);
   });
 
+  it('com sinal e nenhuma saída: avisa, sem recusar', () => {
+    const semATipo = ler(COM_SINAL, 'Data;Histórico;Valor;Tipo', '10/12/2026;TARIFA;12,90;D');
+    expect(valores(lido(semATipo))).toEqual([1_290n]);
+    expect(lido(semATipo).avisos).toEqual(['sem_valor_negativo']);
+    const comSaida = simples('10/12/2026;X;12,90', '10/12/2026;X;-0,01');
+    expect(lido(comSaida).avisos).toEqual([]);
+  });
+
+  it('só entradas não gera aviso quando a saída tem lugar próprio, nem quando nada entrou', () => {
+    expect(lido(comDc('10/12/2026;X;12,90;C')).avisos).toEqual([]);
+    expect(lido(duas('10/12/2026;X;;12,90')).avisos).toEqual([]);
+    expect(lido(simples('10/12/2026;SALDO DO DIA;12,90')).avisos).toEqual([]);
+  });
+
   it('cenário 17: com D ou C', () => {
     const certas = comDc('10/12/2026;X;200,00;D', '10/12/2026;X;200,00;c', '10/12/2026;X;-200,00;D');
     expect(valores(lido(certas))).toEqual([-20_000n, 20_000n, -20_000n]);

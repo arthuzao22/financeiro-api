@@ -1,4 +1,5 @@
 import type { ContaDoArquivo, SituacaoDaConta } from '../../../domain/extratos/conta-do-arquivo.js';
+import type { MapeamentoCsv } from '../../../domain/extratos/csv/mapeamento-csv.js';
 import {
   type AcaoDaImportacao,
   maquinaDaImportacao,
@@ -45,6 +46,7 @@ export interface ImportacaoDto {
   readonly contaId: string;
   readonly arquivoId: string;
   readonly formato: FormatoDoExtrato;
+  readonly mapeamento: MapeamentoCsv | null;
   readonly status: StatusDaImportacao;
   readonly falha: FalhaDto | null;
   readonly contaDoArquivo: ContaDoArquivoDto | null;
@@ -138,12 +140,13 @@ function saldoDto({ importacao, conferencia }: ImportacaoLida): SaldoInformadoDt
 export class ImportacaoMapper {
   paraDto(lida: ImportacaoLida, ator: Ator): ImportacaoDto {
     const { importacao } = lida;
-    const { id, contaId, arquivoId, formato, status, avisos, contadores, pendentes } = importacao;
+    const { id, contaId, arquivoId, formato, mapeamento, status, avisos, contadores, pendentes } = importacao;
     return {
       id,
       contaId,
       arquivoId,
       formato,
+      mapeamento,
       status,
       falha: falhaDto(importacao),
       contaDoArquivo: contaDto(importacao),

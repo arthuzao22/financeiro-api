@@ -1,5 +1,6 @@
 import { ColetorDaLeitura } from '../coletor-da-leitura.js';
 import type {
+  AvisoDoArquivo,
   ContextoDaLeitura,
   ExtratoLido,
   LeitorDeExtrato,
@@ -14,9 +15,17 @@ import { ColunasDoCsv, type MapeamentoCsv } from './mapeamento-csv.js';
 const SEM_CONTA_NEM_SALDO = {
   conta: { situacao: 'nao_informada', doArquivo: null, outras: [] },
   saldoInformado: null,
-  avisos: [],
   pendentes: 0,
 } as const;
+
+/**
+ * Coluna única com sinal e nenhuma saída no arquivo: pode ser um extrato só de entradas, ou um banco que põe
+ * `D` ou `C` numa coluna que o mapeamento não tem, e aí toda saída entraria como entrada. A pessoa confere.
+ */
+function avisosDoSinal({ valor }: MapeamentoCsv, { lancamentos }: ExtratoLido): AvisoDoArquivo[] {
+  const temSaida = lancamentos.some((lancamento) => lancamento.valor.ehNegativo());
+  return valor.modo === 'com_sinal' && lancamentos.length > 0 && !temSaida ? ['sem_valor_negativo'] : [];
+}
 
 /** Extrato em CSV, lido pelo mapeamento que a pessoa escolheu. */
 export class LeitorCsv implements LeitorDeExtrato {
@@ -31,7 +40,8 @@ export class LeitorCsv implements LeitorDeExtrato {
     const colunas = this.lerCabecalho(registros, coletor);
     const leitor = new LeitorDeLinhaCsv(this.mapeamento, colunas, coletor);
     for (let atual = registros.next(); atual.done !== true; atual = registros.next()) leitor.ler(atual.value);
-    return coletor.encerrar(SEM_CONTA_NEM_SALDO);
+    const lido = coletor.encerrar({ ...SEM_CONTA_NEM_SALDO, avisos: [] });
+    return { ...lido, avisos: avisosDoSinal(this.mapeamento, lido) };
   }
 
   /** Anda até o cabeçalho. O que vem antes dele, e ele próprio, ficam nas ignoradas. */
