@@ -6,6 +6,7 @@ import { ContaMapper } from '../modules/contas-financeiras/mappers/conta.mapper.
 import { ContasRepository } from '../modules/contas-financeiras/repositories/contas.repository.js';
 import { FusoDaEmpresaRepository } from '../modules/organizacoes/repositories/fuso-da-empresa.repository.js';
 import { AvisosDaContaService } from '../modules/contas-financeiras/services/avisos-da-conta.service.js';
+import { ContasParaConciliarService } from '../modules/contas-financeiras/services/contas-para-conciliar.service.js';
 import { ContasParaExtratoService } from '../modules/contas-financeiras/services/contas-para-extrato.service.js';
 import { ContasParaLancamentoService } from '../modules/contas-financeiras/services/contas-para-lancamento.service.js';
 import { ContasService } from '../modules/contas-financeiras/services/contas.service.js';
@@ -24,6 +25,11 @@ export function montarContasParaLancamento(): ContasParaLancamentoService {
 /** A conta que recebe um extrato do banco (S7.3b). */
 export function montarContasParaExtrato(): ContasParaExtratoService {
   return new ContasParaExtratoService(new ContasRepository());
+}
+
+/** A conta em que se concilia (S7.6). */
+export function montarContasParaConciliar(): ContasParaConciliarService {
+  return new ContasParaConciliarService(new ContasRepository());
 }
 
 /** Os avisos aos administradores (S6.F4), pelo outbox. */

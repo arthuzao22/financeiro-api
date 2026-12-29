@@ -15,6 +15,7 @@ import { AnexosRepository } from '../modules/titulos/repositories/anexos.reposit
 import { NotasFiscaisRepository } from '../modules/titulos/repositories/notas-fiscais.repository.js';
 import { AgendaDeParcelasRepository } from '../modules/titulos/repositories/agenda-de-parcelas.repository.js';
 import { ListagemDeTitulosRepository } from '../modules/titulos/repositories/listagem-de-titulos.repository.js';
+import { ParcelasAConciliarRepository } from '../modules/titulos/repositories/parcelas-a-conciliar.repository.js';
 import { ParcelasRepository } from '../modules/titulos/repositories/parcelas.repository.js';
 import { RateiosRepository } from '../modules/titulos/repositories/rateios.repository.js';
 import { ReferenciasDoTituloRepository } from '../modules/titulos/repositories/referencias-do-titulo.repository.js';
@@ -42,6 +43,7 @@ import {
   type DependenciasDaReaplicacao,
 } from '../modules/titulos/services/reaplicacao-da-aprovacao.service.js';
 import { ReenvioDaAprovacaoService } from '../modules/titulos/services/reenvio-da-aprovacao.service.js';
+import { ParcelasAConciliarService } from '../modules/titulos/services/parcelas-a-conciliar.service.js';
 import { ParcelasService } from '../modules/titulos/services/parcelas.service.js';
 import { TituloSobBaixaService } from '../modules/titulos/services/titulo-sob-baixa.service.js';
 import { TitulosService, type DependenciasTitulos } from '../modules/titulos/services/titulos.service.js';
@@ -185,6 +187,11 @@ export function montarTitulos(
     listar: new ListarTitulosValidator(),
     totais: new TotaisDosTitulosValidator(),
   });
+}
+
+/** As parcelas como a conciliação as usa (S7.6). */
+export function montarParcelasAConciliar(): ParcelasAConciliarService {
+  return new ParcelasAConciliarService(new ParcelasAConciliarRepository());
 }
 
 /** O título e as parcelas como as baixas os usam (S6.4b). */

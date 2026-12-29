@@ -1,0 +1,95 @@
+import { z } from 'zod';
+import type { AlvoDaConciliacao } from '../../../domain/conciliacao/alvo-da-conciliacao.js';
+import type { LinhaPendente } from '../../../domain/conciliacao/candidata.js';
+import type { QuantasNoAlvo } from '../../../domain/conciliacao/contagem-por-alvo.js';
+import { DataDeNegocio } from '../../../domain/valores/data-de-negocio.js';
+import { Dinheiro } from '../../../domain/valores/dinheiro.js';
+import type { Tx } from '../../../infra/db/banco.js';
+import { Prisma } from '../../../infra/db/generated/client.js';
+import type { ContaDoExtratoGravado } from './extrato-linhas.repository.js';
+
+/** A última linha da página anterior. */
+export interface PosicaoNoExtrato {
+  readonly data: string;
+  readonly id: string;
+}
+
+export interface PaginaDePendentes {
+  readonly apos: PosicaoNoExtrato | null;
+  readonly quantos: number;
+}
+
+/** Quem disputa: a descrição não é lida. */
+export type LinhaEmDisputa = Omit<LinhaPendente, 'descricao'>;
+
+const NoAlvo = z.object({
+  data: z.string().transform((texto) => DataDeNegocio.deTexto(texto)),
+  valor: z.string().transform((texto) => Dinheiro.deTextoComSinal(texto)),
+});
+const Pendentes = z.array(NoAlvo.extend({ id: z.uuid(), descricao: z.string() }));
+const EmDisputa = z.array(NoAlvo.extend({ id: z.uuid() }));
+const Contadas = z.array(NoAlvo.extend({ quantas: z.number().int() }));
+
+/** Da conta, não anuladas e sem conciliação ativa. */
+const pendentesDa = ({ organizacaoId, contaId }: ContaDoExtratoGravado): Prisma.Sql => Prisma.sql`
+  e.organizacao_id = ${organizacaoId}::uuid AND e.conta_id = ${contaId}::uuid AND e.anulada_em IS NULL
+  AND NOT EXISTS (SELECT 1 FROM conciliacao_itens i
+                   WHERE i.organizacao_id = e.organizacao_id AND i.extrato_linha_id = e.id AND i.ativo)`;
+
+/**
+ * `IS TRUE` impede o banco de trocar a busca em tabela de hash por um JOIN, que com a estatística de antes de
+ * a conta encher relê a conta a cada alvo (o mesmo caso de `ExtratoLinhasRepository.gravadasDoArquivo`).
+ */
+function nosAlvos(alvos: readonly AlvoDaConciliacao[]): Prisma.Sql {
+  const datas = alvos.map(({ data }) => data.paraTexto());
+  const valores = alvos.map(({ valor }) => valor.paraDecimal());
+  return Prisma.sql`
+    e.data = ANY(${[...new Set(datas)]}::date[])
+    AND ((e.data, e.valor) IN (
+      SELECT a.data, a.valor FROM unnest(${datas}::date[], ${valores}::numeric[]) AS a(data, valor))) IS TRUE`;
+}
+
+function aposA(apos: PosicaoNoExtrato | null): Prisma.Sql {
+  if (apos === null) return Prisma.empty;
+  return Prisma.sql`AND (e.data, e.id) < (${apos.data}::date, ${apos.id}::uuid)`;
+}
+
+/** As linhas do extrato que ainda esperam conciliação. */
+export class LinhasPendentesRepository {
+  /** Da data mais nova para a mais antiga. */
+  async listar(
+    tx: Tx,
+    conta: ContaDoExtratoGravado,
+    { apos, quantos }: PaginaDePendentes,
+  ): Promise<LinhaPendente[]> {
+    const linhas = await tx.$queryRaw<unknown[]>`
+      SELECT e.id, e.data::text AS data, e.valor::text AS valor, e.descricao FROM extrato_linhas e
+       WHERE ${pendentesDa(conta)} ${aposA(apos)}
+       ORDER BY e.data DESC, e.id DESC
+       LIMIT ${quantos}`;
+    return Pendentes.parse(linhas);
+  }
+
+  async contar(
+    tx: Tx,
+    conta: ContaDoExtratoGravado,
+    alvos: readonly AlvoDaConciliacao[],
+  ): Promise<QuantasNoAlvo[]> {
+    const linhas = await tx.$queryRaw<unknown[]>`
+      SELECT e.data::text AS data, e.valor::text AS valor, count(*)::int AS quantas FROM extrato_linhas e
+       WHERE ${pendentesDa(conta)} AND ${nosAlvos(alvos)}
+       GROUP BY e.data, e.valor`;
+    return Contadas.parse(linhas);
+  }
+
+  async dosAlvos(
+    tx: Tx,
+    conta: ContaDoExtratoGravado,
+    alvos: readonly AlvoDaConciliacao[],
+  ): Promise<LinhaEmDisputa[]> {
+    const linhas = await tx.$queryRaw<unknown[]>`
+      SELECT e.id, e.data::text AS data, e.valor::text AS valor FROM extrato_linhas e
+       WHERE ${pendentesDa(conta)} AND ${nosAlvos(alvos)}`;
+    return EmDisputa.parse(linhas);
+  }
+}

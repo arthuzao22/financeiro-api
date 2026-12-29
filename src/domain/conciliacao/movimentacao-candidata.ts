@@ -1,6 +1,6 @@
-import type { Sentido, TipoDeMovimentacao } from '../baixas/movimentacao.js';
+import { comSinal, type Sentido, type TipoDeMovimentacao } from '../baixas/movimentacao.js';
 import type { DataDeNegocio } from '../valores/data-de-negocio.js';
-import { Dinheiro } from '../valores/dinheiro.js';
+import type { Dinheiro } from '../valores/dinheiro.js';
 import type { Candidata, GrupoDaCandidata, PessoaDaCandidata } from './candidata.js';
 
 /** Movimentação da conta da linha, ainda não conciliada. */
@@ -14,11 +14,6 @@ export interface DadosDaMovimentacao {
   /** É a original de um estorno. */
   readonly estornada: boolean;
 }
-
-const COM_SINAL: Readonly<Record<Sentido, (valor: Dinheiro) => Dinheiro>> = {
-  entrada: (valor) => valor,
-  saida: (valor) => Dinheiro.zero().subtrair(valor),
-};
 
 export class MovimentacaoCandidata implements Candidata {
   readonly origem = 'movimentacao';
@@ -39,7 +34,7 @@ export class MovimentacaoCandidata implements Candidata {
     this.sugerivel = dados.tipo !== 'ajuste_saldo';
     // O estorno pode nunca ter passado no banco: a linha seria um lançamento que ainda falta no livro.
     this.aceitaAlta = !dados.estornada && dados.tipo !== 'estorno';
-    this.valores = [COM_SINAL[dados.sentido](dados.valor)];
+    this.valores = [comSinal(dados)];
   }
 
   valoresEm(): readonly Dinheiro[] {

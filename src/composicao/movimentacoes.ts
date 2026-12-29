@@ -8,11 +8,13 @@ import { ClassificacoesRepository } from '../modules/movimentacoes/repositories/
 import { ExtratoRepository } from '../modules/movimentacoes/repositories/extrato.repository.js';
 import { FechamentoDaBaixaRepository } from '../modules/movimentacoes/repositories/fechamento-da-baixa.repository.js';
 import { ListagemDeMovimentacoesRepository } from '../modules/movimentacoes/repositories/listagem-de-movimentacoes.repository.js';
+import { MovimentacoesAConciliarRepository } from '../modules/movimentacoes/repositories/movimentacoes-a-conciliar.repository.js';
 import { MovimentacoesRepository } from '../modules/movimentacoes/repositories/movimentacoes.repository.js';
 import { SaldosRepository } from '../modules/movimentacoes/repositories/saldos.repository.js';
 import { UsoDasContasRepository } from '../modules/movimentacoes/repositories/uso-das-contas.repository.js';
 import { ConsultaDeMovimentacoesService } from '../modules/movimentacoes/services/consulta-de-movimentacoes.service.js';
 import { ExtratoService } from '../modules/movimentacoes/services/extrato.service.js';
+import { LivroAConciliarService } from '../modules/movimentacoes/services/livro-a-conciliar.service.js';
 import { LivroDaBaixaService } from '../modules/movimentacoes/services/livro-da-baixa.service.js';
 import { LivroDasAvulsasService } from '../modules/movimentacoes/services/livro-das-avulsas.service.js';
 import { SaldosService } from '../modules/movimentacoes/services/saldos.service.js';
@@ -39,6 +41,11 @@ export function montarLivroDasAvulsas(): LivroDasAvulsasService {
     classificacoes: new ClassificacoesRepository(),
     fechamento: new FechamentoDaBaixaRepository(),
   });
+}
+
+/** O livro como a conciliação o usa (S7.6). */
+export function montarLivroAConciliar(): LivroAConciliarService {
+  return new LivroAConciliarService(new MovimentacoesAConciliarRepository());
 }
 
 /** GET /movimentacoes (S6.9b). */

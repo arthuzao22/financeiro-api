@@ -1,5 +1,5 @@
 import type { DataDeNegocio } from '../valores/data-de-negocio.js';
-import type { Dinheiro } from '../valores/dinheiro.js';
+import { Dinheiro } from '../valores/dinheiro.js';
 
 /** Para onde o dinheiro anda na conta: o valor é sempre positivo (`docs/02` §4). */
 export const SENTIDOS = ['entrada', 'saida'] as const;
@@ -31,5 +31,14 @@ export interface Movimentacao {
 }
 
 const INVERSO: Readonly<Record<Sentido, Sentido>> = { entrada: 'saida', saida: 'entrada' };
+
+const COM_SINAL: Readonly<Record<Sentido, (valor: Dinheiro) => Dinheiro>> = {
+  entrada: (valor) => valor,
+  saida: (valor) => Dinheiro.zero().subtrair(valor),
+};
+
+/** Como o extrato do banco mostra: a saída é negativa. */
+export const comSinal = ({ sentido, valor }: Pick<Movimentacao, 'sentido' | 'valor'>): Dinheiro =>
+  COM_SINAL[sentido](valor);
 
 export const sentidoInverso = (sentido: Sentido): Sentido => INVERSO[sentido];

@@ -11,6 +11,7 @@ import { montarContasFinanceiras } from './composicao/contas-financeiras.js';
 import { montarBase, montarRedis, type Base } from './composicao/base.js';
 import { montarEquipe } from './composicao/equipe.js';
 import { montarImportacoes, montarMapeamentosCsv } from './composicao/extratos.js';
+import { montarConciliacao } from './composicao/conciliacao.js';
 import { montarLivroNasContas, montarMovimentacoes } from './composicao/movimentacoes.js';
 import { montarNotificacoes } from './composicao/notificacoes.js';
 import { type MiddlewaresContainer, montarMiddlewares } from './composicao/middlewares.js';
@@ -40,6 +41,7 @@ import type { SegundoFatorController } from './modules/auth/controllers/segundo-
 import type { WebAuthController } from './modules/auth/controllers/web-auth.controller.js';
 import type { CadastroController } from './modules/cadastro/controllers/cadastro.controller.js';
 import type { CentrosDeCustoController } from './modules/centros-de-custo/controllers/centros-de-custo.controller.js';
+import type { ConciliacaoController } from './modules/conciliacao/controllers/conciliacao.controller.js';
 import type { ContasController } from './modules/contas-financeiras/controllers/contas.controller.js';
 import type { EquipeController } from './modules/equipe/controllers/equipe.controller.js';
 import type { ImportacoesController } from './modules/extratos/controllers/importacoes.controller.js';
@@ -114,6 +116,8 @@ export interface Container extends Base {
     readonly importacoes: ImportacoesController;
     /** Modelos de leitura do extrato CSV da empresa ativa (S7.5). */
     readonly mapeamentosCsv: MapeamentosCsvController;
+    /** Conciliação do extrato com o livro da empresa ativa: sugestões (S7.6). */
+    readonly conciliacao: ConciliacaoController;
     /** Regras de aprovação da empresa ativa (S5.3). */
     readonly regrasDeAprovacao: RegrasDeAprovacaoController;
     /** Pendentes, histórico, aprovar e rejeitar títulos da empresa ativa (S5.5b, S5.5c). */
@@ -138,11 +142,12 @@ type ControllersDaEmpresa = Pick<
   | 'livroNasContas'
   | 'importacoes'
   | 'mapeamentosCsv'
+  | 'conciliacao'
   | 'regrasDeAprovacao'
   | 'centralDeAprovacoes'
 >;
 
-/** Cadastros (S3), títulos (S4), aprovações (S5), baixas, avulsas e livro (S6) e extratos (S7) da empresa ativa. */
+/** Cadastros (S3), títulos (S4), aprovações (S5), baixas, avulsas e livro (S6), extratos e conciliação (S7) da empresa ativa. */
 function montarControllersDaEmpresa(base: Base, arquivos: ArquivosService): ControllersDaEmpresa {
   return {
     pessoas: montarPessoas(base),
@@ -159,6 +164,7 @@ function montarControllersDaEmpresa(base: Base, arquivos: ArquivosService): Cont
     livroNasContas: montarLivroNasContas(base),
     importacoes: montarImportacoes(base, arquivos),
     mapeamentosCsv: montarMapeamentosCsv(base),
+    conciliacao: montarConciliacao(base),
     regrasDeAprovacao: montarRegrasDeAprovacao(base),
     centralDeAprovacoes: montarCentralDeAprovacoes(base),
   };

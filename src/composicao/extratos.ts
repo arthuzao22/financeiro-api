@@ -20,6 +20,7 @@ import { MapeamentoCsvMapper } from '../modules/extratos/mappers/mapeamento-csv.
 import { ExtratoLinhasRepository } from '../modules/extratos/repositories/extrato-linhas.repository.js';
 import { ImportacaoLinhasRepository } from '../modules/extratos/repositories/importacao-linhas.repository.js';
 import { ImportacoesRepository } from '../modules/extratos/repositories/importacoes.repository.js';
+import { LinhasPendentesRepository } from '../modules/extratos/repositories/linhas-pendentes.repository.js';
 import { LinhasDesfeitasRepository } from '../modules/extratos/repositories/linhas-desfeitas.repository.js';
 import { MapeamentosCsvRepository } from '../modules/extratos/repositories/mapeamentos-csv.repository.js';
 import { AcoesDaPessoa } from '../modules/extratos/services/acoes-da-pessoa.js';
@@ -31,6 +32,7 @@ import {
   type LeitoresPorFormato,
   LeituraDoArquivo,
 } from '../modules/extratos/services/leitura-do-arquivo.js';
+import { LinhasPendentesService } from '../modules/extratos/services/linhas-pendentes.service.js';
 import { MapeamentoDaImportacaoService } from '../modules/extratos/services/mapeamento-da-importacao.service.js';
 import { MapeamentosCsvService } from '../modules/extratos/services/mapeamentos-csv.service.js';
 import { PreviaService } from '../modules/extratos/services/previa.service.js';
@@ -114,6 +116,11 @@ export function montarImportacoes(
   const validadores = { id: new IdDaImportacaoValidator(), previa: new VerPreviaValidator() };
   const servicos = { importacoes, previa, ...montarAcoesDaPessoa({ banco }) };
   return new ImportacoesController(servicos, validadores);
+}
+
+/** O extrato como a conciliação o usa (S7.6). */
+export function montarLinhasPendentes(): LinhasPendentesService {
+  return new LinhasPendentesService(new LinhasPendentesRepository());
 }
 
 /** /mapeamentos-csv (S7.5). */
