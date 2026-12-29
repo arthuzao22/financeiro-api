@@ -222,7 +222,7 @@ describe('o banco tem o que o código cita', () => {
   it('cada texto traduzido está numa função de gatilho, e os índices dos repetidos existem', async () => {
     const { rows } = await dono.query<{ corpo: string }>(
       `select string_agg(prosrc, ' ') as corpo from pg_proc
-        where proname in ('movimentacoes_lancar', 'parcelas_baixa')`,
+        where proname in ('movimentacoes_lancar', 'parcelas_baixa', 'movimentacoes_nao_conciliada')`,
     );
     const corpo = rows[0]?.corpo ?? '';
     const textos = [...RECUSAS_DO_LIVRO.keys(), ...CHECAGENS_DO_LIVRO.keys()];

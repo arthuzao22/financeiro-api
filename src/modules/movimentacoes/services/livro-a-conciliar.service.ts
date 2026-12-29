@@ -1,5 +1,6 @@
 import type { AlvoDaConciliacao } from '../../../domain/conciliacao/alvo-da-conciliacao.js';
 import type { QuantasNoAlvo } from '../../../domain/conciliacao/contagem-por-alvo.js';
+import type { ItemAConciliar } from '../../../domain/conciliacao/lado-da-conciliacao.js';
 import type { Tx } from '../../../infra/db/banco.js';
 import type {
   ContaDoLivro,
@@ -23,5 +24,10 @@ export class LivroAConciliarService {
     alvos: readonly AlvoDaConciliacao[],
   ): Promise<MovimentacaoAConciliar[]> {
     return alvos.length === 0 ? [] : this.movimentacoes.dosAlvos(tx, conta, alvos);
+  }
+
+  /** Pelos ids, conciliadas ou não. A que não é desta conta não vem. */
+  async escolhidas(tx: Tx, conta: ContaDoLivro, ids: readonly string[]): Promise<ItemAConciliar[]> {
+    return this.movimentacoes.escolhidas(tx, conta, ids);
   }
 }

@@ -51,6 +51,11 @@ describe('traduzindoRecusasDaImportacao', () => {
           409,
           'importacao_em_andamento',
         ],
+        [
+          'extrato_linhas: linha conciliada não se anula; desfaça a conciliação antes',
+          422,
+          'importacao_com_conciliacao',
+        ],
       ] as const
     ).map(([originalMessage, ...esperado]) => ({
       nome: originalMessage,

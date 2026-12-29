@@ -7,6 +7,7 @@ import {
 } from '../../../domain/baixas/movimentacao.js';
 import type { AlvoDaConciliacao } from '../../../domain/conciliacao/alvo-da-conciliacao.js';
 import type { QuantasNoAlvo } from '../../../domain/conciliacao/contagem-por-alvo.js';
+import type { ItemAConciliar } from '../../../domain/conciliacao/lado-da-conciliacao.js';
 import { DataDeNegocio } from '../../../domain/valores/data-de-negocio.js';
 import { Dinheiro } from '../../../domain/valores/dinheiro.js';
 import type { Tx } from '../../../infra/db/banco.js';
@@ -52,6 +53,14 @@ const Lidas = z.array(
     descricao: z.string(),
     estornada: z.boolean(),
     pessoa: z.object({ id: z.uuid(), nome: z.string(), documento: z.string().nullable() }).nullable(),
+  }),
+);
+
+const Escolhidas = z.array(
+  z.object({
+    id: z.uuid(),
+    valor: z.string().transform((texto) => Dinheiro.deTextoComSinal(texto)),
+    conciliado: z.boolean(),
   }),
 );
 
@@ -105,5 +114,27 @@ export class MovimentacoesAConciliarRepository {
         FROM movimentacoes m
        WHERE ${aConciliar(conta, alvos)}`;
     return Lidas.parse(linhas);
+  }
+
+  /**
+   * As que a pessoa escolheu, de qualquer tipo, também estornada, estorno e ajuste (D83 k, D91), já conciliadas
+   * ou não. A que falta, ou é de outra empresa ou de outra conta, não vem. As conciliadas são lidas de uma vez,
+   * como em `LinhasPendentesRepository.escolhidas`.
+   */
+  async escolhidas(
+    tx: Tx,
+    { organizacaoId, contaId }: ContaDoLivro,
+    ids: readonly string[],
+  ): Promise<ItemAConciliar[]> {
+    const pedidas = Prisma.sql`${[...ids]}::uuid[]`;
+    const linhas = await tx.$queryRaw<unknown[]>`
+      SELECT m.id, ${COM_SINAL}::text AS valor,
+             m.id IN (SELECT i.movimentacao_id FROM conciliacao_itens i
+                       WHERE i.organizacao_id = ${organizacaoId}::uuid AND i.movimentacao_id = ANY(${pedidas})
+                         AND i.ativo) AS conciliado
+        FROM movimentacoes m
+       WHERE m.organizacao_id = ${organizacaoId}::uuid AND m.conta_id = ${contaId}::uuid
+         AND m.id = ANY(${pedidas})`;
+    return Escolhidas.parse(linhas);
   }
 }

@@ -1,0 +1,172 @@
+// S7.7a · conciliar 500 com 500, estornar e desfazer uma importação de 10.000 linhas numa conta com 200.000 linhas
+// e 200.000 movimentações, metade conciliada, com a estatística do Postgres de antes de tudo isso entrar. O limite
+// é folgado: pega plano que explode com o volume, não máquina lenta.
+import { afterAll, beforeAll, expect, it } from 'vitest';
+import {
+  comoDonoEmTransacao,
+  dono,
+  encerrarPools,
+} from '../../../infra/db/__tests__/cenario-de-cadastros.js';
+import { situacaoDe } from '../../../infra/db/__tests__/cenario-de-conciliacoes.js';
+import { encerrarTudo, novaApp } from '../../auth/__tests__/cenario-de-auth.js';
+import { pedirEstorno } from '../../baixas/__tests__/apoio-do-estorno.js';
+import { ver } from '../../extratos/__tests__/apoio-das-importacoes.js';
+import {
+  avulsa,
+  type Conciliada,
+  conciliar,
+  conciliarOk,
+  desfazerConciliacao,
+  desfazerImportacao,
+  importacaoDa,
+  linhas,
+  resumo,
+} from './apoio-da-conciliacao.js';
+import { type Cena, novaCenaDeConciliacao } from './apoio-das-sugestoes.js';
+import { carregar, novaMovimentacao, vezes } from './carga-direta.js';
+
+const VOLUME = 200_000;
+const IMPORTADAS = 10_000;
+const POR_LADO = 500;
+/** Sozinho, nenhuma passa de 1 s. */
+const LIMITE_MS = 5_000;
+const TABELAS = [
+  'extrato_linhas',
+  'movimentacoes',
+  'conciliacoes',
+  'conciliacao_itens',
+  'importacoes_extrato',
+];
+const app = novaApp();
+let cena: Cena;
+
+/** As pares, conciliadas entre si. */
+async function encher({ empresa, contaId, usuarioId }: Cena): Promise<void> {
+  await comoDonoEmTransacao(async (x) => {
+    await x.query(`set local session_replication_role = 'replica'`);
+    await x.query(
+      `create temp table volume on commit drop as
+       select g, gen_random_uuid() as linha, gen_random_uuid() as mov, date '2026-01-01' + g % 340 as dia,
+              (g % 700 + 1) / 100.0 as valor from generate_series(1, ${String(VOLUME)}) g`,
+    );
+    await x.query(
+      `insert into extrato_linhas (id, organizacao_id, conta_id, importacao_id, posicao, data, valor, descricao,
+                                   impressao_digital, ocorrencia)
+       select linha, $1, $2::uuid, gen_random_uuid(), 1, dia, -valor, 'PIX',
+              encode(sha256(convert_to($2::uuid::text || g, 'UTF8')), 'hex'), 1 from volume`,
+      [empresa, contaId],
+    );
+    await x.query(
+      `insert into movimentacoes (id, organizacao_id, conta_id, data_efetiva, valor, sentido, tipo, descricao,
+                                  origem, chave_idempotencia, criado_por)
+       select mov, $1, $2, dia, valor, 'saida', 'tarifa', 'Tarifa', 'manual', 'conciliar ' || g, $3 from volume`,
+      [empresa, contaId, usuarioId],
+    );
+    await x.query(
+      `with c as (insert into conciliacoes (id, organizacao_id, conta_id, status, criada_por)
+                  values (gen_random_uuid(), $1, $2, 'ativa', $3) returning id)
+       insert into conciliacao_itens (id, organizacao_id, conciliacao_id, conta_id, extrato_linha_id,
+                                      movimentacao_id, ativo)
+       select gen_random_uuid(), $1, c.id, $2, i.linha, i.mov, true
+         from c, volume v
+        cross join lateral (values (v.linha, null::uuid), (null::uuid, v.mov)) i(linha, mov)
+        where v.g % 2 = 0`,
+      [empresa, contaId, usuarioId],
+    );
+  });
+}
+
+/** O livro gravado direto não tem classificação nem fecha com o saldo: nada disto pode ficar para os outros. */
+async function limpar({ empresa }: Cena): Promise<void> {
+  await comoDonoEmTransacao(async (x) => {
+    await x.query(`set local session_replication_role = 'replica'`);
+    for (const tabela of [
+      'conciliacao_itens',
+      'conciliacoes',
+      'extrato_linhas',
+      'importacao_linhas',
+      'importacoes_extrato',
+      'movimentacao_classificacoes',
+      'movimentacoes',
+    ]) {
+      await x.query(`delete from ${tabela} where organizacao_id = $1`, [empresa]);
+    }
+    await x.query('update contas_financeiras set saldo_atual = saldo_inicial where organizacao_id = $1', [
+      empresa,
+    ]);
+  });
+}
+
+async function medir<T>(nome: string, acao: () => Promise<T>): Promise<T> {
+  const inicio = performance.now();
+  const resultado = await acao();
+  const levou = performance.now() - inicio;
+  process.stdout.write(`${nome}: ${levou.toFixed(0)} ms\n`);
+  expect(levou, nome).toBeLessThan(LIMITE_MS);
+  return resultado;
+}
+
+beforeAll(async () => {
+  for (const tabela of TABELAS) await dono.query(`alter table ${tabela} set (autovacuum_enabled = false)`);
+  cena = await novaCenaDeConciliacao(app);
+  await conciliarOk(cena, { linhas: await linhas(cena, -1n), movs: [await avulsa(cena, -1n)] });
+  await dono.query(`analyze ${TABELAS.join(', ')}`);
+  await encher(cena);
+}, 120_000);
+
+afterAll(async () => {
+  await limpar(cena);
+  for (const tabela of TABELAS) await dono.query(`alter table ${tabela} reset (autovacuum_enabled)`);
+  await dono.query(`analyze ${TABELAS.join(', ')}`);
+  await encerrarTudo();
+  await encerrarPools();
+}, 60_000);
+
+async function conciliarQuinhentas(estatistica: string): Promise<Conciliada> {
+  const valores = vezes(POR_LADO, (i) => -BigInt(i + 1));
+  const doExtrato = await linhas(cena, ...valores);
+  const movimentacoes = valores.map((centavos) => novaMovimentacao({ centavos: Number(centavos) }));
+  await carregar(cena, { movimentacoes });
+  const lados = { linhas: doExtrato, movs: movimentacoes.map(({ id }) => id) };
+  const criada = await medir(`500 + 500, ${estatistica}`, async () => conciliarOk(cena, lados));
+  const itens = 2 * POR_LADO;
+  expect(await situacaoDe(criada.id)).toEqual({ status: 'ativa', itens, ativos: itens });
+  const repetida = await medir('a mesma outra vez', async () => conciliar(cena, lados));
+  expect(resumo(repetida)).toBe('409 linha_ja_conciliada');
+  return criada;
+}
+
+async function estornarNaContaCheia(): Promise<void> {
+  const id = await avulsa(cena, -3n);
+  const criada = await conciliarOk(cena, { linhas: await linhas(cena, -3n), movs: [id] });
+  const recusado = await medir('estorno recusado', async () => pedirEstorno(cena, { id }));
+  expect(resumo(recusado)).toBe('422 movimentacao_conciliada');
+  await desfazerConciliacao(cena, criada.id);
+  expect(resumo(await medir('estorno', async () => pedirEstorno(cena, { id })))).toBe('201');
+}
+
+async function desfazerGrande(): Promise<void> {
+  const doExtrato = await linhas(cena, ...vezes(IMPORTADAS, () => -2n));
+  const ultima = doExtrato.at(-1) ?? '';
+  const criada = await conciliarOk(cena, { linhas: [ultima], movs: [await avulsa(cena, -2n)] });
+  const recusada = await medir('desfazer recusado', async () => desfazerImportacao(cena, ultima));
+  expect(resumo(recusada)).toBe('422 importacao_com_conciliacao');
+  await desfazerConciliacao(cena, criada.id);
+  const { id } = await importacaoDa(ultima);
+  expect((await medir('ver a importação', async () => ver(cena, id))).status).toBe(200);
+  const desfeita = await medir('desfazer', async () => desfazerImportacao(cena, ultima));
+  expect(desfeita.body).toMatchObject({ dados: { linhasAnuladas: IMPORTADAS } });
+}
+
+it('com a estatística velha', async () => {
+  await conciliarQuinhentas('velha');
+  await estornarNaContaCheia();
+  await desfazerGrande();
+}, 120_000);
+
+it('com a estatística certa', async () => {
+  await dono.query(`analyze ${TABELAS.join(', ')}`);
+  await conciliarQuinhentas('certa');
+  await estornarNaContaCheia();
+  await desfazerGrande();
+}, 120_000);

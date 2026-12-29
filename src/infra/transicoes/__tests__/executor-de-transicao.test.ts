@@ -281,9 +281,10 @@ describe('TABELAS_COM_ESTADO', () => {
           'justificativa_desfazer',
         ],
       },
+      conciliacoes: { colunas: ['desfeita_por', 'justificativa_desfazer'] },
     });
     expectTypeOf<TabelaComEstado>().toEqualTypeOf<
-      'titulos' | 'parcelas' | 'solicitacoes_aprovacao' | 'importacoes_extrato'
+      'titulos' | 'parcelas' | 'solicitacoes_aprovacao' | 'importacoes_extrato' | 'conciliacoes'
     >();
   });
 });

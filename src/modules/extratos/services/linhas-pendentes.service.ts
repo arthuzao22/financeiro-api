@@ -1,6 +1,7 @@
 import type { AlvoDaConciliacao } from '../../../domain/conciliacao/alvo-da-conciliacao.js';
 import type { LinhaPendente } from '../../../domain/conciliacao/candidata.js';
 import type { QuantasNoAlvo } from '../../../domain/conciliacao/contagem-por-alvo.js';
+import type { LinhaAConciliar } from '../../../domain/conciliacao/lado-da-conciliacao.js';
 import type { Tx } from '../../../infra/db/banco.js';
 import type { ContaDoExtratoGravado } from '../repositories/extrato-linhas.repository.js';
 import type {
@@ -34,5 +35,10 @@ export class LinhasPendentesService {
     alvos: readonly AlvoDaConciliacao[],
   ): Promise<LinhaEmDisputa[]> {
     return alvos.length === 0 ? [] : this.linhas.dosAlvos(tx, conta, alvos);
+  }
+
+  /** Pelos ids, também anuladas e já conciliadas. A que não é desta conta não vem. */
+  async escolhidas(tx: Tx, conta: ContaDoExtratoGravado, ids: readonly string[]): Promise<LinhaAConciliar[]> {
+    return this.linhas.escolhidas(tx, conta, ids);
   }
 }

@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { AlvoDaConciliacao } from '../../../domain/conciliacao/alvo-da-conciliacao.js';
 import type { LinhaPendente } from '../../../domain/conciliacao/candidata.js';
 import type { QuantasNoAlvo } from '../../../domain/conciliacao/contagem-por-alvo.js';
+import type { LinhaAConciliar } from '../../../domain/conciliacao/lado-da-conciliacao.js';
 import { DataDeNegocio } from '../../../domain/valores/data-de-negocio.js';
 import { Dinheiro } from '../../../domain/valores/dinheiro.js';
 import type { Tx } from '../../../infra/db/banco.js';
@@ -29,6 +30,9 @@ const NoAlvo = z.object({
 const Pendentes = z.array(NoAlvo.extend({ id: z.uuid(), descricao: z.string() }));
 const EmDisputa = z.array(NoAlvo.extend({ id: z.uuid() }));
 const Contadas = z.array(NoAlvo.extend({ quantas: z.number().int() }));
+const Escolhidas = z.array(
+  NoAlvo.pick({ valor: true }).extend({ id: z.uuid(), anulada: z.boolean(), conciliado: z.boolean() }),
+);
 
 /** Da conta, não anuladas e sem conciliação ativa. */
 const pendentesDa = ({ organizacaoId, contaId }: ContaDoExtratoGravado): Prisma.Sql => Prisma.sql`
@@ -54,7 +58,7 @@ function aposA(apos: PosicaoNoExtrato | null): Prisma.Sql {
   return Prisma.sql`AND (e.data, e.id) < (${apos.data}::date, ${apos.id}::uuid)`;
 }
 
-/** As linhas do extrato que ainda esperam conciliação. */
+/** As linhas do extrato para conciliar. */
 export class LinhasPendentesRepository {
   /** Da data mais nova para a mais antiga. */
   async listar(
@@ -91,5 +95,27 @@ export class LinhasPendentesRepository {
       SELECT e.id, e.data::text AS data, e.valor::text AS valor FROM extrato_linhas e
        WHERE ${pendentesDa(conta)} AND ${nosAlvos(alvos)}`;
     return EmDisputa.parse(linhas);
+  }
+
+  /**
+   * As que a pessoa escolheu, também anuladas e já conciliadas. A que falta, ou é de outra empresa ou de outra
+   * conta, não vem. As conciliadas são lidas de uma vez: item a item, com a estatística de antes de a empresa
+   * conciliar muito, o banco relê todos os itens dela a cada um (500 escolhidas: mais de 40 s).
+   */
+  async escolhidas(
+    tx: Tx,
+    { organizacaoId, contaId }: ContaDoExtratoGravado,
+    ids: readonly string[],
+  ): Promise<LinhaAConciliar[]> {
+    const pedidas = Prisma.sql`${[...ids]}::uuid[]`;
+    const linhas = await tx.$queryRaw<unknown[]>`
+      SELECT e.id, e.valor::text AS valor, e.anulada_em IS NOT NULL AS anulada,
+             e.id IN (SELECT i.extrato_linha_id FROM conciliacao_itens i
+                       WHERE i.organizacao_id = ${organizacaoId}::uuid AND i.extrato_linha_id = ANY(${pedidas})
+                         AND i.ativo) AS conciliado
+        FROM extrato_linhas e
+       WHERE e.organizacao_id = ${organizacaoId}::uuid AND e.conta_id = ${contaId}::uuid
+         AND e.id = ANY(${pedidas})`;
+    return Escolhidas.parse(linhas);
   }
 }

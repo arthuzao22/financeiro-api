@@ -3,7 +3,7 @@ import type { ContaDoExtrato } from '../../contas-financeiras/services/contas-pa
 import type { DadosDaImportacao } from '../repositories/importacoes.repository.js';
 
 export interface ImportacaoNaConta {
-  readonly importacao: Pick<DadosDaImportacao, 'vencida' | 'temOutraAberta'>;
+  readonly importacao: Pick<DadosDaImportacao, 'vencida' | 'temOutraAberta' | 'temLinhaConciliada'>;
   readonly conta: Pick<ContaDoExtrato, 'ativa' | 'aceitaExtrato'>;
 }
 
@@ -15,8 +15,7 @@ export function contextoDaImportacao({ importacao, conta }: ImportacaoNaConta): 
     faltaConfirmarConta: false,
     contaInativa: !conta.ativa,
     contaSemExtrato: !conta.aceitaExtrato,
-    // Ainda não há conciliação (S7.7): quem a criar liga aqui.
-    temLinhaConciliada: false,
+    temLinhaConciliada: importacao.temLinhaConciliada,
     temOutraAberta: importacao.temOutraAberta,
   };
 }

@@ -43,7 +43,7 @@ import { montarAberturaDeExcesso, montarAlcada, montarPedidosDeExcesso } from '.
 import type { Base } from './base.js';
 import { montarContasParaLancamento } from './contas-financeiras.js';
 import { montarVinculosDaEmpresa } from './equipe.js';
-import { montarLivroDaBaixa } from './movimentacoes.js';
+import { montarLivroDaBaixa, montarMovimentacoesConciliadas } from './movimentacoes.js';
 import { montarModulosDaEmpresa } from './organizacoes.js';
 import { montarCategoriasPorFuncao } from './plano-de-contas.js';
 import { montarComprovanteDaBaixa, montarTituloSobBaixa } from './titulos.js';
@@ -214,6 +214,7 @@ export function montarEstornos({ banco, logger }: Pick<Base, 'banco' | 'logger'>
   const comum = {
     livro,
     contas: montarContasParaLancamento(),
+    conciliadas: montarMovimentacoesConciliadas(),
     vinculos: montarVinculosDaEmpresa(),
     mapper: new EstornoMapper(),
   };

@@ -79,6 +79,8 @@ export interface DadosDaImportacao {
   readonly expiraEm: Date;
   readonly vencida: boolean;
   readonly temOutraAberta: boolean;
+  /** Alguma linha dela está numa conciliação ativa. */
+  readonly temLinhaConciliada: boolean;
   readonly criadaPor: string;
   readonly criadaEm: Date;
   readonly versao: number;
@@ -133,6 +135,8 @@ const LinhaDaImportacao = LinhaALer.extend({
 
 const LinhasAbertas = z.array(z.object({ id: z.uuid(), vencida: z.boolean() }));
 
+const IdsDasLinhas = z.tuple([z.object({ ids: z.array(z.string()) })]);
+
 type Linha = z.infer<typeof LinhaDaImportacao>;
 
 function saldoDe({ saldo_informado: valor, data_saldo_informado: data }: Linha): SaldoInformado | null {
@@ -140,7 +144,7 @@ function saldoDe({ saldo_informado: valor, data_saldo_informado: data }: Linha):
   return { valor: Dinheiro.deTextoComSinal(valor), data: DataDeNegocio.deTexto(data) };
 }
 
-function importacaoDe(linha: Linha): DadosDaImportacao {
+function importacaoDe(linha: Linha, temLinhaConciliada: boolean): DadosDaImportacao {
   const { falha_codigo: codigo } = linha;
   return {
     id: linha.id,
@@ -164,6 +168,7 @@ function importacaoDe(linha: Linha): DadosDaImportacao {
     expiraEm: linha.expira_em,
     vencida: linha.vencida,
     temOutraAberta: linha.tem_outra_aberta,
+    temLinhaConciliada,
     criadaPor: linha.criada_por,
     criadaEm: linha.criada_em,
     versao: linha.versao,
@@ -227,6 +232,24 @@ export class ImportacoesRepository {
        WHERE i.id = ${chave.id}::uuid AND i.organizacao_id = ${chave.organizacaoId}::uuid
        ${trava}`;
     const [linha] = z.array(LinhaDaImportacao).parse(linhas);
-    return linha === undefined ? null : importacaoDe(linha);
+    if (linha === undefined) return null;
+    // Só a confirmada tem linha no extrato.
+    return importacaoDe(linha, linha.status === 'confirmada' && (await this.temLinhaConciliada(tx, chave)));
+  }
+
+  /**
+   * Em dois comandos, com os ids indo e voltando: num só, com a estatística de antes de a empresa conciliar
+   * muito, o banco relê todos os itens dela a cada linha da importação.
+   */
+  private async temLinhaConciliada(tx: Tx, { id, organizacaoId }: ChaveDaImportacao): Promise<boolean> {
+    const linhas = await tx.$queryRaw<unknown[]>`
+      SELECT COALESCE(array_agg(e.id::text), '{}') AS ids FROM extrato_linhas e
+       WHERE e.organizacao_id = ${organizacaoId}::uuid AND e.importacao_id = ${id}::uuid`;
+    const [{ ids }] = IdsDasLinhas.parse(linhas);
+    const achadas = await tx.$queryRaw<unknown[]>`
+      SELECT 1 FROM conciliacao_itens c
+       WHERE c.organizacao_id = ${organizacaoId}::uuid AND c.extrato_linha_id = ANY(${ids}::uuid[]) AND c.ativo
+       LIMIT 1`;
+    return achadas.length > 0;
   }
 }

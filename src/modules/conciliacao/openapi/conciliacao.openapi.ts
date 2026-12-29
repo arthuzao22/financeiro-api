@@ -2,6 +2,7 @@ import type { RotaDocumentada } from '../../../shared/http/documentacao.js';
 import { StatusHttp } from '../../../shared/http/status-http.js';
 import { ListarSugestoesValidator } from '../validators/listar-sugestoes.validator.js';
 import { LinhaComSugestoesSchema } from './conciliacao.respostas.js';
+import { ROTA_CONCILIAR } from './conciliar.openapi.js';
 
 const { REQUISICAO_INVALIDA, NAO_AUTENTICADO, PROIBIDO, NAO_ENCONTRADO, REGRA_VIOLADA, LIMITE_EXCEDIDO } =
   StatusHttp;
@@ -45,4 +46,4 @@ const SUGESTOES: RotaDocumentada = {
   },
 };
 
-export const ROTAS_CONCILIACAO: readonly RotaDocumentada[] = [SUGESTOES];
+export const ROTAS_CONCILIACAO: readonly RotaDocumentada[] = [SUGESTOES, ROTA_CONCILIAR];

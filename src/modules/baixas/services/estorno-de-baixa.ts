@@ -9,6 +9,7 @@ import type {
   LivroDaBaixaService,
   MovimentacaoGravada,
 } from '../../movimentacoes/services/livro-da-baixa.service.js';
+import type { MovimentacoesConciliadasService } from '../../movimentacoes/services/movimentacoes-conciliadas.service.js';
 import type {
   TituloParaBaixa,
   TituloSobBaixaService,
@@ -31,6 +32,7 @@ export interface DependenciasDoEstornoDeBaixa {
     | 'cadastrosAlterados'
   >;
   readonly contas: Pick<ContasParaLancamentoService, 'travar'>;
+  readonly conciliadas: Pick<MovimentacoesConciliadasService, 'exigirNenhuma'>;
   readonly vinculos: Pick<VinculosDaEmpresaService, 'exigirDoProprio'>;
   readonly gravacao: Pick<GravacaoDoEstorno, 'gravar'>;
   readonly mapper: EstornoMapper;
@@ -64,10 +66,11 @@ const parcelasDe = ({ alocacoes }: MovimentacaoGravada): string[] =>
 /**
  * O estorno de uma baixa, sempre a movimentação inteira, com todos os títulos dela (S6.7; RN-04, D83). Um
  * comando por nível de trava: títulos → chave do livro, antes de `estorno_existente` → original relida,
- * porque só com os títulos travados `estornoId` é definitivo → parcelas → conta → o próprio vínculo, a última
- * trava (403) → `GravacaoDoEstorno` → releitura → conferências antecipadas. Não confere limite, comprovante
- * nem cadastro: o estorno registra o que já ocorreu, e a conta pode ficar negativa (D83 c, g). Recebe também
- * o estorno e o intragrupo, só para `Estorno.de` recusá-los com o código deles.
+ * porque só com os títulos travados `estornoId` é definitivo → parcelas → conta → a conciliada é recusada
+ * (D83 k) → o próprio vínculo, a última trava (403) → `GravacaoDoEstorno` → releitura →
+ * conferências antecipadas. Não confere limite, comprovante nem cadastro: o estorno registra o que já ocorreu,
+ * e a conta pode ficar negativa (D83 c, g). Recebe também o estorno e o intragrupo, só para `Estorno.de`
+ * recusá-los com o código deles.
  */
 export class EstornoDeBaixa implements EstornoPorTipo {
   constructor(private readonly deps: DependenciasDoEstornoDeBaixa) {}
@@ -117,12 +120,14 @@ export class EstornoDeBaixa implements EstornoPorTipo {
   private async conferir(tx: Tx, emCurso: EstornoEmCurso): Promise<EstornoConferido> {
     const { pedido, hoje } = emCurso;
     const { ator, entrada } = pedido;
-    const { contas, vinculos } = this.deps;
+    const { organizacaoId } = ator;
+    const { contas, conciliadas, vinculos } = this.deps;
     const relida = await this.relerOriginal(tx, pedido);
     const { dataEfetiva: data } = entrada;
     const inversa = inversaDe(relida, { data, hoje });
     const parcelas = await this.travarParcelas(tx, emCurso);
-    await contas.travar(tx, { organizacaoId: ator.organizacaoId, contaId: inversa.contaId, data });
+    await contas.travar(tx, { organizacaoId, contaId: inversa.contaId, data });
+    await conciliadas.exigirNenhuma(tx, { organizacaoId, ids: [relida.id] });
     await vinculos.exigirDoProprio(tx, ator, PERMISSOES);
     return { inversa, parcelas };
   }

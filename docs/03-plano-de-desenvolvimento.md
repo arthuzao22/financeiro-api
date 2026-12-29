@@ -896,7 +896,7 @@ Fatias, na ordem. A S7.1b, c e d podem correr em paralelo depois da a; a S7.2a e
   - Medidas: com 200.000 linhas e 200.000 movimentações, 0,4 a 0,6 s sozinho; 2,1 s no caso espalhado com 200 por página (3 a 8 s com a suíte toda rodando junto).
   - Verificação: 5.352 de unidade e 6.340 de integração. Revisões: código e segurança em duas rodadas, sem bloqueante; entraram o teto de 20.000 registros por página, o prazo de 15 s e a saída do estorno de ajuste. QA: 13 quebras de propósito, com um defeito corrigido (o corte contava parcelas de outro valor).
   - Fica para depois: índice só de pendentes, se a conta quase toda conciliada incomodar (exige migration); muitos lançamentos idênticos pedem muitas páginas; com 200.000 parcelas abertas vencendo num só dia, cada página leva de 10 a 13 s e pode estourar o prazo de 15 s sob carga (outra busca ou índice, a medir); 503 no lugar do 500 no estouro do prazo, junto com o item geral de prazos antes do deploy.
-- [ ] **S7.7a Conciliar N:N.** `POST /conciliacao` (soma igual, RN-20) e recusa do estorno de conciliada. Depende: S7.2b e S7.4.
+- [x] **S7.7a Conciliar N:N.** `POST /conciliacao` (soma igual, RN-20) e recusa do estorno de conciliada. Depende: S7.2b e S7.4.
   - Da S7.2b (o banco já recusa; falta ligar na aplicação):
     - `temLinhaConciliada` em `src/modules/extratos/services/contexto-da-importacao.ts` (vale para a ação e para `acoesPermitidas`); conferir também `transicoes-do-sistema.ts`.
     - Traduzir `extrato_linhas: linha conciliada não se anula…` em `recusas-da-importacao.ts` (422 `importacao_com_conciliacao`).
@@ -906,11 +906,18 @@ Fatias, na ordem. A S7.1b, c e d podem correr em paralelo depois da a; a S7.2a e
   - Da S6.7 (D83 k): `POST /movimentacoes/:id/estornar` passa a **recusar movimentação conciliada** (desconciliar antes), com teste; conciliar e estornar travam a conta, para não correrem juntos. A original estornada e o estorno podem ser conciliados (pagamento devolvido aparece em duas linhas do extrato).
   - Da S6.8: a recusa entra nos **dois** roteiros de estorno (`EstornoDeBaixa` e `EstornoDeAvulsa`), depois da trava da conta.
   - Testes: corrida entre conciliar e estornar.
+  - Como ficou: `POST /conciliacao` (soma com sinal igual, 1 a 500 por lado, só `conciliacao.operar`, auditoria), recusa `movimentacao_conciliada` nos dois estornos e `importacao_com_conciliacao` valendo no desfazer. Sem migration. Decisões: D105. Catálogo: `docs/02` §17.
+  - Medidas, com 200.000 linhas e 200.000 movimentações: conciliar 500 + 500 em 0,3 a 0,7 s; estorno até 0,2 s; desfazer importação de 10.000 linhas até 0,7 s.
+  - Verificação: 5.387 de unidade e 6.440 de integração. Revisões: QA independente sem defeitos; segurança e código aprovados na segunda rodada, com o acesso relido depois da trava da conta.
+  - **Não publicar sem a S7.8:** até lá não há rota para desfazer uma conciliação errada.
+- [ ] **S7.F1 Acesso relido nas ações da importação.** Achado na revisão da S7.7a: confirmar, descartar e desfazer importação conferem módulo, vínculo e permissão só na entrada. Quem perde o acesso enquanto o pedido espera a trava da conta ainda conclui. Reler na transação, depois das travas, como baixas e estornos já fazem.
+  - Testes: permissão negada, vínculo suspenso, empresa suspensa e módulo desligado durante a espera → 403 e nada gravado.
 - [ ] **S7.7b Criar a partir da linha e aceitar em lote.** `POST /extratos/:linhaId/criar-movimentacao`: conta, data, valor e sentido vêm da linha; `origem = conciliacao`. Sem aprovação só a tarifa; ajuste de saldo de saída segue a regra (D90, D99). Depende: S7.6 e S7.7a.
   - Da S6.F5 (D89): a baixa criada pela conciliação passa por `conferirParcelas`, para herdar a exigência de justificativa no desconto ao receber.
 - [ ] **S7.8 Desconciliar e S7.9 Consultas.** `POST /conciliacao/:id/desfazer` (justificativa, RN-19); `GET /extratos` (filtro por situação) e `GET /conciliacao/pendentes` (contador do menu). Depende: S7.7a.
   - Da S6.8 (P-63, D91): o ajuste de saldo não conta como pendente, mas pode ser ligado a uma linha. O mesmo vale para lançamento e estorno que nunca passaram no banco (D100 d).
   - Testes: critérios "Bancário e conciliação".
+  - Da S7.7a (D105, Q4): na S7.9, o `acoesPermitidas` de `GET /movimentacoes` deixa de mostrar `estornar` na conciliada, e as consultas mostram a situação "conciliada".
 
 **Portão S7:** extratos e conciliação no contrato; estorno de movimentação conciliada recusado, com teste e trava da conta (D83 k). Conferir nos arquivos reais:
 

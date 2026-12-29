@@ -1,7 +1,12 @@
 import { z } from 'zod';
 import { SENTIDOS, TIPOS_DE_MOVIMENTACAO } from '../../../domain/baixas/movimentacao.js';
+import {
+  ACOES_DA_CONCILIACAO,
+  STATUS_DA_CONCILIACAO,
+} from '../../../domain/conciliacao/conciliacao.maquina.js';
 import { MAXIMO_POR_LINHA } from '../../../domain/conciliacao/pesos-da-conciliacao.js';
 import { TIPOS_DO_TITULO } from '../../../domain/titulos/titulo.maquina.js';
+import type { ConciliacaoDto } from '../mappers/conciliacao.mapper.js';
 import type { LinhaComSugestoesDto } from '../mappers/sugestao.mapper.js';
 
 const DinheiroRespostaSchema = z
@@ -9,16 +14,18 @@ const DinheiroRespostaSchema = z
   .meta({ pattern: '^(0|[1-9]\\d*)\\.\\d{2}$' })
   .describe('String decimal sem sinal com 2 casas (ex.: "1500.00")');
 
+const ComSinalRespostaSchema = z
+  .string()
+  .meta({ pattern: '^-?(0|[1-9]\\d*)\\.\\d{2}$' })
+  .describe('Com sinal: negativo é saída (ex.: "-1500.00")');
+
 const NomeadoSchema = z.object({ id: z.uuid(), nome: z.string() }).strict();
 
 const LinhaSchema = z
   .object({
     id: z.uuid(),
     data: z.iso.date(),
-    valor: z
-      .string()
-      .meta({ pattern: '^-?(0|[1-9]\\d*)\\.\\d{2}$' })
-      .describe('Com sinal: negativo é saída (ex.: "-1500.00")'),
+    valor: ComSinalRespostaSchema,
     descricao: z.string().describe('Como o banco escreveu; pode ser vazia'),
   })
   .strict();
@@ -98,3 +105,19 @@ export const LinhaComSugestoesSchema = z
       .describe('Movimentações antes das parcelas; em cada grupo, da melhor para a pior'),
   })
   .strict() satisfies z.ZodType<LinhaComSugestoesDto>;
+
+/** POST /conciliacao. */
+export const ConciliacaoSchema = z
+  .object({
+    id: z.uuid(),
+    contaId: z.uuid(),
+    status: z.enum(STATUS_DA_CONCILIACAO),
+    versao: z.number().int(),
+    linhaIds: z.array(z.uuid()),
+    movimentacaoIds: z.array(z.uuid()),
+    total: ComSinalRespostaSchema.describe(
+      'A soma de cada lado, com sinal: negativo é saída (ex.: "-1500.00")',
+    ),
+    acoesPermitidas: z.array(z.enum(ACOES_DA_CONCILIACAO)),
+  })
+  .strict() satisfies z.ZodType<ConciliacaoDto>;

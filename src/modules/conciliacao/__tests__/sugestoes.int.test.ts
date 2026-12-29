@@ -1,7 +1,11 @@
 // S7.6 · GET /conciliacao/sugestoes pela rota (D100): os cenários 30 a 37 das regras, em centavos, quem entra e
 // quem fica de fora, a paginação e quem pode ver.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { dono, encerrarPools } from '../../../infra/db/__tests__/cenario-de-cadastros.js';
+import {
+  comoDonoEmTransacao,
+  dono,
+  encerrarPools,
+} from '../../../infra/db/__tests__/cenario-de-cadastros.js';
 import { desfazendoConciliacao } from '../../../infra/db/__tests__/cenario-de-conciliacoes.js';
 import { desfazendo, naSessao } from '../../../infra/db/__tests__/cenario-de-extratos.js';
 import {
@@ -48,6 +52,18 @@ afterAll(async () => {
   await encerrarTudo();
   await encerrarPools();
 });
+
+/** Direto no banco, sem gatilhos: estados que a rota não alcança com a parcela aberta. */
+async function trocarStatus(tituloId: string, status: string): Promise<void> {
+  await comoDonoEmTransacao(async (x) => {
+    await x.query(`set local session_replication_role = 'replica'`);
+    await x.query(
+      `update titulos set status = $2, cancelado_motivo = case when $2 = 'cancelado' then 'Engano' end
+        where id = $1`,
+      [tituloId, status],
+    );
+  });
+}
 
 /** Cada teste usa um valor só dele: não disputa com os outros. */
 describe('o que é sugerido', () => {
@@ -256,20 +272,11 @@ describe('quem fica de fora', () => {
     const linhaId = await linha(-62_000n);
     expect(await sugeridas(cena, linhaId)).toHaveLength(1);
     for (const status of ['aguardando_aprovacao', 'rejeitado', 'cancelado', 'liquidado']) {
-      const x = await dono.connect();
-      try {
-        await x.query(`set session_replication_role = 'replica'`);
-        await x.query(
-          `update titulos set status = $2, cancelado_motivo = case when $2 = 'cancelado' then 'Engano' end
-            where id = $1`,
-          [aberta.tituloId, status],
-        );
-      } finally {
-        await x.query('reset session_replication_role');
-        x.release();
-      }
+      await trocarStatus(aberta.tituloId, status);
       expect(await sugeridas(cena, linhaId), status).toEqual([]);
     }
+    // Volta ao que era: outro arquivo no mesmo banco confere se todo título soma (`livro-e-parcelas.int.test.ts`).
+    await trocarStatus(aberta.tituloId, 'aberto');
   });
 
   it('D91: o ajuste de saldo não é sugerido', async () => {

@@ -9,6 +9,7 @@ import type {
   LivroDaBaixaService,
   MovimentacaoGravada,
 } from '../../movimentacoes/services/livro-da-baixa.service.js';
+import type { MovimentacoesConciliadasService } from '../../movimentacoes/services/movimentacoes-conciliadas.service.js';
 import type { ModulosDaEmpresaService } from '../../organizacoes/services/modulos-da-empresa.service.js';
 import type { EstornoDto, EstornoGravado, EstornoMapper } from '../mappers/estorno.mapper.js';
 import { chaveDoEstorno, exigirMesmoEstorno } from './chave-do-estorno.js';
@@ -21,6 +22,7 @@ export interface DependenciasDoEstornoDeAvulsa {
     'buscarPorId' | 'buscarPorChave' | 'buscarPar' | 'conferirFechamento'
   >;
   readonly contas: Pick<ContasParaLancamentoService, 'travarVarias'>;
+  readonly conciliadas: Pick<MovimentacoesConciliadasService, 'exigirNenhuma'>;
   readonly modulos: Pick<ModulosDaEmpresaService, 'exigirContratado'>;
   readonly vinculos: Pick<VinculosDaEmpresaService, 'exigirDoProprio'>;
   readonly gravacao: Pick<GravacaoDoEstornoDeAvulsa, 'gravar'>;
@@ -57,8 +59,9 @@ function comoEstorno(gravada: MovimentacaoGravada | undefined): EstornoGravado {
  * O estorno do que não paga título: tarifa, rendimento, ajuste e transferência, esta sempre com as duas
  * pernas, por qualquer uma (S6.8b; D84 a, b, j). Acesso → chave do livro → pernas lidas e conferidas, para
  * recusar sem travar → contas, num comando só → pernas relidas em OUTRO comando, porque só com as contas
- * travadas `estornoId` é definitivo → módulo e próprio vínculo relidos (403), a última trava →
- * `GravacaoDoEstornoDeAvulsa` → conferências antecipadas. Nunca trava título.
+ * travadas `estornoId` é definitivo → a conciliada é recusada, e uma perna basta (D83 k, D84 b) →
+ * módulo e próprio vínculo relidos (403), a última trava → `GravacaoDoEstornoDeAvulsa` → conferências
+ * antecipadas. Nunca trava título.
  */
 export class EstornoDeAvulsa implements EstornoPorTipo {
   constructor(private readonly deps: DependenciasDoEstornoDeAvulsa) {}
@@ -105,7 +108,10 @@ export class EstornoDeAvulsa implements EstornoPorTipo {
     const lidas = pernasDe(await this.lerPernas(tx, iniciado), { data, hoje });
     const contaIds = lidas.map(({ original }) => original.contaId);
     await this.deps.contas.travarVarias(tx, { organizacaoId, contaIds, data });
-    return pernasDe(await this.lerPernas(tx, iniciado), { data, hoje });
+    const pernas = pernasDe(await this.lerPernas(tx, iniciado), { data, hoje });
+    const ids = pernas.map(({ original }) => original.id);
+    await this.deps.conciliadas.exigirNenhuma(tx, { organizacaoId, ids });
+    return pernas;
   }
 
   private async lerPernas(tx: Tx, { pedido, original }: EstornoIniciado): Promise<MovimentacaoGravada[]> {

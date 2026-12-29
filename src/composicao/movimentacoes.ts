@@ -9,6 +9,7 @@ import { ExtratoRepository } from '../modules/movimentacoes/repositories/extrato
 import { FechamentoDaBaixaRepository } from '../modules/movimentacoes/repositories/fechamento-da-baixa.repository.js';
 import { ListagemDeMovimentacoesRepository } from '../modules/movimentacoes/repositories/listagem-de-movimentacoes.repository.js';
 import { MovimentacoesAConciliarRepository } from '../modules/movimentacoes/repositories/movimentacoes-a-conciliar.repository.js';
+import { MovimentacoesConciliadasRepository } from '../modules/movimentacoes/repositories/movimentacoes-conciliadas.repository.js';
 import { MovimentacoesRepository } from '../modules/movimentacoes/repositories/movimentacoes.repository.js';
 import { SaldosRepository } from '../modules/movimentacoes/repositories/saldos.repository.js';
 import { UsoDasContasRepository } from '../modules/movimentacoes/repositories/uso-das-contas.repository.js';
@@ -17,6 +18,7 @@ import { ExtratoService } from '../modules/movimentacoes/services/extrato.servic
 import { LivroAConciliarService } from '../modules/movimentacoes/services/livro-a-conciliar.service.js';
 import { LivroDaBaixaService } from '../modules/movimentacoes/services/livro-da-baixa.service.js';
 import { LivroDasAvulsasService } from '../modules/movimentacoes/services/livro-das-avulsas.service.js';
+import { MovimentacoesConciliadasService } from '../modules/movimentacoes/services/movimentacoes-conciliadas.service.js';
 import { SaldosService } from '../modules/movimentacoes/services/saldos.service.js';
 import { ExtratoDaContaValidator } from '../modules/movimentacoes/validators/extrato-da-conta.validator.js';
 import { ListarMovimentacoesValidator } from '../modules/movimentacoes/validators/listar-movimentacoes.validator.js';
@@ -46,6 +48,11 @@ export function montarLivroDasAvulsas(): LivroDasAvulsasService {
 /** O livro como a conciliação o usa (S7.6). */
 export function montarLivroAConciliar(): LivroAConciliarService {
   return new LivroAConciliarService(new MovimentacoesAConciliarRepository());
+}
+
+/** O que os estornos perguntam antes de gravar (S7.7a). */
+export function montarMovimentacoesConciliadas(): MovimentacoesConciliadasService {
+  return new MovimentacoesConciliadasService(new MovimentacoesConciliadasRepository());
 }
 
 /** GET /movimentacoes (S6.9b). */

@@ -31,6 +31,10 @@ const RECUSAS: Traducoes = new Map<string, () => AppError>([
     'importacoes_extrato: há importação aberta na conta; descarte-a antes de desfazer',
     () => new ErroConflito('importacao_em_andamento'),
   ],
+  [
+    'extrato_linhas: linha conciliada não se anula; desfaça a conciliação antes',
+    () => new ErroRegra('importacao_com_conciliacao'),
+  ],
 ]);
 
 const traduzir = (chave: string | null, traducoes: Traducoes): AppError | null =>

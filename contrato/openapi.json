@@ -29005,7 +29005,7 @@
         "tags": [
           "Baixas"
         ],
-        "summary": "Exige baixas.estornar e também titulos.ver: sem uma delas, 403 sem_permissao. Quem baixou pode estornar. Desfaz uma baixa, uma transferência, uma tarifa, um rendimento ou um ajuste de saldo: o id é o da movimentação (na baixa, baixas[].id em GET /titulos/{id}). O que não é baixa exige também o módulo bancario e bancario.movimentar. A original não muda; entra no livro uma movimentação inversa, de mesma conta e valor, na dataEfetiva. A transferência é desfeita nas duas contas, pelo id de qualquer perna: a pedida volta em estorno e a outra em estornoDaOutraPerna, com o mesmo parId. É sempre a movimentação inteira: se ela pagou várias parcelas, de um ou mais títulos, todas são desfeitas juntas, nunca uma só. Antes de estornar, avise quando titulo.baixas[].pagouOutrosTitulos for true e mostre valorDaMovimentacao. dataEfetiva é obrigatória, da data da original até hoje no fuso da empresa: a da original em erro de digitação, a da devolução quando o banco devolveu o pagamento. O saldo da conta anda na hora, e a conta pode ficar negativa. O que a baixa reabre: volta a ser devido o principal; multa, juros e desconto da baixa deixam de contar. A parcela volta para aberta ou, se sobrou outra baixa, parcial; o título liquidado volta para aberto, e a versao de todo título pago sobe uma vez: releia antes de baixar de novo. A aprovação e o teto aprovado de multa e juros são mantidos: pagar de novo não pede nova aprovação. O agendamento e os comprovantes ficam. O pedido de excesso pendente continua; o que a liquidação cancelou não volta. Ordem das recusas: 400, 401, 403 e 429; 422 justificativa_obrigatoria (ausente ou com menos de 10 caracteres; acima de 500, 400 validacao); 404 nao_encontrado (inexistente ou de outra empresa); no que não é baixa, 403 modulo_inativo (detalhes.modulo) e 403 sem_permissao (detalhes.permissao); se a chave já gravou um estorno, 403 se o acesso caiu ou 409 idempotencia_conflito (outra movimentação, mesmo que a outra perna da transferência, ou outra data); 422 data_efetiva_futura (detalhes.hoje); 422 estorno_nao_estornavel (é ela mesma um estorno: para refazer, lance de novo); 409 estorno_existente (detalhes.estornoId; sem detalhes se outro estorno gravou no meio deste); 422 estorno_antes_da_movimentacao (detalhes.dataEfetiva, a da original); 422 conta_inativa (detalhes.contaId; na transferência com as duas inativas, a da movimentação pedida: reative a conta e estorne com chave nova); 403 modulo_inativo ou sem_permissao se o módulo, a permissão, o vínculo ou a empresa caiu no meio do pedido; 422 saldo_fora_do_limite. Recusa não grava nada. A resposta fica guardada por 48 h com a Idempotency-Key, inclusive a recusa 4xx: refazer depois de uma recusa exige chave nova. Repetir a chave é só para quem não recebeu a resposta: depois das 48 h, a mesma movimentação com a mesma data responde 201 com o estorno já gravado e os títulos de agora, mesmo pagos de novo (a justificativa não é comparada). Auditoria, com a justificativa: na baixa, um baixa.estornar por parcela, na movimentação original; no resto, um movimentacao.estornar (na transferência, na perna de saída). Não envia notificação. Limite de escritas de títulos compartilhado (30 por minuto).",
+        "summary": "Exige baixas.estornar e também titulos.ver: sem uma delas, 403 sem_permissao. Quem baixou pode estornar. Desfaz uma baixa, uma transferência, uma tarifa, um rendimento ou um ajuste de saldo: o id é o da movimentação (na baixa, baixas[].id em GET /titulos/{id}). O que não é baixa exige também o módulo bancario e bancario.movimentar. A original não muda; entra no livro uma movimentação inversa, de mesma conta e valor, na dataEfetiva. A transferência é desfeita nas duas contas, pelo id de qualquer perna: a pedida volta em estorno e a outra em estornoDaOutraPerna, com o mesmo parId. É sempre a movimentação inteira: se ela pagou várias parcelas, de um ou mais títulos, todas são desfeitas juntas, nunca uma só. Antes de estornar, avise quando titulo.baixas[].pagouOutrosTitulos for true e mostre valorDaMovimentacao. dataEfetiva é obrigatória, da data da original até hoje no fuso da empresa: a da original em erro de digitação, a da devolução quando o banco devolveu o pagamento. O saldo da conta anda na hora, e a conta pode ficar negativa. O que a baixa reabre: volta a ser devido o principal; multa, juros e desconto da baixa deixam de contar. A parcela volta para aberta ou, se sobrou outra baixa, parcial; o título liquidado volta para aberto, e a versao de todo título pago sobe uma vez: releia antes de baixar de novo. A aprovação e o teto aprovado de multa e juros são mantidos: pagar de novo não pede nova aprovação. O agendamento e os comprovantes ficam. O pedido de excesso pendente continua; o que a liquidação cancelou não volta. Ordem das recusas: 400, 401, 403 e 429; 422 justificativa_obrigatoria (ausente ou com menos de 10 caracteres; acima de 500, 400 validacao); 404 nao_encontrado (inexistente ou de outra empresa); no que não é baixa, 403 modulo_inativo (detalhes.modulo) e 403 sem_permissao (detalhes.permissao); se a chave já gravou um estorno, 403 se o acesso caiu ou 409 idempotencia_conflito (outra movimentação, mesmo que a outra perna da transferência, ou outra data); 422 data_efetiva_futura (detalhes.hoje); 422 estorno_nao_estornavel (é ela mesma um estorno: para refazer, lance de novo); 409 estorno_existente (detalhes.estornoId; sem detalhes se outro estorno gravou no meio deste); 422 estorno_antes_da_movimentacao (detalhes.dataEfetiva, a da original); 422 conta_inativa (detalhes.contaId; na transferência com as duas inativas, a da movimentação pedida: reative a conta e estorne com chave nova); 422 movimentacao_conciliada (detalhes.movimentacaoId, contaId e conciliacaoId: desfaça a conciliação antes; na transferência, uma perna conciliada recusa as duas, por qualquer delas); 403 modulo_inativo ou sem_permissao se o módulo, a permissão, o vínculo ou a empresa caiu no meio do pedido; 422 saldo_fora_do_limite. Recusa não grava nada. A resposta fica guardada por 48 h com a Idempotency-Key, inclusive a recusa 4xx: refazer depois de uma recusa exige chave nova. Repetir a chave é só para quem não recebeu a resposta: depois das 48 h, a mesma movimentação com a mesma data responde 201 com o estorno já gravado e os títulos de agora, mesmo pagos de novo (a justificativa não é comparada). Auditoria, com a justificativa: na baixa, um baixa.estornar por parcela, na movimentação original; no resto, um movimentacao.estornar (na transferência, na perna de saída). Não envia notificação. Limite de escritas de títulos compartilhado (30 por minuto).",
         "security": [
           {
             "cookieSessao": [],
@@ -29405,13 +29405,14 @@
             }
           },
           "422": {
-            "description": "Regra de negócio recusou (regra_violada e códigos específicos). Códigos desta rota: justificativa_obrigatoria, data_efetiva_futura, estorno_nao_estornavel, estorno_antes_da_movimentacao, conta_inativa, saldo_fora_do_limite",
+            "description": "Regra de negócio recusou (regra_violada e códigos específicos). Códigos desta rota: justificativa_obrigatoria, data_efetiva_futura, estorno_nao_estornavel, estorno_antes_da_movimentacao, conta_inativa, movimentacao_conciliada, saldo_fora_do_limite",
             "x-codigos": [
               "justificativa_obrigatoria",
               "data_efetiva_futura",
               "estorno_nao_estornavel",
               "estorno_antes_da_movimentacao",
               "conta_inativa",
+              "movimentacao_conciliada",
               "saldo_fora_do_limite"
             ],
             "content": {
@@ -34298,7 +34299,7 @@
         "tags": [
           "Extratos"
         ],
-        "summary": "Tira do extrato todas as linhas de uma importação confirmada, também de conta inativa. As linhas ficam no histórico, e o mesmo arquivo pode ser importado de novo. Não muda saldo, livro, DRE nem fluxo de caixa. Leia reimportar na resposta: são as importações que contavam com estas linhas. Ordem das recusas: 404; 409 estado_alterado, com detalhes.versao; 409 transicao_invalida; 422 importacao_com_conciliacao; 409 importacao_em_andamento, com detalhes.importacaoId (outra processando ou pronta na conta, mesmo vencida: descarte-a antes); 422 justificativa_obrigatoria. A resposta fica guardada por 48 h com a Idempotency-Key, inclusive a recusa 4xx: tentar de novo depois de uma recusa exige chave nova. Auditoria: importacao.desfazer.",
+        "summary": "Tira do extrato todas as linhas de uma importação confirmada, também de conta inativa. As linhas ficam no histórico, e o mesmo arquivo pode ser importado de novo. Não muda saldo, livro, DRE nem fluxo de caixa. Leia reimportar na resposta: são as importações que contavam com estas linhas. Ordem das recusas: 404; 409 estado_alterado, com detalhes.versao; 409 transicao_invalida; 422 importacao_com_conciliacao (uma linha conciliada basta: desfaça a conciliação antes; desfazer também sai de acoesPermitidas); 409 importacao_em_andamento, com detalhes.importacaoId (outra processando ou pronta na conta, mesmo vencida: descarte-a antes); 422 justificativa_obrigatoria. A resposta fica guardada por 48 h com a Idempotency-Key, inclusive a recusa 4xx: tentar de novo depois de uma recusa exige chave nova. Auditoria: importacao.desfazer.",
         "security": [
           {
             "cookieSessao": [],
@@ -37671,6 +37672,289 @@
           },
           "500": {
             "description": "Erro interno (erro_interno); o detalhe fica no log com o requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/conciliacao": {
+      "post": {
+        "operationId": "conciliacao.conciliar",
+        "tags": [
+          "Conciliação"
+        ],
+        "summary": "Diz quais linhas do extrato são quais movimentações do livro, de 1 a 500 por lado. Só liga: não muda saldo, livro, parcela, título, DRE nem fluxo de caixa. A soma com sinal das linhas tem de ser igual à das movimentações, ao centavo (entrada soma, saída subtrai); a diferença, como uma tarifa, vira antes uma movimentação. Não há limite de dias entre as datas nem é preciso que o par tenha sido sugerido. Vale para movimentação de qualquer tipo, também a já estornada, o estorno e o ajuste de saldo; na transferência, cada perna concilia na conta dela. Para uma parcela, registre a baixa e concilie a movimentação dela. Ordem das recusas: 400 validacao (lista vazia, com mais de 500 ou com id repetido); 422 conta_inexistente (ou de outra empresa) e conta_inativa, com detalhes.contaId; 422 extrato_linha_inexistente (ou de outra empresa ou conta) e extrato_linha_anulada (a importação foi desfeita), com detalhes.linhaIds; 422 movimentacao_inexistente (ou de outra empresa ou conta), com detalhes.movimentacaoIds; 409 linha_ja_conciliada, com detalhes.linhaIds; 409 movimentacao_ja_conciliada, com detalhes.movimentacaoIds; 422 conciliacao_soma_diferente, com detalhes.totalDoExtrato, totalDoLivro e diferenca (extrato menos livro). Quem perde o módulo ou a permissão enquanto o pedido espera a conta recebe 403. Recusa não grava nada. Enquanto conciliada, a movimentação não se estorna e a importação da linha não se desfaz. A resposta fica guardada por 48 h com a Idempotency-Key, inclusive a recusa 4xx: tentar de novo exige chave nova. Auditoria: conciliacao.conciliar. Limite de escritas compartilhado com os títulos (30 por minuto).",
+        "security": [
+          {
+            "cookieSessao": [],
+            "csrf": []
+          }
+        ],
+        "x-permissao": "conciliacao.operar",
+        "x-modulo": "bancario",
+        "x-idempotente": true,
+        "x-regras": [
+          "RN-01",
+          "RN-06",
+          "RN-18",
+          "RN-19",
+          "RN-20"
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Chave única por ação (8 a 100 caracteres). Repetir com o mesmo corpo devolve a mesma resposta; com corpo diferente, 409 idempotencia_conflito.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 100
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "contaId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                    "description": "Conta ativa da empresa, a mesma de todas as linhas e movimentações"
+                  },
+                  "linhaIds": {
+                    "minItems": 1,
+                    "maxItems": 500,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "description": "Linhas do extrato já importado, sem repetir"
+                  },
+                  "movimentacaoIds": {
+                    "minItems": 1,
+                    "maxItems": 500,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "description": "Movimentações do livro, sem repetir. Parcela não serve: registre a baixa e use baixa.id"
+                  }
+                },
+                "required": [
+                  "contaId",
+                  "linhaIds",
+                  "movimentacaoIds"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "contaId": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "ativa",
+                            "desfeita"
+                          ]
+                        },
+                        "versao": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "linhaIds": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          }
+                        },
+                        "movimentacaoIds": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          }
+                        },
+                        "total": {
+                          "type": "string",
+                          "pattern": "^-?(0|[1-9]\\d*)\\.\\d{2}$",
+                          "description": "A soma de cada lado, com sinal: negativo é saída (ex.: \"-1500.00\")"
+                        },
+                        "acoesPermitidas": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "desfazer"
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "contaId",
+                        "status",
+                        "versao",
+                        "linhaIds",
+                        "movimentacaoIds",
+                        "total",
+                        "acoesPermitidas"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos (validacao, json_invalido). Códigos desta rota: validacao, idempotency_key_obrigatoria",
+            "x-codigos": [
+              "validacao",
+              "idempotency_key_obrigatoria"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou sessão expirada (nao_autenticado). Códigos desta rota: nao_autenticado, sessao_invalida",
+            "x-codigos": [
+              "nao_autenticado",
+              "sessao_invalida"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão (sem_permissao, csrf_invalido, sem_organizacao_ativa, modulo_inativo e códigos específicos). Códigos desta rota: sem_organizacao_ativa, sem_permissao, modulo_inativo, csrf_invalido",
+            "x-codigos": [
+              "sem_organizacao_ativa",
+              "sem_permissao",
+              "modulo_inativo",
+              "csrf_invalido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Estado alterado por outra requisição ou chave de idempotência reutilizada. Códigos desta rota: linha_ja_conciliada, movimentacao_ja_conciliada, idempotencia_conflito, requisicao_em_andamento",
+            "x-codigos": [
+              "linha_ja_conciliada",
+              "movimentacao_ja_conciliada",
+              "idempotencia_conflito",
+              "requisicao_em_andamento"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra de negócio recusou (regra_violada e códigos específicos). Códigos desta rota: conta_inexistente, conta_inativa, extrato_linha_inexistente, extrato_linha_anulada, movimentacao_inexistente, conciliacao_soma_diferente",
+            "x-codigos": [
+              "conta_inexistente",
+              "conta_inativa",
+              "extrato_linha_inexistente",
+              "extrato_linha_anulada",
+              "movimentacao_inexistente",
+              "conciliacao_soma_diferente"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas (limite_excedido). Códigos desta rota: limite_excedido",
+            "x-codigos": [
+              "limite_excedido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro interno (erro_interno); o detalhe fica no log com o requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Serviço indisponível no momento. Códigos desta rota: limite_indisponivel",
+            "x-codigos": [
+              "limite_indisponivel"
+            ],
             "content": {
               "application/json": {
                 "schema": {

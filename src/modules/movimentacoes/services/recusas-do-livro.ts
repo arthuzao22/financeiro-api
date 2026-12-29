@@ -10,6 +10,10 @@ type Traducoes = ReadonlyMap<string, () => AppError>;
 export const RECUSAS_DO_LIVRO: Traducoes = new Map<string, () => AppError>([
   ['movimentacoes: conta inativa não recebe movimentação', () => new ErroRegra('conta_inativa')],
   ['parcelas: valor_baixado só aumenta com o título aberto', () => new ErroConflito('estado_alterado')],
+  [
+    'movimentacoes: movimentação conciliada não se estorna; desfaça a conciliação antes',
+    () => new ErroRegra('movimentacao_conciliada'),
+  ],
 ]);
 
 /** 23514 imediato. As conferências adiadas, também 23514, ficam de fora: são defeito nosso (500). */
