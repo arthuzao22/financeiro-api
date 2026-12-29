@@ -8,17 +8,18 @@ import type { LinhaGravada } from '../../../domain/extratos/linha-gravada.js';
 import { DataDeNegocio } from '../../../domain/valores/data-de-negocio.js';
 import { Dinheiro } from '../../../domain/valores/dinheiro.js';
 import { dono, encerrarPools } from '../../../infra/db/__tests__/cenario-de-cadastros.js';
-import { desfazendo, naSessao, statusDe } from '../../../infra/db/__tests__/cenario-de-extratos.js';
+import { statusDe } from '../../../infra/db/__tests__/cenario-de-extratos.js';
 import { ErroIndisponivel } from '../../../shared/errors/index.js';
 import { encerrarTudo } from '../../auth/__tests__/cenario-de-auth.js';
 import { ExtratoLinhasRepository } from '../repositories/extrato-linhas.repository.js';
 import {
-  aceitarNoBanco,
+  aceitarTudo,
   type Bancada,
   type Cena,
-  confirmarNoBanco,
+  confirmarOk,
   criarOk,
-  descartarNoBanco,
+  descartarOk,
+  desfazerOk,
   encerrarBancadas,
   enviar,
   eventosDe,
@@ -114,7 +115,7 @@ describe('repetição e corridas', () => {
     const id = await nova(cena, TARIFA);
     const ler = cena.armazenamento.ler.bind(cena.armazenamento);
     vi.spyOn(cena.armazenamento, 'ler').mockImplementation(async (chave, maximo) => {
-      await descartarNoBanco(id);
+      await descartarOk(cena, id);
       return ler(chave, maximo);
     });
     await processar(cena, id);
@@ -201,7 +202,7 @@ const VOLUME = 10_000;
 /** Linhas confirmadas gravadas pelo dono, sem passar pelos gatilhos: só o volume importa aqui. */
 async function encherConta(cena: Cena, quantas: number): Promise<void> {
   const semente = await importar(cena, ofx([{ valor: 1n, memo: 'SEMENTE' }]));
-  await confirmarNoBanco(cena, semente);
+  await confirmarOk(cena, semente);
   const x = await dono.connect();
   try {
     await x.query('begin');
@@ -255,11 +256,11 @@ const SO_NA_ANULADA = 60;
 async function gravarIguaisAoArquivo(cena: Cena): Promise<void> {
   const linhas = [...Array.from({ length: SO_NA_ANULADA }, (_, i) => noArquivo(i)), IGUAIS];
   const anulada = await importar(cena, ofx(linhas));
-  await aceitarNoBanco(cena, anulada);
-  await aceitarNoBanco(cena, await importar(cena, ofx([IGUAIS, IGUAIS, noArquivo(SO_NA_ANULADA + 1)])));
-  await naSessao(cena, desfazendo(cena, anulada));
+  await aceitarTudo(cena, anulada);
+  await aceitarTudo(cena, await importar(cena, ofx([IGUAIS, IGUAIS, noArquivo(SO_NA_ANULADA + 1)])));
+  await desfazerOk(cena, anulada);
   const outra = { ...cena, contaId: cena.outraContaId };
-  await aceitarNoBanco(outra, await importar(outra, ofx([...linhas, IGUAIS], { conta: '777-0' })));
+  await aceitarTudo(outra, await importar(outra, ofx([...linhas, IGUAIS], { conta: '777-0' })));
 }
 
 function lancamentoDe({ valor, data = '', fitid = null, memo = '' }: TransacaoLida, i: number): Lancamento {

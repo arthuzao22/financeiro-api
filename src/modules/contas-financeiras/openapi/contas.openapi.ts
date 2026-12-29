@@ -138,7 +138,8 @@ const ALTERAR = escrita(
     operacao: 'contas.alterar',
     resumo:
       'Altera a conta com a versao lida: ausente mantém. tipo, bancoCodigo, agencia e conta andam juntos. ' +
-      'Tipo, saldo inicial e data de corte só mudam sem uso (422 conta_em_uso); trocar o saldo inicial ' +
+      'Tipo, saldo inicial e data de corte só mudam sem uso, que é ter movimentação ou linha de extrato ' +
+      'não desfeita (422 conta_em_uso); trocar o saldo inicial ' +
       'move o saldoAtual pela diferença. Conta inativa pode ser editada. Sem mudança real: devolve a ' +
       'atual sem gravar. Auditado em conta.alterar (só o que mudou; saldo e data sempre em par com o saldoAtual)',
     regras: ['RN-06', 'RN-01'],

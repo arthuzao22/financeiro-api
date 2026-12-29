@@ -28,7 +28,7 @@ export class PoliticaDaConta {
 
   /**
    * D48 (c), RN-01: tipo, saldo inicial e data de corte só mudam sem uso (movimentação; linha de
-   * extrato a partir da S7). Com uso → `conta_em_uso` com os campos recusados.
+   * extrato não anulada). Com uso → `conta_em_uso` com os campos recusados.
    */
   recusaAlteracao(alteracao: AlteracaoDaConta): ErroRegra | null {
     if (!alteracao.emUso || alteracao.camposProtegidos.length === 0) return null;

@@ -12098,7 +12098,7 @@
                           },
                           "emUso": {
                             "type": "boolean",
-                            "description": "Com uso (movimentação; extrato a partir da S7), tipo, saldo inicial e data de corte não mudam"
+                            "description": "Com uso (movimentação ou linha de extrato não desfeita), tipo, saldo inicial e data de corte não mudam"
                           },
                           "ativo": {
                             "type": "boolean"
@@ -12396,7 +12396,7 @@
                         },
                         "emUso": {
                           "type": "boolean",
-                          "description": "Com uso (movimentação; extrato a partir da S7), tipo, saldo inicial e data de corte não mudam"
+                          "description": "Com uso (movimentação ou linha de extrato não desfeita), tipo, saldo inicial e data de corte não mudam"
                         },
                         "ativo": {
                           "type": "boolean"
@@ -12639,7 +12639,7 @@
                         },
                         "emUso": {
                           "type": "boolean",
-                          "description": "Com uso (movimentação; extrato a partir da S7), tipo, saldo inicial e data de corte não mudam"
+                          "description": "Com uso (movimentação ou linha de extrato não desfeita), tipo, saldo inicial e data de corte não mudam"
                         },
                         "ativo": {
                           "type": "boolean"
@@ -12775,7 +12775,7 @@
         "tags": [
           "Contas"
         ],
-        "summary": "Altera a conta com a versao lida: ausente mantém. tipo, bancoCodigo, agencia e conta andam juntos. Tipo, saldo inicial e data de corte só mudam sem uso (422 conta_em_uso); trocar o saldo inicial move o saldoAtual pela diferença. Conta inativa pode ser editada. Sem mudança real: devolve a atual sem gravar. Auditado em conta.alterar (só o que mudou; saldo e data sempre em par com o saldoAtual)",
+        "summary": "Altera a conta com a versao lida: ausente mantém. tipo, bancoCodigo, agencia e conta andam juntos. Tipo, saldo inicial e data de corte só mudam sem uso, que é ter movimentação ou linha de extrato não desfeita (422 conta_em_uso); trocar o saldo inicial move o saldoAtual pela diferença. Conta inativa pode ser editada. Sem mudança real: devolve a atual sem gravar. Auditado em conta.alterar (só o que mudou; saldo e data sempre em par com o saldoAtual)",
         "security": [
           {
             "cookieSessao": [],
@@ -12961,7 +12961,7 @@
                         },
                         "emUso": {
                           "type": "boolean",
-                          "description": "Com uso (movimentação; extrato a partir da S7), tipo, saldo inicial e data de corte não mudam"
+                          "description": "Com uso (movimentação ou linha de extrato não desfeita), tipo, saldo inicial e data de corte não mudam"
                         },
                         "ativo": {
                           "type": "boolean"
@@ -13253,7 +13253,7 @@
                         },
                         "emUso": {
                           "type": "boolean",
-                          "description": "Com uso (movimentação; extrato a partir da S7), tipo, saldo inicial e data de corte não mudam"
+                          "description": "Com uso (movimentação ou linha de extrato não desfeita), tipo, saldo inicial e data de corte não mudam"
                         },
                         "ativo": {
                           "type": "boolean"
@@ -13543,7 +13543,7 @@
                         },
                         "emUso": {
                           "type": "boolean",
-                          "description": "Com uso (movimentação; extrato a partir da S7), tipo, saldo inicial e data de corte não mudam"
+                          "description": "Com uso (movimentação ou linha de extrato não desfeita), tipo, saldo inicial e data de corte não mudam"
                         },
                         "ativo": {
                           "type": "boolean"
@@ -32379,6 +32379,1827 @@
           },
           "500": {
             "description": "Erro interno (erro_interno); o detalhe fica no log com o requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/importacoes/{id}/confirmar": {
+      "post": {
+        "operationId": "importacoes.confirmar",
+        "tags": [
+          "Extratos"
+        ],
+        "summary": "Leva ao extrato da conta todas as linhas novas e as possíveis duplicadas escolhidas em duplicadasAceitas (pela posicao). Não muda saldo, livro, DRE nem fluxo de caixa. As já importadas e as ignoradas não entram; sem nenhuma linha a levar, confirma com 0. Ordem das recusas: 404; 409 estado_alterado, com detalhes.versao; 409 transicao_invalida (só a pronta se confirma); 422 importacao_expirada; 422 conta_divergente_nao_confirmada (contaDoArquivo.situacao diverge sem aceitarContaDivergente); 422 conta_inativa ou conta_nao_aceita_extrato; 409 previa_desatualizada (a data de corte ou os dados da conta mudaram e a prévia já não vale: descarte e importe de novo); 422 duplicadas_sem_decisao, com detalhes.quantidade; 422 linha_nao_e_possivel_duplicada, com detalhes.posicoes; 422 justificativa_obrigatoria. Recusada, nada é gravado. Enquanto a conta tiver linha de extrato não desfeita, tipo, saldo inicial e data de corte dela não mudam. A resposta fica guardada por 48 h com a Idempotency-Key, inclusive a recusa 4xx: tentar de novo depois de uma recusa exige chave nova. Auditoria: importacao.confirmar.",
+        "security": [
+          {
+            "cookieSessao": [],
+            "csrf": []
+          }
+        ],
+        "x-permissao": "extratos.importar",
+        "x-modulo": "bancario",
+        "x-idempotente": true,
+        "x-regras": [
+          "RN-07c",
+          "RN-17",
+          "RN-18"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Chave única por ação (8 a 100 caracteres). Repetir com o mesmo corpo devolve a mesma resposta; com corpo diferente, 409 idempotencia_conflito.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 100
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "versao": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991,
+                    "description": "A versão lida da importação (409 estado_alterado se mudou)"
+                  },
+                  "aceitarContaDivergente": {
+                    "description": "true confirma que o arquivo é desta conta; exigido só com contaDoArquivo.situacao diverge",
+                    "type": "boolean"
+                  },
+                  "duplicadasAceitas": {
+                    "description": "posicao das linhas possivel_duplicada que entram; as outras ficam de fora. Obrigatória se houver alguma na prévia; lista vazia: nenhuma entra",
+                    "maxItems": 10000,
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 2147483647
+                    }
+                  },
+                  "justificativa": {
+                    "description": "De 10 a 500 caracteres (RN-17), obrigatória com alguma duplicada aceita; sem nenhuma, é ignorada",
+                    "type": "string",
+                    "maxLength": 500,
+                    "pattern": "^[^\\u0000-\\u0009\\u000B-\\u000C\\u000E-\\u001F\\u007F-\\u009F\\u2028\\u2029]*$"
+                  }
+                },
+                "required": [
+                  "versao"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "contaId": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "arquivoId": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "formato": {
+                          "type": "string",
+                          "enum": [
+                            "ofx"
+                          ]
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "processando",
+                            "pronta",
+                            "falhou",
+                            "confirmada",
+                            "descartada",
+                            "expirada",
+                            "desfeita"
+                          ],
+                          "description": "Consulte de novo enquanto for processando"
+                        },
+                        "falha": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "codigo": {
+                                  "type": "string",
+                                  "description": "Por que o arquivo não serviu, em snake_case; trate código desconhecido com um texto geral. linhas_com_erro traz a lista em erros"
+                                },
+                                "erros": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "linha": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991,
+                                        "description": "Linha do arquivo, a partir de 1"
+                                      },
+                                      "posicao": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991,
+                                        "description": "Ordem do lançamento no arquivo, a partir de 1"
+                                      },
+                                      "codigo": {
+                                        "type": "string"
+                                      },
+                                      "campo": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "linha",
+                                      "posicao",
+                                      "codigo",
+                                      "campo"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "description": "Até 20. Nunca traz o conteúdo do arquivo"
+                                }
+                              },
+                              "required": [
+                                "codigo",
+                                "erros"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Só em falhou"
+                        },
+                        "contaDoArquivo": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "situacao": {
+                                  "type": "string",
+                                  "enum": [
+                                    "confere",
+                                    "diverge",
+                                    "nao_informada"
+                                  ],
+                                  "description": "diverge: o arquivo diz ser de outra conta; confirmar vai exigir o aceite (D98)"
+                                },
+                                "lida": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "banco": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "agencia": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "numero": {
+                                          "type": "string"
+                                        },
+                                        "tipo": {
+                                          "description": "Como o banco escreveu (CHECKING, SAVINGS...)",
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "banco",
+                                        "agencia",
+                                        "numero",
+                                        "tipo"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "A conta de onde saíram as linhas; null se o arquivo não diz"
+                                },
+                                "outras": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "banco": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
+                                      "agencia": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
+                                      "numero": {
+                                        "type": "string"
+                                      },
+                                      "tipo": {
+                                        "description": "Como o banco escreveu (CHECKING, SAVINGS...)",
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "banco",
+                                      "agencia",
+                                      "numero",
+                                      "tipo"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "description": "Contas do mesmo arquivo que não foram lidas"
+                                }
+                              },
+                              "required": [
+                                "situacao",
+                                "lida",
+                                "outras"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "null até a leitura acabar"
+                        },
+                        "saldoInformado": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "valor": {
+                                  "type": "string",
+                                  "pattern": "^-?(0|[1-9]\\d*)\\.\\d{2}$",
+                                  "description": "O saldo que o banco escreveu no arquivo"
+                                },
+                                "data": {
+                                  "type": "string",
+                                  "format": "date",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                                },
+                                "calculado": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "pattern": "^-?(0|[1-9]\\d*)\\.\\d{2}$",
+                                      "description": "String decimal com 2 casas; negativo é saída (ex.: \"-1500.00\")"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "Saldo inicial da conta mais o extrato já importado e as linhas novas desta importação, até a data. null fora da pronta ou se a data é anterior ao corte da conta"
+                                },
+                                "diferenca": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "pattern": "^-?(0|[1-9]\\d*)\\.\\d{2}$",
+                                      "description": "String decimal com 2 casas; negativo é saída (ex.: \"-1500.00\")"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "valor menos calculado. Só aviso: não bloqueia"
+                                }
+                              },
+                              "required": [
+                                "valor",
+                                "data",
+                                "calculado",
+                                "diferenca"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "null se o arquivo não traz"
+                        },
+                        "avisos": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "lancamentos_pendentes",
+                              "saldo_informado_ilegivel",
+                              "outras_contas_cortadas"
+                            ]
+                          }
+                        },
+                        "contadores": {
+                          "type": "object",
+                          "properties": {
+                            "novas": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "jaImportadas": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "possiveisDuplicadas": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "ignoradas": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "novas",
+                            "jaImportadas",
+                            "possiveisDuplicadas",
+                            "ignoradas"
+                          ],
+                          "additionalProperties": false,
+                          "description": "Da importação inteira, sem o filtro de situacao"
+                        },
+                        "pendentes": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991,
+                          "description": "Lançamentos que o banco ainda não efetivou: não entram e virão num extrato posterior"
+                        },
+                        "expiraEm": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "vencida": {
+                          "type": "boolean",
+                          "description": "Passou de expiraEm: não se confirma mais"
+                        },
+                        "criadaPor": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "criadaEm": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "versao": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "acoesPermitidas": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "concluir_leitura",
+                              "falhar",
+                              "confirmar",
+                              "descartar",
+                              "expirar",
+                              "desfazer"
+                            ]
+                          },
+                          "description": "Só ofereça o que vier aqui"
+                        },
+                        "resultado": {
+                          "type": "object",
+                          "properties": {
+                            "novas": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991,
+                              "description": "Entraram todas as novas da prévia"
+                            },
+                            "duplicadasAceitas": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991,
+                              "description": "Possíveis duplicadas que entraram"
+                            },
+                            "duplicadasRecusadas": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991,
+                              "description": "Possíveis duplicadas que ficaram de fora"
+                            }
+                          },
+                          "required": [
+                            "novas",
+                            "duplicadasAceitas",
+                            "duplicadasRecusadas"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "contaId",
+                        "arquivoId",
+                        "formato",
+                        "status",
+                        "falha",
+                        "contaDoArquivo",
+                        "saldoInformado",
+                        "avisos",
+                        "contadores",
+                        "pendentes",
+                        "expiraEm",
+                        "vencida",
+                        "criadaPor",
+                        "criadaEm",
+                        "versao",
+                        "acoesPermitidas",
+                        "resultado"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos (validacao, json_invalido). Códigos desta rota: validacao, idempotency_key_obrigatoria",
+            "x-codigos": [
+              "validacao",
+              "idempotency_key_obrigatoria"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou sessão expirada (nao_autenticado). Códigos desta rota: nao_autenticado, sessao_invalida",
+            "x-codigos": [
+              "nao_autenticado",
+              "sessao_invalida"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão (sem_permissao, csrf_invalido, sem_organizacao_ativa, modulo_inativo e códigos específicos). Códigos desta rota: sem_organizacao_ativa, sem_permissao, modulo_inativo, csrf_invalido",
+            "x-codigos": [
+              "sem_organizacao_ativa",
+              "sem_permissao",
+              "modulo_inativo",
+              "csrf_invalido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado, ou de outra empresa (nao_encontrado). Códigos desta rota: nao_encontrado",
+            "x-codigos": [
+              "nao_encontrado"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Estado alterado por outra requisição ou chave de idempotência reutilizada. Códigos desta rota: estado_alterado, transicao_invalida, previa_desatualizada, idempotencia_conflito, requisicao_em_andamento",
+            "x-codigos": [
+              "estado_alterado",
+              "transicao_invalida",
+              "previa_desatualizada",
+              "idempotencia_conflito",
+              "requisicao_em_andamento"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra de negócio recusou (regra_violada e códigos específicos). Códigos desta rota: importacao_expirada, conta_divergente_nao_confirmada, conta_inativa, conta_nao_aceita_extrato, duplicadas_sem_decisao, linha_nao_e_possivel_duplicada, justificativa_obrigatoria",
+            "x-codigos": [
+              "importacao_expirada",
+              "conta_divergente_nao_confirmada",
+              "conta_inativa",
+              "conta_nao_aceita_extrato",
+              "duplicadas_sem_decisao",
+              "linha_nao_e_possivel_duplicada",
+              "justificativa_obrigatoria"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas (limite_excedido). Códigos desta rota: limite_excedido",
+            "x-codigos": [
+              "limite_excedido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro interno (erro_interno); o detalhe fica no log com o requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Serviço indisponível no momento. Códigos desta rota: limite_indisponivel",
+            "x-codigos": [
+              "limite_indisponivel"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/importacoes/{id}/descartar": {
+      "post": {
+        "operationId": "importacoes.descartar",
+        "tags": [
+          "Extratos"
+        ],
+        "summary": "Desiste de uma importação processando ou pronta, mesmo vencida ou de conta inativa, e libera a conta para outra. Nada entra no extrato. Ordem das recusas: 404; 409 estado_alterado, com detalhes.versao; 409 transicao_invalida. A resposta fica guardada por 48 h com a Idempotency-Key, inclusive a recusa 4xx: tentar de novo depois de uma recusa exige chave nova. Auditoria: importacao.descartar.",
+        "security": [
+          {
+            "cookieSessao": [],
+            "csrf": []
+          }
+        ],
+        "x-permissao": "extratos.importar",
+        "x-modulo": "bancario",
+        "x-idempotente": true,
+        "x-regras": [
+          "RN-07c",
+          "RN-18"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Chave única por ação (8 a 100 caracteres). Repetir com o mesmo corpo devolve a mesma resposta; com corpo diferente, 409 idempotencia_conflito.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 100
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "versao": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991,
+                    "description": "A versão lida da importação (409 estado_alterado se mudou)"
+                  }
+                },
+                "required": [
+                  "versao"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "contaId": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "arquivoId": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "formato": {
+                          "type": "string",
+                          "enum": [
+                            "ofx"
+                          ]
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "processando",
+                            "pronta",
+                            "falhou",
+                            "confirmada",
+                            "descartada",
+                            "expirada",
+                            "desfeita"
+                          ],
+                          "description": "Consulte de novo enquanto for processando"
+                        },
+                        "falha": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "codigo": {
+                                  "type": "string",
+                                  "description": "Por que o arquivo não serviu, em snake_case; trate código desconhecido com um texto geral. linhas_com_erro traz a lista em erros"
+                                },
+                                "erros": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "linha": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991,
+                                        "description": "Linha do arquivo, a partir de 1"
+                                      },
+                                      "posicao": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991,
+                                        "description": "Ordem do lançamento no arquivo, a partir de 1"
+                                      },
+                                      "codigo": {
+                                        "type": "string"
+                                      },
+                                      "campo": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "linha",
+                                      "posicao",
+                                      "codigo",
+                                      "campo"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "description": "Até 20. Nunca traz o conteúdo do arquivo"
+                                }
+                              },
+                              "required": [
+                                "codigo",
+                                "erros"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Só em falhou"
+                        },
+                        "contaDoArquivo": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "situacao": {
+                                  "type": "string",
+                                  "enum": [
+                                    "confere",
+                                    "diverge",
+                                    "nao_informada"
+                                  ],
+                                  "description": "diverge: o arquivo diz ser de outra conta; confirmar vai exigir o aceite (D98)"
+                                },
+                                "lida": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "banco": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "agencia": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "numero": {
+                                          "type": "string"
+                                        },
+                                        "tipo": {
+                                          "description": "Como o banco escreveu (CHECKING, SAVINGS...)",
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "banco",
+                                        "agencia",
+                                        "numero",
+                                        "tipo"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "A conta de onde saíram as linhas; null se o arquivo não diz"
+                                },
+                                "outras": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "banco": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
+                                      "agencia": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
+                                      "numero": {
+                                        "type": "string"
+                                      },
+                                      "tipo": {
+                                        "description": "Como o banco escreveu (CHECKING, SAVINGS...)",
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "banco",
+                                      "agencia",
+                                      "numero",
+                                      "tipo"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "description": "Contas do mesmo arquivo que não foram lidas"
+                                }
+                              },
+                              "required": [
+                                "situacao",
+                                "lida",
+                                "outras"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "null até a leitura acabar"
+                        },
+                        "saldoInformado": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "valor": {
+                                  "type": "string",
+                                  "pattern": "^-?(0|[1-9]\\d*)\\.\\d{2}$",
+                                  "description": "O saldo que o banco escreveu no arquivo"
+                                },
+                                "data": {
+                                  "type": "string",
+                                  "format": "date",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                                },
+                                "calculado": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "pattern": "^-?(0|[1-9]\\d*)\\.\\d{2}$",
+                                      "description": "String decimal com 2 casas; negativo é saída (ex.: \"-1500.00\")"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "Saldo inicial da conta mais o extrato já importado e as linhas novas desta importação, até a data. null fora da pronta ou se a data é anterior ao corte da conta"
+                                },
+                                "diferenca": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "pattern": "^-?(0|[1-9]\\d*)\\.\\d{2}$",
+                                      "description": "String decimal com 2 casas; negativo é saída (ex.: \"-1500.00\")"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "valor menos calculado. Só aviso: não bloqueia"
+                                }
+                              },
+                              "required": [
+                                "valor",
+                                "data",
+                                "calculado",
+                                "diferenca"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "null se o arquivo não traz"
+                        },
+                        "avisos": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "lancamentos_pendentes",
+                              "saldo_informado_ilegivel",
+                              "outras_contas_cortadas"
+                            ]
+                          }
+                        },
+                        "contadores": {
+                          "type": "object",
+                          "properties": {
+                            "novas": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "jaImportadas": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "possiveisDuplicadas": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "ignoradas": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "novas",
+                            "jaImportadas",
+                            "possiveisDuplicadas",
+                            "ignoradas"
+                          ],
+                          "additionalProperties": false,
+                          "description": "Da importação inteira, sem o filtro de situacao"
+                        },
+                        "pendentes": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991,
+                          "description": "Lançamentos que o banco ainda não efetivou: não entram e virão num extrato posterior"
+                        },
+                        "expiraEm": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "vencida": {
+                          "type": "boolean",
+                          "description": "Passou de expiraEm: não se confirma mais"
+                        },
+                        "criadaPor": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "criadaEm": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "versao": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "acoesPermitidas": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "concluir_leitura",
+                              "falhar",
+                              "confirmar",
+                              "descartar",
+                              "expirar",
+                              "desfazer"
+                            ]
+                          },
+                          "description": "Só ofereça o que vier aqui"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "contaId",
+                        "arquivoId",
+                        "formato",
+                        "status",
+                        "falha",
+                        "contaDoArquivo",
+                        "saldoInformado",
+                        "avisos",
+                        "contadores",
+                        "pendentes",
+                        "expiraEm",
+                        "vencida",
+                        "criadaPor",
+                        "criadaEm",
+                        "versao",
+                        "acoesPermitidas"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos (validacao, json_invalido). Códigos desta rota: validacao, idempotency_key_obrigatoria",
+            "x-codigos": [
+              "validacao",
+              "idempotency_key_obrigatoria"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou sessão expirada (nao_autenticado). Códigos desta rota: nao_autenticado, sessao_invalida",
+            "x-codigos": [
+              "nao_autenticado",
+              "sessao_invalida"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão (sem_permissao, csrf_invalido, sem_organizacao_ativa, modulo_inativo e códigos específicos). Códigos desta rota: sem_organizacao_ativa, sem_permissao, modulo_inativo, csrf_invalido",
+            "x-codigos": [
+              "sem_organizacao_ativa",
+              "sem_permissao",
+              "modulo_inativo",
+              "csrf_invalido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado, ou de outra empresa (nao_encontrado). Códigos desta rota: nao_encontrado",
+            "x-codigos": [
+              "nao_encontrado"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Estado alterado por outra requisição ou chave de idempotência reutilizada. Códigos desta rota: estado_alterado, transicao_invalida, idempotencia_conflito, requisicao_em_andamento",
+            "x-codigos": [
+              "estado_alterado",
+              "transicao_invalida",
+              "idempotencia_conflito",
+              "requisicao_em_andamento"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas (limite_excedido). Códigos desta rota: limite_excedido",
+            "x-codigos": [
+              "limite_excedido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro interno (erro_interno); o detalhe fica no log com o requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Serviço indisponível no momento. Códigos desta rota: limite_indisponivel",
+            "x-codigos": [
+              "limite_indisponivel"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/importacoes/{id}/desfazer": {
+      "post": {
+        "operationId": "importacoes.desfazer",
+        "tags": [
+          "Extratos"
+        ],
+        "summary": "Tira do extrato todas as linhas de uma importação confirmada, também de conta inativa. As linhas ficam no histórico, e o mesmo arquivo pode ser importado de novo. Não muda saldo, livro, DRE nem fluxo de caixa. Leia reimportar na resposta: são as importações que contavam com estas linhas. Ordem das recusas: 404; 409 estado_alterado, com detalhes.versao; 409 transicao_invalida; 422 importacao_com_conciliacao; 409 importacao_em_andamento, com detalhes.importacaoId (outra processando ou pronta na conta, mesmo vencida: descarte-a antes); 422 justificativa_obrigatoria. A resposta fica guardada por 48 h com a Idempotency-Key, inclusive a recusa 4xx: tentar de novo depois de uma recusa exige chave nova. Auditoria: importacao.desfazer.",
+        "security": [
+          {
+            "cookieSessao": [],
+            "csrf": []
+          }
+        ],
+        "x-permissao": "extratos.importar",
+        "x-modulo": "bancario",
+        "x-idempotente": true,
+        "x-regras": [
+          "RN-07c",
+          "RN-17",
+          "RN-18"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Chave única por ação (8 a 100 caracteres). Repetir com o mesmo corpo devolve a mesma resposta; com corpo diferente, 409 idempotencia_conflito.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 100
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "versao": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991,
+                    "description": "A versão lida da importação (409 estado_alterado se mudou)"
+                  },
+                  "justificativa": {
+                    "description": "Obrigatória, de 10 a 500 caracteres (RN-17)",
+                    "type": "string",
+                    "maxLength": 500,
+                    "pattern": "^[^\\u0000-\\u0009\\u000B-\\u000C\\u000E-\\u001F\\u007F-\\u009F\\u2028\\u2029]*$"
+                  }
+                },
+                "required": [
+                  "versao"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "contaId": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "arquivoId": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "formato": {
+                          "type": "string",
+                          "enum": [
+                            "ofx"
+                          ]
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "processando",
+                            "pronta",
+                            "falhou",
+                            "confirmada",
+                            "descartada",
+                            "expirada",
+                            "desfeita"
+                          ],
+                          "description": "Consulte de novo enquanto for processando"
+                        },
+                        "falha": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "codigo": {
+                                  "type": "string",
+                                  "description": "Por que o arquivo não serviu, em snake_case; trate código desconhecido com um texto geral. linhas_com_erro traz a lista em erros"
+                                },
+                                "erros": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "linha": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991,
+                                        "description": "Linha do arquivo, a partir de 1"
+                                      },
+                                      "posicao": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991,
+                                        "description": "Ordem do lançamento no arquivo, a partir de 1"
+                                      },
+                                      "codigo": {
+                                        "type": "string"
+                                      },
+                                      "campo": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "linha",
+                                      "posicao",
+                                      "codigo",
+                                      "campo"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "description": "Até 20. Nunca traz o conteúdo do arquivo"
+                                }
+                              },
+                              "required": [
+                                "codigo",
+                                "erros"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Só em falhou"
+                        },
+                        "contaDoArquivo": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "situacao": {
+                                  "type": "string",
+                                  "enum": [
+                                    "confere",
+                                    "diverge",
+                                    "nao_informada"
+                                  ],
+                                  "description": "diverge: o arquivo diz ser de outra conta; confirmar vai exigir o aceite (D98)"
+                                },
+                                "lida": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "banco": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "agencia": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "numero": {
+                                          "type": "string"
+                                        },
+                                        "tipo": {
+                                          "description": "Como o banco escreveu (CHECKING, SAVINGS...)",
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "banco",
+                                        "agencia",
+                                        "numero",
+                                        "tipo"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "A conta de onde saíram as linhas; null se o arquivo não diz"
+                                },
+                                "outras": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "banco": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
+                                      "agencia": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
+                                      "numero": {
+                                        "type": "string"
+                                      },
+                                      "tipo": {
+                                        "description": "Como o banco escreveu (CHECKING, SAVINGS...)",
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "banco",
+                                      "agencia",
+                                      "numero",
+                                      "tipo"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "description": "Contas do mesmo arquivo que não foram lidas"
+                                }
+                              },
+                              "required": [
+                                "situacao",
+                                "lida",
+                                "outras"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "null até a leitura acabar"
+                        },
+                        "saldoInformado": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "valor": {
+                                  "type": "string",
+                                  "pattern": "^-?(0|[1-9]\\d*)\\.\\d{2}$",
+                                  "description": "O saldo que o banco escreveu no arquivo"
+                                },
+                                "data": {
+                                  "type": "string",
+                                  "format": "date",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                                },
+                                "calculado": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "pattern": "^-?(0|[1-9]\\d*)\\.\\d{2}$",
+                                      "description": "String decimal com 2 casas; negativo é saída (ex.: \"-1500.00\")"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "Saldo inicial da conta mais o extrato já importado e as linhas novas desta importação, até a data. null fora da pronta ou se a data é anterior ao corte da conta"
+                                },
+                                "diferenca": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "pattern": "^-?(0|[1-9]\\d*)\\.\\d{2}$",
+                                      "description": "String decimal com 2 casas; negativo é saída (ex.: \"-1500.00\")"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "valor menos calculado. Só aviso: não bloqueia"
+                                }
+                              },
+                              "required": [
+                                "valor",
+                                "data",
+                                "calculado",
+                                "diferenca"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "null se o arquivo não traz"
+                        },
+                        "avisos": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "lancamentos_pendentes",
+                              "saldo_informado_ilegivel",
+                              "outras_contas_cortadas"
+                            ]
+                          }
+                        },
+                        "contadores": {
+                          "type": "object",
+                          "properties": {
+                            "novas": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "jaImportadas": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "possiveisDuplicadas": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "ignoradas": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "novas",
+                            "jaImportadas",
+                            "possiveisDuplicadas",
+                            "ignoradas"
+                          ],
+                          "additionalProperties": false,
+                          "description": "Da importação inteira, sem o filtro de situacao"
+                        },
+                        "pendentes": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991,
+                          "description": "Lançamentos que o banco ainda não efetivou: não entram e virão num extrato posterior"
+                        },
+                        "expiraEm": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "vencida": {
+                          "type": "boolean",
+                          "description": "Passou de expiraEm: não se confirma mais"
+                        },
+                        "criadaPor": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "criadaEm": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "versao": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "acoesPermitidas": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "concluir_leitura",
+                              "falhar",
+                              "confirmar",
+                              "descartar",
+                              "expirar",
+                              "desfazer"
+                            ]
+                          },
+                          "description": "Só ofereça o que vier aqui"
+                        },
+                        "linhasAnuladas": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991,
+                          "description": "Linhas que saíram do extrato"
+                        },
+                        "reimportar": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "importacaoId": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "arquivoId": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "linhas": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991,
+                                "description": "Quantas linhas dela podem ter ficado de fora do extrato"
+                              }
+                            },
+                            "required": [
+                              "importacaoId",
+                              "arquivoId",
+                              "linhas"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "Outras importações confirmadas da conta com linhas que não entraram porque já estavam nesta: importe esses arquivos de novo. Vazia se não há nenhuma"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "contaId",
+                        "arquivoId",
+                        "formato",
+                        "status",
+                        "falha",
+                        "contaDoArquivo",
+                        "saldoInformado",
+                        "avisos",
+                        "contadores",
+                        "pendentes",
+                        "expiraEm",
+                        "vencida",
+                        "criadaPor",
+                        "criadaEm",
+                        "versao",
+                        "acoesPermitidas",
+                        "linhasAnuladas",
+                        "reimportar"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos (validacao, json_invalido). Códigos desta rota: validacao, idempotency_key_obrigatoria",
+            "x-codigos": [
+              "validacao",
+              "idempotency_key_obrigatoria"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou sessão expirada (nao_autenticado). Códigos desta rota: nao_autenticado, sessao_invalida",
+            "x-codigos": [
+              "nao_autenticado",
+              "sessao_invalida"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão (sem_permissao, csrf_invalido, sem_organizacao_ativa, modulo_inativo e códigos específicos). Códigos desta rota: sem_organizacao_ativa, sem_permissao, modulo_inativo, csrf_invalido",
+            "x-codigos": [
+              "sem_organizacao_ativa",
+              "sem_permissao",
+              "modulo_inativo",
+              "csrf_invalido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado, ou de outra empresa (nao_encontrado). Códigos desta rota: nao_encontrado",
+            "x-codigos": [
+              "nao_encontrado"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Estado alterado por outra requisição ou chave de idempotência reutilizada. Códigos desta rota: estado_alterado, transicao_invalida, importacao_em_andamento, idempotencia_conflito, requisicao_em_andamento",
+            "x-codigos": [
+              "estado_alterado",
+              "transicao_invalida",
+              "importacao_em_andamento",
+              "idempotencia_conflito",
+              "requisicao_em_andamento"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra de negócio recusou (regra_violada e códigos específicos). Códigos desta rota: importacao_com_conciliacao, justificativa_obrigatoria",
+            "x-codigos": [
+              "importacao_com_conciliacao",
+              "justificativa_obrigatoria"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas (limite_excedido). Códigos desta rota: limite_excedido",
+            "x-codigos": [
+              "limite_excedido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro interno (erro_interno); o detalhe fica no log com o requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Serviço indisponível no momento. Códigos desta rota: limite_indisponivel",
+            "x-codigos": [
+              "limite_indisponivel"
+            ],
             "content": {
               "application/json": {
                 "schema": {

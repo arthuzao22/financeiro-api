@@ -7,6 +7,9 @@ import {
 import type { AvisoDoArquivo, AvisoDoLancamento } from '../../../domain/extratos/leitor-de-extrato.js';
 import type { ConferenciaDoSaldo } from '../../../domain/extratos/saldo-informado.js';
 import type { Ator } from '../../../domain/permissoes/ator.js';
+import type { ContaDoExtrato } from '../../contas-financeiras/services/contas-para-extrato.service.js';
+import type { ImportacaoAReimportar } from '../repositories/linhas-desfeitas.repository.js';
+import { contextoDaImportacao } from '../services/contexto-da-importacao.js';
 import type {
   ContadoresDaImportacao,
   DadosDaImportacao,
@@ -73,22 +76,32 @@ export interface PreviaDto extends ImportacaoDto {
   readonly linhas: readonly LinhaDaPreviaDto[];
 }
 
+/** O que entrou no extrato ao confirmar. */
+export interface ResultadoDaConfirmacaoDto {
+  readonly novas: number;
+  readonly duplicadasAceitas: number;
+  readonly duplicadasRecusadas: number;
+}
+
+export interface ImportacaoConfirmadaDto extends ImportacaoDto {
+  readonly resultado: ResultadoDaConfirmacaoDto;
+}
+
+export interface ImportacaoDesfeitaDto extends ImportacaoDto {
+  readonly linhasAnuladas: number;
+  readonly reimportar: readonly ImportacaoAReimportar[];
+}
+
 export interface ImportacaoLida {
   readonly importacao: DadosDaImportacao;
+  readonly conta: Pick<ContaDoExtrato, 'ativa' | 'aceitaExtrato'>;
   readonly conferencia: ConferenciaDoSaldo | null;
 }
 
-function acoesDe(importacao: DadosDaImportacao, ator: Ator): AcaoDaImportacao[] {
+function acoesDe(lida: ImportacaoLida, ator: Ator): AcaoDaImportacao[] {
   return maquinaDaImportacao.acoesPermitidas({
-    estado: importacao.status,
-    contexto: {
-      prazoVencido: importacao.vencida,
-      // A confirmação vem no próprio pedido (D98): faltar não tira a ação da tela.
-      faltaConfirmarConta: false,
-      // Ainda não há conciliação (S7.7).
-      temLinhaConciliada: false,
-      temOutraAberta: importacao.temOutraAberta,
-    },
+    estado: lida.importacao.status,
+    contexto: contextoDaImportacao(lida),
     ator,
     origem: 'painel',
   });
@@ -143,7 +156,7 @@ export class ImportacaoMapper {
       criadaPor: importacao.criadaPor,
       criadaEm: importacao.criadaEm.toISOString(),
       versao: importacao.versao,
-      acoesPermitidas: acoesDe(importacao, ator),
+      acoesPermitidas: acoesDe(lida, ator),
     };
   }
 

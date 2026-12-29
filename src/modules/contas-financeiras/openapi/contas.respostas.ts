@@ -25,7 +25,7 @@ export const ContaFinanceiraSchema = z.object({
   emUso: z
     .boolean()
     .describe(
-      'Com uso (movimentação; extrato a partir da S7), tipo, saldo inicial e data de corte não mudam',
+      'Com uso (movimentação ou linha de extrato não desfeita), tipo, saldo inicial e data de corte não mudam',
     ),
   ativo: z.boolean(),
   versao: z.number().int().describe('Enviada de volta em PATCH, desativar e ativar (trava otimista)'),

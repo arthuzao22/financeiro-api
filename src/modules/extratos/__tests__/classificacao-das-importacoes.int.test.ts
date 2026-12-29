@@ -2,18 +2,14 @@
 // ocorrências, código reaproveitado, linha anulada, corte, saldo do banco e isolamento. Dinheiro em centavos.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { dono, encerrarPools } from '../../../infra/db/__tests__/cenario-de-cadastros.js';
-import {
-  desfazendo,
-  extratoDe,
-  mudarConta,
-  naSessao,
-} from '../../../infra/db/__tests__/cenario-de-extratos.js';
+import { extratoDe, mudarConta } from '../../../infra/db/__tests__/cenario-de-extratos.js';
 import { encerrarTudo } from '../../auth/__tests__/cenario-de-auth.js';
 import {
-  aceitarNoBanco,
+  aceitarTudo,
   type Bancada,
   type Cena,
-  confirmarNoBanco,
+  confirmarOk,
+  desfazerOk,
   encerrarBancadas,
   type Extra,
   importar,
@@ -63,14 +59,12 @@ async function identidades(importacaoId: string): Promise<Identidade[]> {
 /** Importa e confirma tudo, com as possíveis duplicadas. */
 async function gravar(cena: Cena, transacoes: readonly Transacao[], extra: Extra = {}): Promise<string> {
   const id = await importar(cena, ofx(transacoes, extra));
-  await aceitarNoBanco(cena, id);
+  await aceitarTudo(cena, id);
   return id;
 }
 
 const gravarNaOutraConta = async (cena: Cena, transacoes: readonly Transacao[]): Promise<string> =>
   gravar({ ...cena, contaId: cena.outraContaId }, transacoes, { conta: '777-0' });
-
-const desfazer = async (cena: Cena, id: string): Promise<unknown> => naSessao(cena, desfazendo(cena, id));
 
 const ja = (ocorrencia: number, fitid: string | null = null): Identidade => ({
   situacao: 'ja_importada',
@@ -90,7 +84,7 @@ describe('RN-07c: tarifas iguais no mesmo dia', () => {
       ja(3),
       { situacao: 'possivel_duplicada', motivo: 'repetida_no_arquivo', fitid: null, ocorrencia: 4 },
     ]);
-    await aceitarNoBanco(cena, id);
+    await aceitarTudo(cena, id);
     expect(await extratoDe(id)).toEqual([{ posicao: 4, valor: '-12.90', fitid: null, anulada: false }]);
     const { dados } = await previa(cena, await importar(cena, ofx(vezes(4, TARIFA))));
     expect(dados.contadores).toEqual({ novas: 0, jaImportadas: 4, possiveisDuplicadas: 0, ignoradas: 0 });
@@ -106,7 +100,7 @@ describe('RN-07c: tarifas iguais no mesmo dia', () => {
       ja(2, 'T2'),
       ja(1, 'T1'),
     ]);
-    await confirmarNoBanco(cena, id);
+    await confirmarOk(cena, id);
     expect(await extratoDe(id)).toEqual([{ posicao: 1, valor: '-12.90', fitid: 'T4', anulada: false }]);
   });
 });
@@ -120,7 +114,7 @@ describe('RN-07c: código do banco que não identifica', () => {
     expect(await identidades(id)).toEqual([
       { situacao: 'possivel_duplicada', motivo: 'codigo_reaproveitado', fitid: null, ocorrencia: 1 },
     ]);
-    await aceitarNoBanco(cena, id);
+    await aceitarTudo(cena, id);
     expect(await extratoDe(id)).toEqual([{ posicao: 1, valor: '-80.00', fitid: null, anulada: false }]);
   });
 
@@ -130,7 +124,7 @@ describe('RN-07c: código do banco que não identifica', () => {
     const id = await importar(cena, ofx(linhas));
     const nova = { situacao: 'nova', motivo: null, fitid: null, ocorrencia: 1 };
     expect(await identidades(id)).toEqual([nova, nova]);
-    await confirmarNoBanco(cena, id);
+    await confirmarOk(cena, id);
     expect((await extratoDe(id)).map(({ valor }) => valor)).toEqual(['-10.00', '-20.00']);
   });
 });
@@ -139,14 +133,14 @@ describe('linha anulada, período e corte', () => {
   it('D97: desfeita a importação, as mesmas linhas voltam como novas e entram de novo', async () => {
     const cena = await novaCena(bancada);
     const linhas = [{ ...TARIFA, fitid: 'A1' }, { valor: 50_000n }];
-    await desfazer(cena, await gravar(cena, linhas));
+    await desfazerOk(cena, await gravar(cena, linhas));
     const id = await importar(cena, ofx(linhas));
     const nova = { situacao: 'nova', motivo: null, ocorrencia: 1 };
     expect(await identidades(id)).toEqual([
       { ...nova, fitid: 'A1' },
       { ...nova, fitid: null },
     ]);
-    await confirmarNoBanco(cena, id);
+    await confirmarOk(cena, id);
     expect((await extratoDe(id)).map(({ valor }) => valor)).toEqual(['-12.90', '500.00']);
   });
 
@@ -154,10 +148,10 @@ describe('linha anulada, período e corte', () => {
     const cena = await novaCena(bancada);
     const primeira = await gravar(cena, [TARIFA]);
     await gravar(cena, vezes(2, TARIFA));
-    await desfazer(cena, primeira);
+    await desfazerOk(cena, primeira);
     const id = await importar(cena, ofx(vezes(2, TARIFA)));
     expect(await identidades(id)).toMatchObject([ja(2), { situacao: 'possivel_duplicada', ocorrencia: 3 }]);
-    await aceitarNoBanco(cena, id);
+    await aceitarTudo(cena, id);
     expect(await extratoDe(id)).toHaveLength(1);
   });
 
@@ -187,7 +181,7 @@ describe('saldo que o banco escreveu (LEDGERBAL)', () => {
    * No arquivo: +500,00 já importada, -200,00 nova no dia do saldo e -70,00 nova depois dele.
    */
   async function comSaldo(cena: Cena, valor: string, data = '20261215'): Promise<string> {
-    await desfazer(cena, await gravar(cena, [{ valor: 99_900n, memo: 'ANULADA' }]));
+    await desfazerOk(cena, await gravar(cena, [{ valor: 99_900n, memo: 'ANULADA' }]));
     await gravarNaOutraConta(cena, [{ valor: 88_800n, memo: 'OUTRA CONTA' }]);
     const importada = { valor: 50_000n, fitid: 'S1' };
     await gravar(cena, [importada, { valor: -3_000n, data: '20261216', memo: 'DEPOIS' }]);

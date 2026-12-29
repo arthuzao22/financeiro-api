@@ -4,7 +4,10 @@ import type { PublicadorDeEventos, RegistradorDeAuditoria } from '../../../infra
 import { ErroConflito } from '../../../shared/errors/index.js';
 import type { OrigemRequisicao } from '../../../shared/http/origem.js';
 import type { ArquivosService } from '../../arquivos/services/arquivos.service.js';
-import type { ContasParaExtratoService } from '../../contas-financeiras/services/contas-para-extrato.service.js';
+import type {
+  ContaDoExtrato,
+  ContasParaExtratoService,
+} from '../../contas-financeiras/services/contas-para-extrato.service.js';
 import {
   AGREGADO_DA_IMPORTACAO,
   EVENTO_IMPORTACAO_CRIADA,
@@ -49,11 +52,11 @@ export class ImportacoesService {
     const nova = this.novaDe(noBanco, entrada);
     return traduzindoRecusasDaImportacao(async () =>
       this.deps.banco.comTenant(noBanco, async (tx) => {
-        await this.conferir(tx, nova);
+        const conta = await this.conferir(tx, nova);
         await this.gravar(tx, nova, pedido.origem);
         const gravada = await this.deps.importacoes.obter(tx, nova);
         if (gravada === null) throw new Error('A importação recém-criada não foi encontrada.');
-        return this.deps.mapper.paraDto({ importacao: gravada, conferencia: null }, ator);
+        return this.deps.mapper.paraDto({ importacao: gravada, conta, conferencia: null }, ator);
       }),
     );
   }
@@ -63,14 +66,18 @@ export class ImportacoesService {
     return { id: this.deps.novoId(), organizacaoId, contaId, arquivoId, formato: 'ofx', criadaPor };
   }
 
-  private async conferir(tx: Tx, { organizacaoId, contaId, arquivoId }: NovaImportacao): Promise<void> {
+  private async conferir(
+    tx: Tx,
+    { organizacaoId, contaId, arquivoId }: NovaImportacao,
+  ): Promise<ContaDoExtrato> {
     const { arquivos, contas, importacoes, transicoes } = this.deps;
     await arquivos.exigirParaVinculo(tx, { id: arquivoId, organizacaoId, categoria: 'extrato' });
-    await contas.travarParaImportar(tx, { id: contaId, organizacaoId });
+    const conta = await contas.travarParaImportar(tx, { id: contaId, organizacaoId });
     const aberta = await importacoes.abertaDaConta(tx, organizacaoId, contaId);
-    if (aberta === null) return;
+    if (aberta === null) return conta;
     if (!aberta.vencida) throw new ErroConflito('importacao_em_andamento', { importacaoId: aberta.id });
     await transicoes.expirar(tx, { id: aberta.id, organizacaoId });
+    return conta;
   }
 
   private async gravar(tx: Tx, nova: NovaImportacao, origem: OrigemRequisicao): Promise<void> {

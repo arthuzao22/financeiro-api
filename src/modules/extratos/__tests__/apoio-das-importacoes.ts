@@ -13,12 +13,7 @@ import { montarContainer, type Container } from '../../../container.js';
 import { Dinheiro } from '../../../domain/valores/dinheiro.js';
 import { ArmazenamentoEmMemoria } from '../../../infra/armazenamento/__tests__/armazenamento-em-memoria.js';
 import { dono, inserirConta } from '../../../infra/db/__tests__/cenario-de-cadastros.js';
-import {
-  confirmando,
-  type EmpresaDeExtratos,
-  JUSTIFICATIVA,
-  naSessao,
-} from '../../../infra/db/__tests__/cenario-de-extratos.js';
+import { type EmpresaDeExtratos, JUSTIFICATIVA } from '../../../infra/db/__tests__/cenario-de-extratos.js';
 import { novoUuidV7 } from '../../../infra/ids/uuid-v7.js';
 import type { TarefaDaFila } from '../../../infra/jobs/tarefa-da-fila.js';
 import {
@@ -33,7 +28,12 @@ import {
   vincular,
 } from '../../auth/__tests__/cenario-de-auth.js';
 import { novaChave } from '../../auth/__tests__/cenario-de-senha.js';
-import { ImportacaoSchema, PreviaSchema } from '../openapi/importacoes.respostas.js';
+import {
+  ImportacaoConfirmadaSchema,
+  ImportacaoDesfeitaSchema,
+  ImportacaoSchema,
+  PreviaSchema,
+} from '../openapi/importacoes.respostas.js';
 
 export interface Bancada {
   readonly app: Express;
@@ -219,20 +219,63 @@ export async function importar(cena: Cena, texto: string): Promise<string> {
   return id;
 }
 
-/** A confirmação é da S7.4: aqui, direto no banco, como a aplicação fará. */
-export const confirmarNoBanco = async (cena: Cena, id: string): Promise<unknown> =>
-  naSessao(cena, confirmando(cena, id));
-
-/** Confirma também as possíveis duplicadas, com a justificativa que elas exigem. */
-export const aceitarNoBanco = async (cena: Cena, id: string): Promise<unknown> =>
-  naSessao(cena, confirmando(cena, id, { justificativa_duplicadas: JUSTIFICATIVA }));
-
-export async function descartarNoBanco(id: string): Promise<void> {
-  await dono.query(
-    `update importacoes_extrato set status = 'descartada', versao = versao + 1 where id = $1`,
-    [id],
-  );
+export type AcaoNaRota = 'confirmar' | 'descartar' | 'desfazer';
+export interface NaRota {
+  readonly acao: AcaoNaRota;
+  readonly id: string;
+  readonly corpo: object;
 }
+
+/** POST /importacoes/:id/<acao>, com o corpo como veio. */
+export async function agir(
+  cena: Pick<Cena, 'app' | 'sessao'>,
+  { acao, id, corpo }: NaRota,
+  opcoes: Opcoes = {},
+): Promise<Response> {
+  const { sessao = cena.sessao, chave = novaChave('importacao') } = opcoes;
+  return request(cena.app)
+    .post(`/api/v1/importacoes/${id}/${acao}`)
+    .set('Cookie', `sid=${sessao.sid}`)
+    .set('X-CSRF-Token', sessao.csrf)
+    .set('Idempotency-Key', chave)
+    .send(corpo);
+}
+
+/** Com a versão de agora; exige 200 e devolve `dados`. */
+async function agirOk(cena: Cena, { acao, id, corpo }: NaRota): Promise<unknown> {
+  const { versao } = (await previa(cena, id, { limite: 1 })).dados;
+  const resposta = await agir(cena, { acao, id, corpo: { versao, ...corpo } });
+  expect(resposta.status, JSON.stringify(resposta.body)).toBe(200);
+  return z.object({ dados: z.unknown() }).strict().parse(resposta.body).dados;
+}
+
+/** Só as novas entram, salvo `corpo` dizendo mais. */
+export const confirmarOk = async (
+  cena: Cena,
+  id: string,
+  corpo: object = {},
+): Promise<z.infer<typeof ImportacaoConfirmadaSchema>> =>
+  ImportacaoConfirmadaSchema.parse(
+    await agirOk(cena, { acao: 'confirmar', id, corpo: { duplicadasAceitas: [], ...corpo } }),
+  );
+
+/** Entram também todas as possíveis duplicadas, com a justificativa que elas exigem. */
+export async function aceitarTudo(
+  cena: Cena,
+  id: string,
+): Promise<z.infer<typeof ImportacaoConfirmadaSchema>> {
+  const { dados } = await previa(cena, id, { situacao: 'possivel_duplicada', limite: 200 });
+  const duplicadasAceitas = dados.linhas.map(({ posicao }) => posicao);
+  return confirmarOk(cena, id, { duplicadasAceitas, justificativa: JUSTIFICATIVA });
+}
+
+export const descartarOk = async (cena: Cena, id: string): Promise<Importacao> =>
+  ImportacaoSchema.parse(await agirOk(cena, { acao: 'descartar', id, corpo: {} }));
+
+export const desfazerOk = async (cena: Cena, id: string): Promise<z.infer<typeof ImportacaoDesfeitaSchema>> =>
+  ImportacaoDesfeitaSchema.parse(
+    await agirOk(cena, { acao: 'desfazer', id, corpo: { justificativa: 'Importada na conta errada' } }),
+  );
 
 export async function linhasGravadas(id: string): Promise<number> {
   const { rows } = await dono.query<{ quantas: number }>(

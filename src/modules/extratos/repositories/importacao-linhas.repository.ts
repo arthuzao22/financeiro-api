@@ -30,6 +30,29 @@ export interface PeriodoDaSoma {
   readonly ate: DataDeNegocio;
 }
 
+export interface EscolhaAConferir {
+  readonly importacao: ChaveDaImportacao;
+  /** O corte da conta agora. */
+  readonly corte: DataDeNegocio;
+  /** Posições das possíveis duplicadas que a pessoa quer levar. */
+  readonly aceitas: readonly number[];
+}
+
+export interface ConferenciaDaEscolha {
+  /** O corte de agora deixou de fora uma linha que entraria, ou faria valer uma ignorada por ele. */
+  readonly corteMudouLinhas: boolean;
+  /** As aceitas que não são possível duplicada desta importação. */
+  readonly naoSaoDuplicadas: readonly number[];
+}
+
+/** As linhas da prévia `l` que vão ao extrato: todas as novas e as possíveis duplicadas aceitas. */
+export const queEntram = (aceitas: readonly number[]): Prisma.Sql =>
+  Prisma.sql`(l.situacao = 'nova'
+              OR (l.situacao = 'possivel_duplicada' AND l.posicao = ANY(${[...aceitas]}::int[])))`;
+
+const LinhasDaConferencia = z.tuple([
+  z.object({ corte_mudou_linhas: z.boolean(), nao_sao_duplicadas: z.array(z.number().int()) }),
+]);
 const LinhasLidas = z.array(
   z.object({
     id: z.uuid(),
@@ -76,6 +99,28 @@ export class ImportacaoLinhasRepository {
        ORDER BY l.posicao
        LIMIT ${quantos}`;
     return LinhasLidas.parse(linhas).map(deLinha);
+  }
+
+  /** A escolha da pessoa e a prévia contra a conta de agora. */
+  async conferirEscolha(
+    tx: Tx,
+    { importacao, corte, aceitas }: EscolhaAConferir,
+  ): Promise<ConferenciaDaEscolha> {
+    const daImportacao = Prisma.sql`l.organizacao_id = ${importacao.organizacaoId}::uuid
+                                    AND l.importacao_id = ${importacao.id}::uuid`;
+    const dia = Prisma.sql`${corte.paraTexto()}::date`;
+    const linhas = await tx.$queryRaw<unknown[]>`
+      SELECT EXISTS (SELECT 1 FROM importacao_linhas l
+                      WHERE ${daImportacao}
+                        AND ((l.motivo = 'antes_do_corte' AND l.data >= ${dia})
+                             OR (${queEntram(aceitas)} AND l.data < ${dia}))) AS corte_mudou_linhas,
+             ARRAY(SELECT p FROM unnest(${[...aceitas]}::int[]) AS p
+                   EXCEPT
+                   SELECT l.posicao FROM importacao_linhas l
+                    WHERE ${daImportacao} AND l.situacao = 'possivel_duplicada'
+                   ORDER BY 1) AS nao_sao_duplicadas`;
+    const [lida] = LinhasDaConferencia.parse(linhas);
+    return { corteMudouLinhas: lida.corte_mudou_linhas, naoSaoDuplicadas: lida.nao_sao_duplicadas };
   }
 
   /** Quanto somam as novas do período. */

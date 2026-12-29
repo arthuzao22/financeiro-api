@@ -11,7 +11,7 @@ import { encerrarTudo } from '../../auth/__tests__/cenario-de-auth.js';
 import { SITUACOES_NA_PREVIA } from '../repositories/linha-da-previa.js';
 import {
   type Cena,
-  confirmarNoBanco,
+  confirmarOk,
   criarOk,
   encerrarBancadas,
   enviar,
@@ -168,7 +168,7 @@ describe('páginas da prévia', () => {
   it('com qualquer filtro e tamanho, cada linha aparece uma vez, na ordem do arquivo', async () => {
     const cena = await novaCena(novaBancada());
     const linhas = Array.from({ length: QUANTAS }, (_, i) => misturada(i));
-    await confirmarNoBanco(cena, await importar(cena, ofx(linhas.filter((_, i) => i % 4 === 0))));
+    await confirmarOk(cena, await importar(cena, ofx(linhas.filter((_, i) => i % 4 === 0))));
     const id = await importar(cena, ofx(linhas));
     const { dados } = await previa(cena, id, { limite: 100 });
     expect(dados.contadores).toEqual({ novas: 6, jaImportadas: 6, possiveisDuplicadas: 6, ignoradas: 5 });

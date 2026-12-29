@@ -9,8 +9,10 @@ import { AvisosDaContaService } from '../modules/contas-financeiras/services/avi
 import { ContasParaExtratoService } from '../modules/contas-financeiras/services/contas-para-extrato.service.js';
 import { ContasParaLancamentoService } from '../modules/contas-financeiras/services/contas-para-lancamento.service.js';
 import { ContasService } from '../modules/contas-financeiras/services/contas.service.js';
+import { UsoEmQualquerLugar } from '../modules/contas-financeiras/services/uso-em-qualquer-lugar.js';
 import { IdDaContaValidator } from '../modules/contas-financeiras/validators/id-da-conta.validator.js';
 import { ListarContasValidator } from '../modules/contas-financeiras/validators/listar-contas.validator.js';
+import { UsoNoExtratoRepository } from '../modules/extratos/repositories/uso-no-extrato.repository.js';
 import { UsoDasContasRepository } from '../modules/movimentacoes/repositories/uso-das-contas.repository.js';
 import type { Base } from './base.js';
 
@@ -29,13 +31,16 @@ export function montarAvisosDaConta(): AvisosDaContaService {
   return new AvisosDaContaService(new OutboxPublisher());
 }
 
-/** /contas (S3.6). Quem diz se a conta tem uso é o livro (S6.3), pela porta `VerificadorDeUsoDaConta`. */
+/**
+ * /contas (S3.6). Quem diz se a conta tem uso são o livro (S6.3) e o extrato do banco (S7.4), pela porta
+ * `VerificadorDeUsoDaConta`.
+ */
 export function montarContasFinanceiras(base: Pick<Base, 'banco'>): ContasController {
   const service = new ContasService({
     banco: base.banco,
     contas: new ContasRepository(),
     fuso: new FusoDaEmpresaRepository(),
-    verificadorDeUso: new UsoDasContasRepository(),
+    verificadorDeUso: new UsoEmQualquerLugar([new UsoDasContasRepository(), new UsoNoExtratoRepository()]),
     politica: new PoliticaDaConta(),
     mapper: new ContaMapper(),
     auditor: new Auditor(),

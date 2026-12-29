@@ -28,7 +28,10 @@ export const TABELAS_COM_ESTADO = {
   parcelas: { colunas: ['valor_baixado'] },
   /** Máquina `aprovacao` (S5.2): `nivel_atual` anda junto ao avançar de nível. */
   solicitacoes_aprovacao: { colunas: ['nivel_atual'] },
-  /** Máquina `importacao` (S7.3b): o resultado da leitura anda junto ao concluir ou falhar. */
+  /**
+   * Máquina `importacao`: o resultado da leitura anda junto ao concluir ou falhar (S7.3b); quem fez, o aceite
+   * da conta e as justificativas, ao confirmar e ao desfazer (S7.4).
+   */
   importacoes_extrato: {
     colunas: [
       'falha_codigo',
@@ -43,6 +46,11 @@ export const TABELAS_COM_ESTADO = {
       'possiveis_duplicadas',
       'ignoradas',
       'pendentes',
+      'confirmada_por',
+      'conta_divergente_aceita',
+      'justificativa_duplicadas',
+      'desfeita_por',
+      'justificativa_desfazer',
     ],
   },
 } as const satisfies Readonly<Record<string, ConfiguracaoDeTabela>>;

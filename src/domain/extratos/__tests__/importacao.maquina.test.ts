@@ -18,6 +18,8 @@ const SEM_PERMISSAO: AtorDaTransicao = { usuarioId: 'bia', pode: () => false };
 const LIVRE: ContextoDaImportacao = {
   prazoVencido: false,
   faltaConfirmarConta: false,
+  contaInativa: false,
+  contaSemExtrato: false,
   temLinhaConciliada: false,
   temOutraAberta: false,
 };
@@ -81,6 +83,13 @@ describe('Máquina da importação', () => {
       falta: { faltaConfirmarConta: true },
       codigo: 'conta_divergente_nao_confirmada',
     },
+    { acao: 'confirmar', estado: 'pronta', falta: { contaInativa: true }, codigo: 'conta_inativa' },
+    {
+      acao: 'confirmar',
+      estado: 'pronta',
+      falta: { contaSemExtrato: true },
+      codigo: 'conta_nao_aceita_extrato',
+    },
     {
       acao: 'desfazer',
       estado: 'confirmada',
@@ -107,6 +116,13 @@ describe('Máquina da importação', () => {
     const consulta = { estado: 'pronta', origem: 'painel', ator: IMPORTADOR } as const;
     expect(maquina.acoesPermitidas({ ...consulta, contexto: LIVRE })).toEqual(['confirmar', 'descartar']);
     expect(maquina.acoesPermitidas({ ...consulta, contexto: VENCIDA })).toEqual(['descartar']);
+  });
+
+  it('conta inativa ou caixa: some o confirmar, fica o descartar; desfazer não olha a conta', () => {
+    const contexto = com({ contaInativa: true, contaSemExtrato: true });
+    const consulta = { origem: 'painel', ator: IMPORTADOR, contexto } as const;
+    expect(maquina.acoesPermitidas({ ...consulta, estado: 'pronta' })).toEqual(['descartar']);
+    expect(maquina.acoesPermitidas({ ...consulta, estado: 'confirmada' })).toEqual(['desfazer']);
   });
 
   it('D97: só desfazer exige justificativa; estados finais', () => {

@@ -2,7 +2,13 @@ import { z } from 'zod';
 import { SITUACOES_DA_CONTA } from '../../../domain/extratos/conta-do-arquivo.js';
 import { ACOES_DA_IMPORTACAO, STATUS_DA_IMPORTACAO } from '../../../domain/extratos/importacao.maquina.js';
 import { AVISOS_DO_ARQUIVO, AVISOS_DO_LANCAMENTO } from '../../../domain/extratos/leitor-de-extrato.js';
-import type { ImportacaoDto, LinhaDaPreviaDto, PreviaDto } from '../mappers/importacao.mapper.js';
+import type {
+  ImportacaoConfirmadaDto,
+  ImportacaoDesfeitaDto,
+  ImportacaoDto,
+  LinhaDaPreviaDto,
+  PreviaDto,
+} from '../mappers/importacao.mapper.js';
 import { FORMATOS_DO_EXTRATO } from '../repositories/importacoes.repository.js';
 import { MOTIVOS_NA_PREVIA, SITUACOES_NA_PREVIA } from '../repositories/linha-da-previa.js';
 
@@ -121,3 +127,33 @@ const LinhaSchema = z
 export const PreviaSchema = ImportacaoSchema.extend({
   linhas: z.array(LinhaSchema).describe('A página, na ordem do arquivo; vazia enquanto não há leitura'),
 }).strict() satisfies z.ZodType<PreviaDto>;
+
+/** POST /importacoes/:id/confirmar. */
+export const ImportacaoConfirmadaSchema = ImportacaoSchema.extend({
+  resultado: z
+    .object({
+      novas: ContagemSchema.describe('Entraram todas as novas da prévia'),
+      duplicadasAceitas: ContagemSchema.describe('Possíveis duplicadas que entraram'),
+      duplicadasRecusadas: ContagemSchema.describe('Possíveis duplicadas que ficaram de fora'),
+    })
+    .strict(),
+}).strict() satisfies z.ZodType<ImportacaoConfirmadaDto>;
+
+/** POST /importacoes/:id/desfazer. */
+export const ImportacaoDesfeitaSchema = ImportacaoSchema.extend({
+  linhasAnuladas: ContagemSchema.describe('Linhas que saíram do extrato'),
+  reimportar: z
+    .array(
+      z
+        .object({
+          importacaoId: z.uuid(),
+          arquivoId: z.uuid(),
+          linhas: ContagemSchema.describe('Quantas linhas dela podem ter ficado de fora do extrato'),
+        })
+        .strict(),
+    )
+    .describe(
+      'Outras importações confirmadas da conta com linhas que não entraram porque já estavam nesta: ' +
+        'importe esses arquivos de novo. Vazia se não há nenhuma',
+    ),
+}).strict() satisfies z.ZodType<ImportacaoDesfeitaDto>;

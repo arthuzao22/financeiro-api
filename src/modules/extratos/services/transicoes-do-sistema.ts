@@ -18,6 +18,8 @@ import type { FalhaDaLeitura } from './leitura-do-arquivo.js';
 const CONTEXTO: ContextoDaImportacao = {
   prazoVencido: false,
   faltaConfirmarConta: false,
+  contaInativa: false,
+  contaSemExtrato: false,
   temLinhaConciliada: false,
   temOutraAberta: false,
 };

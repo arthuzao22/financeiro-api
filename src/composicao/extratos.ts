@@ -5,7 +5,10 @@ import type { EnfileiradorDeJobs, TarefaDaFila } from '../infra/jobs/tarefa-da-f
 import type { DestinoDeEventos } from '../infra/outbox/evento-do-outbox.js';
 import { OutboxPublisher } from '../infra/outbox/outbox-publisher.js';
 import type { ArquivosService } from '../modules/arquivos/services/arquivos.service.js';
-import { ImportacoesController } from '../modules/extratos/controllers/importacoes.controller.js';
+import {
+  ImportacoesController,
+  type ServicosDasImportacoes,
+} from '../modules/extratos/controllers/importacoes.controller.js';
 import { EnfileirarProcessamento } from '../modules/extratos/eventos/enfileirar-processamento.destino.js';
 import { EVENTO_IMPORTACAO_CRIADA } from '../modules/extratos/eventos/eventos-da-importacao.js';
 import { EncerrarLeitura } from '../modules/extratos/jobs/encerrar-leitura.tarefa.js';
@@ -14,6 +17,10 @@ import { ImportacaoMapper } from '../modules/extratos/mappers/importacao.mapper.
 import { ExtratoLinhasRepository } from '../modules/extratos/repositories/extrato-linhas.repository.js';
 import { ImportacaoLinhasRepository } from '../modules/extratos/repositories/importacao-linhas.repository.js';
 import { ImportacoesRepository } from '../modules/extratos/repositories/importacoes.repository.js';
+import { LinhasDesfeitasRepository } from '../modules/extratos/repositories/linhas-desfeitas.repository.js';
+import { AcoesDaPessoa } from '../modules/extratos/services/acoes-da-pessoa.js';
+import { ConfirmacaoDaImportacaoService } from '../modules/extratos/services/confirmacao-da-importacao.service.js';
+import { DesistenciaDaImportacaoService } from '../modules/extratos/services/desistencia-da-importacao.service.js';
 import { EncerramentoDaLeituraService } from '../modules/extratos/services/encerramento-da-leitura.service.js';
 import { ImportacoesService } from '../modules/extratos/services/importacoes.service.js';
 import {
@@ -29,7 +36,7 @@ import { FusoDaEmpresaRepository } from '../modules/organizacoes/repositories/fu
 import { montarArmazenamento, montarServicoDeArquivos } from './arquivos.js';
 import type { Base } from './base.js';
 import { montarContasParaExtrato } from './contas-financeiras.js';
-import { montarExecutorSemAuditoria } from './transicoes.js';
+import { montarExecutorDeTransicao, montarExecutorSemAuditoria } from './transicoes.js';
 
 /** 5 novas tentativas, a partir de 30 segundos e dobrando: cobre uns 15 minutos de storage fora do ar. */
 const RETENTATIVA_DO_PROCESSAMENTO = { tentativas: 5, intervaloSegundos: 30 } as const;
@@ -40,6 +47,32 @@ const RETENTATIVA_DO_ENCERRAMENTO = { tentativas: 10, intervaloSegundos: 60 } as
 const LEITORES: LeitoresPorFormato = { ofx: () => new LeitorOfx() };
 
 const montarLinhas = (): ImportacaoLinhasRepository => new ImportacaoLinhasRepository(() => novoUuidV7());
+
+/** O que a pessoa faz com uma importação que já existe (S7.4), com auditoria. */
+function montarAcoesDaPessoa({
+  banco,
+}: Pick<Base, 'banco'>): Pick<ServicosDasImportacoes, 'confirmacao' | 'desistencia'> {
+  const importacoes = new ImportacoesRepository();
+  const acoes = new AcoesDaPessoa({
+    banco,
+    importacoes,
+    contas: montarContasParaExtrato(),
+    executor: montarExecutorDeTransicao(),
+    mapper: new ImportacaoMapper(),
+  });
+  return {
+    confirmacao: new ConfirmacaoDaImportacaoService({
+      acoes,
+      linhas: montarLinhas(),
+      extrato: new ExtratoLinhasRepository(),
+    }),
+    desistencia: new DesistenciaDaImportacaoService({
+      acoes,
+      importacoes,
+      desfeitas: new LinhasDesfeitasRepository(),
+    }),
+  };
+}
 
 /** /importacoes (S7.3b). `arquivos` é a instância única da API. */
 export function montarImportacoes(
@@ -67,7 +100,8 @@ export function montarImportacoes(
     extrato: new ExtratoLinhasRepository(),
   });
   const validadores = { id: new IdDaImportacaoValidator(), previa: new VerPreviaValidator() };
-  return new ImportacoesController({ importacoes, previa }, validadores);
+  const servicos = { importacoes, previa, ...montarAcoesDaPessoa({ banco }) };
+  return new ImportacoesController(servicos, validadores);
 }
 
 /** `importacao.criada` vira job: entra no mapa por tipo do worker. */

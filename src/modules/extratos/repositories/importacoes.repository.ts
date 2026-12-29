@@ -10,6 +10,7 @@ import type { SaldoInformado } from '../../../domain/extratos/saldo-informado.js
 import { DataDeNegocio } from '../../../domain/valores/data-de-negocio.js';
 import { Dinheiro } from '../../../domain/valores/dinheiro.js';
 import type { Tx } from '../../../infra/db/banco.js';
+import { Prisma } from '../../../infra/db/generated/client.js';
 
 /** O CSV entra na S7.5. */
 export const FORMATOS_DO_EXTRATO = ['ofx'] as const;
@@ -193,6 +194,15 @@ export class ImportacoesRepository {
   }
 
   async obter(tx: Tx, chave: ChaveDaImportacao): Promise<DadosDaImportacao | null> {
+    return this.ler(tx, chave, Prisma.empty);
+  }
+
+  /** `obter` com `FOR UPDATE`. A conta é travada antes: conta → importação. */
+  async travar(tx: Tx, chave: ChaveDaImportacao): Promise<DadosDaImportacao | null> {
+    return this.ler(tx, chave, Prisma.sql`FOR UPDATE OF i`);
+  }
+
+  private async ler(tx: Tx, chave: ChaveDaImportacao, trava: Prisma.Sql): Promise<DadosDaImportacao | null> {
     const linhas = await tx.$queryRaw<unknown[]>`
       SELECT i.id, i.conta_id, i.arquivo_id, i.formato, i.status, i.falha_codigo, i.falha_erros,
              i.conta_situacao, i.contas_do_arquivo, i.saldo_informado::text AS saldo_informado,
@@ -203,7 +213,8 @@ export class ImportacoesRepository {
                         AND o.status IN ('processando', 'pronta')) AS tem_outra_aberta,
              i.criada_por, i.created_at AS criada_em, i.versao
         FROM importacoes_extrato i
-       WHERE i.id = ${chave.id}::uuid AND i.organizacao_id = ${chave.organizacaoId}::uuid`;
+       WHERE i.id = ${chave.id}::uuid AND i.organizacao_id = ${chave.organizacaoId}::uuid
+       ${trava}`;
     const [linha] = z.array(LinhaDaImportacao).parse(linhas);
     return linha === undefined ? null : importacaoDe(linha);
   }

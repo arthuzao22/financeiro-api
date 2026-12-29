@@ -8,6 +8,9 @@ import type { ChaveDaConta, ContasRepository, DadosDaConta } from '../repositori
 export interface ContaDoExtrato {
   readonly escolhida: ContaEscolhida;
   readonly abertura: AberturaDaConta;
+  readonly ativa: boolean;
+  /** Falso no caixa: não tem banco nem extrato. */
+  readonly aceitaExtrato: boolean;
 }
 
 function daGravada(conta: DadosDaConta | null): ContaDoExtrato {
@@ -16,6 +19,8 @@ function daGravada(conta: DadosDaConta | null): ContaDoExtrato {
   return {
     escolhida: { tipo, agencia, numero },
     abertura: { saldo: saldoInicial, corte: dataSaldoInicial },
+    ativa: conta.ativo,
+    aceitaExtrato: tipo !== 'caixa',
   };
 }
 
@@ -28,15 +33,16 @@ export class ContasParaExtratoService {
 
   /**
    * Trava a conta que vai receber um arquivo. Recusas (422), todas com `detalhes.contaId`, nesta ordem:
-   * `conta_inexistente` (ou de outra empresa), `conta_inativa`, `conta_nao_aceita_extrato` (caixa: não tem
-   * banco nem extrato).
+   * `conta_inexistente` (ou de outra empresa), `conta_inativa`, `conta_nao_aceita_extrato` (caixa).
    */
-  async travarParaImportar(tx: Tx, chave: ChaveDaConta): Promise<void> {
+  async travarParaImportar(tx: Tx, chave: ChaveDaConta): Promise<ContaDoExtrato> {
     const contaId = chave.id;
-    const conta = await this.contas.travar(tx, chave);
-    if (conta === null) throw new ErroRegra('conta_inexistente', { contaId });
-    if (!conta.ativo) throw new ErroRegra('conta_inativa', { contaId });
-    if (conta.campos.tipo === 'caixa') throw new ErroRegra('conta_nao_aceita_extrato', { contaId });
+    const gravada = await this.contas.travar(tx, chave);
+    if (gravada === null) throw new ErroRegra('conta_inexistente', { contaId });
+    const conta = daGravada(gravada);
+    if (!conta.ativa) throw new ErroRegra('conta_inativa', { contaId });
+    if (!conta.aceitaExtrato) throw new ErroRegra('conta_nao_aceita_extrato', { contaId });
+    return conta;
   }
 
   /** A conta de uma importação que já existe. */

@@ -9,7 +9,7 @@ import {
   auditoriasDe,
   type Cena,
   criarOk,
-  descartarNoBanco,
+  descartarOk,
   encerrarBancadas,
   enviar,
   novaBancada,
@@ -113,7 +113,7 @@ describe('tentativas esgotadas', () => {
     const cena = await comStorageFora();
     await esperarNaFila(FILA, 'retry');
     const { importacaoId, organizacaoId, usuarioId } = cena;
-    await descartarNoBanco(importacaoId);
+    await descartarOk(cena, importacaoId);
     expect(cena.tarefa.aoEsgotar?.fila).toBe(ENCERRAR);
     await cena.tarefa.aoEsgotar?.executar({ importacaoId, organizacaoId, usuarioId });
     expect(await statusDe(importacaoId)).toBe('descartada');

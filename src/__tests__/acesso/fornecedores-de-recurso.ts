@@ -516,6 +516,21 @@ export const FORNECEDORES: readonly FornecedorDeRecurso[] = [
     criar: centroDeCustoDaEmpresa(false),
   },
   { padrao: /^GET \/importacoes\/\{id\}$/, criar: importacaoDaEmpresa },
+  {
+    padrao: /^POST \/importacoes\/\{id\}\/confirmar$/,
+    corpo: { versao: 1 },
+    criar: importacaoDaEmpresa,
+  },
+  {
+    padrao: /^POST \/importacoes\/\{id\}\/descartar$/,
+    corpo: { versao: 1 },
+    criar: importacaoDaEmpresa,
+  },
+  {
+    padrao: /^POST \/importacoes\/\{id\}\/desfazer$/,
+    corpo: { versao: 1, justificativa: 'Conta errada' },
+    criar: importacaoDaEmpresa,
+  },
   { padrao: /^GET \/aprovacoes\/regras\/\{id\}$/, criar: regraDeAprovacaoDaEmpresa },
   {
     padrao: /^PATCH \/aprovacoes\/regras\/\{id\}$/,

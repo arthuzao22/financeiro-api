@@ -31,6 +31,10 @@ export interface ContextoDaImportacao {
    * próprio pedido: ao calcular `acoesPermitidas`, passe `false`, ou a ação sumiria da tela.
    */
   readonly faltaConfirmarConta: boolean;
+  /** A conta foi desativada com a prévia aberta. */
+  readonly contaInativa: boolean;
+  /** A conta virou caixa com a prévia aberta: não tem banco nem extrato. */
+  readonly contaSemExtrato: boolean;
   /** Alguma linha da importação está numa conciliação ativa. */
   readonly temLinhaConciliada: boolean;
   /** A conta tem outra importação `processando` ou `pronta`. */
@@ -53,6 +57,16 @@ const contaConfirmadaGuard: Guard<ContextoDaImportacao> = {
   permite: (contexto) => !contexto.faltaConfirmarConta,
 };
 
+const contaAtivaGuard: Guard<ContextoDaImportacao> = {
+  codigo: 'conta_inativa',
+  permite: (contexto) => !contexto.contaInativa,
+};
+
+const contaComExtratoGuard: Guard<ContextoDaImportacao> = {
+  codigo: 'conta_nao_aceita_extrato',
+  permite: (contexto) => !contexto.contaSemExtrato,
+};
+
 /** D97: só se desfaz a importação sem nada conciliado; desconcilie antes. */
 const semConciliadaGuard: Guard<ContextoDaImportacao> = {
   codigo: 'importacao_com_conciliacao',
@@ -71,7 +85,8 @@ const semOutraAbertaGuard: Guard<ContextoDaImportacao> = {
 /**
  * Ciclo de vida da importação. Nada entra no extrato sem `confirmar`.
  *
- *   processando --concluir_leitura--> pronta --confirmar (no prazo, conta confirmada)--> confirmada
+ *   processando --concluir_leitura--> pronta
+ *   pronta --confirmar (no prazo, conta confirmada, ativa e que não é caixa)--> confirmada
  *   processando --falhar--> falhou
  *   processando | pronta --descartar--> descartada
  *   processando | pronta --expirar (prazo vencido e outra importação pedida)--> expirada
@@ -96,7 +111,7 @@ export const maquinaDaImportacao = new MaquinaDeEstados<
         para: 'confirmada',
         origens: ['painel'],
         permissao: 'extratos.importar',
-        guards: [noPrazoGuard, contaConfirmadaGuard],
+        guards: [noPrazoGuard, contaConfirmadaGuard, contaAtivaGuard, contaComExtratoGuard],
       },
     ],
     [

@@ -20,7 +20,7 @@ export interface ContaFinanceiraDto {
   readonly saldoInicial: string;
   readonly dataSaldoInicial: string;
   readonly saldoAtual: string;
-  /** Com uso (movimentação; extrato a partir da S7), tipo, saldo inicial e data de corte não mudam. */
+  /** Com uso (movimentação ou linha de extrato não desfeita), tipo, saldo inicial e data de corte não mudam. */
   readonly emUso: boolean;
   readonly ativo: boolean;
   readonly versao: number;

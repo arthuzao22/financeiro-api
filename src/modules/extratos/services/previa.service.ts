@@ -4,7 +4,10 @@ import { type ConferenciaDoSaldo, conferirSaldoInformado } from '../../../domain
 import type { Banco, Tx } from '../../../infra/db/banco.js';
 import { ErroNaoEncontrado } from '../../../shared/errors/index.js';
 import { CursorTipado } from '../../../shared/http/cursor-tipado.js';
-import type { ContasParaExtratoService } from '../../contas-financeiras/services/contas-para-extrato.service.js';
+import type {
+  ContaDoExtrato,
+  ContasParaExtratoService,
+} from '../../contas-financeiras/services/contas-para-extrato.service.js';
 import type { ImportacaoMapper, PreviaDto } from '../mappers/importacao.mapper.js';
 import type { ExtratoLinhasRepository } from '../repositories/extrato-linhas.repository.js';
 import type { ImportacaoLinhasRepository } from '../repositories/importacao-linhas.repository.js';
@@ -38,6 +41,7 @@ export interface PaginaDaPrevia {
 
 interface Lida {
   readonly importacao: DadosDaImportacao;
+  readonly conta: ContaDoExtrato;
   readonly conferencia: ConferenciaDoSaldo | null;
   readonly linhas: readonly LinhaDaPrevia[];
 }
@@ -84,7 +88,9 @@ export class PreviaService {
       apos: entrada.cursor === undefined ? COMECO : cursor.decodificar(entrada.cursor).posicao,
       quantos: entrada.limite + 1,
     });
-    return { importacao, conferencia: await this.conferir(tx, chave, importacao), linhas };
+    const { organizacaoId } = chave;
+    const conta = await this.deps.contas.obter(tx, { id: importacao.contaId, organizacaoId });
+    return { importacao, conta, conferencia: await this.conferir(tx, chave, { importacao, conta }), linhas };
   }
 
   /**
@@ -94,11 +100,12 @@ export class PreviaService {
   private async conferir(
     tx: Tx,
     chave: ChaveDaImportacao,
-    { status, contaId, saldoInformado }: DadosDaImportacao,
+    { importacao, conta }: Pick<Lida, 'importacao' | 'conta'>,
   ): Promise<ConferenciaDoSaldo | null> {
+    const { status, contaId, saldoInformado } = importacao;
     if (status !== 'pronta' || saldoInformado === null) return null;
     const { organizacaoId } = chave;
-    const { abertura } = await this.deps.contas.obter(tx, { id: contaId, organizacaoId });
+    const { abertura } = conta;
     const { data } = saldoInformado;
     const periodo = { de: abertura.corte, ate: data };
     const doExtrato = await this.deps.extrato.somar(tx, { organizacaoId, contaId }, periodo);

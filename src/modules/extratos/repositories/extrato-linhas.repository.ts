@@ -5,11 +5,19 @@ import { DataDeNegocio } from '../../../domain/valores/data-de-negocio.js';
 import { Dinheiro } from '../../../domain/valores/dinheiro.js';
 import type { Tx } from '../../../infra/db/banco.js';
 import { CentavosComSinalSchema } from '../../../shared/sql/centavos.js';
-import type { PeriodoDaSoma } from './importacao-linhas.repository.js';
+import { type PeriodoDaSoma, queEntram } from './importacao-linhas.repository.js';
+import type { ChaveDaImportacao } from './importacoes.repository.js';
 
 export interface ContaDoExtratoGravado {
   readonly organizacaoId: string;
   readonly contaId: string;
+}
+
+export interface LinhasALevar {
+  readonly importacao: ChaveDaImportacao;
+  readonly contaId: string;
+  /** Posições das possíveis duplicadas aceitas. */
+  readonly aceitas: readonly number[];
 }
 
 const LinhasGravadas = z.array(
@@ -65,6 +73,23 @@ export class ExtratoLinhasRepository {
        WHERE e.organizacao_id = ${organizacaoId}::uuid
        ORDER BY e.data, e.created_at, e.posicao, e.id`;
     return LinhasGravadas.parse(linhas).map(gravadaDe);
+  }
+
+  /**
+   * Da prévia ao extrato, num comando só, e devolve quantas entraram. Os gatilhos exigem a importação
+   * confirmada nesta mesma transação. `force_custom_plan`: a chave estrangeira para a prévia guarda na conexão
+   * o plano de tabela pequena, que relê a prévia inteira a cada linha (10.000 linhas: 4,5 s; assim, 1 s).
+   */
+  async levar(tx: Tx, { importacao, contaId, aceitas }: LinhasALevar): Promise<number> {
+    await tx.$queryRaw`SELECT set_config('plan_cache_mode', 'force_custom_plan', true)`;
+    return tx.$executeRaw`
+      INSERT INTO extrato_linhas (id, organizacao_id, conta_id, importacao_id, posicao, data, valor,
+                                  descricao, documento, fitid, impressao_digital, ocorrencia)
+      SELECT l.id, l.organizacao_id, ${contaId}::uuid, l.importacao_id, l.posicao, l.data, l.valor,
+             l.descricao, l.documento, l.fitid, l.impressao_digital, l.ocorrencia
+        FROM importacao_linhas l
+       WHERE l.organizacao_id = ${importacao.organizacaoId}::uuid AND l.importacao_id = ${importacao.id}::uuid
+         AND ${queEntram(aceitas)}`;
   }
 
   /** Quanto somam as linhas do período. */

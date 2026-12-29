@@ -31,6 +31,32 @@ describe('traduzindoRecusasDaImportacao', () => {
       }),
       esperado: [422, 'conta_nao_aceita_extrato'],
     },
+    ...['extrato_linhas_fitid_uk', 'extrato_linhas_impressao_uk'].map((index) => ({
+      nome: `23505 de ${index}`,
+      erro: doBanco('23505', { constraint: { index } }),
+      esperado: [409, 'previa_desatualizada'],
+    })),
+    {
+      nome: '23514 da linha anterior ao corte',
+      erro: doBanco('23514', {
+        originalMessage: 'extrato_linhas: há linha anterior ao saldo inicial da conta',
+      }),
+      esperado: [409, 'previa_desatualizada'],
+    },
+    ...(
+      [
+        ['importacoes_extrato: importação vencida não se confirma', 422, 'importacao_expirada'],
+        [
+          'importacoes_extrato: há importação aberta na conta; descarte-a antes de desfazer',
+          409,
+          'importacao_em_andamento',
+        ],
+      ] as const
+    ).map(([originalMessage, ...esperado]) => ({
+      nome: originalMessage,
+      erro: doBanco('42501', { originalMessage }),
+      esperado: [...esperado],
+    })),
   ])('$nome', async ({ erro, esperado }) => {
     const traduzido = await capturarAppErrorAssincrono(async () => recusando(erro));
     expect([traduzido.status, traduzido.codigo]).toEqual(esperado);
@@ -41,5 +67,13 @@ describe('traduzindoRecusasDaImportacao', () => {
     await expect(recusando(deRls)).rejects.toBe(deRls);
     const outro = doBanco('23505', { constraint: { index: 'outro_uk' } });
     await expect(recusando(outro)).rejects.toBe(outro);
+  });
+
+  it.each([
+    ['23514', 'extrato_linhas: a linha não é a que a prévia mostrou'],
+    ['42501', 'extrato_linhas: possível duplicada só entra com justificativa'],
+  ])('defeito nosso passa como veio: %s %s', async (codigo, originalMessage) => {
+    const erro = doBanco(codigo, { originalMessage });
+    await expect(recusando(erro)).rejects.toBe(erro);
   });
 });

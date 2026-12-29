@@ -274,6 +274,11 @@ describe('TABELAS_COM_ESTADO', () => {
           'possiveis_duplicadas',
           'ignoradas',
           'pendentes',
+          'confirmada_por',
+          'conta_divergente_aceita',
+          'justificativa_duplicadas',
+          'desfeita_por',
+          'justificativa_desfazer',
         ],
       },
     });

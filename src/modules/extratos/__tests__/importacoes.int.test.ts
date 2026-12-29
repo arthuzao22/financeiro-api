@@ -8,7 +8,7 @@ import { novaChave } from '../../auth/__tests__/cenario-de-senha.js';
 import {
   auditoriasDe,
   type Bancada,
-  confirmarNoBanco,
+  confirmarOk,
   criar,
   criarOk,
   encerrarBancadas,
@@ -127,7 +127,7 @@ describe('caminho feliz', () => {
       { valor: 100n, fitid: 'A1' },
       { valor: 200n, memo: 'SEM CODIGO' },
     ]);
-    await confirmarNoBanco(cena, await importar(cena, texto));
+    await confirmarOk(cena, await importar(cena, texto));
     const { dados } = await previa(cena, await importar(cena, texto));
     expect(dados.contadores).toEqual({ novas: 0, jaImportadas: 2, possiveisDuplicadas: 0, ignoradas: 0 });
     expect(dados.linhas.map(({ situacao }) => situacao)).toEqual(['ja_importada', 'ja_importada']);
