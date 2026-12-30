@@ -21,7 +21,7 @@ import type { MovimentacoesConciliadasService } from './movimentacoes-conciliada
 export interface DependenciasDaConsulta {
   readonly banco: Pick<Banco, 'comTenant'>;
   readonly listagem: Pick<ListagemDeMovimentacoesRepository, 'listar'>;
-  readonly conciliadas: Pick<MovimentacoesConciliadasService, 'entre'>;
+  readonly conciliadas: Pick<MovimentacoesConciliadasService, 'entre' | 'daConciliacao'>;
   readonly mapper: MovimentacaoMapper;
 }
 
@@ -40,14 +40,21 @@ const NUM_RETRATO_SO = { retratoUnico: true } as const;
 /** O livro anda por (data efetiva, id), do mais novo para o mais antigo. */
 const cursor = new CursorTipado<PosicaoNoLivro>(z.object({ data: DataSchema, id: UuidSchema }).strict());
 
-function consultaDe(ator: Ator, entrada: EntradaListarMovimentacoes): ConsultaDoLivro {
-  const { cursor: recebido, limite, ...filtros } = entrada;
-  return {
+interface PedidoDaPagina {
+  readonly consulta: ConsultaDoLivro;
+  readonly conciliacaoId: string | undefined;
+  readonly limite: number;
+}
+
+function pedidoDe(ator: Ator, entrada: EntradaListarMovimentacoes): PedidoDaPagina {
+  const { cursor: recebido, limite, conciliacaoId, ...filtros } = entrada;
+  const consulta = {
     organizacaoId: ator.organizacaoId,
     filtros,
     apos: recebido === undefined ? null : cursor.decodificar(recebido),
     quantos: limite + 1,
   };
+  return { consulta, conciliacaoId, limite };
 }
 
 /**
@@ -59,10 +66,10 @@ export class ConsultaDeMovimentacoesService {
   constructor(private readonly deps: DependenciasDaConsulta) {}
 
   async listar(ator: Ator, entrada: EntradaListarMovimentacoes): Promise<Pagina<MovimentacaoDto>> {
-    const consulta = consultaDe(ator, entrada);
+    const pedido = pedidoDe(ator, entrada);
     const { pagina, temMais, conciliacoes } = await this.deps.banco.comTenant(
       ator.noBanco(),
-      async (tx) => this.ler(tx, consulta, entrada.limite),
+      async (tx) => this.ler(tx, pedido),
       NUM_RETRATO_SO,
     );
     const ultima = pagina.at(-1);
@@ -75,11 +82,24 @@ export class ConsultaDeMovimentacoesService {
     };
   }
 
-  private async ler(tx: Tx, consulta: ConsultaDoLivro, limite: number): Promise<LinhasLidas> {
-    const linhas = await this.deps.listagem.listar(tx, consulta);
+  private async ler(tx: Tx, pedido: PedidoDaPagina): Promise<LinhasLidas> {
+    const { consulta, limite } = pedido;
+    const linhas = await this.linhasDo(tx, pedido);
     const pagina = linhas.slice(0, limite);
     const conciliacoes = await this.conciliacoesDas(tx, consulta.organizacaoId, pagina);
     return { pagina, temMais: linhas.length > limite, conciliacoes };
+  }
+
+  /** Os ids da conciliação vêm antes, à parte: um JOIN com os itens depende da estatística. */
+  private async linhasDo(
+    tx: Tx,
+    { consulta, conciliacaoId }: PedidoDaPagina,
+  ): Promise<readonly MovimentacaoNaLista[]> {
+    const { listagem, conciliadas } = this.deps;
+    if (conciliacaoId === undefined) return listagem.listar(tx, consulta);
+    const { organizacaoId } = consulta;
+    const ids = await conciliadas.daConciliacao(tx, { organizacaoId, conciliacaoId });
+    return ids.length === 0 ? [] : listagem.listar(tx, { ...consulta, ids });
   }
 
   /** Numa consulta só, pelos ids: um `EXISTS` por linha, com a estatística velha, relê a empresa a cada uma. */

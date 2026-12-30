@@ -9,8 +9,12 @@ import { txInerte } from '../../../infra/db/__tests__/tx-inerte.js';
 import type { Pagina } from '../../../shared/http/cursor.js';
 import { MovimentacaoMapper, type MovimentacaoDto } from '../mappers/movimentacao.mapper.js';
 import { MovimentacaoSchema } from '../openapi/movimentacoes.respostas.js';
-import type { MovimentacaoNaLista } from '../repositories/listagem-de-movimentacoes.repository.js';
+import type {
+  ConsultaDoLivro,
+  MovimentacaoNaLista,
+} from '../repositories/listagem-de-movimentacoes.repository.js';
 import { ConsultaDeMovimentacoesService } from '../services/consulta-de-movimentacoes.service.js';
+import type { EntradaListarMovimentacoes } from '../validators/listar-movimentacoes.validator.js';
 
 const uuid = (fim: number): string => `019b0000-0000-7000-8000-${String(fim).padStart(12, '0')}`;
 
@@ -63,13 +67,15 @@ interface Lida {
   /** Os ids de cada consulta das conciliadas. */
   readonly perguntados: readonly (readonly string[])[];
   readonly opcoes: OpcoesDeTransacao | undefined;
+  readonly consultas: readonly ConsultaDoLivro[];
 }
 
 async function listar(
   linhas: readonly MovimentacaoNaLista[],
   conciliadas: readonly string[],
-  limite = 50,
+  { limite = 50, ...filtros }: Partial<EntradaListarMovimentacoes> = {},
 ): Promise<Lida> {
+  const consultas: ConsultaDoLivro[] = [];
   const perguntados: (readonly string[])[] = [];
   let opcoes: OpcoesDeTransacao | undefined;
   const servico = new ConsultaDeMovimentacoesService({
@@ -79,8 +85,15 @@ async function listar(
         return operacao(txInerte());
       },
     },
-    listagem: { listar: async () => Promise.resolve([...linhas]) },
+    listagem: {
+      listar: async (_tx, consulta) => {
+        consultas.push(consulta);
+        return Promise.resolve([...linhas]);
+      },
+    },
     conciliadas: {
+      daConciliacao: async (_tx, { conciliacaoId }) =>
+        Promise.resolve(conciliacaoId === CONCILIACAO ? [...conciliadas] : []),
       entre: async (_tx, { ids }) => {
         perguntados.push(ids);
         const achadas = conciliadas.filter((id) => ids.includes(id));
@@ -95,8 +108,8 @@ async function listar(
     },
     mapper: new MovimentacaoMapper(),
   });
-  const pagina = await servico.listar(ATOR, { limite });
-  return { pagina, perguntados, opcoes };
+  const pagina = await servico.listar(ATOR, { limite, ...filtros });
+  return { pagina, perguntados, opcoes, consultas };
 }
 
 const resumo = ({ itens }: Pagina<MovimentacaoDto>): unknown[] =>
@@ -133,7 +146,7 @@ it('a outra perna fora da página também conta', async () => {
 });
 
 it('uma consulta só, sem repetir id nem perguntar a linha além da página, no mesmo retrato', async () => {
-  const lida = await listar([DA_SAIDA, DA_ENTRADA, BASE, { ...BASE, id: ULTIMA }], [], 3);
+  const lida = await listar([DA_SAIDA, DA_ENTRADA, BASE, { ...BASE, id: ULTIMA }], [], { limite: 3 });
   expect(lida.perguntados).toEqual([[SAIDA, ENTRADA, TARIFA]]);
   expect(lida.opcoes).toEqual({ retratoUnico: true });
   expect(lida.pagina.itens).toHaveLength(3);
@@ -153,8 +166,15 @@ it('D83 k: a estornada e o estorno também se conciliam: mostram o id e nenhuma 
 
 it('o cursor aponta para a última linha da página; a página exata não tem próxima', async () => {
   const linhas = [BASE, { ...BASE, id: ULTIMA }];
-  const cortada = await listar(linhas, [], 1);
+  const cortada = await listar(linhas, [], { limite: 1 });
   const cursor = cortada.pagina.proximoCursor ?? '';
   expect(Buffer.from(cursor, 'base64url').toString()).toContain(TARIFA);
-  expect((await listar(linhas, [], 2)).pagina.proximoCursor).toBeNull();
+  expect((await listar(linhas, [], { limite: 2 })).pagina.proximoCursor).toBeNull();
+});
+
+it('S7.9b: conciliacaoId vira os ids da conciliação, junto dos outros filtros; sem nenhum, não lê o livro', async () => {
+  const lida = await listar([BASE], [TARIFA], { conciliacaoId: CONCILIACAO, origem: 'manual' });
+  expect(lida.consultas).toEqual([expect.objectContaining({ ids: [TARIFA], filtros: { origem: 'manual' } })]);
+  const vazia = await listar([BASE], [TARIFA], { conciliacaoId: uuid(22) });
+  expect([vazia.pagina, vazia.consultas]).toEqual([{ itens: [], proximoCursor: null }, []]);
 });

@@ -14,7 +14,7 @@ const DinheiroRespostaSchema = z
   .meta({ pattern: '^(0|[1-9]\\d*)\\.\\d{2}$' })
   .describe('String decimal sem sinal com 2 casas (ex.: "1500.00")');
 
-const ComSinalRespostaSchema = z
+export const ComSinalRespostaSchema = z
   .string()
   .meta({ pattern: '^-?(0|[1-9]\\d*)\\.\\d{2}$' })
   .describe('Com sinal: negativo é saída (ex.: "-1500.00")');

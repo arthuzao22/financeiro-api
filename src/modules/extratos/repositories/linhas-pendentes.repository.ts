@@ -68,7 +68,8 @@ function nosAlvos(alvos: readonly AlvoDaConciliacao[]): Prisma.Sql {
       SELECT a.data, a.valor FROM unnest(${datas}::date[], ${valores}::numeric[]) AS a(data, valor))) IS TRUE`;
 }
 
-function aposA(apos: PosicaoNoExtrato | null): Prisma.Sql {
+/** O que vem depois da posição, com `extrato_linhas` apelidada de `e`. */
+export function aposA(apos: PosicaoNoExtrato | null): Prisma.Sql {
   if (apos === null) return Prisma.empty;
   return Prisma.sql`AND (e.data, e.id) < (${apos.data}::date, ${apos.id}::uuid)`;
 }

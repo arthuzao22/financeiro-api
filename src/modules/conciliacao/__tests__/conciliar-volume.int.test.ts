@@ -1,7 +1,7 @@
-// S7.7a a S7.8b · conciliar 500 com 500 e desfazer, aceitar 100 sugestões, criar pela linha, estornar e desfazer uma
-// importação de 10.000 linhas numa conta com 200.000 linhas e 200.000 movimentações, metade conciliada, e 50.000
-// parcelas, com a estatística do Postgres de antes de tudo isso entrar. O limite é folgado: pega plano que
-// explode com o volume, não máquina lenta.
+// S7.7a a S7.9b · listar o extrato, conciliar 500 com 500 e desfazer, aceitar 100 sugestões, criar pela linha,
+// estornar e desfazer uma importação de 10.000 linhas numa conta com 200.000 linhas e 200.000 movimentações, metade
+// conciliada, e 50.000 parcelas, com a estatística do Postgres de antes de tudo isso entrar. O limite é folgado:
+// pega plano que explode com o volume, não máquina lenta.
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import {
   comoDonoEmTransacao,
@@ -26,6 +26,7 @@ import {
   resumo,
 } from './apoio-da-conciliacao.js';
 import { criadaDe, criarPelaLinha } from './apoio-da-criacao.js';
+import { linhasDoExtrato } from './apoio-da-listagem.js';
 import { type Cena, novaCenaDeConciliacao } from './apoio-das-sugestoes.js';
 import { aceitar, aceitasDe } from './apoio-do-aceite.js';
 import {
@@ -247,7 +248,21 @@ async function desfazerGrande(): Promise<void> {
   expect(desfeita.body).toMatchObject({ dados: { linhasAnuladas: IMPORTADAS } });
 }
 
+/** S7.9b: uma página de cada situação, que cruza a conta inteira, e uma sem filtro. */
+async function listarContaCheia(): Promise<void> {
+  const limite = 50;
+  for (const situacao of ['pendente', 'conciliada']) {
+    const linhas = await medir(`GET /extratos ${situacao}`, async () =>
+      linhasDoExtrato(cena, { situacao, limite }),
+    );
+    expect(linhas.map((linha) => linha.situacao)).toEqual(vezes(limite, () => situacao));
+  }
+  const todas = await medir('GET /extratos sem filtro', async () => linhasDoExtrato(cena, { limite }));
+  expect(new Set(todas.map(({ situacao }) => situacao))).toEqual(new Set(['pendente', 'conciliada']));
+}
+
 it('com a estatística velha', async () => {
+  await listarContaCheia();
   await desfazerQuinhentas('velha');
   await aceitarCem('velha');
   await criarNaContaCheia();

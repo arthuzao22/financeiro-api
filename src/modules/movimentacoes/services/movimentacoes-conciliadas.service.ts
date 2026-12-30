@@ -1,6 +1,7 @@
 import type { Tx } from '../../../infra/db/banco.js';
 import { ErroRegra } from '../../../shared/errors/index.js';
 import type {
+  ChaveDaConciliacao,
   MovimentacaoConciliada,
   MovimentacoesConciliadasRepository,
   MovimentacoesDaEmpresa,
@@ -13,6 +14,11 @@ export class MovimentacoesConciliadasService {
   /** As de `ids` numa conciliação ativa, numa consulta só e sem travar: é para mostrar, não para decidir. */
   async entre(tx: Tx, movimentacoes: MovimentacoesDaEmpresa): Promise<MovimentacaoConciliada[]> {
     return this.conciliadas.entre(tx, movimentacoes);
+  }
+
+  /** Os ids das movimentações da conciliação ativa; desfeita, inexistente ou de outra empresa: nenhum. */
+  async daConciliacao(tx: Tx, chave: ChaveDaConciliacao): Promise<string[]> {
+    return this.conciliadas.daConciliacao(tx, chave);
   }
 
   /**

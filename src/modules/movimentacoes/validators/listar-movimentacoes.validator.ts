@@ -1,7 +1,9 @@
 import { z } from 'zod';
 import {
+  ORIGENS_DA_MOVIMENTACAO,
   SENTIDOS,
   TIPOS_DE_MOVIMENTACAO,
+  type OrigemDaMovimentacao,
   type Sentido,
   type TipoDeMovimentacao,
 } from '../../../domain/baixas/movimentacao.js';
@@ -24,11 +26,14 @@ export interface FiltrosDasMovimentacoes {
   readonly fim?: string | undefined;
   readonly tipo?: TipoDeMovimentacao | undefined;
   readonly sentido?: Sentido | undefined;
+  readonly origem?: OrigemDaMovimentacao | undefined;
   readonly busca?: string | undefined;
 }
 
 /** `GET /movimentacoes`. */
 export interface EntradaListarMovimentacoes extends FiltrosDasMovimentacoes {
+  /** Combina com os outros; o service o troca pelos ids das movimentações dela. */
+  readonly conciliacaoId?: string | undefined;
   readonly cursor?: string | undefined;
   readonly limite: number;
 }
@@ -50,6 +55,15 @@ export class ListarMovimentacoesValidator extends ValidadorEntrada<EntradaListar
         .optional()
         .describe('Um só. O estorno tem tipo próprio: tipo=tarifa não traz o estorno da tarifa'),
       sentido: z.enum(SENTIDOS).optional(),
+      origem: z
+        .enum(ORIGENS_DA_MOVIMENTACAO)
+        .optional()
+        .describe(
+          'De onde nasceu. conciliacao: criada a partir de uma linha do extrato; não diz se está conciliada agora',
+        ),
+      conciliacaoId: UuidSchema.optional().describe(
+        'As movimentações desta conciliação ativa. Desfeita, inexistente ou de outra empresa: lista vazia, não 404',
+      ),
       busca: textoDeCadastro(TAMANHO_MAXIMO_BUSCA)
         .optional()
         .describe('Parte da descrição da movimentação; não procura na pessoa nem no título'),

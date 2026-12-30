@@ -21,6 +21,7 @@ import { ExtratoLinhasRepository } from '../modules/extratos/repositories/extrat
 import { ImportacaoLinhasRepository } from '../modules/extratos/repositories/importacao-linhas.repository.js';
 import { ImportacoesRepository } from '../modules/extratos/repositories/importacoes.repository.js';
 import { LinhasPendentesRepository } from '../modules/extratos/repositories/linhas-pendentes.repository.js';
+import { LinhasDoExtratoRepository } from '../modules/extratos/repositories/linhas-do-extrato.repository.js';
 import { LinhasDesfeitasRepository } from '../modules/extratos/repositories/linhas-desfeitas.repository.js';
 import { MapeamentosCsvRepository } from '../modules/extratos/repositories/mapeamentos-csv.repository.js';
 import { AcoesDaPessoa } from '../modules/extratos/services/acoes-da-pessoa.js';
@@ -32,6 +33,7 @@ import {
   type LeitoresPorFormato,
   LeituraDoArquivo,
 } from '../modules/extratos/services/leitura-do-arquivo.js';
+import { LinhasDoExtratoService } from '../modules/extratos/services/linhas-do-extrato.service.js';
 import { LinhasPendentesService } from '../modules/extratos/services/linhas-pendentes.service.js';
 import { MapeamentoDaImportacaoService } from '../modules/extratos/services/mapeamento-da-importacao.service.js';
 import { MapeamentosCsvService } from '../modules/extratos/services/mapeamentos-csv.service.js';
@@ -128,6 +130,11 @@ export function montarImportacoes(
 /** O extrato como a conciliação o usa (S7.6). */
 export function montarLinhasPendentes(): LinhasPendentesService {
   return new LinhasPendentesService(new LinhasPendentesRepository());
+}
+
+/** O extrato como a consulta o mostra (S7.9b). */
+export function montarLinhasDoExtrato(): LinhasDoExtratoService {
+  return new LinhasDoExtratoService(new LinhasDoExtratoRepository());
 }
 
 /** /mapeamentos-csv (S7.5). */

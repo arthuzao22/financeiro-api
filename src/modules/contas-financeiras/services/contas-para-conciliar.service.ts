@@ -23,6 +23,12 @@ export class ContasParaConciliarService {
     if (conta === null) throw new Error('A conta da conciliação não existe na empresa do contexto.');
   }
 
+  /** Para consultar, ativa ou não. Inexistente ou de outra empresa → 404. */
+  async exigirDaEmpresa(tx: Tx, chave: ChaveDaConta): Promise<void> {
+    const conta = await this.contas.obter(tx, chave);
+    if (conta === null) throw new ErroNaoEncontrado('Conta');
+  }
+
   /** Inexistente ou de outra empresa → 404; inativa → 422 `conta_inativa` (D102), com `detalhes.contaId`. */
   async exigirAtiva(tx: Tx, chave: ChaveDaConta): Promise<void> {
     const conta = await this.contas.obter(tx, chave);

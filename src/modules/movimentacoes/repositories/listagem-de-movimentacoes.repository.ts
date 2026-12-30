@@ -23,6 +23,8 @@ export interface PosicaoNoLivro {
 export interface ConsultaDoLivro {
   readonly organizacaoId: string;
   readonly filtros: FiltrosDasMovimentacoes;
+  /** Só entre estas; sem ela, o livro todo. */
+  readonly ids?: readonly string[] | undefined;
   readonly apos: PosicaoNoLivro | null;
   /** Lê um a mais para saber se há próxima página. */
   readonly quantos: number;
@@ -123,7 +125,12 @@ function filtrosDoLivro(f: FiltrosDasMovimentacoes): Prisma.Sql {
     ${opcional(f.fim, (data) => Prisma.sql`AND m.data_efetiva <= ${data}::date`)}
     ${opcional(f.tipo, (tipo) => Prisma.sql`AND m.tipo = ${tipo}`)}
     ${opcional(f.sentido, (sentido) => Prisma.sql`AND m.sentido = ${sentido}`)}
+    ${opcional(f.origem, (origem) => Prisma.sql`AND m.origem = ${origem}`)}
     ${opcional(f.busca, (texto) => Prisma.sql`AND m.descricao ILIKE ${literalDoLike(texto)}`)}`;
+}
+
+function entre(ids: readonly string[] | undefined): Prisma.Sql {
+  return ids === undefined ? Prisma.empty : Prisma.sql`AND m.id = ANY(${[...ids]}::uuid[])`;
 }
 
 function aposA(apos: PosicaoNoLivro | null): Prisma.Sql {
@@ -135,12 +142,18 @@ function aposA(apos: PosicaoNoLivro | null): Prisma.Sql {
  * Só as linhas da página. `original_id`: a própria ou, no estorno, a que ele desfaz. O `COALESCE` fica aqui:
  * dentro do `LATERAL`, com o RLS, ele não usa o índice e cada linha relê as alocações da empresa.
  */
-const paginaDoLivro = ({ organizacaoId, filtros, apos, quantos }: ConsultaDoLivro): Prisma.Sql => Prisma.sql`
+const paginaDoLivro = ({
+  organizacaoId,
+  filtros,
+  ids,
+  apos,
+  quantos,
+}: ConsultaDoLivro): Prisma.Sql => Prisma.sql`
   SELECT m.id, m.organizacao_id, m.conta_id, m.data_efetiva, m.created_at, m.tipo, m.sentido, m.valor,
          m.descricao, m.origem, m.pessoa_id, m.estorno_de_id, m.par_id,
          COALESCE(m.estorno_de_id, m.id) AS original_id
     FROM movimentacoes m
-   WHERE m.organizacao_id = ${organizacaoId}::uuid ${filtrosDoLivro(filtros)} ${aposA(apos)}
+   WHERE m.organizacao_id = ${organizacaoId}::uuid ${filtrosDoLivro(filtros)} ${entre(ids)} ${aposA(apos)}
    ORDER BY m.data_efetiva DESC, m.id DESC
    LIMIT ${quantos}`;
 

@@ -23,6 +23,9 @@ export interface ConciliacaoDto {
 const STATUS_INICIAL = 'ativa';
 const VERSAO_INICIAL = 1;
 
+export const acoesDaConciliacao = (estado: StatusDaConciliacao, ator: Ator): AcaoDaConciliacao[] =>
+  maquinaDaConciliacao.acoesPermitidas({ estado, contexto: null, ator, origem: 'painel' });
+
 /** Só ids e o total: ver o que cada um é exige as permissões do extrato e do livro. */
 export class ConciliacaoMapper {
   recemCriada(criada: ConciliacaoCriada, ator: Ator): ConciliacaoDto {
@@ -31,12 +34,6 @@ export class ConciliacaoMapper {
 
   paraDto(conciliacao: ConciliacaoGravada, ator: Ator): ConciliacaoDto {
     const { id, contaId, status, versao, linhaIds, movimentacaoIds, total } = conciliacao;
-    const acoesPermitidas = maquinaDaConciliacao.acoesPermitidas({
-      estado: status,
-      contexto: null,
-      ator,
-      origem: 'painel',
-    });
     return {
       id,
       contaId,
@@ -45,7 +42,7 @@ export class ConciliacaoMapper {
       linhaIds,
       movimentacaoIds,
       total: total.paraDecimal(),
-      acoesPermitidas,
+      acoesPermitidas: acoesDaConciliacao(status, ator),
     };
   }
 }

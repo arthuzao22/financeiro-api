@@ -32,6 +32,21 @@ export interface ConciliacaoGravada {
   readonly total: Dinheiro;
 }
 
+export interface ConciliacoesDaEmpresa {
+  readonly organizacaoId: string;
+  readonly ids: readonly string[];
+}
+
+/** Quantos itens ativos de cada lado. */
+export interface TamanhoDaConciliacao {
+  readonly id: string;
+  readonly linhas: number;
+  readonly movimentacoes: number;
+}
+
+const Tamanhos = z.array(
+  z.object({ id: z.uuid(), linhas: z.number().int(), movimentacoes: z.number().int() }),
+);
 const Contas = z.array(z.object({ contaId: z.uuid() }));
 const Gravadas = z.array(
   z.object({
@@ -96,6 +111,18 @@ export class ConciliacoesRepository {
                               OFFSET 0) l ON true) t
        WHERE c.id = ${id}::uuid AND (c.organizacao_id = ${organizacaoId}::uuid) IS TRUE`;
     return Gravadas.parse(linhas)[0] ?? null;
+  }
+
+  /** De todas numa consulta só. A desfeita não tem item ativo: não vem. */
+  async tamanhosDas(tx: Tx, { organizacaoId, ids }: ConciliacoesDaEmpresa): Promise<TamanhoDaConciliacao[]> {
+    const linhas = await tx.$queryRaw<unknown[]>`
+      SELECT i.conciliacao_id AS id, count(i.extrato_linha_id)::int AS linhas,
+             count(i.movimentacao_id)::int AS movimentacoes
+        FROM conciliacao_itens i
+       WHERE i.organizacao_id = ${organizacaoId}::uuid AND i.conciliacao_id = ANY(${[...ids]}::uuid[])
+         AND i.ativo
+       GROUP BY i.conciliacao_id`;
+    return Tamanhos.parse(linhas);
   }
 
   /** Último comando da transação: antecipa o que o COMMIT conferiria (soma e linha anulada). */
