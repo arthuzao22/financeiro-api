@@ -106,7 +106,7 @@ export const LinhaComSugestoesSchema = z
   })
   .strict() satisfies z.ZodType<LinhaComSugestoesDto>;
 
-/** POST /conciliacao. */
+/** POST /conciliacao, também um item do aceite das sugestões; e POST /conciliacao/:id/desfazer. */
 export const ConciliacaoSchema = z
   .object({
     id: z.uuid(),
@@ -118,6 +118,8 @@ export const ConciliacaoSchema = z
     total: ComSinalRespostaSchema.describe(
       'A soma de cada lado, com sinal: negativo é saída (ex.: "-1500.00")',
     ),
-    acoesPermitidas: z.array(z.enum(ACOES_DA_CONCILIACAO)),
+    acoesPermitidas: z
+      .array(z.enum(ACOES_DA_CONCILIACAO))
+      .describe('desfazer = POST /conciliacao/{id}/desfazer. Vazia na desfeita e sem permissão'),
   })
   .strict() satisfies z.ZodType<ConciliacaoDto>;

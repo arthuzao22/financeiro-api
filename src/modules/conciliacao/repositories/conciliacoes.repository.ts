@@ -1,3 +1,9 @@
+import { z } from 'zod';
+import {
+  STATUS_DA_CONCILIACAO,
+  type StatusDaConciliacao,
+} from '../../../domain/conciliacao/conciliacao.maquina.js';
+import { Dinheiro } from '../../../domain/valores/dinheiro.js';
 import type { Tx } from '../../../infra/db/banco.js';
 import type { Prisma } from '../../../infra/db/generated/client.js';
 
@@ -9,6 +15,35 @@ export interface NovaConciliacao {
   readonly movimentacaoIds: readonly string[];
   readonly criadaPor: string;
 }
+
+export interface ChaveDaConciliacao {
+  readonly id: string;
+  readonly organizacaoId: string;
+}
+
+export interface ConciliacaoGravada {
+  readonly id: string;
+  readonly contaId: string;
+  readonly status: StatusDaConciliacao;
+  readonly versao: number;
+  readonly linhaIds: readonly string[];
+  readonly movimentacaoIds: readonly string[];
+  /** A soma de cada lado, com sinal. */
+  readonly total: Dinheiro;
+}
+
+const Contas = z.array(z.object({ contaId: z.uuid() }));
+const Gravadas = z.array(
+  z.object({
+    id: z.uuid(),
+    contaId: z.uuid(),
+    status: z.enum(STATUS_DA_CONCILIACAO),
+    versao: z.number().int(),
+    linhaIds: z.array(z.uuid()),
+    movimentacaoIds: z.array(z.uuid()),
+    total: z.string().transform((texto) => Dinheiro.deTextoComSinal(texto)),
+  }),
+);
 
 /** `conciliacoes` e `conciliacao_itens` (09b), sempre em `comTenant`. Os itens só entram ao criar. */
 export class ConciliacoesRepository {
@@ -32,6 +67,35 @@ export class ConciliacoesRepository {
       })),
     });
     await tx.conciliacaoItem.createMany({ data: novas.flatMap((nova) => this.itensDa(nova)) });
+  }
+
+  /** A conta de uma conciliação nunca muda: serve para travá-la antes de mexer na conciliação. */
+  async contaDa(tx: Tx, { id, organizacaoId }: ChaveDaConciliacao): Promise<string | null> {
+    const linhas = await tx.$queryRaw<unknown[]>`
+      SELECT c.conta_id AS "contaId" FROM conciliacoes c
+       WHERE c.id = ${id}::uuid AND (c.organizacao_id = ${organizacaoId}::uuid) IS TRUE`;
+    return Contas.parse(linhas)[0]?.contaId ?? null;
+  }
+
+  /**
+   * Com os itens, ativos ou soltos, na ordem do id deles. `LATERAL` com `OFFSET 0` obriga a busca de um em um
+   * pelo índice, e `IS TRUE` deixa só a chave primária, mesmo com a estatística de antes de a empresa encher.
+   */
+  async obter(tx: Tx, { id, organizacaoId }: ChaveDaConciliacao): Promise<ConciliacaoGravada | null> {
+    const linhas = await tx.$queryRaw<unknown[]>`
+      SELECT c.id, c.conta_id AS "contaId", c.status, c.versao, t.*
+        FROM conciliacoes c
+       CROSS JOIN LATERAL (
+         SELECT array_agg(i.linha ORDER BY i.id) FILTER (WHERE i.linha IS NOT NULL) AS "linhaIds",
+                array_agg(i.mov ORDER BY i.id) FILTER (WHERE i.mov IS NOT NULL) AS "movimentacaoIds",
+                sum(l.valor)::text AS total
+           FROM (SELECT i.id, i.extrato_linha_id AS linha, i.movimentacao_id AS mov FROM conciliacao_itens i
+                  WHERE i.organizacao_id = ${organizacaoId}::uuid AND i.conciliacao_id = c.id OFFSET 0) i
+           LEFT JOIN LATERAL (SELECT e.valor FROM extrato_linhas e
+                               WHERE e.id = i.linha AND (e.organizacao_id = ${organizacaoId}::uuid) IS TRUE
+                              OFFSET 0) l ON true) t
+       WHERE c.id = ${id}::uuid AND (c.organizacao_id = ${organizacaoId}::uuid) IS TRUE`;
+    return Gravadas.parse(linhas)[0] ?? null;
   }
 
   /** Último comando da transação: antecipa o que o COMMIT conferiria (soma e linha anulada). */

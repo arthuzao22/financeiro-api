@@ -11,8 +11,8 @@ import {
   ativasNa,
   conciliar,
   conciliarOk,
-  desfazerConciliacao,
   desfazerImportacao,
+  pedirDesfazer,
   resumo,
 } from '../../conciliacao/__tests__/apoio-da-conciliacao.js';
 import { criarOk } from '../../conciliacao/__tests__/apoio-da-criacao.js';
@@ -47,6 +47,10 @@ const desfazer =
   (linha: string): Acao =>
   async () =>
     desfazerImportacao(cena, linha);
+const soltar =
+  (conciliacaoId: string): Acao =>
+  async () =>
+    pedirDesfazer(cena, conciliacaoId);
 const estornar =
   (id: string): Acao =>
   async () =>
@@ -156,22 +160,27 @@ describe('32: conciliar o lançamento solto', () => {
 });
 
 describe('31: desfazer a conciliação', () => {
-  it.each([
-    ['commit', COM_LANCAMENTO],
-    ['rollback', COM_CONCILIACAO],
-  ] as const)('conciliação antes, com %s: quem esperou vê como ficou', async (fim, esperado) => {
+  it('conciliação antes: a importação esbarra no lançamento que ficou solto', async () => {
     const linha = await umaLinha(cena);
     const { movimentacao, conciliacao } = await criarOk(cena, linha);
-    const comandos = desfazendoNaPausa(cena, conciliacao.id);
-    const resposta = await comPausa(comandos, async ({ pid, soltar }) => {
+    const respostas = await emFila(soltar(conciliacao.id), desfazer(linha));
+    expect(respostas.map(resumo)).toEqual(['200', COM_LANCAMENTO]);
+    await fecha(SALDO + TARIFA);
+    await presaPor(cena, linha, [movimentacao.id]);
+  });
+
+  // A rota não volta atrás depois de pegar a conta: só a pausa por SQL faz o rollback.
+  it('conciliação antes, com rollback: quem esperou vê a conciliação ativa', async () => {
+    const linha = await umaLinha(cena);
+    const { conciliacao } = await criarOk(cena, linha);
+    const resposta = await comPausa(desfazendoNaPausa(cena, conciliacao.id), async (pausa) => {
       const pedido = desfazer(linha)();
-      await quemEspera(pid);
-      await soltar(fim);
+      await quemEspera(pausa.pid);
+      await pausa.soltar('rollback');
       return pedido;
     });
-    expect(resumo(resposta)).toBe(esperado);
+    expect(resumo(resposta)).toBe(COM_CONCILIACAO);
     await fecha(SALDO + TARIFA);
-    if (fim === 'commit') await presaPor(cena, linha, [movimentacao.id]);
   });
 
   it('o lançamento solto da linha de outra importação durante a espera também segura esta', async () => {
@@ -179,30 +188,17 @@ describe('31: desfazer a conciliação', () => {
     const id = await soltaDe(cena, linha);
     const daOutra = await conciliarOk(cena, { linhas: [outra], movs: [id] });
     // Até aqui esta importação está livre: o lançamento é da outra linha.
-    const resposta = await comPausa(desfazendoNaPausa(cena, daOutra.id), async ({ pid, soltar }) => {
-      const pedido = desfazer(linha)();
-      await quemEspera(pid);
-      await soltar();
-      return pedido;
-    });
-    expect(resumo(resposta)).toBe(COM_LANCAMENTO);
-    expect(erroDe(resposta).detalhes).toEqual({ quantidade: 1, movimentacaoIds: [id] });
+    const [solta, recusada] = await emFila(soltar(daOutra.id), desfazer(linha));
+    expect([solta, recusada].map(resumo)).toEqual(['200', COM_LANCAMENTO]);
+    expect(erroDe(recusada).detalhes).toEqual({ quantidade: 1, movimentacaoIds: [id] });
     await fecha(SALDO + TARIFA);
   });
 
   it('importação antes: recusada pela conciliação; depois de solta, pelo lançamento', async () => {
     const linha = await umaLinha(cena);
     const { movimentacao, conciliacao } = await criarOk(cena, linha);
-    const recusada = await comPausa([travaDaConta(cena.contaId)], async ({ pid, soltar }) => {
-      const pedido = desfazer(linha)();
-      const pidDoPedido = await quemEspera(pid);
-      const soltando = desfazerConciliacao(cena, conciliacao.id);
-      await quemEspera(pidDoPedido);
-      await soltar();
-      await soltando;
-      return pedido;
-    });
-    expect(resumo(recusada)).toBe(COM_CONCILIACAO);
+    const respostas = await emFila(desfazer(linha), soltar(conciliacao.id));
+    expect(respostas.map(resumo)).toEqual([COM_CONCILIACAO, '200']);
     await presaPor(cena, linha, [movimentacao.id]);
     await fecha(SALDO + TARIFA);
   });
@@ -211,8 +207,9 @@ describe('31: desfazer a conciliação', () => {
     for (let rodada = 1; rodada <= RODADAS; rodada += 1) {
       const linha = await umaLinha(cena);
       const { conciliacao } = await criarOk(cena, linha);
-      const [recusada] = await Promise.all([desfazer(linha)(), desfazerConciliacao(cena, conciliacao.id)]);
+      const [recusada, solta] = await Promise.all([desfazer(linha)(), soltar(conciliacao.id)()]);
       expect([COM_LANCAMENTO, COM_CONCILIACAO]).toContain(resumo(recusada));
+      expect(resumo(solta)).toBe('200');
       await fecha(SALDO + TARIFA * BigInt(rodada));
     }
   });

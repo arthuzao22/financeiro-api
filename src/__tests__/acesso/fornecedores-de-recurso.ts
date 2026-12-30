@@ -13,7 +13,8 @@ import {
   inserirPessoa,
 } from '../../infra/db/__tests__/cenario-de-cadastros.js';
 import { inserirArquivo } from '../../infra/db/__tests__/cenario-de-anexos.js';
-import { abrir, importar } from '../../infra/db/__tests__/cenario-de-extratos.js';
+import { parConciliado } from '../../infra/db/__tests__/cenario-de-conciliacoes.js';
+import { abrir, type EmpresaDeExtratos, importar } from '../../infra/db/__tests__/cenario-de-extratos.js';
 import { lancarUm } from '../../infra/db/__tests__/cenario-do-livro.js';
 import { inserirTitulo } from '../../infra/db/__tests__/cenario-de-titulos.js';
 import { MODELO_GENERICO } from '../../domain/extratos/csv/modelo-generico.js';
@@ -122,8 +123,8 @@ const importacaoDaEmpresa: FornecedorDeRecurso['criar'] = async (organizacaoId) 
   };
 };
 
-/** Linha do extrato (`/extratos/{linhaId}`) da empresa dada: saída de R$ 12,90, livre para virar tarifa. */
-const linhaDoExtratoDaEmpresa: FornecedorDeRecurso['criar'] = async (organizacaoId) => {
+/** Uma conta de banco e um arquivo de extrato na empresa dada. */
+async function contaComExtrato(organizacaoId: string): Promise<EmpresaDeExtratos> {
   const { usuarioId } = await criarMembro(organizacaoId, { papel: 'financeiro' });
   const contaId = await inserirConta({
     organizacaoId,
@@ -133,13 +134,12 @@ const linhaDoExtratoDaEmpresa: FornecedorDeRecurso['criar'] = async (organizacao
     conta: '12',
   });
   const arquivoId = await inserirArquivo(organizacaoId, 'extrato');
-  const importacaoId = await importar({
-    organizacaoId,
-    usuarioId,
-    contaId,
-    outraContaId: contaId,
-    arquivoId,
-  });
+  return { organizacaoId, usuarioId, contaId, outraContaId: contaId, arquivoId };
+}
+
+/** Linha do extrato (`/extratos/{linhaId}`) da empresa dada: saída de R$ 12,90, livre para virar tarifa. */
+const linhaDoExtratoDaEmpresa: FornecedorDeRecurso['criar'] = async (organizacaoId) => {
+  const importacaoId = await importar(await contaComExtrato(organizacaoId));
   const { rows } = await dono.query<{ id: string }>(
     'select id from extrato_linhas where importacao_id = $1',
     [importacaoId],
@@ -158,6 +158,30 @@ const linhaDoExtratoDaEmpresa: FornecedorDeRecurso['criar'] = async (organizacao
         [linhaId],
       );
       return gravado;
+    },
+  };
+};
+
+/** Conciliação ativa (`/conciliacao/{id}`) da empresa dada: uma linha e uma tarifa de R$ 12,90. */
+const conciliacaoDaEmpresa: FornecedorDeRecurso['criar'] = async (organizacaoId) => {
+  const { id } = await parConciliado({
+    ...(await contaComExtrato(organizacaoId)),
+    pessoaId: await inserirPessoa({ organizacaoId }),
+    categoriaId: await inserirAnalitica({ organizacaoId }),
+  });
+  return {
+    parametros: { id },
+    retrato: async () => {
+      const { rows } = await dono.query<object>(
+        `select to_jsonb(k) as conciliacao, to_jsonb(c) as conta,
+                (select jsonb_agg(to_jsonb(i) order by i.id) from conciliacao_itens i
+                  where i.conciliacao_id = k.id) as itens,
+                (select count(*) from auditoria_logs a
+                  where a.organizacao_id = k.organizacao_id) as auditorias
+           from conciliacoes k join contas_financeiras c on c.id = k.conta_id where k.id = $1`,
+        [id],
+      );
+      return rows;
     },
   };
 };
@@ -589,6 +613,11 @@ export const FORNECEDORES: readonly FornecedorDeRecurso[] = [
     padrao: /^POST \/extratos\/\{linhaId\}\/criar-movimentacao$/,
     corpo: { tipo: 'tarifa', descricao: 'Tarifa do banco', categoriaId: novoUuidV7() },
     criar: linhaDoExtratoDaEmpresa,
+  },
+  {
+    padrao: /^POST \/conciliacao\/\{id\}\/desfazer$/,
+    corpo: { justificativa: 'Linha do outro pagamento' },
+    criar: conciliacaoDaEmpresa,
   },
   { padrao: /^GET \/mapeamentos-csv\/\{id\}$/, criar: mapeamentoCsvDaEmpresa },
   {

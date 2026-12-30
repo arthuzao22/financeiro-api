@@ -1,4 +1,4 @@
-// S7.7a a S7.7c · conciliar 500 com 500, aceitar 100 sugestões, criar pela linha, estornar e desfazer uma
+// S7.7a a S7.8b · conciliar 500 com 500 e desfazer, aceitar 100 sugestões, criar pela linha, estornar e desfazer uma
 // importação de 10.000 linhas numa conta com 200.000 linhas e 200.000 movimentações, metade conciliada, e 50.000
 // parcelas, com a estatística do Postgres de antes de tudo isso entrar. O limite é folgado: pega plano que
 // explode com o volume, não máquina lenta.
@@ -10,7 +10,7 @@ import {
 } from '../../../infra/db/__tests__/cenario-de-cadastros.js';
 import { situacaoDe } from '../../../infra/db/__tests__/cenario-de-conciliacoes.js';
 import { encerrarTudo, novaApp } from '../../auth/__tests__/cenario-de-auth.js';
-import { pedirEstorno } from '../../baixas/__tests__/apoio-do-estorno.js';
+import { centavosEm, pedirEstorno } from '../../baixas/__tests__/apoio-do-estorno.js';
 import { ver } from '../../extratos/__tests__/apoio-das-importacoes.js';
 import {
   avulsa,
@@ -19,8 +19,10 @@ import {
   conciliarOk,
   desfazerConciliacao,
   desfazerImportacao,
+  desfazerOk,
   importacaoDa,
   linhas,
+  pedirDesfazer,
   resumo,
 } from './apoio-da-conciliacao.js';
 import { criadaDe, criarPelaLinha } from './apoio-da-criacao.js';
@@ -40,7 +42,7 @@ const PARCELAS = 50_000;
 const IMPORTADAS = 10_000;
 const POR_LADO = 500;
 const PARES = 100;
-/** Sozinho, nenhuma passa de 1 s. */
+/** Sozinho, nenhuma passa de 2 s. */
 const LIMITE_MS = 5_000;
 const TABELAS = [
   'extrato_linhas',
@@ -152,6 +154,23 @@ async function conciliarQuinhentas(estatistica: string): Promise<Conciliada> {
   return criada;
 }
 
+/** S7.8b: a conciliação inteira de volta; a segunda vez só lê. */
+async function desfazerQuinhentas(estatistica: string): Promise<void> {
+  const { id, linhaIds, movimentacaoIds, total } = await conciliarQuinhentas(estatistica);
+  const saldo = await centavosEm(cena.contaId);
+  const presa = await contaPresaDurante(async () => {
+    const desfeita = await medir(`desfazer 500 + 500, ${estatistica}`, async () => desfazerOk(cena, id));
+    expect(desfeita).toMatchObject({ status: 'desfeita', total });
+    expect([...desfeita.linhaIds].sort()).toEqual([...linhaIds].sort());
+    expect([...desfeita.movimentacaoIds].sort()).toEqual([...movimentacaoIds].sort());
+  });
+  process.stdout.write(`conta travada: ${presa.toFixed(0)} ms\n`);
+  expect(await situacaoDe(id)).toEqual({ status: 'desfeita', itens: 2 * POR_LADO, ativos: 0 });
+  expect(await centavosEm(cena.contaId)).toBe(saldo);
+  const repetida = await medir('desfazer outra vez', async () => pedirDesfazer(cena, id));
+  expect(resumo(repetida)).toBe('409 transicao_invalida');
+}
+
 /** Quanto tempo a conta ficou travada enquanto `acao` corria, olhando sem esperar. */
 async function contaPresaDurante(acao: () => Promise<unknown>): Promise<number> {
   const andamento = { acabou: false };
@@ -229,7 +248,7 @@ async function desfazerGrande(): Promise<void> {
 }
 
 it('com a estatística velha', async () => {
-  await conciliarQuinhentas('velha');
+  await desfazerQuinhentas('velha');
   await aceitarCem('velha');
   await criarNaContaCheia();
   await estornarNaContaCheia();
@@ -237,8 +256,10 @@ it('com a estatística velha', async () => {
 }, 120_000);
 
 it('com a estatística certa', async () => {
+  // As duas rodadas passam, juntas, das 30 escritas por minuto: outra app, com o limite zerado.
+  cena = { ...cena, app: novaApp() };
   await dono.query(`analyze ${TABELAS.join(', ')}`);
-  await conciliarQuinhentas('certa');
+  await desfazerQuinhentas('certa');
   await aceitarCem('certa');
   await criarNaContaCheia();
   await estornarNaContaCheia();

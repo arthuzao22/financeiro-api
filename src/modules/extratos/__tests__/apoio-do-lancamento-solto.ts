@@ -80,7 +80,7 @@ export async function desfeitaOk(cena: Cena, linhaId: string): Promise<void> {
 export const estornarNoDia = async (cena: Cena, id: string): Promise<unknown> =>
   estornarOk(cena, id, { dataEfetiva: '2026-12-10' });
 
-/** Desfaz a conciliação na transação da pausa, que assim segura a conta: a rota é da S7.8b. */
+/** Desfaz a conciliação na transação da pausa, que assim segura a conta. */
 export const desfazendoNaPausa = ({ usuarioId }: Cena, conciliacaoId: string): Comando[] => [
   [`select set_config('app.usuario_id', $1, true)`, [usuarioId]],
   [

@@ -4,15 +4,9 @@ import {
   type StatusDaConciliacao,
 } from '../../../domain/conciliacao/conciliacao.maquina.js';
 import type { Ator } from '../../../domain/permissoes/ator.js';
-import type { Dinheiro } from '../../../domain/valores/dinheiro.js';
+import type { ConciliacaoGravada } from '../repositories/conciliacoes.repository.js';
 
-export interface ConciliacaoCriada {
-  readonly id: string;
-  readonly contaId: string;
-  readonly linhaIds: readonly string[];
-  readonly movimentacaoIds: readonly string[];
-  readonly total: Dinheiro;
-}
+export type ConciliacaoCriada = Omit<ConciliacaoGravada, 'status' | 'versao'>;
 
 export interface ConciliacaoDto {
   readonly id: string;
@@ -31,18 +25,27 @@ const VERSAO_INICIAL = 1;
 
 /** Só ids e o total: ver o que cada um é exige as permissões do extrato e do livro. */
 export class ConciliacaoMapper {
-  recemCriada({ total, ...ids }: ConciliacaoCriada, ator: Ator): ConciliacaoDto {
+  recemCriada(criada: ConciliacaoCriada, ator: Ator): ConciliacaoDto {
+    return this.paraDto({ ...criada, status: STATUS_INICIAL, versao: VERSAO_INICIAL }, ator);
+  }
+
+  paraDto(conciliacao: ConciliacaoGravada, ator: Ator): ConciliacaoDto {
+    const { id, contaId, status, versao, linhaIds, movimentacaoIds, total } = conciliacao;
+    const acoesPermitidas = maquinaDaConciliacao.acoesPermitidas({
+      estado: status,
+      contexto: null,
+      ator,
+      origem: 'painel',
+    });
     return {
-      ...ids,
-      status: STATUS_INICIAL,
-      versao: VERSAO_INICIAL,
+      id,
+      contaId,
+      status,
+      versao,
+      linhaIds,
+      movimentacaoIds,
       total: total.paraDecimal(),
-      acoesPermitidas: maquinaDaConciliacao.acoesPermitidas({
-        estado: STATUS_INICIAL,
-        contexto: null,
-        ator,
-        origem: 'painel',
-      }),
+      acoesPermitidas,
     };
   }
 }

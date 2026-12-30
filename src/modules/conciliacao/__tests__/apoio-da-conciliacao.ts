@@ -83,7 +83,31 @@ export const recusada = async (cena: Cena, lados: Lados, opcoes: Opcoes = {}): P
 export const resumo = (resposta: Response): string =>
   resposta.status < 400 ? String(resposta.status) : `${String(resposta.status)} ${erroDe(resposta).codigo}`;
 
-/** Desfaz como a S7.8 fará: ainda não há rota. */
+export const JUSTIFICATIVA_DE_DESFAZER = 'Linha do outro pagamento';
+
+/** POST /conciliacao/:id/desfazer (S7.8b), com o corpo como veio. */
+export async function pedirDesfazer(
+  cena: Cena,
+  id: string,
+  {
+    corpo = { justificativa: JUSTIFICATIVA_DE_DESFAZER },
+    sessao = cena.sessao,
+    chave = novaChave('desfazer'),
+  }: Opcoes & { corpo?: object } = {},
+): Promise<Response> {
+  return postarEm(cena, sessao, { caminho: `/conciliacao/${id}/desfazer`, corpo, chave });
+}
+
+/** O corpo do 200, sem campo a mais. */
+export function desfeitaDe(resposta: Response): Conciliada {
+  expect(resposta.status, JSON.stringify(resposta.body)).toBe(200);
+  return z.object({ dados: ConciliacaoSchema }).strict().parse(resposta.body).dados;
+}
+
+export const desfazerOk = async (cena: Cena, id: string): Promise<Conciliada> =>
+  desfeitaDe(await pedirDesfazer(cena, id));
+
+/** Direto no banco, sem auditoria: para o cenário, sem gastar o limite de escritas da rota. */
 export const desfazerConciliacao = async (cena: Cena, id: string): Promise<unknown> =>
   naSessao(cena, desfazendoConciliacao(cena, id));
 
@@ -135,7 +159,7 @@ export async function desfazerImportacao(cena: Cena, linhaId: string): Promise<R
 export async function auditoriasDaConciliacao(empresa: string): Promise<unknown[]> {
   const { rows } = await dono.query<object>(
     `select acao, entidade_id as id, usuario_id as usuario, antes, depois from auditoria_logs
-      where organizacao_id = $1 and entidade_tipo = 'conciliacao' order by id`,
+      where organizacao_id = $1 and entidade_tipo = 'conciliacao' order by auditoria_logs.id`,
     [empresa],
   );
   return rows;

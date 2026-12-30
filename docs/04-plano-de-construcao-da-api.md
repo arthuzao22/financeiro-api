@@ -928,12 +928,13 @@ Domínio pronto (S7.1a a S7.1d), migration 09 (S7.2a), leitura do arquivo (S7.3a
 | fora do módulo (pronto, S7.7c) | `LinhasPendentesService.pendentesPorId` (`extratos`); `LivroAConciliarService.estornadas` (`movimentacoes`) |
 | `extratos` (pronto, S7.8a) | guard `importacao_com_lancamento` (`importacao.maquina.ts`), conferido por `DesistenciaDaImportacaoService` com a conta travada e por `PreviaService` (tira `desfazer` de `acoesPermitidas`) |
 | fora do módulo (pronto, S7.8a) | `LivroAConciliarService.soltasDaImportacao` (`movimentacoes`, o mesmo critério de `criadaPelaLinha`) |
-| `conciliacao` (planejado) | desfazer com justificativa (S7.8b, RN-19) |
+| `conciliacao` (pronto, S7.8b) | `DesfazerConciliacaoService`; `ConciliacoesRepository.contaDa` e `obter`; `ConciliacaoMapper.paraDto`; `DesfazerConciliacaoValidator`, `IdDaConciliacaoValidator`; `ROTA_DESFAZER_CONCILIACAO` |
+| fora do módulo (pronto, S7.8b) | `ContasParaConciliarService.travar` (`contas-financeiras`, a conta ativa ou não) |
 | Job (pronto, S7.3b) | `ProcessarExtrato` (fila `extratos.processar`), criado pelo destino `EnfileirarProcessamento` do evento `importacao.criada`; `EncerrarLeitura` (fila `extratos.encerrar`, `aoEsgotar` do anterior), com `EncerramentoDaLeituraService`. A confirmação é síncrona e não há job de sugestão |
 
 **Banco — migration 09 `extratos`** (`20261227100000_extratos`, S7.2a: `mapeamentos_csv`, `importacoes_extrato`, `importacao_linhas`, `extrato_linhas`; `docs/02` §5.12) e 09b `conciliacoes` (`20261228100000_conciliacoes`, S7.2b; §5.13). Tabelas em `docs/02` §4.
 **Ordem das travas.** Importação, linhas e conciliação só são tocadas com a conta em `FOR UPDATE`, o que serializa confirmar, conciliar, desfazer e estornar.
-**Contrato:** tags `Extratos` (`importacoes.criar`, `importacoes.obter`, `importacoes.confirmar`, `importacoes.descartar`, `importacoes.desfazer`, `extratos.listar`, `mapeamentosCsv.*`) e `Conciliação` (`conciliacao.sugestoes`, `conciliacao.conciliar`, `extratos.criarMovimentacao` (S7.7b), `conciliacao.aceitarSugestoes` (S7.7c), `conciliacao.desfazer`, `conciliacao.pendentes`).
+**Contrato:** tags `Extratos` (`importacoes.criar`, `importacoes.obter`, `importacoes.confirmar`, `importacoes.descartar`, `importacoes.desfazer`, `extratos.listar`, `mapeamentosCsv.*`) e `Conciliação` (`conciliacao.sugestoes`, `conciliacao.conciliar`, `extratos.criarMovimentacao` (S7.7b), `conciliacao.aceitarSugestoes` (S7.7c), `conciliacao.desfazer` (S7.8b), `conciliacao.pendentes`).
 **Testes:** exemplos no formato padrão e, para o portão, arquivos reais anonimizados (Sicoob e outro banco); reimportar não duplica; nada entra sem confirmação; critérios "Bancário e conciliação".
 
 ### P15 — Recorrências

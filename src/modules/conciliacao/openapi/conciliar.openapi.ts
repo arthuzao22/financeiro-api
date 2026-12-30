@@ -28,7 +28,8 @@ const RESUMO = [
   '409 movimentacao_ja_conciliada, com detalhes.movimentacaoIds; 422 conciliacao_soma_diferente, com',
   'detalhes.totalDoExtrato, totalDoLivro e diferenca (extrato menos livro). Quem perde o módulo ou a permissão',
   'enquanto o pedido espera a conta recebe 403. Recusa não grava nada. Enquanto',
-  'conciliada, a movimentação não se estorna e a importação da linha não se desfaz. A resposta fica guardada',
+  'conciliada, a movimentação não se estorna e a importação da linha não se desfaz; para voltar atrás, POST',
+  '/conciliacao/{id}/desfazer. A resposta fica guardada',
   'por 48 h com a Idempotency-Key, inclusive a recusa 4xx: tentar de novo exige chave nova. Auditoria:',
   'conciliacao.conciliar. Limite de escritas compartilhado com os títulos (30 por minuto).',
 ].join(' ');

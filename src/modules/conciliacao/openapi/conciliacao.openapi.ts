@@ -5,6 +5,7 @@ import { ROTA_ACEITAR_SUGESTOES } from './aceitar-sugestoes.openapi.js';
 import { LinhaComSugestoesSchema } from './conciliacao.respostas.js';
 import { ROTA_CONCILIAR } from './conciliar.openapi.js';
 import { ROTA_CRIAR_PELA_LINHA } from './criar-pela-linha.openapi.js';
+import { ROTA_DESFAZER_CONCILIACAO } from './desfazer-conciliacao.openapi.js';
 
 const { REQUISICAO_INVALIDA, NAO_AUTENTICADO, PROIBIDO, NAO_ENCONTRADO, REGRA_VIOLADA, LIMITE_EXCEDIDO } =
   StatusHttp;
@@ -52,5 +53,6 @@ export const ROTAS_CONCILIACAO: readonly RotaDocumentada[] = [
   SUGESTOES,
   ROTA_ACEITAR_SUGESTOES,
   ROTA_CONCILIAR,
+  ROTA_DESFAZER_CONCILIACAO,
   ROTA_CRIAR_PELA_LINHA,
 ];

@@ -18,11 +18,13 @@ import { ConciliacoesService } from '../modules/conciliacao/services/conciliacoe
 import { ConferenciaDaConciliacao } from '../modules/conciliacao/services/conferencia-da-conciliacao.js';
 import { ConferenciaDosPares } from '../modules/conciliacao/services/conferencia-dos-pares.js';
 import { CriacaoPelaLinhaService } from '../modules/conciliacao/services/criacao-pela-linha.service.js';
+import { DesfazerConciliacaoService } from '../modules/conciliacao/services/desfazer-conciliacao.service.js';
 import { DisputasService } from '../modules/conciliacao/services/disputas.service.js';
 import { LigacaoDaConciliacao } from '../modules/conciliacao/services/ligacao-da-conciliacao.js';
 import { LinhaALancarService } from '../modules/conciliacao/services/linha-a-lancar.service.js';
 import { SugestoesService } from '../modules/conciliacao/services/sugestoes.service.js';
 import { TransacaoDaCriacao } from '../modules/conciliacao/services/transacao-da-criacao.js';
+import { IdDaConciliacaoValidator } from '../modules/conciliacao/validators/id-da-conciliacao.validator.js';
 import { IdDaLinhaValidator } from '../modules/conciliacao/validators/id-da-linha.validator.js';
 import { ListarSugestoesValidator } from '../modules/conciliacao/validators/listar-sugestoes.validator.js';
 import { FusoDaEmpresaRepository } from '../modules/organizacoes/repositories/fuso-da-empresa.repository.js';
@@ -34,6 +36,7 @@ import { montarLinhasPendentes } from './extratos.js';
 import { montarLivroAConciliar } from './movimentacoes.js';
 import { montarModulosDaEmpresa } from './organizacoes.js';
 import { montarParcelasAConciliar } from './titulos.js';
+import { montarExecutorDeTransicao } from './transicoes.js';
 
 const montarRepositorio = (): ConciliacoesRepository => new ConciliacoesRepository(() => novoUuidV7());
 
@@ -67,7 +70,19 @@ function montarAvaliacao(criterios: CriteriosDeConciliacao): AvaliacaoDasSugesto
   return new AvaliacaoDasSugestoes(disputas, new PontuadorDeConciliacao(criterios));
 }
 
-/** /conciliacao (S7.6, S7.7a, S7.7c). */
+function montarDesfazer({ banco }: Pick<Base, 'banco'>): DesfazerConciliacaoService {
+  return new DesfazerConciliacaoService({
+    banco,
+    conciliacoes: montarRepositorio(),
+    contas: montarContasParaConciliar(),
+    modulos: montarModulosDaEmpresa({ banco }),
+    vinculos: montarVinculosDaEmpresa(),
+    executor: montarExecutorDeTransicao(),
+    mapper: new ConciliacaoMapper(),
+  });
+}
+
+/** /conciliacao (S7.6, S7.7a, S7.7c, S7.8b). */
 export function montarConciliacao({ banco }: Pick<Base, 'banco'>): ConciliacaoController {
   const criterios = criteriosDeConciliacao();
   const leitura = {
@@ -82,8 +97,9 @@ export function montarConciliacao({ banco }: Pick<Base, 'banco'>): ConciliacaoCo
     sugestoes: new SugestoesService({ ...leitura, mapper: new SugestaoMapper(criterios) }),
     conciliacoes: new ConciliacoesService(escrita),
     aceite: new AceiteDeSugestoesService({ ...leitura, ...escrita }),
+    desistencia: montarDesfazer({ banco }),
   };
-  return new ConciliacaoController(servicos, new ListarSugestoesValidator());
+  return new ConciliacaoController(servicos, new ListarSugestoesValidator(), new IdDaConciliacaoValidator());
 }
 
 /** /extratos (S7.7b): lançar e conciliar a partir da linha. */
