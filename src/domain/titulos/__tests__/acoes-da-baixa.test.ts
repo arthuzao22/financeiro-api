@@ -8,14 +8,17 @@ function atorCom(...permissoes: Permissao[]): AtorDaTransicao {
   return { usuarioId: 'u', pode: (permissao) => permissoes.includes(permissao) };
 }
 
-const VIVA = { statusDoTitulo: 'liquidado', estornada: false } as const;
+const VIVA = { statusDoTitulo: 'liquidado', estornada: false, conciliada: false } as const;
 
 describe('D78 (b, c): acoesDaBaixa', () => {
   it.each(STATUS_DO_TITULO)('título %s: anexar_comprovante, menos no cancelado', (status) => {
     const esperadas = status === 'cancelado' ? [] : ['anexar_comprovante'];
     for (const estornada of [false, true]) {
       expect(
-        acoesDaBaixa({ statusDoTitulo: status, estornada }, atorCom('titulos.editar', 'baixas.registrar')),
+        acoesDaBaixa(
+          { ...VIVA, statusDoTitulo: status, estornada },
+          atorCom('titulos.editar', 'baixas.registrar'),
+        ),
       ).toEqual(esperadas);
     }
   });
@@ -34,5 +37,11 @@ describe('D83 (n): estornar', () => {
     expect(acoesDaBaixa({ ...VIVA, estornada: true }, quemEstorna)).toEqual([]);
     expect(acoesDaBaixa(VIVA, atorCom('baixas.estornar'))).toEqual([]);
     expect(acoesDaBaixa(VIVA, atorCom('titulos.ver', 'baixas.registrar'))).toEqual([]);
+  });
+
+  it('D83 (k): a conciliada perde só o estornar', () => {
+    const todas = atorCom('baixas.estornar', 'titulos.ver', 'titulos.editar', 'baixas.registrar');
+    expect(acoesDaBaixa(VIVA, todas)).toEqual(['anexar_comprovante', 'estornar']);
+    expect(acoesDaBaixa({ ...VIVA, conciliada: true }, todas)).toEqual(['anexar_comprovante']);
   });
 });

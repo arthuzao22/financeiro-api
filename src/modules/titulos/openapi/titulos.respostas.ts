@@ -101,11 +101,14 @@ const BaixaDoTituloSchema = z.object({
     .boolean()
     .describe('true = a mesma movimentação pagou parcela de outro título; o estorno desfaz todos juntos'),
   estornada: z.boolean().describe('A baixa foi desfeita: não conta no valorBaixado, mas aceita comprovante'),
+  conciliada: z
+    .boolean()
+    .describe('A movimentação está numa conciliação ativa: não se estorna até a conciliação ser desfeita'),
   acoesPermitidas: z
     .array(z.enum(ACOES_DA_BAIXA_NO_PAINEL))
     .describe(
       'anexar_comprovante (titulos.editar e baixas.registrar, título não cancelado; vale para anexar e ' +
-        'tirar) e estornar (baixas.estornar e titulos.ver, baixa não estornada: POST ' +
+        'tirar) e estornar (baixas.estornar e titulos.ver, baixa não estornada nem conciliada: POST ' +
         '/movimentacoes/{id}/estornar, que desfaz a movimentação inteira)',
     ),
 }) satisfies z.ZodType<BaixaDoTituloDto>;

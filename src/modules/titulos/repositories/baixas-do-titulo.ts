@@ -16,6 +16,8 @@ export interface DadosDaBaixaDoTitulo {
   readonly valorDaMovimentacao: Dinheiro;
   readonly pagouOutrosTitulos: boolean;
   readonly estornada: boolean;
+  /** Está numa conciliação ativa. */
+  readonly conciliada: boolean;
 }
 
 export const LinhaDaBaixaDoTitulo = z.object({
@@ -30,17 +32,16 @@ export const LinhaDaBaixaDoTitulo = z.object({
   valor_da_movimentacao: z.string(),
   pagou_outros_titulos: z.boolean(),
   estornada: z.boolean(),
+  conciliada: z.boolean(),
 });
 
-/**
- * As baixas do título, uma linha por alocação, estornadas e de parcela cancelada inclusive. O estorno não
- * aparece porque não tem alocação. É projeção, como os anexos: nenhuma regra do livro é decidida aqui.
- */
-export const baixasDoTitulo = (titulo: {
+interface TituloDasBaixas {
   readonly organizacaoId: string;
   readonly id: string;
-}): Prisma.Sql => Prisma.sql`
-  SELECT m.id, a.parcela_id, m.conta_id, m.data_efetiva::text AS data_efetiva,
+}
+
+const alocacoesDoTitulo = (titulo: TituloDasBaixas): Prisma.Sql => Prisma.sql`
+  SELECT m.id, a.parcela_id, p.numero, m.conta_id, m.data_efetiva,
          a.principal::text AS principal, a.multa::text AS multa, a.juros::text AS juros,
          a.desconto::text AS desconto, m.valor::text AS valor_da_movimentacao,
          EXISTS (SELECT 1 FROM movimentacao_alocacoes o
@@ -52,8 +53,24 @@ export const baixasDoTitulo = (titulo: {
     FROM parcelas p
     JOIN movimentacao_alocacoes a ON a.organizacao_id = p.organizacao_id AND a.parcela_id = p.id
     JOIN movimentacoes m ON m.organizacao_id = a.organizacao_id AND m.id = a.movimentacao_id
-   WHERE p.organizacao_id = ${titulo.organizacaoId}::uuid AND p.titulo_id = ${titulo.id}::uuid
-   ORDER BY m.data_efetiva, m.id, p.numero, p.id`;
+   WHERE p.organizacao_id = ${titulo.organizacaoId}::uuid AND p.titulo_id = ${titulo.id}::uuid`;
+
+/**
+ * As baixas do título, uma linha por alocação, estornadas e de parcela cancelada inclusive. O estorno não
+ * aparece porque não tem alocação. É projeção, como os anexos: nenhuma regra do livro é decidida aqui.
+ *
+ * As conciliadas saem numa busca só, pelos ids já lidos: por linha, com a estatística velha, o banco relê os
+ * itens da empresa a cada uma. A baixa nunca é transferência: não há outra perna a olhar.
+ */
+export const baixasDoTitulo = (titulo: TituloDasBaixas): Prisma.Sql => Prisma.sql`
+  WITH baixas AS MATERIALIZED (${alocacoesDoTitulo(titulo)})
+  SELECT b.id, b.parcela_id, b.conta_id, b.data_efetiva::text AS data_efetiva, b.principal, b.multa, b.juros,
+         b.desconto, b.valor_da_movimentacao, b.pagou_outros_titulos, b.estornada,
+         b.id IN (SELECT i.movimentacao_id FROM conciliacao_itens i
+                   WHERE i.organizacao_id = ${titulo.organizacaoId}::uuid
+                     AND i.movimentacao_id = ANY(ARRAY(SELECT id FROM baixas)) AND i.ativo) AS conciliada
+    FROM baixas b
+   ORDER BY b.data_efetiva, b.id, b.numero, b.parcela_id`;
 
 export function baixaDoTituloDe(linha: z.infer<typeof LinhaDaBaixaDoTitulo>): DadosDaBaixaDoTitulo {
   return {
@@ -70,5 +87,6 @@ export function baixaDoTituloDe(linha: z.infer<typeof LinhaDaBaixaDoTitulo>): Da
     valorDaMovimentacao: Dinheiro.deTexto(linha.valor_da_movimentacao),
     pagouOutrosTitulos: linha.pagou_outros_titulos,
     estornada: linha.estornada,
+    conciliada: linha.conciliada,
   };
 }

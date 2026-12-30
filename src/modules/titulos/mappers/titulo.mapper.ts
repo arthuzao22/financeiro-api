@@ -72,6 +72,7 @@ export interface BaixaDoTituloDto {
   readonly valorDaMovimentacao: string;
   readonly pagouOutrosTitulos: boolean;
   readonly estornada: boolean;
+  readonly conciliada: boolean;
   readonly acoesPermitidas: readonly AcaoDaBaixaNoPainel[];
 }
 
@@ -212,7 +213,7 @@ function baixaParaDto(
   statusDoTitulo: StatusDoTitulo,
   ator: Ator,
 ): BaixaDoTituloDto {
-  const { estornada, alocacao } = baixa;
+  const { estornada, conciliada, alocacao } = baixa;
   const { principal, multa, juros, desconto } = alocacao;
   return {
     id: baixa.id,
@@ -227,7 +228,8 @@ function baixaParaDto(
     valorDaMovimentacao: baixa.valorDaMovimentacao.paraDecimal(),
     pagouOutrosTitulos: baixa.pagouOutrosTitulos,
     estornada,
-    acoesPermitidas: acoesDaBaixa({ statusDoTitulo, estornada }, ator),
+    conciliada,
+    acoesPermitidas: acoesDaBaixa({ statusDoTitulo, estornada, conciliada }, ator),
   };
 }
 

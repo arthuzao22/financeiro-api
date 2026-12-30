@@ -58,12 +58,20 @@ export const MovimentacaoSchema = z
     categoria: NomeadoSchema.nullable().describe(
       'Só em tarifa, rendimento, ajuste_saldo e no estorno deles; a da baixa está no rateio do título',
     ),
+    conciliacaoId: z
+      .uuid()
+      .nullable()
+      .describe(
+        'A conciliação ativa desta movimentação; null se não está conciliada ou se a conciliação foi desfeita. ' +
+          'Na transferência, cada linha tem a sua',
+      ),
     acoesPermitidas: z
       .array(z.enum(ACOES_DA_MOVIMENTACAO_NO_PAINEL))
       .describe(
         'estornar = POST /movimentacoes/{id}/estornar; na transferência, desfaz as duas linhas. Vazia na ' +
-          'estornada, no estorno e sem permissão. Conta inativa não a tira: o POST responde 422 ' +
-          'conta_inativa',
+          'estornada, no estorno, sem permissão e na conciliada (desfaça a conciliação antes); na ' +
+          'transferência, basta uma das duas linhas conciliada para sair das duas. Conta inativa não a tira: ' +
+          'o POST responde 422 conta_inativa',
       ),
   })
   .strict() satisfies z.ZodType<MovimentacaoDto>;

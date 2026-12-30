@@ -12,13 +12,16 @@ const atorCom = (...permissoes: readonly Permissao[]): AtorDaTransicao => ({
   pode: (permissao: Permissao): boolean => permissoes.includes(permissao),
 });
 
-it('D84 a, k: estornar com as três permissões e só na que ainda vale', () => {
+const LIVRE = { estornada: false, conciliada: false } as const;
+
+it('D84 a, k: estornar com as três permissões e só na livre', () => {
   const todas = PERMISSOES_DO_ESTORNO_DE_AVULSA;
-  expect(acoesDaAvulsa({ estornada: false }, atorCom(...todas))).toEqual(['estornar']);
-  expect(acoesDaAvulsa({ estornada: true }, atorCom(...todas))).toEqual([]);
+  expect(acoesDaAvulsa(LIVRE, atorCom(...todas))).toEqual(['estornar']);
+  expect(acoesDaAvulsa({ ...LIVRE, estornada: true }, atorCom(...todas))).toEqual([]);
+  expect(acoesDaAvulsa({ ...LIVRE, conciliada: true }, atorCom(...todas))).toEqual([]);
   for (const falta of todas) {
     const resto = todas.filter((permissao) => permissao !== falta);
-    expect(acoesDaAvulsa({ estornada: false }, atorCom(...resto)), falta).toEqual([]);
+    expect(acoesDaAvulsa(LIVRE, atorCom(...resto)), falta).toEqual([]);
   }
 });
 
@@ -31,11 +34,12 @@ it.each([
   ['ajuste_saldo', ['estornar'], []],
   ['estorno', [], []],
   ['intragrupo', [], []],
-] as const)('D85 m: %s, com e sem bancario.movimentar; estornada, nunca', (tipo, com, sem) => {
+] as const)('D85 m: %s, com e sem bancario.movimentar; estornada ou conciliada, nunca', (tipo, com, sem) => {
   const todas = atorCom(...PERMISSOES_DO_ESTORNO_DE_AVULSA);
   const daRota = atorCom('baixas.estornar', 'titulos.ver');
-  expect(acoesDaMovimentacao({ tipo, estornada: false }, todas)).toEqual(com);
-  expect(acoesDaMovimentacao({ tipo, estornada: false }, daRota)).toEqual(sem);
-  expect(acoesDaMovimentacao({ tipo, estornada: true }, todas)).toEqual([]);
-  expect(acoesDaMovimentacao({ tipo, estornada: false }, atorCom('titulos.ver'))).toEqual([]);
+  expect(acoesDaMovimentacao({ ...LIVRE, tipo }, todas)).toEqual(com);
+  expect(acoesDaMovimentacao({ ...LIVRE, tipo }, daRota)).toEqual(sem);
+  expect(acoesDaMovimentacao({ ...LIVRE, tipo, estornada: true }, todas)).toEqual([]);
+  expect(acoesDaMovimentacao({ ...LIVRE, tipo, conciliada: true }, todas)).toEqual([]);
+  expect(acoesDaMovimentacao({ ...LIVRE, tipo }, atorCom('titulos.ver'))).toEqual([]);
 });

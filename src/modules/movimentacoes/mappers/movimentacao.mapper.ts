@@ -33,13 +33,28 @@ export interface MovimentacaoDto {
   readonly pessoa: Nomeado | null;
   readonly titulos: readonly TituloDaMovimentacao[];
   readonly categoria: Nomeado | null;
+  readonly conciliacaoId: string | null;
   readonly acoesPermitidas: readonly AcaoDaMovimentacaoNoPainel[];
 }
 
-/** Campo a campo; o ator decide as ações. */
+/** A conciliação ativa de cada movimentação conciliada, pelo id desta. */
+export type ConciliacaoPorMovimentacao = ReadonlyMap<string, string>;
+
+/** A própria ou a outra perna: o estorno da transferência desfaz as duas (D84 b). */
+const conciliadaEm = (
+  { id, outraPernaId }: MovimentacaoNaLista,
+  conciliacoes: ConciliacaoPorMovimentacao,
+): boolean => conciliacoes.has(id) || (outraPernaId !== null && conciliacoes.has(outraPernaId));
+
+/** Campo a campo; o ator decide as ações. `conciliacoes` cobre a linha e a outra perna dela. */
 export class MovimentacaoMapper {
-  paraDto(linha: MovimentacaoNaLista, ator: AtorDaTransicao): MovimentacaoDto {
+  paraDto(
+    linha: MovimentacaoNaLista,
+    conciliacoes: ConciliacaoPorMovimentacao,
+    ator: AtorDaTransicao,
+  ): MovimentacaoDto {
     const estornada = linha.estornoId !== null;
+    const conciliada = conciliadaEm(linha, conciliacoes);
     return {
       id: linha.id,
       conta: linha.conta,
@@ -58,7 +73,8 @@ export class MovimentacaoMapper {
       pessoa: linha.pessoa,
       titulos: linha.titulos,
       categoria: linha.categoria,
-      acoesPermitidas: acoesDaMovimentacao({ tipo: linha.tipo, estornada }, ator),
+      conciliacaoId: conciliacoes.get(linha.id) ?? null,
+      acoesPermitidas: acoesDaMovimentacao({ tipo: linha.tipo, estornada, conciliada }, ator),
     };
   }
 }

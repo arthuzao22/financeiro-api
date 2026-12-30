@@ -1,13 +1,19 @@
 import type { Tx } from '../../../infra/db/banco.js';
 import { ErroRegra } from '../../../shared/errors/index.js';
 import type {
+  MovimentacaoConciliada,
   MovimentacoesConciliadasRepository,
   MovimentacoesDaEmpresa,
 } from '../repositories/movimentacoes-conciliadas.repository.js';
 
-/** A movimentação conciliada não se estorna: desconcilie antes (D83 k). */
+/** Quem está numa conciliação ativa. A movimentação conciliada não se estorna: desconcilie antes (D83 k). */
 export class MovimentacoesConciliadasService {
   constructor(private readonly conciliadas: MovimentacoesConciliadasRepository) {}
+
+  /** As de `ids` numa conciliação ativa, numa consulta só e sem travar: é para mostrar, não para decidir. */
+  async entre(tx: Tx, movimentacoes: MovimentacoesDaEmpresa): Promise<MovimentacaoConciliada[]> {
+    return this.conciliadas.entre(tx, movimentacoes);
+  }
 
   /**
    * 422 `movimentacao_conciliada` com a primeira de `ids` que está numa conciliação ativa. Chame com a conta

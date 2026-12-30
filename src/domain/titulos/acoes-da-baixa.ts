@@ -10,21 +10,24 @@ export type AcaoDaBaixaNoPainel = (typeof ACOES_DA_BAIXA_NO_PAINEL)[number];
 export interface SituacaoDaBaixa {
   readonly statusDoTitulo: StatusDoTitulo;
   readonly estornada: boolean;
+  /** Em conciliação ativa. A baixa não tem par: vale a própria movimentação. */
+  readonly conciliada: boolean;
 }
 
 /**
  * `acoesPermitidas` da baixa (D78 b, c): `anexar_comprovante` com `titulos.editar` e `baixas.registrar`, em
- * título não cancelado. A baixa estornada também aceita: o comprovante é prova do que ocorreu.
- * `estornar` (D83 n) com `baixas.estornar` e `titulos.ver`, só na que ainda vale: desfaz a movimentação toda.
+ * título não cancelado. A baixa estornada e a conciliada também aceitam: o comprovante é prova do que ocorreu.
+ * `estornar` (D83 n) com `baixas.estornar` e `titulos.ver`, só na que não está estornada nem conciliada:
+ * desfaz a movimentação toda.
  */
 export function acoesDaBaixa(
-  { statusDoTitulo, estornada }: SituacaoDaBaixa,
+  { statusDoTitulo, estornada, conciliada }: SituacaoDaBaixa,
   ator: AtorDaTransicao,
 ): AcaoDaBaixaNoPainel[] {
   const permitidas = {
     anexar_comprovante:
       ator.pode('titulos.editar') && ator.pode('baixas.registrar') && aceitaDocumentos(statusDoTitulo),
-    estornar: podeEstornarBaixa({ estornada }, ator),
+    estornar: podeEstornarBaixa({ estornada, conciliada }, ator),
   };
   return ACOES_DA_BAIXA_NO_PAINEL.filter((acao) => permitidas[acao]);
 }

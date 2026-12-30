@@ -16330,6 +16330,10 @@
                                 "type": "boolean",
                                 "description": "A baixa foi desfeita: não conta no valorBaixado, mas aceita comprovante"
                               },
+                              "conciliada": {
+                                "type": "boolean",
+                                "description": "A movimentação está numa conciliação ativa: não se estorna até a conciliação ser desfeita"
+                              },
                               "acoesPermitidas": {
                                 "type": "array",
                                 "items": {
@@ -16339,7 +16343,7 @@
                                     "estornar"
                                   ]
                                 },
-                                "description": "anexar_comprovante (titulos.editar e baixas.registrar, título não cancelado; vale para anexar e tirar) e estornar (baixas.estornar e titulos.ver, baixa não estornada: POST /movimentacoes/{id}/estornar, que desfaz a movimentação inteira)"
+                                "description": "anexar_comprovante (titulos.editar e baixas.registrar, título não cancelado; vale para anexar e tirar) e estornar (baixas.estornar e titulos.ver, baixa não estornada nem conciliada: POST /movimentacoes/{id}/estornar, que desfaz a movimentação inteira)"
                               }
                             },
                             "required": [
@@ -16355,6 +16359,7 @@
                               "valorDaMovimentacao",
                               "pagouOutrosTitulos",
                               "estornada",
+                              "conciliada",
                               "acoesPermitidas"
                             ],
                             "additionalProperties": false
@@ -17617,6 +17622,10 @@
                                 "type": "boolean",
                                 "description": "A baixa foi desfeita: não conta no valorBaixado, mas aceita comprovante"
                               },
+                              "conciliada": {
+                                "type": "boolean",
+                                "description": "A movimentação está numa conciliação ativa: não se estorna até a conciliação ser desfeita"
+                              },
                               "acoesPermitidas": {
                                 "type": "array",
                                 "items": {
@@ -17626,7 +17635,7 @@
                                     "estornar"
                                   ]
                                 },
-                                "description": "anexar_comprovante (titulos.editar e baixas.registrar, título não cancelado; vale para anexar e tirar) e estornar (baixas.estornar e titulos.ver, baixa não estornada: POST /movimentacoes/{id}/estornar, que desfaz a movimentação inteira)"
+                                "description": "anexar_comprovante (titulos.editar e baixas.registrar, título não cancelado; vale para anexar e tirar) e estornar (baixas.estornar e titulos.ver, baixa não estornada nem conciliada: POST /movimentacoes/{id}/estornar, que desfaz a movimentação inteira)"
                               }
                             },
                             "required": [
@@ -17642,6 +17651,7 @@
                               "valorDaMovimentacao",
                               "pagouOutrosTitulos",
                               "estornada",
+                              "conciliada",
                               "acoesPermitidas"
                             ],
                             "additionalProperties": false
@@ -18904,6 +18914,10 @@
                                 "type": "boolean",
                                 "description": "A baixa foi desfeita: não conta no valorBaixado, mas aceita comprovante"
                               },
+                              "conciliada": {
+                                "type": "boolean",
+                                "description": "A movimentação está numa conciliação ativa: não se estorna até a conciliação ser desfeita"
+                              },
                               "acoesPermitidas": {
                                 "type": "array",
                                 "items": {
@@ -18913,7 +18927,7 @@
                                     "estornar"
                                   ]
                                 },
-                                "description": "anexar_comprovante (titulos.editar e baixas.registrar, título não cancelado; vale para anexar e tirar) e estornar (baixas.estornar e titulos.ver, baixa não estornada: POST /movimentacoes/{id}/estornar, que desfaz a movimentação inteira)"
+                                "description": "anexar_comprovante (titulos.editar e baixas.registrar, título não cancelado; vale para anexar e tirar) e estornar (baixas.estornar e titulos.ver, baixa não estornada nem conciliada: POST /movimentacoes/{id}/estornar, que desfaz a movimentação inteira)"
                               }
                             },
                             "required": [
@@ -18929,6 +18943,7 @@
                               "valorDaMovimentacao",
                               "pagouOutrosTitulos",
                               "estornada",
+                              "conciliada",
                               "acoesPermitidas"
                             ],
                             "additionalProperties": false
@@ -19932,6 +19947,10 @@
                                 "type": "boolean",
                                 "description": "A baixa foi desfeita: não conta no valorBaixado, mas aceita comprovante"
                               },
+                              "conciliada": {
+                                "type": "boolean",
+                                "description": "A movimentação está numa conciliação ativa: não se estorna até a conciliação ser desfeita"
+                              },
                               "acoesPermitidas": {
                                 "type": "array",
                                 "items": {
@@ -19941,7 +19960,7 @@
                                     "estornar"
                                   ]
                                 },
-                                "description": "anexar_comprovante (titulos.editar e baixas.registrar, título não cancelado; vale para anexar e tirar) e estornar (baixas.estornar e titulos.ver, baixa não estornada: POST /movimentacoes/{id}/estornar, que desfaz a movimentação inteira)"
+                                "description": "anexar_comprovante (titulos.editar e baixas.registrar, título não cancelado; vale para anexar e tirar) e estornar (baixas.estornar e titulos.ver, baixa não estornada nem conciliada: POST /movimentacoes/{id}/estornar, que desfaz a movimentação inteira)"
                               }
                             },
                             "required": [
@@ -19957,6 +19976,7 @@
                               "valorDaMovimentacao",
                               "pagouOutrosTitulos",
                               "estornada",
+                              "conciliada",
                               "acoesPermitidas"
                             ],
                             "additionalProperties": false
@@ -20939,6 +20959,10 @@
                                 "type": "boolean",
                                 "description": "A baixa foi desfeita: não conta no valorBaixado, mas aceita comprovante"
                               },
+                              "conciliada": {
+                                "type": "boolean",
+                                "description": "A movimentação está numa conciliação ativa: não se estorna até a conciliação ser desfeita"
+                              },
                               "acoesPermitidas": {
                                 "type": "array",
                                 "items": {
@@ -20948,7 +20972,7 @@
                                     "estornar"
                                   ]
                                 },
-                                "description": "anexar_comprovante (titulos.editar e baixas.registrar, título não cancelado; vale para anexar e tirar) e estornar (baixas.estornar e titulos.ver, baixa não estornada: POST /movimentacoes/{id}/estornar, que desfaz a movimentação inteira)"
+                                "description": "anexar_comprovante (titulos.editar e baixas.registrar, título não cancelado; vale para anexar e tirar) e estornar (baixas.estornar e titulos.ver, baixa não estornada nem conciliada: POST /movimentacoes/{id}/estornar, que desfaz a movimentação inteira)"
                               }
                             },
                             "required": [
@@ -20964,6 +20988,7 @@
                               "valorDaMovimentacao",
                               "pagouOutrosTitulos",
                               "estornada",
+                              "conciliada",
                               "acoesPermitidas"
                             ],
                             "additionalProperties": false
@@ -21941,6 +21966,10 @@
                                 "type": "boolean",
                                 "description": "A baixa foi desfeita: não conta no valorBaixado, mas aceita comprovante"
                               },
+                              "conciliada": {
+                                "type": "boolean",
+                                "description": "A movimentação está numa conciliação ativa: não se estorna até a conciliação ser desfeita"
+                              },
                               "acoesPermitidas": {
                                 "type": "array",
                                 "items": {
@@ -21950,7 +21979,7 @@
                                     "estornar"
                                   ]
                                 },
-                                "description": "anexar_comprovante (titulos.editar e baixas.registrar, título não cancelado; vale para anexar e tirar) e estornar (baixas.estornar e titulos.ver, baixa não estornada: POST /movimentacoes/{id}/estornar, que desfaz a movimentação inteira)"
+                                "description": "anexar_comprovante (titulos.editar e baixas.registrar, título não cancelado; vale para anexar e tirar) e estornar (baixas.estornar e titulos.ver, baixa não estornada nem conciliada: POST /movimentacoes/{id}/estornar, que desfaz a movimentação inteira)"
                               }
                             },
                             "required": [
@@ -21966,6 +21995,7 @@
                               "valorDaMovimentacao",
                               "pagouOutrosTitulos",
                               "estornada",
+                              "conciliada",
                               "acoesPermitidas"
                             ],
                             "additionalProperties": false
@@ -23220,6 +23250,10 @@
                                 "type": "boolean",
                                 "description": "A baixa foi desfeita: não conta no valorBaixado, mas aceita comprovante"
                               },
+                              "conciliada": {
+                                "type": "boolean",
+                                "description": "A movimentação está numa conciliação ativa: não se estorna até a conciliação ser desfeita"
+                              },
                               "acoesPermitidas": {
                                 "type": "array",
                                 "items": {
@@ -23229,7 +23263,7 @@
                                     "estornar"
                                   ]
                                 },
-                                "description": "anexar_comprovante (titulos.editar e baixas.registrar, título não cancelado; vale para anexar e tirar) e estornar (baixas.estornar e titulos.ver, baixa não estornada: POST /movimentacoes/{id}/estornar, que desfaz a movimentação inteira)"
+                                "description": "anexar_comprovante (titulos.editar e baixas.registrar, título não cancelado; vale para anexar e tirar) e estornar (baixas.estornar e titulos.ver, baixa não estornada nem conciliada: POST /movimentacoes/{id}/estornar, que desfaz a movimentação inteira)"
                               }
                             },
                             "required": [
@@ -23245,6 +23279,7 @@
                               "valorDaMovimentacao",
                               "pagouOutrosTitulos",
                               "estornada",
+                              "conciliada",
                               "acoesPermitidas"
                             ],
                             "additionalProperties": false
@@ -24211,6 +24246,10 @@
                                 "type": "boolean",
                                 "description": "A baixa foi desfeita: não conta no valorBaixado, mas aceita comprovante"
                               },
+                              "conciliada": {
+                                "type": "boolean",
+                                "description": "A movimentação está numa conciliação ativa: não se estorna até a conciliação ser desfeita"
+                              },
                               "acoesPermitidas": {
                                 "type": "array",
                                 "items": {
@@ -24220,7 +24259,7 @@
                                     "estornar"
                                   ]
                                 },
-                                "description": "anexar_comprovante (titulos.editar e baixas.registrar, título não cancelado; vale para anexar e tirar) e estornar (baixas.estornar e titulos.ver, baixa não estornada: POST /movimentacoes/{id}/estornar, que desfaz a movimentação inteira)"
+                                "description": "anexar_comprovante (titulos.editar e baixas.registrar, título não cancelado; vale para anexar e tirar) e estornar (baixas.estornar e titulos.ver, baixa não estornada nem conciliada: POST /movimentacoes/{id}/estornar, que desfaz a movimentação inteira)"
                               }
                             },
                             "required": [
@@ -24236,6 +24275,7 @@
                               "valorDaMovimentacao",
                               "pagouOutrosTitulos",
                               "estornada",
+                              "conciliada",
                               "acoesPermitidas"
                             ],
                             "additionalProperties": false
@@ -25246,6 +25286,10 @@
                                 "type": "boolean",
                                 "description": "A baixa foi desfeita: não conta no valorBaixado, mas aceita comprovante"
                               },
+                              "conciliada": {
+                                "type": "boolean",
+                                "description": "A movimentação está numa conciliação ativa: não se estorna até a conciliação ser desfeita"
+                              },
                               "acoesPermitidas": {
                                 "type": "array",
                                 "items": {
@@ -25255,7 +25299,7 @@
                                     "estornar"
                                   ]
                                 },
-                                "description": "anexar_comprovante (titulos.editar e baixas.registrar, título não cancelado; vale para anexar e tirar) e estornar (baixas.estornar e titulos.ver, baixa não estornada: POST /movimentacoes/{id}/estornar, que desfaz a movimentação inteira)"
+                                "description": "anexar_comprovante (titulos.editar e baixas.registrar, título não cancelado; vale para anexar e tirar) e estornar (baixas.estornar e titulos.ver, baixa não estornada nem conciliada: POST /movimentacoes/{id}/estornar, que desfaz a movimentação inteira)"
                               }
                             },
                             "required": [
@@ -25271,6 +25315,7 @@
                               "valorDaMovimentacao",
                               "pagouOutrosTitulos",
                               "estornada",
+                              "conciliada",
                               "acoesPermitidas"
                             ],
                             "additionalProperties": false
@@ -27229,6 +27274,10 @@
                                     "type": "boolean",
                                     "description": "A baixa foi desfeita: não conta no valorBaixado, mas aceita comprovante"
                                   },
+                                  "conciliada": {
+                                    "type": "boolean",
+                                    "description": "A movimentação está numa conciliação ativa: não se estorna até a conciliação ser desfeita"
+                                  },
                                   "acoesPermitidas": {
                                     "type": "array",
                                     "items": {
@@ -27238,7 +27287,7 @@
                                         "estornar"
                                       ]
                                     },
-                                    "description": "anexar_comprovante (titulos.editar e baixas.registrar, título não cancelado; vale para anexar e tirar) e estornar (baixas.estornar e titulos.ver, baixa não estornada: POST /movimentacoes/{id}/estornar, que desfaz a movimentação inteira)"
+                                    "description": "anexar_comprovante (titulos.editar e baixas.registrar, título não cancelado; vale para anexar e tirar) e estornar (baixas.estornar e titulos.ver, baixa não estornada nem conciliada: POST /movimentacoes/{id}/estornar, que desfaz a movimentação inteira)"
                                   }
                                 },
                                 "required": [
@@ -27254,6 +27303,7 @@
                                   "valorDaMovimentacao",
                                   "pagouOutrosTitulos",
                                   "estornada",
+                                  "conciliada",
                                   "acoesPermitidas"
                                 ],
                                 "additionalProperties": false
@@ -30610,6 +30660,19 @@
                             ],
                             "description": "Só em tarifa, rendimento, ajuste_saldo e no estorno deles; a da baixa está no rateio do título"
                           },
+                          "conciliacaoId": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "A conciliação ativa desta movimentação; null se não está conciliada ou se a conciliação foi desfeita. Na transferência, cada linha tem a sua"
+                          },
                           "acoesPermitidas": {
                             "type": "array",
                             "items": {
@@ -30618,7 +30681,7 @@
                                 "estornar"
                               ]
                             },
-                            "description": "estornar = POST /movimentacoes/{id}/estornar; na transferência, desfaz as duas linhas. Vazia na estornada, no estorno e sem permissão. Conta inativa não a tira: o POST responde 422 conta_inativa"
+                            "description": "estornar = POST /movimentacoes/{id}/estornar; na transferência, desfaz as duas linhas. Vazia na estornada, no estorno, sem permissão e na conciliada (desfaça a conciliação antes); na transferência, basta uma das duas linhas conciliada para sair das duas. Conta inativa não a tira: o POST responde 422 conta_inativa"
                           }
                         },
                         "required": [
@@ -30639,6 +30702,7 @@
                           "pessoa",
                           "titulos",
                           "categoria",
+                          "conciliacaoId",
                           "acoesPermitidas"
                         ],
                         "additionalProperties": false

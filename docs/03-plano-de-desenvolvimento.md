@@ -937,10 +937,13 @@ Fatias, na ordem. A S7.1b, c e d podem correr em paralelo depois da a; a S7.2a e
   - Medido: conta com 200 mil linhas e 200 mil movimentações: desfazer 500 + 500 em 106 a 139 ms; 1 + 1 em 81 a 161 ms.
   - Verificação: 5.450 de unidade e 6.665 de integração (349 arquivos), a integração inteira em 3 partes. Uma rodada anterior, em 4 partes, teve 21 falhas: 20 de espera, quase todas numa pausa de 7 minutos do disco do Postgres local (causa provável, a mesma da S6.4a), e 1 de um apoio de teste que lia as auditorias sem ordem certa, corrigido. Com o computador ocupado, rodar com `PARTES=3`. Revisões: QA sem defeitos em produção; segurança aprovada sem achados; código aprovado.
   - Testes: critérios "Bancário e conciliação".
-- [ ] **S7.9 Consultas.** `GET /extratos` (filtro por situação) e `GET /conciliacao/pendentes` (contador do menu). Depende: S7.8b.
+- [x] **S7.9a Conciliada sem estornar.** Livro e baixas do título deixam de oferecer `estornar` na movimentação conciliada (D105 d); na transferência, nas duas linhas. Campos `conciliacaoId` (livro) e `conciliada` (baixa). Sem migration nem dependência nova. Depende: S7.8b.
+  - Como ficou: D110. Catálogo: `docs/02` §17.
+  - Verificação: 5.459 de unidade e 6.675 de integração (350 arquivos, em 3 partes), tudo verde. Revisões: QA sem defeitos em produção (5 quebras de propósito, todas pegas); código aprovado.
+- [ ] **S7.9b Extrato importado.** `GET /extratos` por conta, com filtro por situação (`pendente`, `conciliada`, `anulada`), a conciliação de cada linha e `acoesPermitidas`; filtros `conciliacaoId` e `origem` em `GET /movimentacoes`. Depende: S7.9a.
+- [ ] **S7.9c Pendentes.** `GET /conciliacao/pendentes` (o número do menu são as linhas pendentes das contas ativas; as movimentações vêm à parte, nunca somadas) e a situação de cada movimentação no livro, com filtro pelo mesmo critério. Medir antes do contrato. Depende: S7.9b.
   - Da S6.8 (P-63, D91): o ajuste de saldo não conta como pendente, mas pode ser ligado a uma linha. O mesmo vale para lançamento e estorno que nunca passaram no banco (D100 d).
-  - Da S7.7a (D105, Q4): na S7.9, o `acoesPermitidas` de `GET /movimentacoes` deixa de mostrar `estornar` na conciliada, e as consultas mostram a situação "conciliada".
-  - Da S7.8: mostrar o lançamento livre de origem `conciliacao`, inclusive o ajuste (P-78), e avaliar `lancamentosDaLinha` na resposta do desfazer.
+  - Da S7.8: o lançamento livre de origem `conciliacao`, inclusive o ajuste, é sempre pendente (P-78).
   - Testes: critérios "Bancário e conciliação".
 
 **Portão S7:** extratos e conciliação no contrato; estorno de movimentação conciliada recusado, com teste e trava da conta (D83 k). Conferir nos arquivos reais:

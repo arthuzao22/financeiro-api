@@ -21,18 +21,23 @@ export type AcaoDaMovimentacaoNoPainel = (typeof ACOES_DA_MOVIMENTACAO_NO_PAINEL
 
 interface Situacao {
   readonly estornada: boolean;
+  /** Em conciliação ativa (D83 k). Na transferência, vale se qualquer das duas pernas estiver: o estorno é das duas. */
+  readonly conciliada: boolean;
 }
+
+/** Nem estornada nem conciliada: a conciliada se desconcilia antes (D83 k). */
+const estaLivre = ({ estornada, conciliada }: Situacao): boolean => !estornada && !conciliada;
 
 const podeEstornar = (permissoes: readonly Permissao[], ator: AtorDaTransicao): boolean =>
   permissoes.every((permissao) => ator.pode(permissao));
 
-/** Só a que ainda vale, com `baixas.estornar` e `titulos.ver` (D83 n). */
-export const podeEstornarBaixa = ({ estornada }: Situacao, ator: AtorDaTransicao): boolean =>
-  !estornada && podeEstornar(PERMISSOES_DO_ESTORNO_DE_BAIXA, ator);
+/** Só a livre, com `baixas.estornar` e `titulos.ver` (D83 n). */
+export const podeEstornarBaixa = (situacao: Situacao, ator: AtorDaTransicao): boolean =>
+  estaLivre(situacao) && podeEstornar(PERMISSOES_DO_ESTORNO_DE_BAIXA, ator);
 
-/** `acoesPermitidas` da avulsa: `estornar` com as três permissões, só na que ainda vale (D84 a, k). */
-export function acoesDaAvulsa({ estornada }: Situacao, ator: AtorDaTransicao): AcaoDaAvulsaNoPainel[] {
-  const permitidas = { estornar: !estornada && podeEstornar(PERMISSOES_DO_ESTORNO_DE_AVULSA, ator) };
+/** `acoesPermitidas` da avulsa: `estornar` com as três permissões, só na livre (D84 a, k). */
+export function acoesDaAvulsa(situacao: Situacao, ator: AtorDaTransicao): AcaoDaAvulsaNoPainel[] {
+  const permitidas = { estornar: estaLivre(situacao) && podeEstornar(PERMISSOES_DO_ESTORNO_DE_AVULSA, ator) };
   return ACOES_DA_AVULSA_NO_PAINEL.filter((acao) => permitidas[acao]);
 }
 
@@ -55,6 +60,6 @@ const ACOES_POR_TIPO: Readonly<Record<TipoDeMovimentacao, AcoesPorSituacao>> = {
 
 /** `acoesPermitidas` de uma linha do livro (D85 m). A conta inativa não tira a ação: o POST a recusa. */
 export const acoesDaMovimentacao = (
-  { tipo, estornada }: Situacao & { readonly tipo: TipoDeMovimentacao },
+  { tipo, estornada, conciliada }: Situacao & { readonly tipo: TipoDeMovimentacao },
   ator: AtorDaTransicao,
-): AcaoDaMovimentacaoNoPainel[] => ACOES_POR_TIPO[tipo]({ estornada }, ator);
+): AcaoDaMovimentacaoNoPainel[] => ACOES_POR_TIPO[tipo]({ estornada, conciliada }, ator);

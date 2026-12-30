@@ -40,7 +40,7 @@ export class AvulsaMapper {
       descricao,
       categoriaId,
       centroDeCustoId,
-      acoesPermitidas: acoesDaAvulsa({ estornada: false }, ator),
+      acoesPermitidas: acoesDaAvulsa({ estornada: false, conciliada: false }, ator),
     };
   }
 }

@@ -106,9 +106,20 @@ const BAIXA: DadosDaBaixaDoTitulo = {
   valorDaMovimentacao: Dinheiro.deCentavos(5922n),
   pagouOutrosTitulos: true,
   estornada: false,
+  conciliada: false,
 };
 
 describe('TituloMapper', () => {
+  it('S7.9a: a baixa conciliada aparece assim, sem estornar e ainda com o comprovante', () => {
+    const conciliada = { ...BAIXA, conciliada: true };
+    const baixas = [conciliada, { ...conciliada, estornada: true }];
+    const lidos = { ...dados([parcela(1, '2027-02-01', 1000n)]), baixas };
+    const dto = mapper.paraDto(lidos, atorCom('financeiro'), HOJE);
+    expect(TituloSchema.parse(dto)).toEqual(dto);
+    const semEstornar = { conciliada: true, acoesPermitidas: ['anexar_comprovante'] };
+    expect(dto.baixas).toMatchObject([semEstornar, { ...semEstornar, estornada: true }]);
+  });
+
   it('S6.4f3: as baixas na ordem lida, com o pago da alocação; bate com o contrato', () => {
     const outra = { ...BAIXA, id: '019b0000-0000-7000-8000-000000000800', estornada: true };
     const comBaixas = { ...dados([parcela(1, '2027-02-01', 1000n)]), baixas: [BAIXA, outra] };
@@ -127,6 +138,7 @@ describe('TituloMapper', () => {
       valorDaMovimentacao: '59.22',
       pagouOutrosTitulos: true,
       estornada: false,
+      conciliada: false,
       acoesPermitidas: ['anexar_comprovante', 'estornar'],
     };
     const estornada = { id: outra.id, estornada: true, acoesPermitidas: ['anexar_comprovante'] };

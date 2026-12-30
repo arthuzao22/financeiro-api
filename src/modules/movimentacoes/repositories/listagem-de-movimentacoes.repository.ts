@@ -60,6 +60,8 @@ export interface MovimentacaoNaLista {
   readonly parId: string | null;
   /** A da outra perna, só na transferência e no estorno dela. */
   readonly outraConta: Nomeado | null;
+  /** A outra perna no livro, quando há `outraConta`. Interno: não sai na resposta. */
+  readonly outraPernaId: string | null;
   /** A da época da baixa, com o nome do cadastro atual (D87). */
   readonly pessoa: Nomeado | null;
   readonly titulos: readonly TituloDaMovimentacao[];
@@ -82,6 +84,7 @@ const LinhaDaLista = z.object({
   estorno_de_id: z.uuid().nullable(),
   par_id: z.uuid().nullable(),
   outra_conta: NomeadoSchema.nullable(),
+  outra_perna_id: z.uuid().nullable(),
   pessoa: NomeadoSchema.nullable(),
   titulos: z.array(z.object({ id: z.uuid(), descricao: z.string(), documentoNumero: z.string().nullable() })),
   categoria: NomeadoSchema.nullable(),
@@ -102,6 +105,7 @@ function movimentacaoDe(linha: z.infer<typeof LinhaDaLista>): MovimentacaoNaList
     estornoDeId: linha.estorno_de_id,
     parId: linha.par_id,
     outraConta: linha.outra_conta,
+    outraPernaId: linha.outra_perna_id,
     pessoa: linha.pessoa,
     titulos: linha.titulos,
     categoria: linha.categoria,
@@ -140,9 +144,9 @@ const paginaDoLivro = ({ organizacaoId, filtros, apos, quantos }: ConsultaDoLivr
    ORDER BY m.data_efetiva DESC, m.id DESC
    LIMIT ${quantos}`;
 
-/** A conta da outra perna, pelo `movimentacoes_par_uk`. */
+/** A outra perna e a conta dela, pelo `movimentacoes_par_uk`. */
 const OUTRA_CONTA = Prisma.sql`
-  SELECT jsonb_build_object('id', oc.id, 'nome', oc.nome) AS outra_conta
+  SELECT jsonb_build_object('id', oc.id, 'nome', oc.nome) AS outra_conta, o.id AS outra_perna_id
     FROM movimentacoes o
     JOIN contas_financeiras oc ON oc.organizacao_id = o.organizacao_id AND oc.id = o.conta_id
    WHERE o.organizacao_id = pg.organizacao_id AND o.par_id = pg.par_id AND o.id <> pg.id`;
@@ -180,7 +184,7 @@ export class ListagemDeMovimentacoesRepository {
       SELECT pg.id, jsonb_build_object('id', c.id, 'nome', c.nome) AS conta,
              pg.data_efetiva::text AS data_efetiva, pg.created_at AS lancada_em, pg.tipo, pg.sentido,
              pg.valor::text AS valor, pg.descricao, pg.origem, e.id AS estorno_id,
-             pg.estorno_de_id, pg.par_id, oc.outra_conta,
+             pg.estorno_de_id, pg.par_id, oc.outra_conta, oc.outra_perna_id,
              CASE WHEN p.id IS NOT NULL THEN jsonb_build_object('id', p.id, 'nome', p.nome) END AS pessoa,
              COALESCE(tp.titulos, '[]'::jsonb) AS titulos, ca.categoria
         FROM pagina pg

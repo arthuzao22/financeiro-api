@@ -32,7 +32,7 @@ export class TransferenciaMapper {
       valor: pedida.valor.paraDecimal(),
       dataEfetiva: pedida.dataEfetiva.paraTexto(),
       descricao: pedida.descricao,
-      acoesPermitidas: acoesDaAvulsa({ estornada: false }, ator),
+      acoesPermitidas: acoesDaAvulsa({ estornada: false, conciliada: false }, ator),
     };
   }
 }

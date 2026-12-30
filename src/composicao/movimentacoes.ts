@@ -50,7 +50,7 @@ export function montarLivroAConciliar(): LivroAConciliarService {
   return new LivroAConciliarService(new MovimentacoesAConciliarRepository());
 }
 
-/** O que os estornos perguntam antes de gravar (S7.7a). */
+/** O que os estornos perguntam antes de gravar (S7.7a) e o livro mostra (S7.9a). */
 export function montarMovimentacoesConciliadas(): MovimentacoesConciliadasService {
   return new MovimentacoesConciliadasService(new MovimentacoesConciliadasRepository());
 }
@@ -60,6 +60,7 @@ export function montarMovimentacoes({ banco }: Pick<Base, 'banco'>): Movimentaco
   const consulta = new ConsultaDeMovimentacoesService({
     banco,
     listagem: new ListagemDeMovimentacoesRepository(),
+    conciliadas: montarMovimentacoesConciliadas(),
     mapper: new MovimentacaoMapper(),
   });
   return new MovimentacoesController(consulta, new ListarMovimentacoesValidator());

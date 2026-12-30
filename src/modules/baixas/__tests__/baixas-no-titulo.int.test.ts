@@ -74,6 +74,7 @@ describe('D78 h: o que cada baixa mostra', () => {
       contaId: cena.contaId,
       pagouOutrosTitulos: false,
       estornada: false,
+      conciliada: false,
       acoesPermitidas: TODAS,
     };
     const primeira = {
