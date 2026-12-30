@@ -145,6 +145,14 @@ export class MovimentacoesAConciliarRepository {
     return Escolhidas.parse(linhas);
   }
 
+  async estornadas(tx: Tx, organizacaoId: string, ids: readonly string[]): Promise<string[]> {
+    const linhas = await tx.$queryRaw<unknown[]>`
+      SELECT e.estorno_de_id AS id FROM movimentacoes e
+       WHERE e.organizacao_id = ${organizacaoId}::uuid AND e.estorno_de_id IS NOT NULL
+         AND e.estorno_de_id = ANY(${[...ids]}::uuid[])`;
+    return Ids.parse(linhas).map(({ id }) => id);
+  }
+
   /**
    * De origem `conciliacao`, que esteve com a linha numa conciliação já desfeita, não estornada e livre; também a
    * que nasceu de outra linha (D106). Não há índice das desfeitas nem dos itens inativos: percorre as conciliações

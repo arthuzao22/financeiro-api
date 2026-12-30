@@ -147,6 +147,26 @@ async function gravarTitulos(x: pg.PoolClient, d: Destino, parcelas: readonly Pa
   );
 }
 
+/** Muitas parcelas a pagar em aberto, de R$ 0,01 a R$ 7,00, espalhadas por 340 dias de 2026. */
+export async function encherDeParcelas(
+  x: pg.PoolClient,
+  { empresa, pessoaId, usuarioId }: Omit<Destino, 'contaId'> & { readonly pessoaId: string },
+  quantas: number,
+): Promise<void> {
+  await x.query(
+    `with t as (insert into titulos (id, organizacao_id, tipo, status, pessoa_id, descricao, competencia,
+                                     valor_total, criado_por)
+                select gen_random_uuid(), $1, 'pagar', 'aberto', $2, 'Volume ' || g, '2026-12-01',
+                       (g % 700 + 1) / 100.0, $3 from generate_series(1, ${String(quantas)}) g
+                returning id, valor_total)
+     insert into parcelas (id, organizacao_id, titulo_id, numero, valor, vencimento, status, multa_pct,
+                           juros_mes_pct)
+     select gen_random_uuid(), $1, id, 1, valor_total,
+            date '2026-01-01' + (row_number() over ())::int % 340, 'aberta', 2, 1 from t`,
+    [empresa, pessoaId, usuarioId],
+  );
+}
+
 /** Uma conciliação ativa só, com todas as linhas e movimentações marcadas. */
 async function gravarConciliadas(
   x: pg.PoolClient,

@@ -32,6 +32,11 @@ export class LivroAConciliarService {
     return this.movimentacoes.escolhidas(tx, conta, ids);
   }
 
+  /** Destas, as que já têm estorno. */
+  async estornadas(tx: Tx, organizacaoId: string, ids: readonly string[]): Promise<string[]> {
+    return this.movimentacoes.estornadas(tx, organizacaoId, ids);
+  }
+
   /** A criada de uma linha do extrato que esteve com esta numa conciliação desfeita e ainda vale; ou `null`. */
   async criadaPelaLinha(tx: Tx, linha: LinhaNoLivro): Promise<string | null> {
     return this.movimentacoes.criadaPelaLinha(tx, linha);

@@ -2,6 +2,7 @@ import {
   exigirSomaIgual,
   type ItemAConciliar,
   LadoDaConciliacao,
+  type LinhaAConciliar,
 } from '../../../domain/conciliacao/lado-da-conciliacao.js';
 import type { Tx } from '../../../infra/db/banco.js';
 import { type AppError, ErroConflito, ErroRegra } from '../../../shared/errors/index.js';
@@ -20,6 +21,12 @@ export interface DependenciasDaConferencia {
 export interface LadosConferidos {
   readonly extrato: LadoDaConciliacao;
   readonly livro: LadoDaConciliacao;
+}
+
+/** O que a pessoa escolheu, relido com a conta travada: existe nela e está livre. */
+export interface ItensLivres {
+  readonly linhas: readonly LinhaAConciliar[];
+  readonly movimentacoes: readonly ItemAConciliar[];
 }
 
 function recusarSe(ids: readonly string[], recusa: (ids: readonly string[]) => AppError): void {
@@ -53,6 +60,14 @@ export class ConferenciaDaConciliacao {
   constructor(private readonly deps: DependenciasDaConferencia) {}
 
   async conferir(tx: Tx, organizacaoId: string, entrada: EntradaConciliar): Promise<LadosConferidos> {
+    const { linhas, movimentacoes } = await this.exigirLivres(tx, organizacaoId, entrada);
+    const lados = { extrato: LadoDaConciliacao.de(linhas), livro: LadoDaConciliacao.de(movimentacoes) };
+    exigirSomaIgual(lados.extrato, lados.livro);
+    return lados;
+  }
+
+  /** Todas as recusas menos a da soma. */
+  async exigirLivres(tx: Tx, organizacaoId: string, entrada: EntradaConciliar): Promise<ItensLivres> {
     const { contaId, linhaIds, movimentacaoIds } = entrada;
     const { contas, extrato, livro } = this.deps;
     const conta = { organizacaoId, contaId };
@@ -72,9 +87,7 @@ export class ConferenciaDaConciliacao {
       (ids) => new ErroRegra('movimentacao_inexistente', { movimentacaoIds: ids }),
     );
     this.recusarConciliados(entrada, linhas, movimentacoes);
-    const lados = { extrato: LadoDaConciliacao.de(linhas), livro: LadoDaConciliacao.de(movimentacoes) };
-    exigirSomaIgual(lados.extrato, lados.livro);
-    return lados;
+    return { linhas, movimentacoes };
   }
 
   private recusarConciliados(

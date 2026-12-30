@@ -18,7 +18,7 @@ import {
   pagina,
   tudo,
 } from './apoio-das-sugestoes.js';
-import { apagarTitulosDiretos } from './carga-direta.js';
+import { apagarTitulosDiretos, encherDeParcelas } from './carga-direta.js';
 
 const VOLUME = 200_000;
 const PARCELAS = 50_000;
@@ -71,18 +71,7 @@ async function encher({ empresa, contaId, usuarioId, pessoaId }: Cena, importaca
         where v.g % 2 = 0`,
       [empresa, contaId, usuarioId],
     );
-    await x.query(
-      `with t as (insert into titulos (id, organizacao_id, tipo, status, pessoa_id, descricao, competencia,
-                                       valor_total, criado_por)
-                  select gen_random_uuid(), $1, 'pagar', 'aberto', $2, 'Volume ' || g, '2026-12-01',
-                         (g % 700 + 1) / 100.0, $3 from generate_series(1, ${String(PARCELAS)}) g
-                  returning id, valor_total)
-       insert into parcelas (id, organizacao_id, titulo_id, numero, valor, vencimento, status, multa_pct,
-                             juros_mes_pct)
-       select gen_random_uuid(), $1, id, 1, valor_total,
-              date '2026-01-01' + (row_number() over ())::int % 340, 'aberta', 2, 1 from t`,
-      [empresa, pessoaId, usuarioId],
-    );
+    await encherDeParcelas(x, { empresa, pessoaId, usuarioId }, PARCELAS);
   });
 }
 

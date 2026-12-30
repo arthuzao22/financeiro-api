@@ -1,4 +1,5 @@
 import type { Tx } from '../../../infra/db/banco.js';
+import type { Prisma } from '../../../infra/db/generated/client.js';
 
 export interface NovaConciliacao {
   readonly id: string;
@@ -13,25 +14,37 @@ export interface NovaConciliacao {
 export class ConciliacoesRepository {
   constructor(private readonly novoId: () => string) {}
 
-  /**
-   * Nasce `ativa`, com os itens num comando só. Item que já está em outra ativa estoura `23505`
-   * (`conciliacao_itens_linha_uk`, `conciliacao_itens_movimentacao_uk`): quem chama traduz.
-   */
   async criar(tx: Tx, nova: NovaConciliacao): Promise<void> {
-    const { id, organizacaoId, contaId, linhaIds, movimentacaoIds, criadaPor } = nova;
-    await tx.conciliacao.createMany({ data: [{ id, organizacaoId, contaId, criadaPor }] });
-    const comum = { organizacaoId, conciliacaoId: id, contaId };
-    const doExtrato = linhaIds.map((extratoLinhaId) => ({ ...comum, id: this.novoId(), extratoLinhaId }));
-    const doLivro = movimentacaoIds.map((movimentacaoId) => ({
-      ...comum,
-      id: this.novoId(),
-      movimentacaoId,
-    }));
-    await tx.conciliacaoItem.createMany({ data: [...doExtrato, ...doLivro] });
+    await this.criarVarias(tx, [nova]);
+  }
+
+  /**
+   * Nascem `ativa`: as conciliações num comando e os itens de todas em outro. Item que já está em outra ativa
+   * estoura `23505` (`conciliacao_itens_linha_uk`, `conciliacao_itens_movimentacao_uk`): quem chama traduz.
+   */
+  async criarVarias(tx: Tx, novas: readonly NovaConciliacao[]): Promise<void> {
+    await tx.conciliacao.createMany({
+      data: novas.map(({ id, organizacaoId, contaId, criadaPor }) => ({
+        id,
+        organizacaoId,
+        contaId,
+        criadaPor,
+      })),
+    });
+    await tx.conciliacaoItem.createMany({ data: novas.flatMap((nova) => this.itensDa(nova)) });
   }
 
   /** Último comando da transação: antecipa o que o COMMIT conferiria (soma e linha anulada). */
   async conferir(tx: Tx): Promise<void> {
     await tx.$executeRaw`SET CONSTRAINTS ALL IMMEDIATE`;
+  }
+
+  private itensDa(nova: NovaConciliacao): Prisma.ConciliacaoItemCreateManyInput[] {
+    const { id: conciliacaoId, organizacaoId, contaId, linhaIds, movimentacaoIds } = nova;
+    const comum = { organizacaoId, conciliacaoId, contaId };
+    return [
+      ...linhaIds.map((extratoLinhaId) => ({ ...comum, id: this.novoId(), extratoLinhaId })),
+      ...movimentacaoIds.map((movimentacaoId) => ({ ...comum, id: this.novoId(), movimentacaoId })),
+    ];
   }
 }

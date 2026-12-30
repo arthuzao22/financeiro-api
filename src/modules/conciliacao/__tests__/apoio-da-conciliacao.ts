@@ -148,3 +148,30 @@ export async function ativasNa(empresa: string): Promise<number> {
   );
   return rows[0]?.quantas ?? 0;
 }
+
+const INTOCADAS = [
+  'titulos',
+  'titulo_rateios',
+  'parcelas',
+  'contas_financeiras',
+  'movimentacoes',
+  'movimentacao_alocacoes',
+  'movimentacao_classificacoes',
+  'extrato_linhas',
+  'importacoes_extrato',
+  'importacao_linhas',
+  'eventos_outbox',
+];
+
+/** Todas as colunas de tudo que conciliar não pode mudar. */
+export async function conteudoDa(empresa: string): Promise<Record<string, unknown[]>> {
+  const lido: Record<string, unknown[]> = {};
+  for (const tabela of INTOCADAS) {
+    const { rows } = await dono.query<{ linha: unknown }>(
+      `select to_jsonb(t) as linha from ${tabela} t where organizacao_id = $1 order by to_jsonb(t)::text`,
+      [empresa],
+    );
+    lido[tabela] = rows.map(({ linha }) => linha);
+  }
+  return lido;
+}

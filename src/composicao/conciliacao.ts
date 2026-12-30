@@ -1,4 +1,7 @@
-import { criteriosDeConciliacao } from '../domain/conciliacao/criterios-de-conciliacao.js';
+import {
+  type CriteriosDeConciliacao,
+  criteriosDeConciliacao,
+} from '../domain/conciliacao/criterios-de-conciliacao.js';
 import { PontuadorDeConciliacao } from '../domain/conciliacao/pontuador-de-conciliacao.js';
 import { Auditor } from '../infra/auditoria/auditor.js';
 import { novoUuidV7 } from '../infra/ids/uuid-v7.js';
@@ -9,8 +12,11 @@ import { CriacaoPelaLinhaMapper } from '../modules/conciliacao/mappers/criacao-p
 import { SugestaoMapper } from '../modules/conciliacao/mappers/sugestao.mapper.js';
 import { AjusteDasConsultasRepository } from '../modules/conciliacao/repositories/ajuste-das-consultas.repository.js';
 import { ConciliacoesRepository } from '../modules/conciliacao/repositories/conciliacoes.repository.js';
+import { AceiteDeSugestoesService } from '../modules/conciliacao/services/aceite-de-sugestoes.service.js';
+import { AvaliacaoDasSugestoes } from '../modules/conciliacao/services/avaliacao-das-sugestoes.js';
 import { ConciliacoesService } from '../modules/conciliacao/services/conciliacoes.service.js';
 import { ConferenciaDaConciliacao } from '../modules/conciliacao/services/conferencia-da-conciliacao.js';
+import { ConferenciaDosPares } from '../modules/conciliacao/services/conferencia-dos-pares.js';
 import { CriacaoPelaLinhaService } from '../modules/conciliacao/services/criacao-pela-linha.service.js';
 import { DisputasService } from '../modules/conciliacao/services/disputas.service.js';
 import { LigacaoDaConciliacao } from '../modules/conciliacao/services/ligacao-da-conciliacao.js';
@@ -33,13 +39,15 @@ const montarRepositorio = (): ConciliacoesRepository => new ConciliacoesReposito
 
 /** Quem precisa saber se há conciliação pergunta ao livro ou ao extrato, nunca a este módulo. */
 function montarLigacao({ banco }: Pick<Base, 'banco'>): LigacaoDaConciliacao {
+  const livro = montarLivroAConciliar();
   const conferencia = new ConferenciaDaConciliacao({
     contas: montarContasParaConciliar(),
     extrato: montarLinhasPendentes(),
-    livro: montarLivroAConciliar(),
+    livro,
   });
   return new LigacaoDaConciliacao({
     conferencia,
+    pares: new ConferenciaDosPares({ conferencia, livro }),
     conciliacoes: montarRepositorio(),
     modulos: montarModulosDaEmpresa({ banco }),
     vinculos: montarVinculosDaEmpresa(),
@@ -49,29 +57,32 @@ function montarLigacao({ banco }: Pick<Base, 'banco'>): LigacaoDaConciliacao {
   });
 }
 
-/** /conciliacao (S7.6, S7.7a). */
+/** O mesmo cálculo serve ao `GET` das sugestões e ao aceite delas. */
+function montarAvaliacao(criterios: CriteriosDeConciliacao): AvaliacaoDasSugestoes {
+  const disputas = new DisputasService({
+    extrato: montarLinhasPendentes(),
+    livro: montarLivroAConciliar(),
+    parcelas: montarParcelasAConciliar(),
+  });
+  return new AvaliacaoDasSugestoes(disputas, new PontuadorDeConciliacao(criterios));
+}
+
+/** /conciliacao (S7.6, S7.7a, S7.7c). */
 export function montarConciliacao({ banco }: Pick<Base, 'banco'>): ConciliacaoController {
   const criterios = criteriosDeConciliacao();
-  const extrato = montarLinhasPendentes();
-  const sugestoes = new SugestoesService({
+  const leitura = {
     banco,
     ajuste: new AjusteDasConsultasRepository(),
     contas: montarContasParaConciliar(),
-    extrato,
-    disputas: new DisputasService({
-      extrato,
-      livro: montarLivroAConciliar(),
-      parcelas: montarParcelasAConciliar(),
-    }),
-    pontuador: new PontuadorDeConciliacao(criterios),
-    mapper: new SugestaoMapper(criterios),
-  });
-  const conciliacoes = new ConciliacoesService({
-    banco,
-    ligacao: montarLigacao({ banco }),
-    conciliacoes: montarRepositorio(),
-  });
-  const servicos = { sugestoes, conciliacoes };
+    extrato: montarLinhasPendentes(),
+    avaliacao: montarAvaliacao(criterios),
+  };
+  const escrita = { banco, ligacao: montarLigacao({ banco }), conciliacoes: montarRepositorio() };
+  const servicos = {
+    sugestoes: new SugestoesService({ ...leitura, mapper: new SugestaoMapper(criterios) }),
+    conciliacoes: new ConciliacoesService(escrita),
+    aceite: new AceiteDeSugestoesService({ ...leitura, ...escrita }),
+  };
   return new ConciliacaoController(servicos, new ListarSugestoesValidator());
 }
 

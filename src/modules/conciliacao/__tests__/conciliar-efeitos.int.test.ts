@@ -23,6 +23,7 @@ import {
   avulsas,
   conciliar,
   conciliarOk,
+  conteudoDa,
   desfazerConciliacao,
   desfazerImportacao,
   linhas,
@@ -55,33 +56,6 @@ afterAll(async () => {
   await encerrarTudo();
   await encerrarPools();
 });
-
-const INTOCADAS = [
-  'titulos',
-  'titulo_rateios',
-  'parcelas',
-  'contas_financeiras',
-  'movimentacoes',
-  'movimentacao_alocacoes',
-  'movimentacao_classificacoes',
-  'extrato_linhas',
-  'importacoes_extrato',
-  'importacao_linhas',
-  'eventos_outbox',
-];
-
-/** Todas as colunas de tudo que conciliar não pode mudar. */
-async function conteudoDa(empresa: string): Promise<Record<string, unknown[]>> {
-  const lido: Record<string, unknown[]> = {};
-  for (const tabela of INTOCADAS) {
-    const { rows } = await dono.query<{ linha: unknown }>(
-      `select to_jsonb(t) as linha from ${tabela} t where organizacao_id = $1 order by to_jsonb(t)::text`,
-      [empresa],
-    );
-    lido[tabela] = rows.map(({ linha }) => linha);
-  }
-  return lido;
-}
 
 it('RN-19: conciliar e desfazer não mudam uma coluna de saldo, livro, título, parcela nem extrato', async () => {
   const titulo = await novoTitulo(cena);

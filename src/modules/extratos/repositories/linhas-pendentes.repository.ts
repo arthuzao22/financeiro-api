@@ -89,6 +89,23 @@ export class LinhasPendentesRepository {
     return Pendentes.parse(linhas);
   }
 
+  /** Sem ordem. As conciliadas são lidas de uma vez, pelo mesmo motivo de `escolhidas`. */
+  async pendentesPorId(
+    tx: Tx,
+    { organizacaoId, contaId }: ContaDoExtratoGravado,
+    ids: readonly string[],
+  ): Promise<LinhaPendente[]> {
+    const pedidas = Prisma.sql`${[...ids]}::uuid[]`;
+    const linhas = await tx.$queryRaw<unknown[]>`
+      SELECT e.id, e.data::text AS data, e.valor::text AS valor, e.descricao FROM extrato_linhas e
+       WHERE e.organizacao_id = ${organizacaoId}::uuid AND e.conta_id = ${contaId}::uuid
+         AND e.id = ANY(${pedidas}) AND e.anulada_em IS NULL
+         AND e.id NOT IN (SELECT i.extrato_linha_id FROM conciliacao_itens i
+                           WHERE i.organizacao_id = ${organizacaoId}::uuid AND i.extrato_linha_id = ANY(${pedidas})
+                             AND i.ativo)`;
+    return Pendentes.parse(linhas);
+  }
+
   async contar(
     tx: Tx,
     conta: ContaDoExtratoGravado,

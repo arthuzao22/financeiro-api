@@ -23,6 +23,17 @@ export class LinhasPendentesService {
     return this.linhas.listar(tx, conta, pagina);
   }
 
+  /** As que ainda esperam conciliação, na ordem dos ids. A conciliada, a anulada e a de outra conta não vêm. */
+  async pendentesPorId(
+    tx: Tx,
+    conta: ContaDoExtratoGravado,
+    ids: readonly string[],
+  ): Promise<LinhaPendente[]> {
+    const lidas = await this.linhas.pendentesPorId(tx, conta, ids);
+    const porId = new Map(lidas.map((linha) => [linha.id, linha]));
+    return ids.flatMap((id) => porId.get(id) ?? []);
+  }
+
   async contar(
     tx: Tx,
     conta: ContaDoExtratoGravado,

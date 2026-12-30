@@ -1,6 +1,7 @@
 import type { RotaDocumentada } from '../../../shared/http/documentacao.js';
 import { StatusHttp } from '../../../shared/http/status-http.js';
 import { ListarSugestoesValidator } from '../validators/listar-sugestoes.validator.js';
+import { ROTA_ACEITAR_SUGESTOES } from './aceitar-sugestoes.openapi.js';
 import { LinhaComSugestoesSchema } from './conciliacao.respostas.js';
 import { ROTA_CONCILIAR } from './conciliar.openapi.js';
 import { ROTA_CRIAR_PELA_LINHA } from './criar-pela-linha.openapi.js';
@@ -49,6 +50,7 @@ const SUGESTOES: RotaDocumentada = {
 
 export const ROTAS_CONCILIACAO: readonly RotaDocumentada[] = [
   SUGESTOES,
+  ROTA_ACEITAR_SUGESTOES,
   ROTA_CONCILIAR,
   ROTA_CRIAR_PELA_LINHA,
 ];

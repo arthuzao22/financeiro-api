@@ -1,6 +1,7 @@
-// S7.7a, S7.7b · conciliar 500 com 500, criar pela linha, estornar e desfazer uma importação de 10.000 linhas
-// numa conta com 200.000 linhas e 200.000 movimentações, metade conciliada, com a estatística do Postgres de
-// antes de tudo isso entrar. O limite é folgado: pega plano que explode com o volume, não máquina lenta.
+// S7.7a a S7.7c · conciliar 500 com 500, aceitar 100 sugestões, criar pela linha, estornar e desfazer uma
+// importação de 10.000 linhas numa conta com 200.000 linhas e 200.000 movimentações, metade conciliada, e 50.000
+// parcelas, com a estatística do Postgres de antes de tudo isso entrar. O limite é folgado: pega plano que
+// explode com o volume, não máquina lenta.
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import {
   comoDonoEmTransacao,
@@ -24,11 +25,21 @@ import {
 } from './apoio-da-conciliacao.js';
 import { criadaDe, criarPelaLinha } from './apoio-da-criacao.js';
 import { type Cena, novaCenaDeConciliacao } from './apoio-das-sugestoes.js';
-import { carregar, novaMovimentacao, vezes } from './carga-direta.js';
+import { aceitar, aceitasDe } from './apoio-do-aceite.js';
+import {
+  apagarTitulosDiretos,
+  carregar,
+  encherDeParcelas,
+  novaLinha,
+  novaMovimentacao,
+  vezes,
+} from './carga-direta.js';
 
 const VOLUME = 200_000;
+const PARCELAS = 50_000;
 const IMPORTADAS = 10_000;
 const POR_LADO = 500;
+const PARES = 100;
 /** Sozinho, nenhuma passa de 1 s. */
 const LIMITE_MS = 5_000;
 const TABELAS = [
@@ -37,12 +48,14 @@ const TABELAS = [
   'conciliacoes',
   'conciliacao_itens',
   'importacoes_extrato',
+  'titulos',
+  'parcelas',
 ];
 const app = novaApp();
 let cena: Cena;
 
 /** As pares, conciliadas entre si. */
-async function encher({ empresa, contaId, usuarioId }: Cena): Promise<void> {
+async function encher({ empresa, contaId, usuarioId, pessoaId }: Cena): Promise<void> {
   await comoDonoEmTransacao(async (x) => {
     await x.query(`set local session_replication_role = 'replica'`);
     await x.query(
@@ -74,6 +87,7 @@ async function encher({ empresa, contaId, usuarioId }: Cena): Promise<void> {
         where v.g % 2 = 0`,
       [empresa, contaId, usuarioId],
     );
+    await encherDeParcelas(x, { empresa, pessoaId, usuarioId }, PARCELAS);
   });
 }
 
@@ -117,6 +131,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await limpar(cena);
+  await apagarTitulosDiretos();
   for (const tabela of TABELAS) await dono.query(`alter table ${tabela} reset (autovacuum_enabled)`);
   await dono.query(`analyze ${TABELAS.join(', ')}`);
   await encerrarTudo();
@@ -135,6 +150,50 @@ async function conciliarQuinhentas(estatistica: string): Promise<Conciliada> {
   const repetida = await medir('a mesma outra vez', async () => conciliar(cena, lados));
   expect(resumo(repetida)).toBe('409 linha_ja_conciliada');
   return criada;
+}
+
+/** Quanto tempo a conta ficou travada enquanto `acao` corria, olhando sem esperar. */
+async function contaPresaDurante(acao: () => Promise<unknown>): Promise<number> {
+  const andamento = { acabou: false };
+  const corrida = acao().finally(() => {
+    andamento.acabou = true;
+  });
+  let presa = 0;
+  let antes = performance.now();
+  while (!andamento.acabou) {
+    const { rowCount } = await dono.query(
+      'select 1 from contas_financeiras where id = $1 for key share skip locked',
+      [cena.contaId],
+    );
+    const agora = performance.now();
+    if (rowCount === 0) presa += agora - antes;
+    antes = agora;
+  }
+  await corrida;
+  return presa;
+}
+
+/** S7.7c: valores que só o par tem, um a cada três dias, entre os 1.700 lançamentos de cada janela. */
+async function aceitarCem(estatistica: string): Promise<void> {
+  const pares = vezes(PARES, (i) => {
+    const data = new Date(Date.UTC(2026, 0, 2 + 3 * i)).toISOString().slice(0, 10);
+    const dados = { data, centavos: -(50_000 + i) };
+    return { linha: novaLinha(dados), movimentacao: novaMovimentacao(dados) };
+  });
+  await carregar(cena, {
+    linhas: pares.map(({ linha }) => linha),
+    movimentacoes: pares.map(({ movimentacao }) => movimentacao),
+  });
+  const pedido = pares.map(({ linha, movimentacao }) => ({
+    linhaId: linha.id,
+    movimentacaoId: movimentacao.id,
+  }));
+  const presa = await contaPresaDurante(async () => {
+    const resposta = await medir(`aceitar 100, ${estatistica}`, async () => aceitar(cena, pedido));
+    expect(aceitasDe(resposta)).toHaveLength(PARES);
+  });
+  process.stdout.write(`conta travada: ${presa.toFixed(0)} ms\n`);
+  expect(presa).toBeLessThan(LIMITE_MS);
 }
 
 async function estornarNaContaCheia(): Promise<void> {
@@ -171,6 +230,7 @@ async function desfazerGrande(): Promise<void> {
 
 it('com a estatística velha', async () => {
   await conciliarQuinhentas('velha');
+  await aceitarCem('velha');
   await criarNaContaCheia();
   await estornarNaContaCheia();
   await desfazerGrande();
@@ -179,6 +239,7 @@ it('com a estatística velha', async () => {
 it('com a estatística certa', async () => {
   await dono.query(`analyze ${TABELAS.join(', ')}`);
   await conciliarQuinhentas('certa');
+  await aceitarCem('certa');
   await criarNaContaCheia();
   await estornarNaContaCheia();
   await desfazerGrande();

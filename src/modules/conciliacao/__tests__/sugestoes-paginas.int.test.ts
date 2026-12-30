@@ -15,6 +15,7 @@ import { dono, encerrarPools } from '../../../infra/db/__tests__/cenario-de-cada
 import { encerrarTudo, erroDe, novaApp } from '../../auth/__tests__/cenario-de-auth.js';
 import { type LinhaComSugestoesDto, SugestaoMapper } from '../mappers/sugestao.mapper.js';
 import { AjusteDasConsultasRepository } from '../repositories/ajuste-das-consultas.repository.js';
+import { AvaliacaoDasSugestoes } from '../services/avaliacao-das-sugestoes.js';
 import { DisputasService } from '../services/disputas.service.js';
 import { type DependenciasDasSugestoes, SugestoesService } from '../services/sugestoes.service.js';
 import { novaAppSemRls } from './app-sem-rls.js';
@@ -396,17 +397,17 @@ async function configuracao(tx: Tx): Promise<z.infer<typeof Configuracao>[number
 function servicoCom(trocas: Partial<DependenciasDasSugestoes>): SugestoesService {
   const extrato = montarLinhasPendentes();
   const criterios = criteriosDeConciliacao();
+  const disputas = new DisputasService({
+    extrato,
+    livro: montarLivroAConciliar(),
+    parcelas: montarParcelasAConciliar(),
+  });
   return new SugestoesService({
     banco: sozinho,
     ajuste: new AjusteDasConsultasRepository(),
     contas: montarContasParaConciliar(),
     extrato,
-    disputas: new DisputasService({
-      extrato,
-      livro: montarLivroAConciliar(),
-      parcelas: montarParcelasAConciliar(),
-    }),
-    pontuador: new PontuadorDeConciliacao(criterios),
+    avaliacao: new AvaliacaoDasSugestoes(disputas, new PontuadorDeConciliacao(criterios)),
     mapper: new SugestaoMapper(criterios),
     ...trocas,
   });
