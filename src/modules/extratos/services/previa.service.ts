@@ -8,6 +8,7 @@ import type {
   ContaDoExtrato,
   ContasParaExtratoService,
 } from '../../contas-financeiras/services/contas-para-extrato.service.js';
+import type { LivroAConciliarService } from '../../movimentacoes/services/livro-a-conciliar.service.js';
 import type { ImportacaoMapper, PreviaDto } from '../mappers/importacao.mapper.js';
 import type { ExtratoLinhasRepository } from '../repositories/extrato-linhas.repository.js';
 import type { ImportacaoLinhasRepository } from '../repositories/importacao-linhas.repository.js';
@@ -25,6 +26,7 @@ export interface DependenciasDaPrevia {
   readonly linhas: ImportacaoLinhasRepository;
   readonly extrato: ExtratoLinhasRepository;
   readonly contas: ContasParaExtratoService;
+  readonly livro: Pick<LivroAConciliarService, 'soltasDaImportacao'>;
   readonly mapper: ImportacaoMapper;
 }
 
@@ -43,6 +45,7 @@ interface Lida {
   readonly importacao: DadosDaImportacao;
   readonly conta: ContaDoExtrato;
   readonly conferencia: ConferenciaDoSaldo | null;
+  readonly temLancamentoSolto: boolean;
   readonly linhas: readonly LinhaDaPrevia[];
 }
 
@@ -90,7 +93,21 @@ export class PreviaService {
     });
     const { organizacaoId } = chave;
     const conta = await this.deps.contas.obter(tx, { id: importacao.contaId, organizacaoId });
-    return { importacao, conta, conferencia: await this.conferir(tx, chave, { importacao, conta }), linhas };
+    const conferencia = await this.conferir(tx, chave, { importacao, conta });
+    const temLancamentoSolto = await this.temLancamentoSolto(tx, chave, importacao);
+    return { importacao, conta, conferencia, temLancamentoSolto, linhas };
+  }
+
+  /** Só na confirmada, a única que se desfaz, e se nada antes já tira `desfazer`: a consulta percorre a conta. */
+  private async temLancamentoSolto(
+    tx: Tx,
+    { id: importacaoId, organizacaoId }: ChaveDaImportacao,
+    { status, contaId, temLinhaConciliada, temOutraAberta }: DadosDaImportacao,
+  ): Promise<boolean> {
+    if (status !== 'confirmada' || temLinhaConciliada || temOutraAberta) return false;
+    const { livro } = this.deps;
+    const { quantidade } = await livro.soltasDaImportacao(tx, { organizacaoId, contaId, importacaoId });
+    return quantidade > 0;
   }
 
   /**

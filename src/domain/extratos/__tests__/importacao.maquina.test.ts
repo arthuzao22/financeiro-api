@@ -21,6 +21,7 @@ const LIVRE: ContextoDaImportacao = {
   contaInativa: false,
   contaSemExtrato: false,
   temLinhaConciliada: false,
+  temLancamentoSolto: false,
   temOutraAberta: false,
 };
 const VENCIDA: ContextoDaImportacao = { ...LIVRE, prazoVencido: true };
@@ -99,11 +100,31 @@ describe('Máquina da importação', () => {
     {
       acao: 'desfazer',
       estado: 'confirmada',
+      falta: { temLancamentoSolto: true },
+      codigo: 'importacao_com_lancamento',
+    },
+    {
+      acao: 'desfazer',
+      estado: 'confirmada',
       falta: { temOutraAberta: true },
       codigo: 'importacao_em_andamento',
     },
   ] as const)('D97, D98 e prazo: $acao recusada com $codigo', ({ acao, estado, falta, codigo }) => {
     expect(() => executar([acao, estado, 'painel'], com(falta))).toThrow(expect.objectContaining({ codigo }));
+  });
+
+  it('desfazer: conciliação, depois lançamento solto, depois outra aberta; com qualquer uma, some da tela', () => {
+    const tudo = { temLinhaConciliada: true, temLancamentoSolto: true, temOutraAberta: true };
+    const recusa = (falta: Partial<ContextoDaImportacao>, codigo: string): void => {
+      expect(() => executar(['desfazer', 'confirmada', 'painel'], com(falta))).toThrow(
+        expect.objectContaining({ codigo }),
+      );
+    };
+    recusa(tudo, 'importacao_com_conciliacao');
+    recusa({ ...tudo, temLinhaConciliada: false }, 'importacao_com_lancamento');
+    const consulta = { estado: 'confirmada', origem: 'painel', ator: IMPORTADOR } as const;
+    expect(maquina.acoesPermitidas({ ...consulta, contexto: LIVRE })).toEqual(['desfazer']);
+    expect(maquina.acoesPermitidas({ ...consulta, contexto: com({ temLancamentoSolto: true }) })).toEqual([]);
   });
 
   it.each(['processando', 'pronta'] as const)('expirar no prazo é recusado: %s', (estado) => {

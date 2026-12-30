@@ -924,17 +924,20 @@ Fatias, na ordem. A S7.1b, c e d podem correr em paralelo depois da a; a S7.2a e
   - Medido: 100 pares em conta com 200 mil linhas e 200 mil movimentações: pedido de 1,7 a 3,5 s, conta travada de 0,2 a 0,9 s.
   - Verificação: 5.437 de unidade e 6.555 de integração (341 arquivos), numa rodada só. Revisões: QA sem defeitos; segurança aprovada (conexões ocupadas por lotes simultâneos, na lista de antes do deploy, S13); código aprovado depois de corrigir no contrato quantos pares cabem num pedido.
   - **Não publicar sem a S7.8** (S7.8a e S7.8b).
-- [ ] **S7.8a Guarda no desfazer da importação.** 422 `importacao_com_lancamento` (`detalhes { quantidade, movimentacaoIds }`, até 100 ids), logo depois de `importacao_com_conciliacao`, e `desfazer` sai de `acoesPermitidas`. Sem migration nem dependência nova. Depende: S7.7b.
+- [x] **S7.8a Guarda no desfazer da importação.** 422 `importacao_com_lancamento` (`detalhes { quantidade, movimentacaoIds }`, até 100 ids), logo depois de `importacao_com_conciliacao`, e `desfazer` sai de `acoesPermitidas`. Sem migration nem dependência nova. Depende: S7.7b.
   - Da revisão da S7.7b (**resolver antes da S7.8b**): lançar pela linha, desconciliar, desfazer a importação e importar de novo cria outra linha, com outro id, e o mesmo dinheiro poderia ser lançado duas vezes. Solução: recusar o desfazer da importação enquanto valer uma movimentação criada de uma linha dela. Teste: esse caminho inteiro termina em recusa.
   - Critério (o mesmo de `linha_ja_lancada`): movimentação de origem `conciliacao` que esteve com linha da importação numa conciliação desfeita, não estornada e fora de conciliação ativa.
+  - Como ficou: a recusa vem depois de `importacao_com_conciliacao` e antes de `importacao_em_andamento`; `quantidade` é o total real, com até 100 ids; `desfazer` sai de `acoesPermitidas` em `GET /importacoes/:id`. Sem migration. Decisão na D108.
+  - Medido: importação de 10 mil linhas em conta com 210 mil, 100 mil conciliações ativas e 30 mil desfeitas: ver leva 0,4 a 1,0 s e o desfazer recusado, 0,45 a 0,9 s; se pesar, índice parcial das desfeitas.
+  - Verificação: 5.439 de unidade e 6.587 de integração (345 arquivos). Na rodada completa, 6.586 passaram e 1 falhou: um login de `organizacao.int.test.ts` respondeu 500 no momento em que o disco parou 5,6 s num checkpoint do Postgres local (causa provável, a mesma da S6.4a); o arquivo passou na repetição, com o mesmo código. Revisões: QA sem defeitos (6 quebras de propósito pegas); código aprovado, com o caso que sobra na P-78.
 - [ ] **S7.8b Desfazer a conciliação.** `POST /conciliacao/:id/desfazer`, corpo só `{ justificativa }` (RN-19), sem `versao`; repetir dá 409 `transicao_invalida`. Só `conciliacao.desfazer` e módulo `bancario`, relidos com a conta travada. Quem conciliou pode desfazer; sem prazo; conta inativa permitida; sempre a conciliação inteira. Responde a conciliação desfeita, sem `lancamentosDaLinha` e sem aviso. Sem migration nem dependência nova. Depende: S7.7c e S7.8a.
   - Da S7.7b (D106): depois do desfazer, a linha que originou o lançamento recusa novo lançamento (409 `linha_ja_lancada`) enquanto a movimentação valer; testar o desfazer junto com essa recusa.
-  - Registrar como pendência: desfazer em lote; par já desfeito pode voltar como `alta`; a mesma linha importada duas vezes como possível duplicada (RN-07c), que a guarda não alcança. O aviso da tarifa (P-74) depende do usuário.
+  - Pendências registradas na S7.8a: P-75 (desfazer em lote), P-76 (par já desfeito pode voltar como `alta`) e P-77 (a mesma linha importada duas vezes como possível duplicada). O aviso da tarifa (P-74) depende do usuário.
   - Testes: critérios "Bancário e conciliação".
 - [ ] **S7.9 Consultas.** `GET /extratos` (filtro por situação) e `GET /conciliacao/pendentes` (contador do menu). Depende: S7.8b.
   - Da S6.8 (P-63, D91): o ajuste de saldo não conta como pendente, mas pode ser ligado a uma linha. O mesmo vale para lançamento e estorno que nunca passaram no banco (D100 d).
   - Da S7.7a (D105, Q4): na S7.9, o `acoesPermitidas` de `GET /movimentacoes` deixa de mostrar `estornar` na conciliada, e as consultas mostram a situação "conciliada".
-  - Da S7.8: mostrar o lançamento livre de origem `conciliacao`, inclusive o ajuste, e avaliar `lancamentosDaLinha` na resposta do desfazer.
+  - Da S7.8: mostrar o lançamento livre de origem `conciliacao`, inclusive o ajuste (P-78), e avaliar `lancamentosDaLinha` na resposta do desfazer.
   - Testes: critérios "Bancário e conciliação".
 
 **Portão S7:** extratos e conciliação no contrato; estorno de movimentação conciliada recusado, com teste e trava da conta (D83 k). Conferir nos arquivos reais:

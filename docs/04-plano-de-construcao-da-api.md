@@ -926,7 +926,9 @@ Domínio pronto (S7.1a a S7.1d), migration 09 (S7.2a), leitura do arquivo (S7.3a
 | fora do módulo (pronto, S7.7b) | `LancamentoDeAvulsaService` (`avulsas`; `montarLancamentoDeAvulsa`); `LinhasPendentesService.buscar` (`extratos`); `LivroAConciliarService.criadaPelaLinha` (`movimentacoes`) |
 | `conciliacao` (pronto, S7.7c) | `AceiteDeSugestoesService`, `AvaliacaoDasSugestoes` (tirada de `SugestoesService`, usada pelo `GET` e pelo aceite), `ConferenciaDosPares`; `ConferenciaDaConciliacao.exigirLivres`, `LigacaoDaConciliacao.ligarPares`, `ConciliacoesRepository.criarVarias`; `AceitarSugestoesValidator`; `ROTA_ACEITAR_SUGESTOES`; no domínio, `paresQueMudaram` (`conciliacao/pares-da-sugestao.ts`) |
 | fora do módulo (pronto, S7.7c) | `LinhasPendentesService.pendentesPorId` (`extratos`); `LivroAConciliarService.estornadas` (`movimentacoes`) |
-| `conciliacao` (planejado) | desfazer com justificativa (S7.8b, RN-19); em `extratos`, a guarda no desfazer da importação (S7.8a) |
+| `extratos` (pronto, S7.8a) | guard `importacao_com_lancamento` (`importacao.maquina.ts`), conferido por `DesistenciaDaImportacaoService` com a conta travada e por `PreviaService` (tira `desfazer` de `acoesPermitidas`) |
+| fora do módulo (pronto, S7.8a) | `LivroAConciliarService.soltasDaImportacao` (`movimentacoes`, o mesmo critério de `criadaPelaLinha`) |
+| `conciliacao` (planejado) | desfazer com justificativa (S7.8b, RN-19) |
 | Job (pronto, S7.3b) | `ProcessarExtrato` (fila `extratos.processar`), criado pelo destino `EnfileirarProcessamento` do evento `importacao.criada`; `EncerrarLeitura` (fila `extratos.encerrar`, `aoEsgotar` do anterior), com `EncerramentoDaLeituraService`. A confirmação é síncrona e não há job de sugestão |
 
 **Banco — migration 09 `extratos`** (`20261227100000_extratos`, S7.2a: `mapeamentos_csv`, `importacoes_extrato`, `importacao_linhas`, `extrato_linhas`; `docs/02` §5.12) e 09b `conciliacoes` (`20261228100000_conciliacoes`, S7.2b; §5.13). Tabelas em `docs/02` §4.

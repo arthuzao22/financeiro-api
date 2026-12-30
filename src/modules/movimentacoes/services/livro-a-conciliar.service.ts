@@ -4,12 +4,14 @@ import type { ItemAConciliar } from '../../../domain/conciliacao/lado-da-concili
 import type { Tx } from '../../../infra/db/banco.js';
 import type {
   ContaDoLivro,
+  ImportacaoNoLivro,
+  LancamentosSoltos,
   LinhaNoLivro,
   MovimentacaoAConciliar,
   MovimentacoesAConciliarRepository,
 } from '../repositories/movimentacoes-a-conciliar.repository.js';
 
-export type { MovimentacaoAConciliar };
+export type { LancamentosSoltos, MovimentacaoAConciliar };
 
 /** O livro como a conciliação o usa, na transação de quem chama. Só leitura. */
 export class LivroAConciliarService {
@@ -40,5 +42,10 @@ export class LivroAConciliarService {
   /** A criada de uma linha do extrato que esteve com esta numa conciliação desfeita e ainda vale; ou `null`. */
   async criadaPelaLinha(tx: Tx, linha: LinhaNoLivro): Promise<string | null> {
     return this.movimentacoes.criadaPelaLinha(tx, linha);
+  }
+
+  /** As que `criadaPelaLinha` acharia para qualquer linha da importação: o total e até 100 ids. */
+  async soltasDaImportacao(tx: Tx, importacao: ImportacaoNoLivro): Promise<LancamentosSoltos> {
+    return this.movimentacoes.soltasDaImportacao(tx, importacao);
   }
 }

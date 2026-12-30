@@ -86,9 +86,15 @@ const RESUMO_DE_DESFAZER = [
   'histórico, e o mesmo arquivo pode ser importado de novo. Não muda saldo, livro, DRE nem fluxo de caixa.',
   'Leia reimportar na resposta: são as importações que contavam com estas linhas. Ordem das recusas: 404;',
   '409 estado_alterado, com detalhes.versao; 409 transicao_invalida; 422 importacao_com_conciliacao',
-  '(uma linha conciliada basta: desfaça a conciliação antes; desfazer também sai de acoesPermitidas); 409',
-  'importacao_em_andamento, com detalhes.importacaoId (outra processando ou pronta na conta, mesmo vencida:',
-  'descarte-a antes); 422 justificativa_obrigatoria.',
+  '(uma linha conciliada basta: desfaça a conciliação antes); 422 importacao_com_lancamento, com',
+  'detalhes.quantidade e detalhes.movimentacaoIds (até 100): movimentações criadas a partir do extrato que',
+  'estiveram com linhas desta importação, foram desconciliadas e continuam no livro. Reimportado o arquivo, o',
+  'mesmo dinheiro poderia ser lançado duas vezes: estorne cada uma (na data dela, para as duas ficarem no',
+  'mesmo mês) ou, se ela é de linha de outra importação, concilie-a de novo, com essa linha; em conta',
+  'inativa, reative a conta antes, porque estornar e conciliar exigem conta ativa; nas duas',
+  'recusas, desfazer também sai de acoesPermitidas; 409 importacao_em_andamento, com',
+  'detalhes.importacaoId (outra processando ou pronta na conta, mesmo vencida: descarte-a antes); 422',
+  'justificativa_obrigatoria.',
   ACESSO_NA_ESPERA,
   'A resposta fica guardada por 48 h com a Idempotency-Key, inclusive a recusa 4xx: tentar de novo depois de',
   'uma recusa exige chave nova. Auditoria: importacao.desfazer.',
@@ -268,7 +274,7 @@ const DESFAZER = acao(
   },
   {
     conflitos: ['importacao_em_andamento'],
-    recusas: ['importacao_com_conciliacao', 'justificativa_obrigatoria'],
+    recusas: ['importacao_com_conciliacao', 'importacao_com_lancamento', 'justificativa_obrigatoria'],
   },
 );
 

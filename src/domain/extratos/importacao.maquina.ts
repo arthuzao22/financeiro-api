@@ -37,6 +37,8 @@ export interface ContextoDaImportacao {
   readonly contaSemExtrato: boolean;
   /** Alguma linha da importação está numa conciliação ativa. */
   readonly temLinhaConciliada: boolean;
+  /** Um lançamento nascido do extrato esteve com alguma linha dela, foi desconciliado e continua valendo. */
+  readonly temLancamentoSolto: boolean;
   /** A conta tem outra importação `processando` ou `pronta`. */
   readonly temOutraAberta: boolean;
 }
@@ -74,6 +76,15 @@ const semConciliadaGuard: Guard<ContextoDaImportacao> = {
 };
 
 /**
+ * RN-07c: reimportado o arquivo, a linha volta com outro id, e nada impediria lançar o mesmo dinheiro de novo.
+ * Estorne o lançamento ou concilie-o de novo, com linha de outra importação, antes.
+ */
+const semLancamentoSoltoGuard: Guard<ContextoDaImportacao> = {
+  codigo: 'importacao_com_lancamento',
+  permite: (contexto) => !contexto.temLancamentoSolto,
+};
+
+/**
  * A outra foi comparada com as linhas desta. Desfeita esta, as que lá constam como já importadas não
  * entrariam por nenhuma das duas, e os lançamentos sumiriam.
  */
@@ -91,7 +102,8 @@ const semOutraAbertaGuard: Guard<ContextoDaImportacao> = {
  *   processando | pronta --descartar--> descartada
  *   processando | pronta --expirar (prazo vencido e outra importação pedida)--> expirada
  *   (a leitura que travou também: sem isso, a conta ficaria presa)
- *   confirmada --desfazer (justificativa, nada conciliado, D97; nenhuma outra aberta na conta)--> desfeita
+ *   confirmada --desfazer (justificativa; nada conciliado, D97; nenhum lançamento solto; nenhuma outra aberta
+ *   na conta)--> desfeita
  */
 export const maquinaDaImportacao = new MaquinaDeEstados<
   StatusDaImportacao,
@@ -134,7 +146,7 @@ export const maquinaDaImportacao = new MaquinaDeEstados<
         para: 'desfeita',
         origens: ['painel'],
         permissao: 'extratos.importar',
-        guards: [semConciliadaGuard, semOutraAbertaGuard],
+        guards: [semConciliadaGuard, semLancamentoSoltoGuard, semOutraAbertaGuard],
         exigeJustificativa: true,
       },
     ],

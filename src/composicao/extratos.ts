@@ -47,6 +47,7 @@ import { montarArmazenamento, montarServicoDeArquivos } from './arquivos.js';
 import type { Base } from './base.js';
 import { montarContasParaExtrato } from './contas-financeiras.js';
 import { montarVinculosDaEmpresa } from './equipe.js';
+import { montarLivroAConciliar } from './movimentacoes.js';
 import { montarModulosDaEmpresa } from './organizacoes.js';
 import { montarExecutorDeTransicao, montarExecutorSemAuditoria } from './transicoes.js';
 
@@ -87,6 +88,7 @@ function montarAcoesDaPessoa({
       acoes,
       importacoes,
       desfeitas: new LinhasDesfeitasRepository(),
+      livro: montarLivroAConciliar(),
     }),
   };
 }
@@ -116,6 +118,7 @@ export function montarImportacoes(
     ...comum,
     linhas: montarLinhas(),
     extrato: new ExtratoLinhasRepository(),
+    livro: montarLivroAConciliar(),
   });
   const validadores = { id: new IdDaImportacaoValidator(), previa: new VerPreviaValidator() };
   const servicos = { importacoes, previa, ...montarAcoesDaPessoa({ banco }) };

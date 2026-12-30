@@ -23,6 +23,17 @@ export interface LinhaNoLivro extends ContaDoLivro {
   readonly linhaId: string;
 }
 
+export interface ImportacaoNoLivro extends ContaDoLivro {
+  readonly importacaoId: string;
+}
+
+/** Lançamentos nascidos do extrato que perderam a linha e continuam valendo. */
+export interface LancamentosSoltos {
+  /** O total, mesmo que passe dos ids devolvidos. */
+  readonly quantidade: number;
+  readonly movimentacaoIds: readonly string[];
+}
+
 /** O documento serve só para comparar com a descrição do extrato: não sai na resposta. */
 export interface PessoaDaMovimentacao {
   readonly id: string;
@@ -70,6 +81,10 @@ const Escolhidas = z.array(
 );
 
 const Ids = z.array(z.object({ id: z.uuid() }));
+const Soltas = z.array(z.object({ id: z.uuid(), quantidade: z.number().int() }));
+
+/** Ids na resposta: bastam para a pessoa começar, e a recusa não cresce com a importação. */
+const MAXIMO_DE_SOLTAS = 100;
 
 const COM_SINAL = Prisma.sql`(CASE m.sentido WHEN 'entrada' THEN m.valor ELSE -m.valor END)`;
 
@@ -94,6 +109,44 @@ function aConciliar(
         FROM movimentacoes o WHERE o.id = m.estorno_de_id))
     AND NOT EXISTS (SELECT 1 FROM conciliacao_itens i
                      WHERE i.organizacao_id = m.organizacao_id AND i.movimentacao_id = m.id AND i.ativo)`;
+}
+
+/**
+ * As conciliações desfeitas da conta com alguma linha que atende `daLinha` (sobre o item `l`), cada uma uma vez,
+ * mesmo com várias linhas. Não há índice das desfeitas nem dos itens inativos: percorre as conciliações da conta.
+ * `LATERAL` com `OFFSET 0` obriga a busca de uma em uma pelo índice: com a estatística de antes de a conta encher,
+ * o banco relia todos os itens da empresa.
+ */
+function desfeitasCom({ organizacaoId, contaId }: ContaDoLivro, daLinha: Prisma.Sql): Prisma.Sql {
+  return Prisma.sql`
+    SELECT DISTINCT d.id
+      FROM (SELECT c.id FROM conciliacoes c
+             WHERE c.organizacao_id = ${organizacaoId}::uuid AND c.conta_id = ${contaId}::uuid
+               AND c.status = 'desfeita' OFFSET 0) d
+     CROSS JOIN LATERAL (SELECT 1 FROM conciliacao_itens l
+                          WHERE l.organizacao_id = ${organizacaoId}::uuid AND l.conciliacao_id = d.id
+                            AND ${daLinha} OFFSET 0) l`;
+}
+
+/**
+ * Das movimentações dessas conciliações, as de origem `conciliacao`, não estornadas e fora de conciliação ativa,
+ * cada uma uma vez. `OFFSET 0` e `IS TRUE` pelo mesmo motivo de `desfeitasCom`.
+ */
+function soltasDas({ organizacaoId, contaId }: ContaDoLivro, conciliacoes: Prisma.Sql): Prisma.Sql {
+  const empresa = Prisma.sql`${organizacaoId}::uuid`;
+  return Prisma.sql`
+    SELECT m.id
+      FROM (SELECT DISTINCT i.movimentacao_id AS id FROM unnest(ARRAY(${conciliacoes})) AS u(id)
+             CROSS JOIN LATERAL (SELECT i.movimentacao_id FROM conciliacao_itens i
+                                  WHERE i.organizacao_id = ${empresa} AND i.conciliacao_id = u.id
+                                    AND i.movimentacao_id IS NOT NULL OFFSET 0) i) i
+     CROSS JOIN LATERAL (SELECT m.id FROM movimentacoes m
+                          WHERE m.organizacao_id = ${empresa} AND m.conta_id = ${contaId}::uuid
+                            AND m.id = i.id AND m.origem = 'conciliacao' OFFSET 0) m
+     WHERE (NOT EXISTS (SELECT 1 FROM movimentacoes e
+                         WHERE e.organizacao_id = ${empresa} AND e.estorno_de_id = m.id)) IS TRUE
+       AND (NOT EXISTS (SELECT 1 FROM conciliacao_itens a
+                         WHERE a.organizacao_id = ${empresa} AND a.movimentacao_id = m.id AND a.ativo)) IS TRUE`;
 }
 
 /** O livro da conta que ainda pode ser de uma linha do extrato. */
@@ -154,34 +207,33 @@ export class MovimentacoesAConciliarRepository {
   }
 
   /**
-   * De origem `conciliacao`, que esteve com a linha numa conciliação já desfeita, não estornada e livre; também a
-   * que nasceu de outra linha (D106). Não há índice das desfeitas nem dos itens inativos: percorre as conciliações
-   * da conta. `LATERAL` com `OFFSET 0` e `IS TRUE` obrigam a busca de um em um pelo índice: com a estatística de
-   * antes de a conta encher, o banco relia todos os itens e todas as movimentações da empresa.
+   * A que nasceu de uma linha do extrato, esteve com esta numa conciliação já desfeita, não foi estornada e está
+   * livre; também a que nasceu de outra linha (D106).
    */
-  async criadaPelaLinha(tx: Tx, { organizacaoId, contaId, linhaId }: LinhaNoLivro): Promise<string | null> {
-    const empresa = Prisma.sql`${organizacaoId}::uuid`;
-    const conta = Prisma.sql`${contaId}::uuid`;
-    const comALinha = Prisma.sql`
-      SELECT d.id FROM (SELECT c.id FROM conciliacoes c
-                         WHERE c.organizacao_id = ${empresa} AND c.conta_id = ${conta} AND c.status = 'desfeita'
-                        OFFSET 0) d
-       CROSS JOIN LATERAL (SELECT 1 FROM conciliacao_itens l
-                            WHERE l.organizacao_id = ${empresa} AND l.conciliacao_id = d.id
-                              AND l.extrato_linha_id = ${linhaId}::uuid OFFSET 0) l`;
-    const linhas = await tx.$queryRaw<unknown[]>`
-      SELECT m.id FROM unnest(ARRAY(${comALinha})) AS u(id)
-       CROSS JOIN LATERAL (SELECT i.movimentacao_id FROM conciliacao_itens i
-                            WHERE i.organizacao_id = ${empresa} AND i.conciliacao_id = u.id
-                              AND i.movimentacao_id IS NOT NULL OFFSET 0) i
-       CROSS JOIN LATERAL (SELECT m.id FROM movimentacoes m
-                            WHERE m.organizacao_id = ${empresa} AND m.conta_id = ${conta}
-                              AND m.id = i.movimentacao_id AND m.origem = 'conciliacao' OFFSET 0) m
-       WHERE (NOT EXISTS (SELECT 1 FROM movimentacoes e
-                           WHERE e.organizacao_id = ${empresa} AND e.estorno_de_id = m.id)) IS TRUE
-         AND (NOT EXISTS (SELECT 1 FROM conciliacao_itens a
-                           WHERE a.organizacao_id = ${empresa} AND a.movimentacao_id = m.id AND a.ativo)) IS TRUE
-       ORDER BY m.id LIMIT 1`;
+  async criadaPelaLinha(tx: Tx, { linhaId, ...conta }: LinhaNoLivro): Promise<string | null> {
+    const comALinha = desfeitasCom(conta, Prisma.sql`l.extrato_linha_id = ${linhaId}::uuid`);
+    const linhas = await tx.$queryRaw<unknown[]>`${soltasDas(conta, comALinha)} ORDER BY m.id LIMIT 1`;
     return Ids.parse(linhas)[0]?.id ?? null;
+  }
+
+  /**
+   * O mesmo critério de `criadaPelaLinha`, para todas as linhas da importação de uma vez; cada movimentação conta
+   * uma vez. Os ids das linhas são lidos uma vez só, para uma tabela de hash.
+   */
+  async soltasDaImportacao(
+    tx: Tx,
+    { importacaoId, ...conta }: ImportacaoNoLivro,
+  ): Promise<LancamentosSoltos> {
+    const comAlguma = desfeitasCom(
+      conta,
+      Prisma.sql`(l.extrato_linha_id IN (
+        SELECT e.id FROM extrato_linhas e
+         WHERE e.organizacao_id = ${conta.organizacaoId}::uuid AND e.importacao_id = ${importacaoId}::uuid)) IS TRUE`,
+    );
+    const linhas = await tx.$queryRaw<unknown[]>`
+      SELECT s.id, count(*) OVER ()::int AS quantidade FROM (${soltasDas(conta, comAlguma)}) s
+       ORDER BY s.id LIMIT ${MAXIMO_DE_SOLTAS}`;
+    const soltas = Soltas.parse(linhas);
+    return { quantidade: soltas[0]?.quantidade ?? 0, movimentacaoIds: soltas.map(({ id }) => id) };
   }
 }

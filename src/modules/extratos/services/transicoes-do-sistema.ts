@@ -21,6 +21,7 @@ const CONTEXTO: ContextoDaImportacao = {
   contaInativa: false,
   contaSemExtrato: false,
   temLinhaConciliada: false,
+  temLancamentoSolto: false,
   temOutraAberta: false,
 };
 

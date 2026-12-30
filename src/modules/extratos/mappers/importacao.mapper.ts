@@ -10,7 +10,7 @@ import type { ConferenciaDoSaldo } from '../../../domain/extratos/saldo-informad
 import type { Ator } from '../../../domain/permissoes/ator.js';
 import type { ContaDoExtrato } from '../../contas-financeiras/services/contas-para-extrato.service.js';
 import type { ImportacaoAReimportar } from '../repositories/linhas-desfeitas.repository.js';
-import { contextoDaImportacao } from '../services/contexto-da-importacao.js';
+import { contextoDaImportacao, type ImportacaoNaConta } from '../services/contexto-da-importacao.js';
 import type {
   ContadoresDaImportacao,
   DadosDaImportacao,
@@ -94,7 +94,7 @@ export interface ImportacaoDesfeitaDto extends ImportacaoDto {
   readonly reimportar: readonly ImportacaoAReimportar[];
 }
 
-export interface ImportacaoLida {
+export interface ImportacaoLida extends Pick<ImportacaoNaConta, 'temLancamentoSolto'> {
   readonly importacao: DadosDaImportacao;
   readonly conta: Pick<ContaDoExtrato, 'ativa' | 'aceitaExtrato'>;
   readonly conferencia: ConferenciaDoSaldo | null;
