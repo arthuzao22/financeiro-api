@@ -98,7 +98,7 @@ export class LivroDaBaixaService {
     const { tipo, alocacoes, classificacoes, ...movimentacao } = lancamento;
     const { organizacaoId } = movimentacao;
     const id = novoUuidV7();
-    await this.deps.movimentacoes.inserir(tx, { ...movimentacao, ...NO_LIVRO[tipo], id });
+    await this.deps.movimentacoes.inserir(tx, { ...movimentacao, ...NO_LIVRO[tipo], id, origem: 'manual' });
     await this.deps.alocacoes.inserirLote(tx, { organizacaoId, movimentacaoId: id, alocacoes });
     await this.deps.classificacoes.inserirLote(tx, { organizacaoId, movimentacaoId: id, classificacoes });
     return id;
@@ -107,7 +107,8 @@ export class LivroDaBaixaService {
   /** Só a linha do livro (o gatilho soma no saldo); títulos e parcelas, depois. Devolve o id do estorno. */
   async lancarEstorno(tx: Tx, lancamento: LancamentoDoEstorno): Promise<string> {
     const id = novoUuidV7();
-    await this.deps.movimentacoes.inserirEstorno(tx, { ...lancamento, tipo: 'estorno', id });
+    const estorno = { ...lancamento, tipo: 'estorno', origem: 'manual', id } as const;
+    await this.deps.movimentacoes.inserirEstorno(tx, estorno);
     return id;
   }
 

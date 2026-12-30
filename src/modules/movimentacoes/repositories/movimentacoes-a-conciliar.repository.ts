@@ -18,6 +18,11 @@ export interface ContaDoLivro {
   readonly contaId: string;
 }
 
+export interface LinhaNoLivro extends ContaDoLivro {
+  /** A linha do extrato. */
+  readonly linhaId: string;
+}
+
 /** O documento serve só para comparar com a descrição do extrato: não sai na resposta. */
 export interface PessoaDaMovimentacao {
   readonly id: string;
@@ -63,6 +68,8 @@ const Escolhidas = z.array(
     conciliado: z.boolean(),
   }),
 );
+
+const Ids = z.array(z.object({ id: z.uuid() }));
 
 const COM_SINAL = Prisma.sql`(CASE m.sentido WHEN 'entrada' THEN m.valor ELSE -m.valor END)`;
 
@@ -136,5 +143,37 @@ export class MovimentacoesAConciliarRepository {
        WHERE m.organizacao_id = ${organizacaoId}::uuid AND m.conta_id = ${contaId}::uuid
          AND m.id = ANY(${pedidas})`;
     return Escolhidas.parse(linhas);
+  }
+
+  /**
+   * De origem `conciliacao`, que esteve com a linha numa conciliação já desfeita, não estornada e livre; também a
+   * que nasceu de outra linha (D106). Não há índice das desfeitas nem dos itens inativos: percorre as conciliações
+   * da conta. `LATERAL` com `OFFSET 0` e `IS TRUE` obrigam a busca de um em um pelo índice: com a estatística de
+   * antes de a conta encher, o banco relia todos os itens e todas as movimentações da empresa.
+   */
+  async criadaPelaLinha(tx: Tx, { organizacaoId, contaId, linhaId }: LinhaNoLivro): Promise<string | null> {
+    const empresa = Prisma.sql`${organizacaoId}::uuid`;
+    const conta = Prisma.sql`${contaId}::uuid`;
+    const comALinha = Prisma.sql`
+      SELECT d.id FROM (SELECT c.id FROM conciliacoes c
+                         WHERE c.organizacao_id = ${empresa} AND c.conta_id = ${conta} AND c.status = 'desfeita'
+                        OFFSET 0) d
+       CROSS JOIN LATERAL (SELECT 1 FROM conciliacao_itens l
+                            WHERE l.organizacao_id = ${empresa} AND l.conciliacao_id = d.id
+                              AND l.extrato_linha_id = ${linhaId}::uuid OFFSET 0) l`;
+    const linhas = await tx.$queryRaw<unknown[]>`
+      SELECT m.id FROM unnest(ARRAY(${comALinha})) AS u(id)
+       CROSS JOIN LATERAL (SELECT i.movimentacao_id FROM conciliacao_itens i
+                            WHERE i.organizacao_id = ${empresa} AND i.conciliacao_id = u.id
+                              AND i.movimentacao_id IS NOT NULL OFFSET 0) i
+       CROSS JOIN LATERAL (SELECT m.id FROM movimentacoes m
+                            WHERE m.organizacao_id = ${empresa} AND m.conta_id = ${conta}
+                              AND m.id = i.movimentacao_id AND m.origem = 'conciliacao' OFFSET 0) m
+       WHERE (NOT EXISTS (SELECT 1 FROM movimentacoes e
+                           WHERE e.organizacao_id = ${empresa} AND e.estorno_de_id = m.id)) IS TRUE
+         AND (NOT EXISTS (SELECT 1 FROM conciliacao_itens a
+                           WHERE a.organizacao_id = ${empresa} AND a.movimentacao_id = m.id AND a.ativo)) IS TRUE
+       ORDER BY m.id LIMIT 1`;
+    return Ids.parse(linhas)[0]?.id ?? null;
   }
 }

@@ -82,6 +82,7 @@ function daAvulsa(empresa: EmpresaDoLivro, dados: Partial<LancamentoDaAvulsa> = 
     descricao: 'Tarifa de TED',
     chaveIdempotencia: novoUuidV7(),
     movimentacao: Avulsa.lancar({ ...comum, tipo: 'tarifa' }, DIA).movimentacao,
+    origem: 'manual',
     categoriaId: empresa.categoriaId,
     centroDeCustoId: null,
     ...dados,

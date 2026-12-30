@@ -2,7 +2,12 @@
 // espera. Nenhuma pode dar 5xx (impasse) nem tirar a conta do livro. As esperas são por trava.
 import type { Response } from 'supertest';
 import { afterAll, describe, expect, it } from 'vitest';
-import { dono, encerrarPools } from '../../../infra/db/__tests__/cenario-de-cadastros.js';
+import { parcelaAcompanhaOLivro } from '../../../infra/db/__tests__/cenario-de-baixas.js';
+import {
+  comoDonoEmTransacao,
+  dono,
+  encerrarPools,
+} from '../../../infra/db/__tests__/cenario-de-cadastros.js';
 import { encerrarTudo, mudarStatusDaEmpresa, novaApp } from '../../auth/__tests__/cenario-de-auth.js';
 import { novaChave } from '../../auth/__tests__/cenario-de-senha.js';
 import { agir, alterar } from '../../contas-financeiras/__tests__/cenario-de-contas.js';
@@ -426,5 +431,7 @@ describe('os únicos do banco, quando a conferência do service não vê', () =>
     expect(resultado(resposta)).toBe('409 estorno_existente');
     expect(await centavosEm(cena.contaId)).toBe(1_000_000n);
     expect(await noBanco(cena.titulo.tituloId)).toMatchObject({ versao: cena.titulo.versao });
+    // A parcela volta a bater com o livro: outro arquivo no mesmo banco confere todas.
+    await comoDonoEmTransacao(async (x) => parcelaAcompanhaOLivro(cena.titulo.parcelas[0] ?? '', x));
   });
 });

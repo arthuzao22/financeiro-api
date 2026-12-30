@@ -143,6 +143,7 @@ async function gravarNoLivro(emCurso: EmCurso): Promise<string> {
     valor: baixa.valorPago,
     dataEfetiva: baixa.data,
     descricao: 'Baixa',
+    origem: 'manual',
     chaveIdempotencia: pedido.chave ?? id,
     criadoPor: cena.usuarioId,
   });

@@ -4,6 +4,7 @@ import type { ItemAConciliar } from '../../../domain/conciliacao/lado-da-concili
 import type { Tx } from '../../../infra/db/banco.js';
 import type {
   ContaDoLivro,
+  LinhaNoLivro,
   MovimentacaoAConciliar,
   MovimentacoesAConciliarRepository,
 } from '../repositories/movimentacoes-a-conciliar.repository.js';
@@ -29,5 +30,10 @@ export class LivroAConciliarService {
   /** Pelos ids, conciliadas ou não. A que não é desta conta não vem. */
   async escolhidas(tx: Tx, conta: ContaDoLivro, ids: readonly string[]): Promise<ItemAConciliar[]> {
     return this.movimentacoes.escolhidas(tx, conta, ids);
+  }
+
+  /** A criada de uma linha do extrato que esteve com esta numa conciliação desfeita e ainda vale; ou `null`. */
+  async criadaPelaLinha(tx: Tx, linha: LinhaNoLivro): Promise<string | null> {
+    return this.movimentacoes.criadaPelaLinha(tx, linha);
   }
 }

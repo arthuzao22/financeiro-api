@@ -25,6 +25,20 @@ describe('Avulsa (D84 c, d)', () => {
     expect([avulsa.naturezaExigida, avulsa.acao]).toEqual([natureza, acao]);
   });
 
+  it.each<[DadosDaAvulsa, 'manual' | 'conciliacao' | undefined, boolean]>([
+    [{ ...COMUM, tipo: 'tarifa' }, undefined, true],
+    [{ ...COMUM, tipo: 'tarifa' }, 'manual', true],
+    [{ ...COMUM, tipo: 'tarifa' }, 'conciliacao', false],
+    [{ ...COMUM, tipo: 'tarifa', valor: centavos(5_000_000) }, 'conciliacao', false],
+    [{ ...COMUM, tipo: 'ajuste_saldo', sentido: 'saida' }, 'manual', true],
+    [{ ...COMUM, tipo: 'ajuste_saldo', sentido: 'saida' }, 'conciliacao', true],
+    [{ ...COMUM, tipo: 'ajuste_saldo', sentido: 'entrada' }, 'conciliacao', false],
+    [{ ...COMUM, tipo: 'rendimento' }, 'manual', false],
+  ])('D84 f, D90, D99: %o de origem %s passa por aprovação? %s', (dados, origem, passa) => {
+    const avulsa = Avulsa.lancar(dados, HOJE, origem);
+    expect([avulsa.passaPorAprovacao, avulsa.origem]).toEqual([passa, origem ?? 'manual']);
+  });
+
   it('RN-03: amanhã → 422 data_efetiva_futura; zero é erro de programação', () => {
     const amanha = { ...COMUM, tipo: 'tarifa', data: data('2026-12-27') } as const;
     const recusa = { codigo: 'data_efetiva_futura', detalhes: { hoje: '2026-12-26' } };

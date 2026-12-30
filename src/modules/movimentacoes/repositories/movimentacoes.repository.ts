@@ -1,9 +1,10 @@
 import { z } from 'zod';
-import type { TipoDeAvulsa } from '../../../domain/baixas/avulsa.js';
+import type { OrigemDaAvulsa, TipoDeAvulsa } from '../../../domain/baixas/avulsa.js';
 import {
   SENTIDOS,
   TIPOS_DE_MOVIMENTACAO,
   type Movimentacao,
+  type OrigemDaMovimentacao,
   type Sentido,
   type TipoDeMovimentacao,
 } from '../../../domain/baixas/movimentacao.js';
@@ -14,11 +15,12 @@ import { Prisma } from '../../../infra/db/generated/client.js';
 import type { AlocacaoNaParcela } from './alocacoes.repository.js';
 import { recusandoSaldoForaDoLimite } from './saldo-fora-do-limite.js';
 
-/** Uma linha do livro lançada por uma pessoa (`origem = manual`). */
+/** Uma linha nova do livro. */
 interface NovaLinha extends Movimentacao {
   readonly id: string;
   readonly organizacaoId: string;
   readonly descricao: string;
+  readonly origem: OrigemDaMovimentacao;
   /** Já derivada (`chaveDerivada`): única na empresa. */
   readonly chaveIdempotencia: string;
   readonly criadoPor: string;
@@ -33,6 +35,7 @@ export interface NovaMovimentacao extends NovaLinha {
 /** Tarifa, rendimento ou ajuste: uma conta só, sem par. */
 export interface NovaAvulsa extends NovaLinha {
   readonly tipo: TipoDeAvulsa;
+  readonly origem: OrigemDaAvulsa;
 }
 
 /** Uma das duas linhas da transferência; o gatilho `movimentacoes_par` confere a outra no COMMIT. */
@@ -217,7 +220,7 @@ export class MovimentacoesRepository {
         VALUES (${nova.id}::uuid, ${nova.organizacaoId}::uuid, ${nova.contaId}::uuid,
                 ${nova.dataEfetiva.paraTexto()}::date, ${nova.valor.paraDecimal()}::numeric, ${nova.sentido},
                 ${nova.tipo}, ${nova.descricao}, ${pessoaId}::uuid, ${estornoDeId}::uuid, ${parId}::uuid,
-                'manual', ${nova.chaveIdempotencia}, ${nova.criadoPor}::uuid)`,
+                ${nova.origem}, ${nova.chaveIdempotencia}, ${nova.criadoPor}::uuid)`,
     );
   }
 

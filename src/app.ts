@@ -22,6 +22,7 @@ import { rotasBaixaMultipla, rotasBaixas, rotasEstornos } from './modules/baixas
 import { rotasCadastro } from './modules/cadastro/cadastro.routes.js';
 import { rotasCentrosDeCusto } from './modules/centros-de-custo/centros-de-custo.routes.js';
 import { rotasConciliacao } from './modules/conciliacao/conciliacao.routes.js';
+import { rotasExtratos } from './modules/conciliacao/extratos.routes.js';
 import { rotasContas } from './modules/contas-financeiras/contas.routes.js';
 import { rotasEquipe } from './modules/equipe/equipe.routes.js';
 import { rotasImportacoes } from './modules/extratos/importacoes.routes.js';
@@ -126,6 +127,7 @@ export class App {
       .use('/transferencias', rotasTransferencias(controllers.avulsas, middlewares))
       .use('/importacoes', rotasImportacoes(controllers.importacoes, middlewares))
       .use('/mapeamentos-csv', rotasMapeamentosCsv(controllers.mapeamentosCsv, middlewares))
+      .use('/extratos', rotasExtratos(controllers.extratos, middlewares))
       .use('/conciliacao', rotasConciliacao(controllers.conciliacao, middlewares))
       .use('/parcelas', rotasParcelas(controllers.parcelas, middlewares))
       .use('/aprovacoes/regras', rotasRegrasDeAprovacao(controllers.regrasDeAprovacao, middlewares))

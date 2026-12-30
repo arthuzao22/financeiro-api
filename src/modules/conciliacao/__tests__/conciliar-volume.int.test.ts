@@ -1,6 +1,6 @@
-// S7.7a · conciliar 500 com 500, estornar e desfazer uma importação de 10.000 linhas numa conta com 200.000 linhas
-// e 200.000 movimentações, metade conciliada, com a estatística do Postgres de antes de tudo isso entrar. O limite
-// é folgado: pega plano que explode com o volume, não máquina lenta.
+// S7.7a, S7.7b · conciliar 500 com 500, criar pela linha, estornar e desfazer uma importação de 10.000 linhas
+// numa conta com 200.000 linhas e 200.000 movimentações, metade conciliada, com a estatística do Postgres de
+// antes de tudo isso entrar. O limite é folgado: pega plano que explode com o volume, não máquina lenta.
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import {
   comoDonoEmTransacao,
@@ -22,6 +22,7 @@ import {
   linhas,
   resumo,
 } from './apoio-da-conciliacao.js';
+import { criadaDe, criarPelaLinha } from './apoio-da-criacao.js';
 import { type Cena, novaCenaDeConciliacao } from './apoio-das-sugestoes.js';
 import { carregar, novaMovimentacao, vezes } from './carga-direta.js';
 
@@ -145,6 +146,16 @@ async function estornarNaContaCheia(): Promise<void> {
   expect(resumo(await medir('estorno', async () => pedirEstorno(cena, { id })))).toBe('201');
 }
 
+/** S7.7b: livre, e outra vez depois de desfeita, quando a movimentação que ficou no livro é procurada. */
+async function criarNaContaCheia(): Promise<void> {
+  const [linha = ''] = await linhas(cena, -4n);
+  const criada = await medir('criar pela linha', async () => criarPelaLinha(cena, linha));
+  const { conciliacao } = criadaDe(criada);
+  await desfazerConciliacao(cena, conciliacao.id);
+  const repetida = await medir('criar pela linha já lançada', async () => criarPelaLinha(cena, linha));
+  expect(resumo(repetida)).toBe('409 linha_ja_lancada');
+}
+
 async function desfazerGrande(): Promise<void> {
   const doExtrato = await linhas(cena, ...vezes(IMPORTADAS, () => -2n));
   const ultima = doExtrato.at(-1) ?? '';
@@ -160,6 +171,7 @@ async function desfazerGrande(): Promise<void> {
 
 it('com a estatística velha', async () => {
   await conciliarQuinhentas('velha');
+  await criarNaContaCheia();
   await estornarNaContaCheia();
   await desfazerGrande();
 }, 120_000);
@@ -167,6 +179,7 @@ it('com a estatística velha', async () => {
 it('com a estatística certa', async () => {
   await dono.query(`analyze ${TABELAS.join(', ')}`);
   await conciliarQuinhentas('certa');
+  await criarNaContaCheia();
   await estornarNaContaCheia();
   await desfazerGrande();
 }, 120_000);

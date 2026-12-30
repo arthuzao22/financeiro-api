@@ -13,7 +13,7 @@ import {
   inserirPessoa,
 } from '../../infra/db/__tests__/cenario-de-cadastros.js';
 import { inserirArquivo } from '../../infra/db/__tests__/cenario-de-anexos.js';
-import { abrir } from '../../infra/db/__tests__/cenario-de-extratos.js';
+import { abrir, importar } from '../../infra/db/__tests__/cenario-de-extratos.js';
 import { lancarUm } from '../../infra/db/__tests__/cenario-do-livro.js';
 import { inserirTitulo } from '../../infra/db/__tests__/cenario-de-titulos.js';
 import { MODELO_GENERICO } from '../../domain/extratos/csv/modelo-generico.js';
@@ -119,6 +119,46 @@ const importacaoDaEmpresa: FornecedorDeRecurso['criar'] = async (organizacaoId) 
     parametros: { id },
     retrato: async () =>
       (await dono.query<object>('select * from importacoes_extrato where id = $1', [id])).rows,
+  };
+};
+
+/** Linha do extrato (`/extratos/{linhaId}`) da empresa dada: saída de R$ 12,90, livre para virar tarifa. */
+const linhaDoExtratoDaEmpresa: FornecedorDeRecurso['criar'] = async (organizacaoId) => {
+  const { usuarioId } = await criarMembro(organizacaoId, { papel: 'financeiro' });
+  const contaId = await inserirConta({
+    organizacaoId,
+    tipo: 'banco',
+    bancoCodigo: '756',
+    agencia: '1',
+    conta: '12',
+  });
+  const arquivoId = await inserirArquivo(organizacaoId, 'extrato');
+  const importacaoId = await importar({
+    organizacaoId,
+    usuarioId,
+    contaId,
+    outraContaId: contaId,
+    arquivoId,
+  });
+  const { rows } = await dono.query<{ id: string }>(
+    'select id from extrato_linhas where importacao_id = $1',
+    [importacaoId],
+  );
+  const linhaId = rows[0]?.id ?? '';
+  return {
+    parametros: { linhaId },
+    retrato: async () => {
+      const { rows: gravado } = await dono.query<object>(
+        `select to_jsonb(l) as linha, to_jsonb(c) as conta,
+                (select count(*) from movimentacoes m where m.organizacao_id = l.organizacao_id) as livro,
+                (select count(*) from conciliacoes k where k.conta_id = l.conta_id) as conciliacoes,
+                (select count(*) from auditoria_logs a
+                  where a.organizacao_id = l.organizacao_id) as auditorias
+           from extrato_linhas l join contas_financeiras c on c.id = l.conta_id where l.id = $1`,
+        [linhaId],
+      );
+      return gravado;
+    },
   };
 };
 
@@ -544,6 +584,11 @@ export const FORNECEDORES: readonly FornecedorDeRecurso[] = [
     padrao: /^POST \/importacoes\/\{id\}\/desfazer$/,
     corpo: { versao: 1, justificativa: 'Conta errada' },
     criar: importacaoDaEmpresa,
+  },
+  {
+    padrao: /^POST \/extratos\/\{linhaId\}\/criar-movimentacao$/,
+    corpo: { tipo: 'tarifa', descricao: 'Tarifa do banco', categoriaId: novoUuidV7() },
+    criar: linhaDoExtratoDaEmpresa,
   },
   { padrao: /^GET \/mapeamentos-csv\/\{id\}$/, criar: mapeamentoCsvDaEmpresa },
   {

@@ -1,4 +1,4 @@
-import type { MovimentacaoAvulsa } from '../../../domain/baixas/avulsa.js';
+import type { MovimentacaoAvulsa, OrigemDaAvulsa } from '../../../domain/baixas/avulsa.js';
 import type { Movimentacao } from '../../../domain/baixas/movimentacao.js';
 import type { Transferencia } from '../../../domain/baixas/transferencia.js';
 import type { Tx } from '../../../infra/db/banco.js';
@@ -49,6 +49,7 @@ export interface TransferenciaLancada {
 /** De `Avulsa.lancar`, com a categoria, o centro e a conta travados. */
 export interface LancamentoDaAvulsa extends LancamentoComum, ChaveNoLivro {
   readonly movimentacao: MovimentacaoAvulsa;
+  readonly origem: OrigemDaAvulsa;
   readonly categoriaId: string;
   readonly centroDeCustoId: string | null;
 }
@@ -84,7 +85,15 @@ export class LivroDasAvulsasService {
     const parId = novoUuidV7();
     const lancarPerna = async (perna: Movimentacao, chaveIdempotencia: string): Promise<string> => {
       const id = novoUuidV7();
-      const nova = { ...perna, ...comum, id, parId, tipo: 'transferencia', chaveIdempotencia } as const;
+      const nova = {
+        ...perna,
+        ...comum,
+        id,
+        parId,
+        tipo: 'transferencia',
+        origem: 'manual',
+        chaveIdempotencia,
+      } as const;
       await this.deps.movimentacoes.inserirPerna(tx, nova);
       return id;
     };

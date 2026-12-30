@@ -5,6 +5,7 @@ import { TransferenciaMapper } from '../modules/avulsas/mappers/transferencia.ma
 import { AcessoBancario } from '../modules/avulsas/services/acesso-bancario.js';
 import { AvulsasService } from '../modules/avulsas/services/avulsas.service.js';
 import { ConferenciaDaAvulsa } from '../modules/avulsas/services/conferencia-da-avulsa.js';
+import { LancamentoDeAvulsaService } from '../modules/avulsas/services/lancamento-de-avulsa.service.js';
 import { TransacaoNoLivro } from '../modules/avulsas/services/transacao-no-livro.js';
 import { TransferenciasService } from '../modules/avulsas/services/transferencias.service.js';
 import { FusoDaEmpresaRepository } from '../modules/organizacoes/repositories/fuso-da-empresa.repository.js';
@@ -22,34 +23,46 @@ function montarTransacao({ banco, logger }: Pick<Base, 'banco' | 'logger'>): Tra
   return new TransacaoNoLivro({ banco, logger, fuso, agora: () => new Date() });
 }
 
-/** /transferencias (S6.8c) e POST /movimentacoes (S6.8d). O estorno delas fica em `montarEstornos`. */
-export function montarAvulsas({ banco, logger }: Pick<Base, 'banco' | 'logger'>): AvulsasController {
-  const contas = montarContasParaLancamento();
-  const acesso = new AcessoBancario({
-    modulos: montarModulosDaEmpresa({ banco }),
-    vinculos: montarVinculosDaEmpresa(),
-  });
-  const comum = {
-    transacao: montarTransacao({ banco, logger }),
-    livro: montarLivroDasAvulsas(),
-    acesso,
-    auditor: new Auditor(),
-  };
+const montarAcesso = ({ banco }: Pick<Base, 'banco'>): AcessoBancario =>
+  new AcessoBancario({ modulos: montarModulosDaEmpresa({ banco }), vinculos: montarVinculosDaEmpresa() });
+
+/** Tarifa, rendimento e ajuste na transação de quem chama: a rota das avulsas e a da linha (S7.7b). */
+export function montarLancamentoDeAvulsa({ banco }: Pick<Base, 'banco'>): LancamentoDeAvulsaService {
   const conferencia = new ConferenciaDaAvulsa({
     categorias: montarCategoriasParaLancamento(),
     centros: montarCentrosParaLancamento(),
-    contas,
+    contas: montarContasParaLancamento(),
     alcada: montarAlcada({ banco }),
-    acesso,
+    acesso: montarAcesso({ banco }),
   });
-  const avisos = montarAvisosDaConta();
+  const livro = montarLivroDasAvulsas();
+  return new LancamentoDeAvulsaService({
+    livro,
+    conferencia,
+    auditor: new Auditor(),
+    mapper: new AvulsaMapper(),
+  });
+}
+
+/** /transferencias (S6.8c) e POST /movimentacoes (S6.8d). O estorno delas fica em `montarEstornos`. */
+export function montarAvulsas({ banco, logger }: Pick<Base, 'banco' | 'logger'>): AvulsasController {
+  const comum = {
+    transacao: montarTransacao({ banco, logger }),
+    livro: montarLivroDasAvulsas(),
+    acesso: montarAcesso({ banco }),
+  };
   return new AvulsasController({
     transferencias: new TransferenciasService({
       ...comum,
-      contas,
-      avisos,
+      contas: montarContasParaLancamento(),
+      avisos: montarAvisosDaConta(),
+      auditor: new Auditor(),
       mapper: new TransferenciaMapper(),
     }),
-    avulsas: new AvulsasService({ ...comum, conferencia, mapper: new AvulsaMapper() }),
+    avulsas: new AvulsasService({
+      ...comum,
+      lancamento: montarLancamentoDeAvulsa({ banco }),
+      mapper: new AvulsaMapper(),
+    }),
   });
 }

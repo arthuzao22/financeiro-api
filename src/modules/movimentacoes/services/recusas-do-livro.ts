@@ -54,6 +54,7 @@ export interface ContextoDaTraducao {
   readonly alvo:
     | { readonly tituloIds: readonly string[] }
     | { readonly movimentacaoId: string }
+    | { readonly extratoLinhaId: string }
     | { readonly contaIds: readonly string[] };
 }
 

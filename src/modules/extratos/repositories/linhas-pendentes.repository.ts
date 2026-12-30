@@ -20,6 +20,17 @@ export interface PaginaDePendentes {
   readonly quantos: number;
 }
 
+export interface IdDaLinha {
+  readonly organizacaoId: string;
+  readonly id: string;
+}
+
+/** Uma linha, sem a descrição: conta, data e valor não mudam nunca (gatilho `extrato_linhas_proteger`). */
+export interface LinhaDoExtrato extends LinhaAConciliar {
+  readonly contaId: string;
+  readonly data: DataDeNegocio;
+}
+
 /** Quem disputa: a descrição não é lida. */
 export type LinhaEmDisputa = Omit<LinhaPendente, 'descricao'>;
 
@@ -32,6 +43,10 @@ const EmDisputa = z.array(NoAlvo.extend({ id: z.uuid() }));
 const Contadas = z.array(NoAlvo.extend({ quantas: z.number().int() }));
 const Escolhidas = z.array(
   NoAlvo.pick({ valor: true }).extend({ id: z.uuid(), anulada: z.boolean(), conciliado: z.boolean() }),
+);
+
+const UmaLinha = z.array(
+  NoAlvo.extend({ id: z.uuid(), contaId: z.uuid(), anulada: z.boolean(), conciliado: z.boolean() }),
 );
 
 /** Da conta, não anuladas e sem conciliação ativa. */
@@ -117,5 +132,21 @@ export class LinhasPendentesRepository {
        WHERE e.organizacao_id = ${organizacaoId}::uuid AND e.conta_id = ${contaId}::uuid
          AND e.id = ANY(${pedidas})`;
     return Escolhidas.parse(linhas);
+  }
+
+  /**
+   * De qualquer conta da empresa, também anulada ou já conciliada. `IS TRUE` tira a empresa do índice e deixa só
+   * a chave primária: com a estatística de antes de a empresa encher, o banco percorreria todas as linhas dela.
+   */
+  async buscar(tx: Tx, { organizacaoId, id }: IdDaLinha): Promise<LinhaDoExtrato | null> {
+    const linhas = await tx.$queryRaw<unknown[]>`
+      SELECT e.id, e.conta_id AS "contaId", e.data::text AS data, e.valor::text AS valor,
+             e.anulada_em IS NOT NULL AS anulada,
+             EXISTS (SELECT 1 FROM conciliacao_itens i
+                      WHERE i.organizacao_id = e.organizacao_id AND i.extrato_linha_id = e.id AND i.ativo
+                    ) AS conciliado
+        FROM extrato_linhas e
+       WHERE e.id = ${id}::uuid AND (e.organizacao_id = ${organizacaoId}::uuid) IS TRUE`;
+    return UmaLinha.parse(linhas)[0] ?? null;
   }
 }
