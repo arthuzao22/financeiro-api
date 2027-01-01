@@ -1,0 +1,69 @@
+# Temporário (S7.F2): mede na CI os testes de volume que passam do tempo. Não vai para a main.
+name: Diagnostico
+on:
+  push:
+    branches: ['diagnostico/**']
+permissions:
+  contents: read
+jobs:
+  medir:
+    name: medir (${{ matrix.caso }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { caso: sugestoes sozinho, args: src/modules/conciliacao/__tests__/sugestoes-volume.int.test.ts, minimo: 300 }
+          - { caso: conciliar sozinho, args: src/modules/conciliacao/__tests__/conciliar-volume.int.test.ts, minimo: 700 }
+          - { caso: parte 3, args: --shard=3/4, minimo: 1000 }
+          - { caso: parte 4, args: --shard=4/4, minimo: 1000 }
+    services:
+      # Mesmo Postgres do docker-compose.yml: dono zflow_owner, banco zflow. O passo "Papéis e
+      # bancos" roda o docker/init (papéis zflow_app e zflow_api, bancos zflow_teste e zflow_shadow).
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: zflow_owner
+          POSTGRES_PASSWORD: dev
+          POSTGRES_DB: zflow
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U zflow_owner -d zflow"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: valkey/valkey:8-alpine
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "valkey-cli ping"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    # Senhas "dev" só existem neste contêiner descartável (as mesmas do .env.example).
+    env:
+      TEST_DATABASE_URL: postgres://zflow_api:dev@localhost:5432/zflow_teste
+      TEST_DATABASE_URL_MIGRACAO: postgres://zflow_owner:dev@localhost:5432/zflow_teste
+      SHADOW_DATABASE_URL: postgres://zflow_owner:dev@localhost:5432/zflow_shadow
+      TEST_REDIS_URL: redis://localhost:6379/1
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: psql -v ON_ERROR_STOP=1 postgres://zflow_owner:dev@localhost:5432/zflow -f docker/init/01-usuario-da-api.sql
+      - name: Planos no log e velocidade da máquina
+        run: |
+          B=postgres://zflow_owner:dev@localhost:5432/zflow_teste
+          for c in "session_preload_libraries = 'auto_explain'" "auto_explain.log_min_duration = 250" "auto_explain.log_analyze = on" "auto_explain.log_buffers = on" "track_io_timing = on"; do psql -q "$B" -c "ALTER DATABASE zflow_teste SET $c"; done
+          C=$(nproc)' cpus '$(grep -m1 'model name' /proc/cpuinfo)
+          S=$(psql "$B" -Atc "select version()" -c "\\timing on" -c "select count(*) from generate_series(1,5000000)" 2>/dev/null | tr '\n' ' ')
+          F=$(docker exec ${{ job.services.postgres.id }} sh -c 'pg_test_fsync -s 1 -f /var/lib/postgresql/data/t 2>&1 | grep -m1 fdatasync; rm -f /var/lib/postgresql/data/t')
+          echo "::notice title=maquina::$C | $S | $F"
+      - run: npm run test:int -- ${{ matrix.args }} > teste.log 2>&1
+        continue-on-error: true
+      - if: always()
+        run: |
+          docker logs ${{ job.services.postgres.id }} > banco.log 2>&1
+          node .github/diagnostico/resumo.mjs teste.log banco.log ${{ matrix.minimo }}
