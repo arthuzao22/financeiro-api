@@ -115,7 +115,7 @@ const PODE_TER_O_VALOR = Prisma.sql`(
           <= ${FOLGA_DO_ARREDONDAMENTO}::numeric))`;
 
 const naJanela = (coluna: Prisma.Sql): Prisma.Sql =>
-  Prisma.sql`${coluna} BETWEEN a.data - ${JANELA_PADRAO_EM_DIAS}::int AND a.data + ${JANELA_PADRAO_EM_DIAS}::int`;
+  Prisma.sql`${coluna} BETWEEN a.janela_de AND a.janela_ate`;
 const VENCE_NA_JANELA = naJanela(Prisma.sql`pa.vencimento`);
 const AGENDADA_NA_JANELA = naJanela(Prisma.sql`pa.data_programada`);
 
@@ -128,13 +128,19 @@ const DA_CONDICAO = Prisma.sql`pa.valor::text AS valor, pa.valor_baixado::text A
   pa.vencimento::text AS vencimento, pa.multa_pct::text AS multa_pct, pa.juros_mes_pct::text AS juros_mes_pct,
   pa.desconto_valor::text AS desconto_valor, pa.desconto_ate::text AS desconto_ate`;
 
+/**
+ * A janela vem pronta daqui, e o `OFFSET 0` impede o banco de levar a conta para dentro da busca: com RLS, o
+ * Postgres a partir do 16.16 não usa `data - 3` da linha de fora como condição de índice (CVE-2026-116327), e
+ * cada alvo releria todas as parcelas da empresa.
+ */
 function tabelaDos(alvos: readonly AlvoDaConciliacao[]): Prisma.Sql {
   const datas = alvos.map(({ data }) => data.paraTexto());
   const tipos = alvos.map(({ valor }): TipoDoTitulo => (valor.ehNegativo() ? 'pagar' : 'receber'));
   const valores = alvos.map(({ valor }) => valor.paraDecimal());
-  return Prisma.sql`(SELECT (u.ordem - 1)::int AS alvo, u.data, u.tipo, abs(u.valor) AS valor
+  return Prisma.sql`(SELECT (u.ordem - 1)::int AS alvo, u.data, u.tipo, abs(u.valor) AS valor,
+           u.data - ${JANELA_PADRAO_EM_DIAS}::int AS janela_de, u.data + ${JANELA_PADRAO_EM_DIAS}::int AS janela_ate
     FROM unnest(${datas}::date[], ${tipos}::text[], ${valores}::numeric[])
-         WITH ORDINALITY AS u(data, tipo, valor, ordem)) a`;
+         WITH ORDINALITY AS u(data, tipo, valor, ordem) OFFSET 0) a`;
 }
 
 /**

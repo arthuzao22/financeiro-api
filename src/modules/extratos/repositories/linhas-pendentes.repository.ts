@@ -6,6 +6,7 @@ import type { LinhaAConciliar } from '../../../domain/conciliacao/lado-da-concil
 import { DataDeNegocio } from '../../../domain/valores/data-de-negocio.js';
 import { Dinheiro } from '../../../domain/valores/dinheiro.js';
 import type { Tx } from '../../../infra/db/banco.js';
+import { consultarPorConjunto } from '../../../infra/db/consulta-por-conjunto.js';
 import { Prisma } from '../../../infra/db/generated/client.js';
 import type { ContaDoExtratoGravado } from './extrato-linhas.repository.js';
 
@@ -76,17 +77,23 @@ export function aposA(apos: PosicaoNoExtrato | null): Prisma.Sql {
 
 /** As linhas do extrato para conciliar. */
 export class LinhasPendentesRepository {
-  /** Da data mais nova para a mais antiga. */
+  /**
+   * Da data mais nova para a mais antiga. Por conjunto: com a estatística de antes de a conta encher, o banco
+   * compararia cada linha com todos os itens conciliados da empresa.
+   */
   async listar(
     tx: Tx,
     conta: ContaDoExtratoGravado,
     { apos, quantos }: PaginaDePendentes,
   ): Promise<LinhaPendente[]> {
-    const linhas = await tx.$queryRaw<unknown[]>`
+    const linhas = await consultarPorConjunto(
+      tx,
+      async (por) => por.$queryRaw<unknown[]>`
       SELECT e.id, e.data::text AS data, e.valor::text AS valor, e.descricao FROM extrato_linhas e
        WHERE ${pendentesDa(conta)} ${aposA(apos)}
        ORDER BY e.data DESC, e.id DESC
-       LIMIT ${quantos}`;
+       LIMIT ${quantos}`,
+    );
     return Pendentes.parse(linhas);
   }
 
