@@ -18,7 +18,7 @@ jobs:
   verificar:
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    services:
+    services: &servicos
       # Mesmo Postgres do docker-compose.yml: dono zflow_owner, banco zflow. O passo "Papéis e
       # bancos" roda o docker/init (papéis zflow_app e zflow_api, bancos zflow_teste e zflow_shadow).
       postgres:
@@ -38,21 +38,25 @@ jobs:
           --health-cmd "valkey-cli ping"
           --health-interval 5s --health-timeout 3s --health-retries 10
     # Senhas "dev" só existem neste contêiner descartável (as mesmas do .env.example).
-    env:
+    env: &ambiente
       TEST_DATABASE_URL: postgres://zflow_api:dev@localhost:5432/zflow_teste
       TEST_DATABASE_URL_MIGRACAO: postgres://zflow_owner:dev@localhost:5432/zflow_teste
       SHADOW_DATABASE_URL: postgres://zflow_owner:dev@localhost:5432/zflow_shadow
       TEST_REDIS_URL: redis://localhost:6379/1
     steps:
-      - uses: actions/checkout@v7
+      - &baixar
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v7
+      - &node
+        uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
-      - run: npm ci # legacy-peer-deps vem do .npmrc; o postinstall roda prisma generate
-      - name: Papéis e bancos (o mesmo docker/init do ambiente local)
+      - &instalar
+        run: npm ci # legacy-peer-deps vem do .npmrc; o postinstall roda prisma generate
+      - &bancos
+        name: Papéis e bancos (o mesmo docker/init do ambiente local)
         run: psql -v ON_ERROR_STOP=1 postgres://zflow_owner:dev@localhost:5432/zflow -f docker/init/01-usuario-da-api.sql
       - name: schema.prisma em dia com as migrations
         run: npm run db:verificar
@@ -64,8 +68,27 @@ jobs:
         run: npm run openapi:verificar
       - run: npx prettier --check .
       - run: npm test
-      - run: npm run test:int
       - run: npm run build
+
+  # A integração em partes paralelas, cada uma em máquina e banco próprios: em série ela passou de 20
+  # minutos. O Vitest reparte os arquivos sozinho; arquivo novo entra sem mudar nada aqui. Se uma parte
+  # chegar perto do limite, aumente a lista e o total juntos.
+  integracao:
+    name: integracao (${{ matrix.parte }} de 4)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false # uma falha não esconde as das outras partes
+      matrix:
+        parte: [1, 2, 3, 4]
+    services: *servicos
+    env: *ambiente
+    steps:
+      - *baixar
+      - *node
+      - *instalar
+      - *bancos
+      - run: npm run test:int -- --shard=${{ matrix.parte }}/4
 
   # A imagem (Dockerfile, alvo runtime) constrói. Sem push. O Render não usa esta imagem
   # (runtime node), mas o autoDeployTrigger checksPass espera este job também: Dockerfile
@@ -74,7 +97,5 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
+      - *baixar
       - run: docker build --target runtime -t zflow-api:ci .

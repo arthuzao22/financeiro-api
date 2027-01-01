@@ -62,7 +62,7 @@ services:
     plan: 0.5c-512mb
     region: virginia
     branch: main
-    autoDeployTrigger: checksPass # só publica depois do CI verde (jobs verificar e imagem)
+    autoDeployTrigger: checksPass # só publica depois do CI verde (jobs verificar, integracao e imagem)
     buildCommand: npm ci --include=dev && npm run build
     # Papéis antes das migrations: as migrations dão GRANT para zflow_app. Ambos com o dono.
     preDeployCommand: npm run db:papeis && npm run db:migrate

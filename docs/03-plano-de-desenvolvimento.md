@@ -982,7 +982,9 @@ Situação do portão em 01/01/2027: **ainda não aprovado**. S7.1 a S7.9 e S7.F
 
 Ajustes propostos no portão (só começam com o OK do usuário):
 
-- [ ] **S7.F2 CI do GitHub dentro do prazo.** Os testes de integração, em série, não cabem nos 20 minutos do job `verificar`: a execução é cancelada e o build nem roda (última verde: `78a70d8`, 28/12/2026). Sem CI verde, o Render não publica (`autoDeployTrigger: checksPass`). Dividir a integração em partes paralelas, cada uma com o seu banco, num job próprio.
+- [ ] **S7.F2 CI do GitHub dentro do prazo.** Os testes de integração, em série, não cabem nos 20 minutos do job `verificar`: a execução é cancelada e o build nem roda (última verde: `98e4af6`, 25/12/2026). Sem CI verde, o Render não publica (`autoDeployTrigger: checksPass`). Dividir a integração em partes paralelas, cada uma com o seu banco, num job próprio.
+  - Como ficou: job `integracao` com 4 partes (`--shard` do Vitest), cada uma em máquina e banco próprios; o build voltou a rodar no `verificar`. Medido na CI: 213 arquivos em 16,9 min em 25/12/2026; com 361, uns 29 min em série. Estimativa: até 9 min de teste na parte mais lenta.
+  - Falta: ver a CI verde no GitHub, depois do envio.
 - [ ] **S7.F3 Consultas com risco de lentidão.** Achados da revisão da correção da S7.9c, por leitura, **sem medição**: medir com a estatística velha e só corrigir o que se confirmar.
   - `pagou_outros_titulos` em `baixas-do-titulo.ts` e a categoria da avulsa na listagem do livro têm a mesma forma da consulta que dava 500;
   - filtro pendente com a conta (4,1 s, prazo de 5 s): suspeitas na busca final da página, que repete o filtro da conta, e no conjunto dos estornos; corrigir também o comentário do prazo em `consulta-de-movimentacoes.service.ts` ("até 3 s");

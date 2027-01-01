@@ -58,7 +58,7 @@
 
 O resumo no terminal lista grupo, empresas e usuários com `criado` ou `existente` e a contagem de vínculos criados; nunca leva senha, hash nem documento. Plano e módulos não são criados (S2).
 
-**CI** (`.github/workflows/ci.yml`, em `pull_request` e push na `main`; token só de leitura). Job `verificar`, com serviços Postgres 16 e Valkey 8 e o mesmo `docker/init/01-usuario-da-api.sql` do ambiente local, na ordem do `CLAUDE.md`: `db:verificar` · `audit` · `lint` · `typecheck` · `openapi:verificar` · `prettier --check` · `test` · `test:int` · `build`. Job `imagem`: `docker build --target runtime` (sem push). O `Dockerfile` tem os alvos `ferramentas` (dependências completas, build) e `runtime` (só produção, usuário `node`, health check em `/api/v1/saude`); o Render não usa a imagem.
+**CI** (`.github/workflows/ci.yml`, em `pull_request` e push na `main`; token só de leitura). Job `verificar`, com serviços Postgres 16 e Valkey 8 e o mesmo `docker/init/01-usuario-da-api.sql` do ambiente local, na ordem do `CLAUDE.md`: `db:verificar` · `audit` · `lint` · `typecheck` · `openapi:verificar` · `prettier --check` · `test` · `build`. Job `integracao`: `test:int` em 4 partes paralelas (`--shard`), cada uma com os seus serviços e banco (S7.F2). Job `imagem`: `docker build --target runtime` (sem push). O `Dockerfile` tem os alvos `ferramentas` (dependências completas, build) e `runtime` (só produção, usuário `node`, health check em `/api/v1/saude`); o Render não usa a imagem.
 
 **Render** (`render.yaml`, escrito na S0.11, **sem deploy**; o deploy é da S13.4, com sua confirmação). Tudo em `virginia` (região: P-18 do `docs/01`), deploy só com o CI verde (`autoDeployTrigger: checksPass`):
 
