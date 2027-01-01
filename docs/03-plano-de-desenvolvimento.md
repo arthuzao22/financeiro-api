@@ -988,13 +988,22 @@ Ajustes propostos no portão (só começam com o OK do usuário):
   - Segunda causa, achada na verificação local (16.15): com a estatística de antes de a conta encher, a busca das linhas pendentes comparava cada linha com todos os itens conciliados da empresa e passava do prazo de 15 s (500 nas sugestões). `LinhasPendentesRepository.listar` passou a usar `consultarPorConjunto` (0,7 s). As outras quatro leituras das disputas ficaram como estavam: medidas abaixo de 0,5 s, e por conjunto a página de 50 ficava mais lenta.
   - Verificação local completa (16.15): tudo verde, menos dois testes de tempo. Na integração, 6.785 passaram e 2 falharam: aceitar 100 em 5,2 e 5,7 s (limite de 5 s), com três partes em paralelo na mesma máquina. Sozinho, o arquivo passou duas vezes (1,5 a 1,9 s). Ressalva aceita pelo usuário em 01/01/2027 para commitar e enviar; a prova final é a CI.
   - CI verde no GitHub em 01/01/2027 (`f5c0ca8`, Postgres 16.16): os 6 jobs passaram; a parte mais lenta da integração levou 9,7 min.
-- [ ] **S7.F3 Consultas com risco de lentidão.** Achados da revisão da correção da S7.9c, por leitura, **sem medição**: medir com a estatística velha e só corrigir o que se confirmar.
+- [x] **S7.F3 Consultas com risco de lentidão.** Achados da revisão da correção da S7.9c, por leitura, **sem medição**: medir com a estatística velha e só corrigir o que se confirmar.
   - `pagou_outros_titulos` em `baixas-do-titulo.ts` e a categoria da avulsa na listagem do livro têm a mesma forma da consulta que dava 500;
   - filtro pendente com a conta (4,1 s, prazo de 5 s): suspeitas na busca final da página, que repete o filtro da conta, e no conjunto dos estornos; corrigir também o comentário do prazo em `consulta-de-movimentacoes.service.ts` ("até 3 s");
   - subconsultas por linha: `estornada`, `pessoas` e as soltas em `movimentacoes-a-conciliar.repository.ts`, `estornada` e as alocações em `baixas-do-titulo.ts`, e as junções com pessoas e estorno na listagem do livro;
   - duplicidade de parcelas (`parcelas.repository.ts`): conferir se o valor entra no índice com RLS;
   - agenda de parcelas: sem teste de volume;
   - teste de volume da conciliação: dar alocações e classificações à empresa cheia.
+  - **Medição** (200 mil movimentações, 220 mil parcelas; a estatística velha conhece as outras empresas e não esta). O risco é real: com a empresa vinda do parâmetro, o banco espera 1 registro dela por tabela e relê a empresa inteira a cada linha. Passavam de 3 s, e um título de 360 baixas, de 4 min.
+  - **Corrigido**, com o mesmo resultado de antes: baixas do título, agenda, duplicidade, totais e lista de títulos (vencidos, período, categoria, centro e busca), e as buscas por data e valor da conciliação no livro e no extrato (esta dava 500 nas sugestões). Hoje, até 1 s com a estatística velha; totais dos títulos, até 2,5 s.
+  - **Medido e sem mudança:** listagem do livro e categoria da avulsa (abaixo de 0,1 s), lançamentos soltos (até 0,9 s) e filtro pendente com a conta (1 s; no teste da conciliação, 2 s, e até 4,2 s com a máquina ocupada). A busca final da página e o conjunto dos estornos não foram medidos em separado.
+  - **Custo aceito**, com a estatística em dia: agenda de uma pessoa com 50 mil parcelas, de 8 para 225 ms; duplicidade com 360 pares, de 22 para 160 ms.
+  - **Descartado:** tirar a estatística de `organizacao_id` (`SET STATISTICS 0`) resolvia o pior caso, mas a agenda ia de 7 para 650 ms no dia a dia.
+  - Teste permanente em `consultas-volume.int.test.ts`, com as duas estatísticas.
+  - Verificação completa verde em 01/01/2027: 5.513 de unidade e 6.789 de integração. Com três partes em paralelo, aceitar 100 sugestões levou 4,0 s com a estatística velha (limite do teste: 5 s), margem pequena.
+  - O filtro por centro de custo recebeu a mesma correção do de categoria, sem medição própria.
+  - Ficou para depois: `parcelas_duplicidade_ix` não é mais usado (remover em migration própria); as rotas de títulos e da agenda não têm prazo no banco (S13.4, com `statement_timeout`).
 - [ ] **S7.F4 Proteções da importação.** Da auditoria da S7:
   - A1 (médio): teto diário de importações por empresa; repetir enviar e descartar o mesmo arquivo acumula até 10.000 linhas por vez, que não se apagam, e ocupa a fila de todas as empresas (o número do teto é decisão do usuário; a limpeza está na S13.4);
   - A3: limite de escrita e máximo de modelos em `/mapeamentos-csv`;

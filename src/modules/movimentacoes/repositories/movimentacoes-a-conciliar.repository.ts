@@ -89,14 +89,11 @@ const MAXIMO_DE_SOLTAS = 100;
 const COM_SINAL = Prisma.sql`(CASE m.sentido WHEN 'entrada' THEN m.valor ELSE -m.valor END)`;
 
 /**
- * Da conta, nestes dias e valores, sem conciliação ativa. O ajuste de saldo não é sugerido, nem o
- * estorno dele (D91): nenhum dos dois passa no banco. `IS TRUE` impede o banco de trocar a busca em tabela de
- * hash por um JOIN, que com a estatística de antes de a conta encher relê a conta a cada alvo.
+ * Da conta, nestes dias e valores, conciliadas ou não. O ajuste de saldo não é sugerido, nem o estorno dele (D91):
+ * nenhum dos dois passa no banco. `IS TRUE` impede o banco de trocar a busca em tabela de hash por um JOIN, que com
+ * a estatística de antes de a conta encher relê a conta a cada alvo.
  */
-function aConciliar(
-  { organizacaoId, contaId }: ContaDoLivro,
-  alvos: readonly AlvoDaConciliacao[],
-): Prisma.Sql {
+function nosAlvos({ organizacaoId, contaId }: ContaDoLivro, alvos: readonly AlvoDaConciliacao[]): Prisma.Sql {
   const datas = alvos.map(({ data }) => data.paraTexto());
   const valores = alvos.map(({ valor }) => valor.paraDecimal());
   return Prisma.sql`
@@ -106,10 +103,20 @@ function aConciliar(
       SELECT a.data, a.valor FROM unnest(${datas}::date[], ${valores}::numeric[]) AS a(data, valor))) IS TRUE
     AND (m.estorno_de_id IS NULL OR (
       SELECT o.tipo <> 'ajuste_saldo' AND o.organizacao_id = m.organizacao_id
-        FROM movimentacoes o WHERE o.id = m.estorno_de_id))
-    AND NOT EXISTS (SELECT 1 FROM conciliacao_itens i
-                     WHERE i.organizacao_id = m.organizacao_id AND i.movimentacao_id = m.id AND i.ativo)`;
+        FROM movimentacoes o WHERE o.id = m.estorno_de_id))`;
 }
+
+/**
+ * O `WITH` de `m`: as de `nosAlvos` sem conciliação ativa. As conciliadas saem numa busca só, pelos ids já lidos: uma
+ * a uma, com a estatística de antes de a empresa entrar ou de a conta encher, o banco relê os itens dela a cada uma.
+ */
+const comAConciliar = (conta: ContaDoLivro, alvos: readonly AlvoDaConciliacao[]): Prisma.Sql => Prisma.sql`
+  WITH achadas AS MATERIALIZED (SELECT * FROM movimentacoes m WHERE ${nosAlvos(conta, alvos)}),
+  m AS MATERIALIZED (
+    SELECT * FROM achadas
+     WHERE id NOT IN (SELECT i.movimentacao_id FROM conciliacao_itens i
+                       WHERE i.organizacao_id = ${conta.organizacaoId}::uuid
+                         AND i.movimentacao_id = ANY(ARRAY(SELECT id FROM achadas)) AND i.ativo))`;
 
 /**
  * As conciliações desfeitas da conta com alguma linha que atende `daLinha` (sobre o item `l`), cada uma uma vez,
@@ -153,9 +160,9 @@ function soltasDas({ organizacaoId, contaId }: ContaDoLivro, conciliacoes: Prism
 export class MovimentacoesAConciliarRepository {
   async contar(tx: Tx, conta: ContaDoLivro, alvos: readonly AlvoDaConciliacao[]): Promise<QuantasNoAlvo[]> {
     const linhas = await tx.$queryRaw<unknown[]>`
+      ${comAConciliar(conta, alvos)}
       SELECT m.data_efetiva::text AS data, ${COM_SINAL}::text AS valor, count(*)::int AS quantas
-        FROM movimentacoes m
-       WHERE ${aConciliar(conta, alvos)}
+        FROM m
        GROUP BY m.data_efetiva, ${COM_SINAL}`;
     return Contadas.parse(linhas);
   }
@@ -166,13 +173,13 @@ export class MovimentacoesAConciliarRepository {
     alvos: readonly AlvoDaConciliacao[],
   ): Promise<MovimentacaoAConciliar[]> {
     const linhas = await tx.$queryRaw<unknown[]>`
+      ${comAConciliar(conta, alvos)}
       SELECT m.id, m.data_efetiva::text AS "dataEfetiva", m.tipo, m.sentido, m.valor::text AS valor, m.descricao,
              EXISTS (SELECT 1 FROM movimentacoes o
                       WHERE o.organizacao_id = m.organizacao_id AND o.estorno_de_id = m.id) AS estornada,
              (SELECT jsonb_build_object('id', p.id, 'nome', p.nome, 'documento', p.documento) FROM pessoas p
                WHERE p.organizacao_id = m.organizacao_id AND p.id = m.pessoa_id) AS pessoa
-        FROM movimentacoes m
-       WHERE ${aConciliar(conta, alvos)}`;
+        FROM m`;
     return Lidas.parse(linhas);
   }
 

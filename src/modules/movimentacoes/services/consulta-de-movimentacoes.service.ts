@@ -36,7 +36,7 @@ interface LinhasLidas extends ConciliacaoDaPagina {
   readonly temMais: boolean;
 }
 
-/** Com o filtro da situação e 200 mil movimentações: cerca de 1 s, e até 3 s com a máquina ocupada. */
+/** Com o filtro da situação e 200 mil movimentações: cerca de 1 s, e até 4 s com a máquina ocupada. */
 const PRAZO_MS = 5_000;
 
 /**

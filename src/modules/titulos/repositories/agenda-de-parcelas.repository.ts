@@ -116,7 +116,6 @@ function opcional(valor: string | undefined, fragmento: (valor: string) => Prism
 function porTituloEPeriodo(consulta: ConsultaDaAgenda): Prisma.Sql {
   return Prisma.sql`
     ${opcional(consulta.tipo, (tipo) => Prisma.sql`AND t.tipo = ${tipo}`)}
-    ${opcional(consulta.pessoaId, (id) => Prisma.sql`AND t.pessoa_id = ${id}::uuid`)}
     ${opcional(consulta.vencimentoDe, (de) => Prisma.sql`AND pa.vencimento >= ${de}::date`)}
     ${opcional(consulta.vencimentoAte, (ate) => Prisma.sql`AND pa.vencimento <= ${ate}::date`)}`;
 }
@@ -163,8 +162,31 @@ function aposA(apos: PosicaoNaAgenda | null): Prisma.Sql {
   return Prisma.sql`AND (pa.vencimento, pa.id) > (${apos.vencimento}::date, ${apos.id}::uuid)`;
 }
 
+interface Recorte {
+  readonly organizacaoId: string;
+  readonly pessoaId?: string | undefined;
+}
+
+/**
+ * Parcela e título da empresa. Com a empresa do parâmetro nas duas pontas e a estatística de antes de ela entrar, o
+ * banco espera 1 registro dela por tabela e relê todos os títulos a cada parcela. Sem a pessoa, o título é buscado só
+ * pela chave: o `IS TRUE` confere a empresa sem oferecê-la ao índice. Com a pessoa, os títulos dela vêm antes, à
+ * parte (`OFFSET 0`), e as parcelas são buscadas por eles.
+ */
+function parcelasComTitulo({ organizacaoId, pessoaId }: Recorte): Prisma.Sql {
+  if (pessoaId === undefined) {
+    return Prisma.sql`
+      (SELECT * FROM parcelas WHERE organizacao_id = ${organizacaoId}::uuid) pa
+      JOIN titulos t ON t.id = pa.titulo_id AND (t.organizacao_id = pa.organizacao_id) IS TRUE`;
+  }
+  return Prisma.sql`
+      (SELECT * FROM titulos
+        WHERE organizacao_id = ${organizacaoId}::uuid AND pessoa_id = ${pessoaId}::uuid OFFSET 0) t
+      JOIN parcelas pa ON pa.organizacao_id = t.organizacao_id AND pa.titulo_id = t.id`;
+}
+
 /** As colunas da agenda e os JOINs, só da empresa dada; quem chama acrescenta o resto do WHERE. */
-function selecionarDa(organizacaoId: string): Prisma.Sql {
+function selecionarDa(recorte: Recorte): Prisma.Sql {
   return Prisma.sql`
     SELECT pa.id, pa.numero, pa.valor::text AS valor, pa.valor_baixado::text AS valor_baixado,
            pa.vencimento::text AS vencimento, pa.data_programada::text AS data_programada,
@@ -175,21 +197,21 @@ function selecionarDa(organizacaoId: string): Prisma.Sql {
            (SELECT count(*)::int FROM parcelas q
              WHERE q.organizacao_id = t.organizacao_id AND q.titulo_id = t.id
                AND (q.status <> 'cancelada' OR t.status = 'cancelado')) AS quantidade_de_parcelas
-      FROM parcelas pa
-      JOIN titulos t ON t.organizacao_id = pa.organizacao_id AND t.id = pa.titulo_id
-      JOIN pessoas p ON p.organizacao_id = t.organizacao_id AND p.id = t.pessoa_id
-     WHERE pa.organizacao_id = ${organizacaoId}::uuid`;
+      FROM ${parcelasComTitulo(recorte)}
+      JOIN pessoas p ON p.id = t.pessoa_id AND (p.organizacao_id = t.organizacao_id) IS TRUE
+     WHERE true`;
 }
 
 /**
  * Agenda por parcela (D53 i, D55 h), em `comTenant` e pela empresa no `WHERE`. Ordem (vencimento, id)
- * com cursor de linha, pelo índice `parcelas_agenda_ix`. A quantidade de parcelas do título segue a
+ * com cursor de linha, pelo índice `parcelas_agenda_ix`; com a pessoa, pelos títulos dela e
+ * ordenada em memória. A quantidade de parcelas do título segue a
  * do resumo (no título cancelado, as canceladas contam).
  */
 export class AgendaDeParcelasRepository {
   async listar(tx: Tx, consulta: ConsultaDaAgenda): Promise<DadosDaParcelaNaAgenda[]> {
     const linhas = await tx.$queryRaw<unknown[]>`
-      ${selecionarDa(consulta.organizacaoId)}
+      ${selecionarDa(consulta)}
          AND pa.status = ANY(${[...consulta.status]}::text[])
          ${porTituloEPeriodo(consulta)} ${porJanela(consulta.janela)} ${aposA(consulta.apos)}
        ORDER BY pa.vencimento, pa.id
@@ -199,7 +221,7 @@ export class AgendaDeParcelasRepository {
 
   /** Uma parcela como a agenda mostra (resposta do agendamento, D55 j); `null` se não é da empresa. */
   async obter(tx: Tx, organizacaoId: string, id: string): Promise<DadosDaParcelaNaAgenda | null> {
-    const linhas = await tx.$queryRaw<unknown[]>`${selecionarDa(organizacaoId)} AND pa.id = ${id}::uuid`;
+    const linhas = await tx.$queryRaw<unknown[]>`${selecionarDa({ organizacaoId })} AND pa.id = ${id}::uuid`;
     return z.array(LinhaDaAgenda).parse(linhas).map(parcelaDe)[0] ?? null;
   }
 }

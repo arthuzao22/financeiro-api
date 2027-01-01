@@ -235,8 +235,12 @@ export class ParcelasRepository {
   /**
    * RN-07b (D52 g, D54 j), na criação e na edição: parcelas não canceladas de títulos não
    * cancelados do mesmo tipo e da mesma pessoa com algum dos pares (valor, vencimento), fora o
-   * título em edição. Liquidada e rejeitado contam. Usa `parcelas_duplicidade_ix`; ordem:
-   * vencimento, criação do título, número.
+   * título em edição. Liquidada e rejeitado contam. Ordem: vencimento, criação do
+   * título, número.
+   *
+   * As parcelas saem numa busca só, pela empresa e pelos vencimentos (`parcelas_agenda_ix`), e o título pela chave:
+   * com a estatística de antes de a empresa entrar, o banco leria as parcelas dela uma vez por par. Com o RLS, o
+   * valor não entra como condição do índice.
    */
   async possiveisDuplicidades(tx: Tx, consulta: ConsultaDeDuplicidade): Promise<ParcelaExistente[]> {
     const valores = consulta.pares.map((par) => par.valor.paraDecimal());
@@ -244,11 +248,13 @@ export class ParcelasRepository {
     const linhas = await tx.$queryRaw<unknown[]>`
       SELECT p.id, p.numero, p.valor::text AS valor, p.vencimento::text AS vencimento, t.id AS titulo_id,
              t.status, t.descricao, t.documento_numero, t.created_at
-        FROM parcelas p
-        JOIN titulos t ON t.organizacao_id = p.organizacao_id AND t.id = p.titulo_id
-       WHERE p.organizacao_id = ${consulta.organizacaoId}::uuid AND p.status <> 'cancelada'
-         AND (p.valor, p.vencimento) IN (SELECT * FROM unnest(${valores}::numeric[], ${vencimentos}::date[]))
-         AND t.pessoa_id = ${consulta.pessoaId}::uuid AND t.tipo = ${consulta.tipo}
+        FROM (SELECT * FROM parcelas
+               WHERE organizacao_id = ${consulta.organizacaoId}::uuid AND status <> 'cancelada'
+                 AND vencimento = ANY(${[...new Set(vencimentos)]}::date[])
+                 AND ((valor, vencimento) IN (
+                   SELECT * FROM unnest(${valores}::numeric[], ${vencimentos}::date[]))) IS TRUE OFFSET 0) p
+        JOIN titulos t ON t.id = p.titulo_id AND (t.organizacao_id = p.organizacao_id) IS TRUE
+       WHERE t.pessoa_id = ${consulta.pessoaId}::uuid AND t.tipo = ${consulta.tipo}
          AND t.status <> 'cancelado'
          AND (${consulta.excetoTituloId}::uuid IS NULL OR t.id <> ${consulta.excetoTituloId}::uuid)
        ORDER BY p.vencimento, t.created_at, p.numero, p.id

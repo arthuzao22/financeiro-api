@@ -50,9 +50,12 @@ const UmaLinha = z.array(
   NoAlvo.extend({ id: z.uuid(), contaId: z.uuid(), anulada: z.boolean(), conciliado: z.boolean() }),
 );
 
+const naoAnuladasDa = ({ organizacaoId, contaId }: ContaDoExtratoGravado): Prisma.Sql => Prisma.sql`
+  e.organizacao_id = ${organizacaoId}::uuid AND e.conta_id = ${contaId}::uuid AND e.anulada_em IS NULL`;
+
 /** Da conta, não anuladas e sem conciliação ativa. */
-const pendentesDa = ({ organizacaoId, contaId }: ContaDoExtratoGravado): Prisma.Sql => Prisma.sql`
-  e.organizacao_id = ${organizacaoId}::uuid AND e.conta_id = ${contaId}::uuid AND e.anulada_em IS NULL
+const pendentesDa = (conta: ContaDoExtratoGravado): Prisma.Sql => Prisma.sql`
+  ${naoAnuladasDa(conta)}
   AND NOT EXISTS (SELECT 1 FROM conciliacao_itens i
                    WHERE i.organizacao_id = e.organizacao_id AND i.extrato_linha_id = e.id AND i.ativo)`;
 
@@ -68,6 +71,22 @@ function nosAlvos(alvos: readonly AlvoDaConciliacao[]): Prisma.Sql {
     AND ((e.data, e.valor) IN (
       SELECT a.data, a.valor FROM unnest(${datas}::date[], ${valores}::numeric[]) AS a(data, valor))) IS TRUE`;
 }
+
+/**
+ * O `WITH` de `e`: as pendentes da conta nos alvos. As conciliadas saem numa busca só, pelos ids já lidos: uma a uma,
+ * com a estatística de antes de a empresa entrar, o banco relê os itens dela a cada linha.
+ */
+const comPendentesNosAlvos = (
+  conta: ContaDoExtratoGravado,
+  alvos: readonly AlvoDaConciliacao[],
+): Prisma.Sql => Prisma.sql`
+  WITH achadas AS MATERIALIZED (
+    SELECT e.id, e.data, e.valor FROM extrato_linhas e WHERE ${naoAnuladasDa(conta)} AND ${nosAlvos(alvos)}),
+  e AS MATERIALIZED (
+    SELECT * FROM achadas
+     WHERE id NOT IN (SELECT i.extrato_linha_id FROM conciliacao_itens i
+                       WHERE i.organizacao_id = ${conta.organizacaoId}::uuid
+                         AND i.extrato_linha_id = ANY(ARRAY(SELECT id FROM achadas)) AND i.ativo))`;
 
 /** O que vem depois da posição, com `extrato_linhas` apelidada de `e`. */
 export function aposA(apos: PosicaoNoExtrato | null): Prisma.Sql {
@@ -120,8 +139,8 @@ export class LinhasPendentesRepository {
     alvos: readonly AlvoDaConciliacao[],
   ): Promise<QuantasNoAlvo[]> {
     const linhas = await tx.$queryRaw<unknown[]>`
-      SELECT e.data::text AS data, e.valor::text AS valor, count(*)::int AS quantas FROM extrato_linhas e
-       WHERE ${pendentesDa(conta)} AND ${nosAlvos(alvos)}
+      ${comPendentesNosAlvos(conta, alvos)}
+      SELECT e.data::text AS data, e.valor::text AS valor, count(*)::int AS quantas FROM e
        GROUP BY e.data, e.valor`;
     return Contadas.parse(linhas);
   }
@@ -132,8 +151,8 @@ export class LinhasPendentesRepository {
     alvos: readonly AlvoDaConciliacao[],
   ): Promise<LinhaEmDisputa[]> {
     const linhas = await tx.$queryRaw<unknown[]>`
-      SELECT e.id, e.data::text AS data, e.valor::text AS valor FROM extrato_linhas e
-       WHERE ${pendentesDa(conta)} AND ${nosAlvos(alvos)}`;
+      ${comPendentesNosAlvos(conta, alvos)}
+      SELECT e.id, e.data::text AS data, e.valor::text AS valor FROM e`;
     return EmDisputa.parse(linhas);
   }
 

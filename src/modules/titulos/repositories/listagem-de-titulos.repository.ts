@@ -176,7 +176,7 @@ export class ListagemDeTitulosRepository {
                t.valor_total::text AS valor_total, t.created_at AS criado_em, t.versao,
                ${DADOS_DE_PAGAMENTO_MUDARAM} AS dados_de_pagamento_mudaram
           FROM titulos t
-          JOIN pessoas p ON p.organizacao_id = t.organizacao_id AND p.id = t.pessoa_id
+          JOIN pessoas p ON p.id = t.pessoa_id AND (p.organizacao_id = t.organizacao_id) IS TRUE
          WHERE ${filtrosDosTitulos(consulta)} ${aposO(consulta.aposId)}
          ORDER BY t.id DESC
          LIMIT ${consulta.quantos})
@@ -188,7 +188,11 @@ export class ListagemDeTitulosRepository {
     return z.array(LinhaDoResumo).parse(linhas).map(resumoDe);
   }
 
-  /** Por tipo; o tipo sem título não vem (quem chama completa com zero). */
+  /**
+   * Por tipo; o tipo sem título não vem (quem chama completa com zero). Os títulos são filtrados à parte
+   * (`OFFSET 0`): com a empresa do parâmetro também nas parcelas e a estatística de antes de ela entrar, o banco
+   * relê todas as parcelas dela a cada título. O `IS TRUE` tira a empresa do índice das pessoas pelo mesmo motivo.
+   */
   async totais(tx: Tx, consulta: ConsultaFiltrada): Promise<TotaisPorTipo> {
     const hoje = consulta.hoje.paraTexto();
     const linhas = await tx.$queryRaw<unknown[]>`
@@ -197,10 +201,11 @@ export class ListagemDeTitulosRepository {
              (sum(a.valor_baixado) * 100)::numeric(38, 0)::text AS valor_baixado,
              (sum(a.saldo) * 100)::numeric(38, 0)::text AS saldo,
              (sum(a.saldo_vencido) * 100)::numeric(38, 0)::text AS saldo_vencido
-        FROM titulos t
-        JOIN pessoas p ON p.organizacao_id = t.organizacao_id AND p.id = t.pessoa_id
+        FROM (SELECT t.id, t.organizacao_id, t.tipo, t.valor_total
+                FROM titulos t
+                JOIN pessoas p ON p.id = t.pessoa_id AND (p.organizacao_id = t.organizacao_id) IS TRUE
+               WHERE ${filtrosDosTitulos(consulta)} OFFSET 0) t
        CROSS JOIN LATERAL (${somasDoTitulo(hoje)}) a
-       WHERE ${filtrosDosTitulos(consulta)}
        GROUP BY t.tipo`;
     return porTipo(z.array(LinhaDosTotais).parse(linhas));
   }
