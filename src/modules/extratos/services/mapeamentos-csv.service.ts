@@ -42,6 +42,9 @@ export interface PedidoNoMapeamentoCsv<E> extends PedidoDeMapeamentoCsv<E> {
   readonly id: string;
 }
 
+/** Por empresa, ativos e inativos: a lista vem inteira, sem paginação (S7.F4). */
+export const MAXIMO_DE_MAPEAMENTOS_CSV = 200;
+
 const ENTIDADE = 'mapeamento_csv';
 
 interface Registro {
@@ -95,7 +98,10 @@ export class MapeamentosCsvService {
     return this.deps.mapper.paraDto(existente(modelo));
   }
 
-  /** Nasce ativo. Recusas, nesta ordem: coluna em conflito, as da conta (se houver) e o nome repetido (409). */
+  /**
+   * Nasce ativo. Recusas, nesta ordem: coluna em conflito, as da conta (se houver), o máximo da empresa e o nome
+   * repetido (409).
+   */
   async criar(pedido: PedidoDeMapeamentoCsv<EntradaCriarMapeamentoCsv>): Promise<MapeamentoCsvDto> {
     const { ator, entrada } = pedido;
     const noBanco = ator.noBanco();
@@ -105,12 +111,20 @@ export class MapeamentosCsvService {
       this.deps.banco.comTenant(noBanco, async (tx) => {
         const { contaId } = entrada;
         if (contaId !== null) await this.deps.contas.travarParaImportar(tx, { id: contaId, organizacaoId });
+        await this.exigirVaga(tx, organizacaoId);
         const novo = { ...entrada, id: this.deps.novoId(), organizacaoId };
         const criado = await this.deps.mapeamentos.criar(tx, novo);
         await this.auditar(tx, pedido, { acao: 'criar', id: criado.id, depois: retratoDoMapeamento(criado) });
         return this.deps.mapper.paraDto(criado);
       }),
     );
+  }
+
+  private async exigirVaga(tx: Tx, organizacaoId: string): Promise<void> {
+    await this.deps.mapeamentos.travarCriacao(tx, organizacaoId);
+    const total = await this.deps.mapeamentos.contar(tx, organizacaoId);
+    if (total < MAXIMO_DE_MAPEAMENTOS_CSV) return;
+    throw new ErroRegra('mapeamentos_csv_demais', { limite: MAXIMO_DE_MAPEAMENTOS_CSV });
   }
 
   /** Recusas, nesta ordem: 404, versão (409), coluna em conflito e nome repetido (409). */

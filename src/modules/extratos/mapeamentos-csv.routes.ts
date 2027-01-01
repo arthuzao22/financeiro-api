@@ -8,11 +8,12 @@ import { CriarMapeamentoCsvValidator } from './validators/criar-mapeamento-csv.v
 
 export interface MiddlewaresDosMapeamentosCsv extends MiddlewaresDeCadastro {
   readonly exigirModulo: (modulo: Modulo) => RequestHandler;
+  readonly limitarEscritaDeTitulos: readonly RequestHandler[];
 }
 
 /**
  * /mapeamentos-csv (S7.5): `autenticar → csrf → contextoOrg → exigirModulo('bancario') →
- * exigir('extratos.importar') → idempotencia (escritas)`. `/generico` vem antes de `/:id`.
+ * exigir('extratos.importar')`; nas escritas, o limite das dos títulos, compartilhado, e `idempotencia`. `/generico` vem antes de `/:id`.
  */
 export function rotasMapeamentosCsv(c: MapeamentosCsvController, m: MiddlewaresDosMapeamentosCsv): Router {
   const cadeia = [
@@ -22,10 +23,11 @@ export function rotasMapeamentosCsv(c: MapeamentosCsvController, m: MiddlewaresD
     m.exigirModulo('bancario'),
     m.exigir('extratos.importar'),
   ];
+  const daEscrita = [...cadeia, ...m.limitarEscritaDeTitulos, m.idempotencia];
   return Router()
     .get('/', ...cadeia, c.listar)
     .get('/generico', ...cadeia, c.generico)
     .get('/:id', ...cadeia, c.obter)
-    .post('/', ...cadeia, m.idempotencia, comCorpo(new CriarMapeamentoCsvValidator(), c.criar))
-    .patch('/:id', ...cadeia, m.idempotencia, comCorpo(new AlterarMapeamentoCsvValidator(), c.alterar));
+    .post('/', ...daEscrita, comCorpo(new CriarMapeamentoCsvValidator(), c.criar))
+    .patch('/:id', ...daEscrita, comCorpo(new AlterarMapeamentoCsvValidator(), c.alterar));
 }

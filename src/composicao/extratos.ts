@@ -30,7 +30,10 @@ import { AcoesDaPessoa } from '../modules/extratos/services/acoes-da-pessoa.js';
 import { ConfirmacaoDaImportacaoService } from '../modules/extratos/services/confirmacao-da-importacao.service.js';
 import { DesistenciaDaImportacaoService } from '../modules/extratos/services/desistencia-da-importacao.service.js';
 import { EncerramentoDaLeituraService } from '../modules/extratos/services/encerramento-da-leitura.service.js';
-import { ImportacoesService } from '../modules/extratos/services/importacoes.service.js';
+import {
+  type DependenciasDasImportacoes,
+  ImportacoesService,
+} from '../modules/extratos/services/importacoes.service.js';
 import {
   type LeitoresPorFormato,
   LeituraDoArquivo,
@@ -98,23 +101,29 @@ function montarAcoesDaPessoa({
   };
 }
 
+/** Para contar as importações do dia da empresa (S7.F4). */
+const relogioDaEmpresa = (): Pick<DependenciasDasImportacoes, 'fuso' | 'agora'> => ({
+  fuso: new FusoDaEmpresaRepository(),
+  agora: () => new Date(),
+});
+
 /** /importacoes (S7.3b). `arquivos` é a instância única da API. */
 export function montarImportacoes(
   { banco }: Pick<Base, 'banco'>,
   arquivos: ArquivosService,
 ): ImportacoesController {
-  const mapper = new ImportacaoMapper();
   const comum = {
     banco,
     importacoes: new ImportacoesRepository(),
     contas: montarContasParaExtrato(),
-    mapper,
+    mapper: new ImportacaoMapper(),
   };
   const importacoes = new ImportacoesService({
     ...comum,
     arquivos,
     mapeamentos: new MapeamentoDaImportacaoService(new MapeamentosCsvRepository()),
     transicoes: new TransicoesDoSistema(montarExecutorSemAuditoria()),
+    ...relogioDaEmpresa(),
     outbox: new OutboxPublisher(),
     auditor: new Auditor(),
     novoId: () => novoUuidV7(),

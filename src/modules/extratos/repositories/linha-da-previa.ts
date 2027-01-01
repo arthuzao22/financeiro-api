@@ -9,7 +9,11 @@ import {
   MOTIVOS_DE_IGNORADA,
 } from '../../../domain/extratos/leitor-de-extrato.js';
 import type { LinhaClassificada } from '../../../domain/extratos/classificador-de-linhas.js';
-import { descricaoGravada, MAXIMO_DE_AVISOS_DA_LINHA } from '../../../domain/extratos/limites-da-gravacao.js';
+import {
+  descricaoGravada,
+  documentoGravado,
+  MAXIMO_DE_AVISOS_DA_LINHA,
+} from '../../../domain/extratos/limites-da-gravacao.js';
 import type { DataDeNegocio } from '../../../domain/valores/data-de-negocio.js';
 import type { Dinheiro } from '../../../domain/valores/dinheiro.js';
 
@@ -49,7 +53,7 @@ function daClassificada({ lancamento, ...linha }: LinhaClassificada): LinhaAGrav
     data,
     valor,
     descricao: descricaoGravada(descricao),
-    documento,
+    documento: documentoGravado(documento),
     avisos: avisos.slice(0, MAXIMO_DE_AVISOS_DA_LINHA),
   };
 }

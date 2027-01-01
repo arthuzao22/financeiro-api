@@ -39,7 +39,8 @@ const RESUMO_DE_CRIAR = [
   'conta_inativa ou conta_nao_aceita_extrato (caixa), com detalhes.contaId; 422 mapeamento_csv_inexistente',
   '(ou de outra empresa), mapeamento_csv_de_outra_conta ou mapeamento_csv_inativo, com',
   'detalhes.mapeamentoId; 409 importacao_em_andamento com',
-  'detalhes.importacaoId, a aberta. A resposta fica guardada por 48 h com a Idempotency-Key, inclusive a',
+  'detalhes.importacaoId, a aberta; 422 limite_diario_de_importacoes, com detalhes.limite: 50 por dia por',
+  'empresa, no fuso dela, também as descartadas e as que falharam (avise para tentar no dia seguinte). A resposta fica guardada por 48 h com a Idempotency-Key, inclusive a',
   'recusa 4xx: tentar de novo depois de uma recusa exige chave nova. Auditoria: importacao.criar. Limite de',
   'escritas compartilhado com os títulos (30 por minuto).',
 ].join(' ');
@@ -146,6 +147,7 @@ const CRIAR: RotaDocumentada = {
       'mapeamento_csv_inexistente',
       'mapeamento_csv_de_outra_conta',
       'mapeamento_csv_inativo',
+      'limite_diario_de_importacoes',
     ],
     [INDISPONIVEL]: ['limite_indisponivel'],
   },

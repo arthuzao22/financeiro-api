@@ -52,6 +52,10 @@ const LinhasDoMapeamento = z.array(
   }),
 );
 
+/** Trava de aplicação das criações da empresa (`travarCriacao`). */
+const TRAVA_DA_CRIACAO = 'mapeamentos_csv';
+const Contagem = z.tuple([z.object({ total: z.number().int() })]);
+
 const COLUNAS = Prisma.sql`id, conta_id, nome::text AS nome, config, ativo, versao`;
 
 const deLinhas = (linhas: unknown[]): DadosDoMapeamentoCsv[] =>
@@ -83,6 +87,18 @@ export class MapeamentosCsvRepository {
 
   async travar(tx: Tx, chave: ChaveDoMapeamentoCsv): Promise<DadosDoMapeamentoCsv | null> {
     return this.ler(tx, chave, Prisma.sql`FOR UPDATE`);
+  }
+
+  /** Põe em fila, até o fim da transação, as criações da empresa: a contagem não corre. */
+  async travarCriacao(tx: Tx, organizacaoId: string): Promise<void> {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${TRAVA_DA_CRIACAO}), hashtext(${organizacaoId}::uuid::text))`;
+  }
+
+  /** Ativos e inativos: nenhum se apaga. */
+  async contar(tx: Tx, organizacaoId: string): Promise<number> {
+    const linhas = await tx.$queryRaw<unknown[]>`
+      SELECT count(*)::int AS total FROM mapeamentos_csv WHERE organizacao_id = ${organizacaoId}::uuid`;
+    return Contagem.parse(linhas)[0].total;
   }
 
   /** Nasce ativo. Nome repetido estoura `23505` (`mapeamentos_csv_nome_uk`). */

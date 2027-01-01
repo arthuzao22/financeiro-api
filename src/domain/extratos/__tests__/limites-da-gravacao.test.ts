@@ -4,9 +4,11 @@ import {
   avisosGravados,
   contasGravadas,
   descricaoGravada,
+  documentoGravado,
   MAXIMO_DA_DESCRICAO,
   MAXIMO_DAS_CONTAS_EM_BYTES,
 } from '../limites-da-gravacao.js';
+import { normalizarDescricao } from '../normalizador-de-descricao.js';
 
 const conta = (numero: string): ContaDoArquivo => ({ banco: '999', agencia: '0001', numero, tipo: null });
 const bytes = (valor: unknown): number => Buffer.byteLength(JSON.stringify(valor));
@@ -18,6 +20,41 @@ describe('descricaoGravada', () => {
     expect(descricaoGravada(`${'a'.repeat(499)}\u{1F600}b`)).toBe(`${'a'.repeat(499)}\u{1F600}`);
     // 300 emojis têm 600 unidades UTF-16, mas o banco conta 300.
     expect(descricaoGravada('\u{1F600}'.repeat(300))).toBe('\u{1F600}'.repeat(300));
+  });
+});
+
+describe('caracteres invisíveis (S7.F4)', () => {
+  const INVERTE = '\u202E';
+
+  it('na descrição, os que invertem o texto e os controles viram um espaço', () => {
+    expect(descricaoGravada(`PAGTO ${INVERTE}ODAPIROF${INVERTE}`)).toBe('PAGTO  ODAPIROF');
+    expect(descricaoGravada('PIX\u0007\u200BFULANA\u2028B')).toBe('PIX FULANA B');
+    expect(descricaoGravada('AÇÃO – R$ 1,00 € \u{1F600}')).toBe('AÇÃO – R$ 1,00 € \u{1F600}');
+  });
+
+  it('a quebra de linha do CSV fica', () => {
+    expect(descricaoGravada('PIX\r\nCENTRO')).toBe('PIX \nCENTRO');
+  });
+
+  it('no documento também; só com eles, é como não ter', () => {
+    expect(documentoGravado(`12${INVERTE}34`)).toBe('12 34');
+    expect(documentoGravado(INVERTE)).toBeNull();
+    expect(documentoGravado(null)).toBeNull();
+  });
+
+  it('RN-07c: a gravada se compara igual à do arquivo', () => {
+    for (const texto of ['PI\u200BX A', `A${INVERTE}B`, '\u0001C\u00ADD']) {
+      expect(normalizarDescricao(descricaoGravada(texto))).toBe(normalizarDescricao(texto));
+    }
+  });
+
+  it('nas contas do arquivo também', () => {
+    const suja = { banco: `9${INVERTE}9`, agencia: null, numero: `123${INVERTE}45`, tipo: 'CHECK\u0001ING' };
+    const limpa = { banco: '9 9', agencia: null, numero: '123 45', tipo: 'CHECK ING' };
+    expect(contasGravadas({ situacao: 'confere', doArquivo: suja, outras: [suja] })).toEqual({
+      lida: limpa,
+      outras: [limpa],
+    });
   });
 });
 

@@ -14,6 +14,7 @@ const {
   CONFLITO,
   REGRA_VIOLADA,
   LIMITE_EXCEDIDO,
+  INDISPONIVEL,
 } = StatusHttp;
 
 const SEM_ACESSO = ['sem_organizacao_ativa', 'modulo_inativo', 'sem_permissao'];
@@ -35,7 +36,9 @@ const CODIGOS_DA_ESCRITA = {
   ...CODIGOS_DA_LEITURA,
   [REQUISICAO_INVALIDA]: ['validacao', 'idempotency_key_obrigatoria'],
   [PROIBIDO]: ['csrf_invalido', ...SEM_ACESSO],
+  [INDISPONIVEL]: ['limite_indisponivel'],
 };
+const LIMITE_DE_ESCRITAS = 'Limite de escritas compartilhado com os títulos (30 por minuto)';
 const DA_IDEMPOTENCIA = ['idempotencia_conflito', 'requisicao_em_andamento'];
 const NOME_EXISTENTE = 'mapeamento_csv_nome_existente';
 const COLUNA_EM_CONFLITO = 'mapeamento_csv_coluna_em_conflito';
@@ -87,20 +90,36 @@ const CRIAR: RotaDocumentada = {
     'Salva um modelo ativo, de uma conta ou geral. Ordem das recusas: 422 mapeamento_csv_coluna_em_conflito,',
     'com detalhes.coluna (data, valor, letra, débito, crédito e descrição não dividem coluna; o documento só',
     'pode repetir uma da descrição); 422 conta_inexistente (ou de outra empresa), conta_inativa ou',
-    'conta_nao_aceita_extrato (caixa), com detalhes.contaId; 409 mapeamento_csv_nome_existente (entre os',
+    'conta_nao_aceita_extrato (caixa), com detalhes.contaId; 422 mapeamentos_csv_demais, com detalhes.limite',
+    '(200 por empresa, com os inativos: mude um que não usa mais); 409 mapeamento_csv_nome_existente (entre os',
     'ativos da mesma conta, ou entre os gerais, sem diferenciar maiúsculas). Separador e decimal podem ser os',
-    'dois vírgula, desde que o banco escreva o valor entre aspas. Auditoria: mapeamento_csv.criar',
+    'dois vírgula, desde que o banco escreva o valor entre aspas. Auditoria: mapeamento_csv.criar.',
+    `${LIMITE_DE_ESCRITAS}.`,
   ].join(' '),
   regras: ['RN-18'],
   idempotente: true,
   corpo: new CriarMapeamentoCsvValidator().paraOpenApi(),
   resposta: MapeamentoCsvSchema,
   sucesso: CRIADO,
-  erros: [REQUISICAO_INVALIDA, NAO_AUTENTICADO, PROIBIDO, CONFLITO, REGRA_VIOLADA, LIMITE_EXCEDIDO],
+  erros: [
+    REQUISICAO_INVALIDA,
+    NAO_AUTENTICADO,
+    PROIBIDO,
+    CONFLITO,
+    REGRA_VIOLADA,
+    LIMITE_EXCEDIDO,
+    INDISPONIVEL,
+  ],
   codigos: {
     ...CODIGOS_DA_ESCRITA,
     [CONFLITO]: [NOME_EXISTENTE, ...DA_IDEMPOTENCIA],
-    [REGRA_VIOLADA]: [COLUNA_EM_CONFLITO, 'conta_inexistente', 'conta_inativa', 'conta_nao_aceita_extrato'],
+    [REGRA_VIOLADA]: [
+      COLUNA_EM_CONFLITO,
+      'conta_inexistente',
+      'conta_inativa',
+      'conta_nao_aceita_extrato',
+      'mapeamentos_csv_demais',
+    ],
   },
 };
 
@@ -114,7 +133,8 @@ const ALTERAR: RotaDocumentada = {
     'ativo false. As importações já criadas não mudam, nem a que está processando: cada uma guarda a cópia da',
     'config. Sem mudança real, devolve o atual sem gravar. Ordem das recusas: 404; 409 estado_alterado, com',
     'detalhes.versao; 422 mapeamento_csv_coluna_em_conflito, com detalhes.coluna; 409',
-    'mapeamento_csv_nome_existente (também ao reativar). Auditoria: mapeamento_csv.alterar, só com o que mudou',
+    'mapeamento_csv_nome_existente (também ao reativar). Auditoria: mapeamento_csv.alterar, só com o que mudou.',
+    `${LIMITE_DE_ESCRITAS}.`,
   ].join(' '),
   regras: ['RN-18'],
   idempotente: true,
@@ -128,6 +148,7 @@ const ALTERAR: RotaDocumentada = {
     CONFLITO,
     REGRA_VIOLADA,
     LIMITE_EXCEDIDO,
+    INDISPONIVEL,
   ],
   codigos: {
     ...CODIGOS_DA_ESCRITA,

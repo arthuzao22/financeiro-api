@@ -31291,7 +31291,7 @@
         "tags": [
           "Extratos"
         ],
-        "summary": "Pede a leitura de um extrato para uma conta: CSV com mapeamentoId, OFX sem ele. O arquivo já foi enviado e confirmado em /arquivos, com a categoria extrato. No CSV, a config do modelo é copiada para a importação na hora: mudar ou desativar o modelo depois não a alcança. Responde 201 na hora, com status processando: a leitura é feita pelo servidor e o resultado (pronta ou falhou) sai em GET /importacoes/{id}. Nada entra no extrato antes de confirmar. Uma importação aberta (processando ou pronta) por conta; a que passou de 7 dias dá lugar à nova. O mesmo arquivo pode ser importado de novo: as linhas que já entraram aparecem como ja_importada. Ordem das recusas: 422 arquivo_inexistente (ou de outra empresa), arquivo_nao_confirmado ou arquivo_de_outra_categoria, com detalhes.arquivoId; 422 arquivo_de_outro_formato, com detalhes.campo e detalhes.esperado (OFX: application/x-ofx ou text/plain; CSV: text/csv ou text/plain); 422 conta_inexistente (ou de outra empresa), conta_inativa ou conta_nao_aceita_extrato (caixa), com detalhes.contaId; 422 mapeamento_csv_inexistente (ou de outra empresa), mapeamento_csv_de_outra_conta ou mapeamento_csv_inativo, com detalhes.mapeamentoId; 409 importacao_em_andamento com detalhes.importacaoId, a aberta. A resposta fica guardada por 48 h com a Idempotency-Key, inclusive a recusa 4xx: tentar de novo depois de uma recusa exige chave nova. Auditoria: importacao.criar. Limite de escritas compartilhado com os títulos (30 por minuto).",
+        "summary": "Pede a leitura de um extrato para uma conta: CSV com mapeamentoId, OFX sem ele. O arquivo já foi enviado e confirmado em /arquivos, com a categoria extrato. No CSV, a config do modelo é copiada para a importação na hora: mudar ou desativar o modelo depois não a alcança. Responde 201 na hora, com status processando: a leitura é feita pelo servidor e o resultado (pronta ou falhou) sai em GET /importacoes/{id}. Nada entra no extrato antes de confirmar. Uma importação aberta (processando ou pronta) por conta; a que passou de 7 dias dá lugar à nova. O mesmo arquivo pode ser importado de novo: as linhas que já entraram aparecem como ja_importada. Ordem das recusas: 422 arquivo_inexistente (ou de outra empresa), arquivo_nao_confirmado ou arquivo_de_outra_categoria, com detalhes.arquivoId; 422 arquivo_de_outro_formato, com detalhes.campo e detalhes.esperado (OFX: application/x-ofx ou text/plain; CSV: text/csv ou text/plain); 422 conta_inexistente (ou de outra empresa), conta_inativa ou conta_nao_aceita_extrato (caixa), com detalhes.contaId; 422 mapeamento_csv_inexistente (ou de outra empresa), mapeamento_csv_de_outra_conta ou mapeamento_csv_inativo, com detalhes.mapeamentoId; 409 importacao_em_andamento com detalhes.importacaoId, a aberta; 422 limite_diario_de_importacoes, com detalhes.limite: 50 por dia por empresa, no fuso dela, também as descartadas e as que falharam (avise para tentar no dia seguinte). A resposta fica guardada por 48 h com a Idempotency-Key, inclusive a recusa 4xx: tentar de novo depois de uma recusa exige chave nova. Auditoria: importacao.criar. Limite de escritas compartilhado com os títulos (30 por minuto).",
         "security": [
           {
             "cookieSessao": [],
@@ -31973,7 +31973,7 @@
             }
           },
           "422": {
-            "description": "Regra de negócio recusou (regra_violada e códigos específicos). Códigos desta rota: arquivo_inexistente, arquivo_nao_confirmado, arquivo_de_outra_categoria, arquivo_de_outro_formato, conta_inexistente, conta_inativa, conta_nao_aceita_extrato, mapeamento_csv_inexistente, mapeamento_csv_de_outra_conta, mapeamento_csv_inativo",
+            "description": "Regra de negócio recusou (regra_violada e códigos específicos). Códigos desta rota: arquivo_inexistente, arquivo_nao_confirmado, arquivo_de_outra_categoria, arquivo_de_outro_formato, conta_inexistente, conta_inativa, conta_nao_aceita_extrato, mapeamento_csv_inexistente, mapeamento_csv_de_outra_conta, mapeamento_csv_inativo, limite_diario_de_importacoes",
             "x-codigos": [
               "arquivo_inexistente",
               "arquivo_nao_confirmado",
@@ -31984,7 +31984,8 @@
               "conta_nao_aceita_extrato",
               "mapeamento_csv_inexistente",
               "mapeamento_csv_de_outra_conta",
-              "mapeamento_csv_inativo"
+              "mapeamento_csv_inativo",
+              "limite_diario_de_importacoes"
             ],
             "content": {
               "application/json": {
@@ -35557,7 +35558,7 @@
         "tags": [
           "Extratos"
         ],
-        "summary": "Salva um modelo ativo, de uma conta ou geral. Ordem das recusas: 422 mapeamento_csv_coluna_em_conflito, com detalhes.coluna (data, valor, letra, débito, crédito e descrição não dividem coluna; o documento só pode repetir uma da descrição); 422 conta_inexistente (ou de outra empresa), conta_inativa ou conta_nao_aceita_extrato (caixa), com detalhes.contaId; 409 mapeamento_csv_nome_existente (entre os ativos da mesma conta, ou entre os gerais, sem diferenciar maiúsculas). Separador e decimal podem ser os dois vírgula, desde que o banco escreva o valor entre aspas. Auditoria: mapeamento_csv.criar",
+        "summary": "Salva um modelo ativo, de uma conta ou geral. Ordem das recusas: 422 mapeamento_csv_coluna_em_conflito, com detalhes.coluna (data, valor, letra, débito, crédito e descrição não dividem coluna; o documento só pode repetir uma da descrição); 422 conta_inexistente (ou de outra empresa), conta_inativa ou conta_nao_aceita_extrato (caixa), com detalhes.contaId; 422 mapeamentos_csv_demais, com detalhes.limite (200 por empresa, com os inativos: mude um que não usa mais); 409 mapeamento_csv_nome_existente (entre os ativos da mesma conta, ou entre os gerais, sem diferenciar maiúsculas). Separador e decimal podem ser os dois vírgula, desde que o banco escreva o valor entre aspas. Auditoria: mapeamento_csv.criar. Limite de escritas compartilhado com os títulos (30 por minuto).",
         "security": [
           {
             "cookieSessao": [],
@@ -36078,12 +36079,13 @@
             }
           },
           "422": {
-            "description": "Regra de negócio recusou (regra_violada e códigos específicos). Códigos desta rota: mapeamento_csv_coluna_em_conflito, conta_inexistente, conta_inativa, conta_nao_aceita_extrato",
+            "description": "Regra de negócio recusou (regra_violada e códigos específicos). Códigos desta rota: mapeamento_csv_coluna_em_conflito, conta_inexistente, conta_inativa, conta_nao_aceita_extrato, mapeamentos_csv_demais",
             "x-codigos": [
               "mapeamento_csv_coluna_em_conflito",
               "conta_inexistente",
               "conta_inativa",
-              "conta_nao_aceita_extrato"
+              "conta_nao_aceita_extrato",
+              "mapeamentos_csv_demais"
             ],
             "content": {
               "application/json": {
@@ -36108,6 +36110,19 @@
           },
           "500": {
             "description": "Erro interno (erro_interno); o detalhe fica no log com o requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Serviço indisponível no momento. Códigos desta rota: limite_indisponivel",
+            "x-codigos": [
+              "limite_indisponivel"
+            ],
             "content": {
               "application/json": {
                 "schema": {
@@ -36725,7 +36740,7 @@
         "tags": [
           "Extratos"
         ],
-        "summary": "Muda nome, config (inteira) ou ativo; ausente mantém, e a conta não muda. Não há exclusão: desative com ativo false. As importações já criadas não mudam, nem a que está processando: cada uma guarda a cópia da config. Sem mudança real, devolve o atual sem gravar. Ordem das recusas: 404; 409 estado_alterado, com detalhes.versao; 422 mapeamento_csv_coluna_em_conflito, com detalhes.coluna; 409 mapeamento_csv_nome_existente (também ao reativar). Auditoria: mapeamento_csv.alterar, só com o que mudou",
+        "summary": "Muda nome, config (inteira) ou ativo; ausente mantém, e a conta não muda. Não há exclusão: desative com ativo false. As importações já criadas não mudam, nem a que está processando: cada uma guarda a cópia da config. Sem mudança real, devolve o atual sem gravar. Ordem das recusas: 404; 409 estado_alterado, com detalhes.versao; 422 mapeamento_csv_coluna_em_conflito, com detalhes.coluna; 409 mapeamento_csv_nome_existente (também ao reativar). Auditoria: mapeamento_csv.alterar, só com o que mudou. Limite de escritas compartilhado com os títulos (30 por minuto).",
         "security": [
           {
             "cookieSessao": [],
@@ -37292,6 +37307,19 @@
           },
           "500": {
             "description": "Erro interno (erro_interno); o detalhe fica no log com o requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Serviço indisponível no momento. Códigos desta rota: limite_indisponivel",
+            "x-codigos": [
+              "limite_indisponivel"
+            ],
             "content": {
               "application/json": {
                 "schema": {

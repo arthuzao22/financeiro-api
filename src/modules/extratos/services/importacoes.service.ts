@@ -1,15 +1,17 @@
 import type { Ator, AtorDoTenant } from '../../../domain/permissoes/ator.js';
 import type { MimeAceito } from '../../../domain/arquivos/politica-de-arquivos.js';
 import type { MapeamentoCsv } from '../../../domain/extratos/csv/mapeamento-csv.js';
+import { DataDeNegocio } from '../../../domain/valores/data-de-negocio.js';
 import type { Banco, Tx } from '../../../infra/db/banco.js';
 import type { PublicadorDeEventos, RegistradorDeAuditoria } from '../../../infra/transicoes/portas.js';
-import { ErroConflito } from '../../../shared/errors/index.js';
+import { ErroConflito, ErroRegra } from '../../../shared/errors/index.js';
 import type { OrigemRequisicao } from '../../../shared/http/origem.js';
 import type { ArquivosService } from '../../arquivos/services/arquivos.service.js';
 import type {
   ContaDoExtrato,
   ContasParaExtratoService,
 } from '../../contas-financeiras/services/contas-para-extrato.service.js';
+import type { FusoDaEmpresaRepository } from '../../organizacoes/repositories/fuso-da-empresa.repository.js';
 import {
   AGREGADO_DA_IMPORTACAO,
   EVENTO_IMPORTACAO_CRIADA,
@@ -26,6 +28,9 @@ import type { MapeamentoDaImportacaoService } from './mapeamento-da-importacao.s
 import { traduzindoRecusasDaImportacao } from './recusas-da-importacao.js';
 import type { TransicoesDoSistema } from './transicoes-do-sistema.js';
 
+/** Por empresa, no dia dela. Cada leitura ocupa a fila de todas e guarda até 10.000 linhas (S7.F4). */
+export const MAXIMO_DE_IMPORTACOES_POR_DIA = 50;
+
 /** `text/plain` vale para os dois: há banco que exporta qualquer um deles como `.txt`. */
 const MIMES_DO_FORMATO: Readonly<Record<FormatoDoExtrato, readonly MimeAceito[]>> = {
   ofx: ['application/x-ofx', 'text/plain'],
@@ -39,6 +44,8 @@ export interface DependenciasDasImportacoes {
   readonly mapeamentos: Pick<MapeamentoDaImportacaoService, 'copiar'>;
   readonly arquivos: Pick<ArquivosService, 'exigirParaVinculo'>;
   readonly transicoes: TransicoesDoSistema;
+  readonly fuso: Pick<FusoDaEmpresaRepository, 'ler'>;
+  readonly agora: () => Date;
   readonly outbox: PublicadorDeEventos<Tx>;
   readonly auditor: RegistradorDeAuditoria<Tx>;
   readonly mapper: ImportacaoMapper;
@@ -67,8 +74,9 @@ export class ImportacoesService {
 
   /**
    * Abre a importação e pede a leitura ao worker, pelo outbox. Recusas, nesta ordem: as do arquivo
-   * (`exigirParaVinculo`), as da conta (`travarParaImportar`), as do mapeamento (`copiar`) e 409
-   * `importacao_em_andamento` com `detalhes.importacaoId`. A aberta que venceu expira aqui.
+   * (`exigirParaVinculo`), as da conta (`travarParaImportar`), as do mapeamento (`copiar`), 409
+   * `importacao_em_andamento` com `detalhes.importacaoId` e 422 `limite_diario_de_importacoes`. A aberta que
+   * venceu expira aqui.
    */
   async criar(pedido: PedidoDeImportacao): Promise<ImportacaoDto> {
     const { ator, entrada } = pedido;
@@ -104,6 +112,7 @@ export class ImportacoesService {
         ? null
         : await mapeamentos.copiar(tx, { id: mapeamentoId, organizacaoId, contaId });
     await this.darLugar(tx, pedida);
+    await this.exigirVagaNoDia(tx, organizacaoId);
     return { conta, mapeamento };
   }
 
@@ -113,6 +122,17 @@ export class ImportacoesService {
     if (aberta === null) return;
     if (!aberta.vencida) throw new ErroConflito('importacao_em_andamento', { importacaoId: aberta.id });
     await this.deps.transicoes.expirar(tx, { id: aberta.id, organizacaoId });
+  }
+
+  private async exigirVagaNoDia(tx: Tx, organizacaoId: string): Promise<void> {
+    const { importacoes, fuso, agora } = this.deps;
+    await importacoes.travarCriacao(tx, organizacaoId);
+    const daEmpresa = await fuso.ler(tx, organizacaoId);
+    const hoje = DataDeNegocio.hoje(agora(), daEmpresa).toString();
+    const pedidos = await importacoes.pedidosRecentes(tx, organizacaoId);
+    const deHoje = pedidos.filter((em) => DataDeNegocio.hoje(em, daEmpresa).toString() === hoje);
+    if (deHoje.length < MAXIMO_DE_IMPORTACOES_POR_DIA) return;
+    throw new ErroRegra('limite_diario_de_importacoes', { limite: MAXIMO_DE_IMPORTACOES_POR_DIA });
   }
 
   /** O evento que leva a leitura ao worker e a auditoria. */

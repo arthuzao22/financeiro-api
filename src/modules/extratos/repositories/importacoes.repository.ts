@@ -135,6 +135,10 @@ const LinhaDaImportacao = LinhaALer.extend({
 
 const LinhasAbertas = z.array(z.object({ id: z.uuid(), vencida: z.boolean() }));
 
+/** Trava de aplicação das criações da empresa (`travarCriacao`). */
+const TRAVA_DA_CRIACAO = 'importacoes_extrato';
+const LinhasDosPedidos = z.array(z.object({ pedida_em: z.date() }));
+
 const IdsDasLinhas = z.tuple([z.object({ ids: z.array(z.string()) })]);
 
 type Linha = z.infer<typeof LinhaDaImportacao>;
@@ -197,6 +201,22 @@ export class ImportacoesRepository {
        WHERE organizacao_id = ${organizacaoId}::uuid AND conta_id = ${contaId}::uuid
          AND status IN ('processando', 'pronta')`;
     return LinhasAbertas.parse(linhas)[0] ?? null;
+  }
+
+  /** Põe em fila, até o fim da transação, as criações da empresa: a contagem do dia não corre. */
+  async travarCriacao(tx: Tx, organizacaoId: string): Promise<void> {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${TRAVA_DA_CRIACAO}), hashtext(${organizacaoId}::uuid::text))`;
+  }
+
+  /**
+   * Quando foram pedidas as das últimas 48 horas, em qualquer conta e status. Quem chama separa as do dia: há
+   * fuso que o cadastro aceita e o banco não conhece (`Europe/Kiev`).
+   */
+  async pedidosRecentes(tx: Tx, organizacaoId: string): Promise<Date[]> {
+    const linhas = await tx.$queryRaw<unknown[]>`
+      SELECT created_at AS pedida_em FROM importacoes_extrato
+       WHERE organizacao_id = ${organizacaoId}::uuid AND created_at > now() - interval '48 hours'`;
+    return LinhasDosPedidos.parse(linhas).map((linha) => linha.pedida_em);
   }
 
   async obterParaLer(tx: Tx, chave: ChaveDaImportacao): Promise<ImportacaoALer | null> {

@@ -1004,11 +1004,15 @@ Ajustes propostos no portão (só começam com o OK do usuário):
   - Verificação completa verde em 01/01/2027: 5.513 de unidade e 6.789 de integração. Com três partes em paralelo, aceitar 100 sugestões levou 4,0 s com a estatística velha (limite do teste: 5 s), margem pequena.
   - O filtro por centro de custo recebeu a mesma correção do de categoria, sem medição própria.
   - Ficou para depois: `parcelas_duplicidade_ix` não é mais usado (remover em migration própria); as rotas de títulos e da agenda não têm prazo no banco (S13.4, com `statement_timeout`).
-- [ ] **S7.F4 Proteções da importação.** Da auditoria da S7:
+- [x] **S7.F4 Proteções da importação.** Da auditoria da S7:
   - A1 (médio): teto diário de importações por empresa; repetir enviar e descartar o mesmo arquivo acumula até 10.000 linhas por vez, que não se apagam, e ocupa a fila de todas as empresas (o número do teto é decisão do usuário; a limpeza está na S13.4);
   - A3: limite de escrita e máximo de modelos em `/mapeamentos-csv`;
   - A4: caracteres de controle e de inversão de texto no extrato, que podem mostrar a descrição trocada;
   - A6 (a verificar): erro de banco ao confirmar pode levar a descrição do extrato ao log.
+  - **Feito (D113):** A1, 50 importações por dia por empresa; A3, limite de escritas dos títulos e 200 modelos por empresa; A4, invisíveis viram espaço na descrição, no documento e na conta do arquivo, só nas importações novas.
+  - **A6, sem mudança no código:** com erro de `CHECK` ao confirmar e ao desfazer, a descrição não chega ao log (`sem-conteudo-nas-acoes.int.test.ts`). Os outros erros do banco foram conferidos só por leitura. Reforço possível na S13: tirar o `detail` dos erros de banco no `LogRastreador`.
+  - O cadastro da empresa aceita 18 nomes antigos de fuso que o Postgres local não conhece (ex.: `Europe/Kiev`): o dia do limite é calculado na API, não no SQL.
+  - Verificação completa verde em 01/01/2027: 5.518 de unidade e 6.797 de integração.
 
 ### S8 — Recorrências
 
