@@ -1,4 +1,4 @@
-import type { Tx } from '../../../infra/db/banco.js';
+import type { Tx } from './banco.js';
 
 /** O que vale para as consultas até o fim da transação; a conexão volta como estava. */
 export class AjusteDasConsultasRepository {

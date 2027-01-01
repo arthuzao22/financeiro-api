@@ -12,7 +12,7 @@ import type {
   LinhaDoExtratoMapper,
   TamanhoPorConciliacao,
 } from '../mappers/linha-do-extrato.mapper.js';
-import type { AjusteDasConsultasRepository } from '../repositories/ajuste-das-consultas.repository.js';
+import type { AjusteDasConsultasRepository } from '../../../infra/db/ajuste-das-consultas.repository.js';
 import type { ConciliacoesRepository } from '../repositories/conciliacoes.repository.js';
 import type { EntradaListarExtratos } from '../validators/listar-extratos.validator.js';
 import { cursorDoExtrato } from './cursor-do-extrato.js';

@@ -138,24 +138,23 @@ function aposA(apos: PosicaoNoLivro | null): Prisma.Sql {
   return Prisma.sql`AND (m.data_efetiva, m.id) < (${apos.data}::date, ${apos.id}::uuid)`;
 }
 
+/** As condições da consulta sobre `movimentacoes m`, sem o limite. */
+export const recorteDoLivro = ({ organizacaoId, filtros, ids, apos }: ConsultaDoLivro): Prisma.Sql =>
+  Prisma.sql`m.organizacao_id = ${organizacaoId}::uuid ${filtrosDoLivro(filtros)} ${entre(ids)} ${aposA(apos)}`;
+
+export const ordemDaPagina = ({ quantos }: ConsultaDoLivro): Prisma.Sql => Prisma.sql`
+  ORDER BY m.data_efetiva DESC, m.id DESC LIMIT ${quantos}`;
+
 /**
  * Só as linhas da página. `original_id`: a própria ou, no estorno, a que ele desfaz. O `COALESCE` fica aqui:
  * dentro do `LATERAL`, com o RLS, ele não usa o índice e cada linha relê as alocações da empresa.
  */
-const paginaDoLivro = ({
-  organizacaoId,
-  filtros,
-  ids,
-  apos,
-  quantos,
-}: ConsultaDoLivro): Prisma.Sql => Prisma.sql`
+const paginaDoLivro = (consulta: ConsultaDoLivro): Prisma.Sql => Prisma.sql`
   SELECT m.id, m.organizacao_id, m.conta_id, m.data_efetiva, m.created_at, m.tipo, m.sentido, m.valor,
          m.descricao, m.origem, m.pessoa_id, m.estorno_de_id, m.par_id,
          COALESCE(m.estorno_de_id, m.id) AS original_id
     FROM movimentacoes m
-   WHERE m.organizacao_id = ${organizacaoId}::uuid ${filtrosDoLivro(filtros)} ${entre(ids)} ${aposA(apos)}
-   ORDER BY m.data_efetiva DESC, m.id DESC
-   LIMIT ${quantos}`;
+   WHERE ${recorteDoLivro(consulta)} ${ordemDaPagina(consulta)}`;
 
 /** A outra perna e a conta dela, pelo `movimentacoes_par_uk`. */
 const OUTRA_CONTA = Prisma.sql`
@@ -164,15 +163,19 @@ const OUTRA_CONTA = Prisma.sql`
     JOIN contas_financeiras oc ON oc.organizacao_id = o.organizacao_id AND oc.id = o.conta_id
    WHERE o.organizacao_id = pg.organizacao_id AND o.par_id = pg.par_id AND o.id <> pg.id`;
 
-/** Os títulos que a baixa pagou, cada um uma vez. */
+/**
+ * Os títulos que a baixa pagou, cada um uma vez. Parcela e título só pela chave: com a empresa também no índice
+ * e a estatística velha, o banco espera 1 linha por empresa e relê todas as parcelas dela a cada linha da página.
+ * O `IS TRUE` confere a empresa sem oferecê-la ao índice.
+ */
 const TITULOS_PAGOS = Prisma.sql`
   SELECT jsonb_agg(jsonb_build_object('id', t.id, 'descricao', t.descricao,
                                       'documentoNumero', t.documento_numero) ORDER BY t.id) AS titulos
     FROM (SELECT DISTINCT pa.titulo_id
             FROM movimentacao_alocacoes a
-            JOIN parcelas pa ON pa.organizacao_id = a.organizacao_id AND pa.id = a.parcela_id
+            JOIN parcelas pa ON pa.id = a.parcela_id AND (pa.organizacao_id = a.organizacao_id) IS TRUE
            WHERE a.organizacao_id = pg.organizacao_id AND a.movimentacao_id = pg.original_id) pagos
-    JOIN titulos t ON t.organizacao_id = pg.organizacao_id AND t.id = pagos.titulo_id`;
+    JOIN titulos t ON t.id = pagos.titulo_id AND (t.organizacao_id = pg.organizacao_id) IS TRUE`;
 
 /** A categoria da avulsa. A dos encargos de uma baixa não aparece: não é a da movimentação. */
 const CATEGORIA_DA_AVULSA = Prisma.sql`

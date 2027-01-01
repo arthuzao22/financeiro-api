@@ -7,6 +7,7 @@ import { ROTA_CONCILIAR } from './conciliar.openapi.js';
 import { ROTA_CRIAR_PELA_LINHA } from './criar-pela-linha.openapi.js';
 import { ROTA_DESFAZER_CONCILIACAO } from './desfazer-conciliacao.openapi.js';
 import { ROTA_LISTAR_EXTRATOS } from './extratos.openapi.js';
+import { ROTA_PENDENTES, ROTA_PENDENTES_NO_LIVRO } from './pendentes.openapi.js';
 
 const { REQUISICAO_INVALIDA, NAO_AUTENTICADO, PROIBIDO, NAO_ENCONTRADO, REGRA_VIOLADA, LIMITE_EXCEDIDO } =
   StatusHttp;
@@ -52,6 +53,8 @@ const SUGESTOES: RotaDocumentada = {
 
 export const ROTAS_CONCILIACAO: readonly RotaDocumentada[] = [
   SUGESTOES,
+  ROTA_PENDENTES,
+  ROTA_PENDENTES_NO_LIVRO,
   ROTA_ACEITAR_SUGESTOES,
   ROTA_CONCILIAR,
   ROTA_DESFAZER_CONCILIACAO,

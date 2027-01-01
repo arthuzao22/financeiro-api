@@ -1,3 +1,5 @@
+import { AjusteDasConsultasRepository } from '../infra/db/ajuste-das-consultas.repository.js';
+import { PeriodosDoExtratoRepository } from '../modules/extratos/repositories/periodos-do-extrato.repository.js';
 import { ContasExtratoController } from '../modules/movimentacoes/controllers/contas-extrato.controller.js';
 import { MovimentacoesController } from '../modules/movimentacoes/controllers/movimentacoes.controller.js';
 import { ExtratoMapper } from '../modules/movimentacoes/mappers/extrato.mapper.js';
@@ -12,6 +14,7 @@ import { MovimentacoesAConciliarRepository } from '../modules/movimentacoes/repo
 import { MovimentacoesConciliadasRepository } from '../modules/movimentacoes/repositories/movimentacoes-conciliadas.repository.js';
 import { MovimentacoesRepository } from '../modules/movimentacoes/repositories/movimentacoes.repository.js';
 import { SaldosRepository } from '../modules/movimentacoes/repositories/saldos.repository.js';
+import { SituacaoNaConciliacaoRepository } from '../modules/movimentacoes/repositories/situacao-na-conciliacao.repository.js';
 import { UsoDasContasRepository } from '../modules/movimentacoes/repositories/uso-das-contas.repository.js';
 import { ConsultaDeMovimentacoesService } from '../modules/movimentacoes/services/consulta-de-movimentacoes.service.js';
 import { ExtratoService } from '../modules/movimentacoes/services/extrato.service.js';
@@ -20,6 +23,7 @@ import { LivroDaBaixaService } from '../modules/movimentacoes/services/livro-da-
 import { LivroDasAvulsasService } from '../modules/movimentacoes/services/livro-das-avulsas.service.js';
 import { MovimentacoesConciliadasService } from '../modules/movimentacoes/services/movimentacoes-conciliadas.service.js';
 import { SaldosService } from '../modules/movimentacoes/services/saldos.service.js';
+import { SituacaoNaConciliacaoService } from '../modules/movimentacoes/services/situacao-na-conciliacao.service.js';
 import { ExtratoDaContaValidator } from '../modules/movimentacoes/validators/extrato-da-conta.validator.js';
 import { ListarMovimentacoesValidator } from '../modules/movimentacoes/validators/listar-movimentacoes.validator.js';
 import { IdDaContaValidator } from '../modules/contas-financeiras/validators/id-da-conta.validator.js';
@@ -55,12 +59,22 @@ export function montarMovimentacoesConciliadas(): MovimentacoesConciliadasServic
   return new MovimentacoesConciliadasService(new MovimentacoesConciliadasRepository());
 }
 
+/** O que falta conciliar no livro (S7.9c). O período vem do extrato, pela porta `PeriodosDoExtrato`. */
+export function montarSituacaoNaConciliacao(): SituacaoNaConciliacaoService {
+  return new SituacaoNaConciliacaoService(
+    new SituacaoNaConciliacaoRepository(),
+    new PeriodosDoExtratoRepository(),
+  );
+}
+
 /** GET /movimentacoes (S6.9b). */
 export function montarMovimentacoes({ banco }: Pick<Base, 'banco'>): MovimentacoesController {
   const consulta = new ConsultaDeMovimentacoesService({
     banco,
+    ajuste: new AjusteDasConsultasRepository(),
     listagem: new ListagemDeMovimentacoesRepository(),
     conciliadas: montarMovimentacoesConciliadas(),
+    situacoes: montarSituacaoNaConciliacao(),
     mapper: new MovimentacaoMapper(),
   });
   return new MovimentacoesController(consulta, new ListarMovimentacoesValidator());

@@ -68,6 +68,10 @@ interface Lida {
   readonly perguntados: readonly (readonly string[])[];
   readonly opcoes: OpcoesDeTransacao | undefined;
   readonly consultas: readonly ConsultaDoLivro[];
+  /** As conciliadas informadas a cada consulta das situações. */
+  readonly situadas: readonly (readonly string[])[];
+  /** O prazo da consulta no próprio banco. */
+  readonly prazos: readonly number[];
 }
 
 async function listar(
@@ -77,12 +81,20 @@ async function listar(
 ): Promise<Lida> {
   const consultas: ConsultaDoLivro[] = [];
   const perguntados: (readonly string[])[] = [];
+  const situadas: (readonly string[])[] = [];
+  const prazos: number[] = [];
   let opcoes: OpcoesDeTransacao | undefined;
   const servico = new ConsultaDeMovimentacoesService({
     banco: {
       comTenant: async (_ator, operacao, recebidas) => {
         opcoes = recebidas;
         return operacao(txInerte());
+      },
+    },
+    ajuste: {
+      preparar: async (_tx, prazoMs) => {
+        prazos.push(prazoMs);
+        return Promise.resolve();
       },
     },
     listagem: {
@@ -106,10 +118,20 @@ async function listar(
         );
       },
     },
+    situacoes: {
+      idsDaPagina: async (_tx, { ids }, situacao) =>
+        Promise.resolve(situacao === 'pendente' ? [...(ids ?? [TARIFA])] : []),
+      das: async (_tx, { linhas: daPagina, conciliadas: ocupadas }) => {
+        situadas.push(ocupadas);
+        return Promise.resolve(
+          new Map(daPagina.map(({ id }) => [id, ocupadas.includes(id) ? 'conciliada' : 'pendente'])),
+        );
+      },
+    },
     mapper: new MovimentacaoMapper(),
   });
   const pagina = await servico.listar(ATOR, { limite, ...filtros });
-  return { pagina, perguntados, opcoes, consultas };
+  return { pagina, perguntados, opcoes, consultas, situadas, prazos };
 }
 
 const resumo = ({ itens }: Pagina<MovimentacaoDto>): unknown[] =>
@@ -148,7 +170,7 @@ it('a outra perna fora da página também conta', async () => {
 it('uma consulta só, sem repetir id nem perguntar a linha além da página, no mesmo retrato', async () => {
   const lida = await listar([DA_SAIDA, DA_ENTRADA, BASE, { ...BASE, id: ULTIMA }], [], { limite: 3 });
   expect(lida.perguntados).toEqual([[SAIDA, ENTRADA, TARIFA]]);
-  expect(lida.opcoes).toEqual({ retratoUnico: true });
+  expect([lida.opcoes, lida.prazos]).toEqual([{ retratoUnico: true, timeoutMs: 5000 }, [5000]]);
   expect(lida.pagina.itens).toHaveLength(3);
   expect(lida.pagina.proximoCursor).not.toBeNull();
 });
@@ -177,4 +199,26 @@ it('S7.9b: conciliacaoId vira os ids da conciliação, junto dos outros filtros;
   expect(lida.consultas).toEqual([expect.objectContaining({ ids: [TARIFA], filtros: { origem: 'manual' } })]);
   const vazia = await listar([BASE], [TARIFA], { conciliacaoId: uuid(22) });
   expect([vazia.pagina, vazia.consultas]).toEqual([{ itens: [], proximoCursor: null }, []]);
+});
+
+it('S7.9c: a situação de cada linha; a outra do par original e estorno, fora da página, também é conferida', async () => {
+  const estorno: MovimentacaoNaLista = { ...BASE, id: ULTIMA, tipo: 'estorno', estornoDeId: TARIFA };
+  const { pagina, perguntados, situadas } = await listar([estorno], [TARIFA]);
+  expect(pagina.itens.map(({ situacaoConciliacao }) => situacaoConciliacao)).toEqual(['pendente']);
+  expect([perguntados, situadas]).toEqual([[[ULTIMA, TARIFA]], [[TARIFA]]]);
+});
+
+it('S7.9c: situacaoConciliacao vira os ids da página, entre os da conciliação; sem nenhum, não lê o livro', async () => {
+  const filtros = { situacaoConciliacao: 'pendente', origem: 'manual' } as const;
+  const lida = await listar([BASE], [], filtros);
+  expect(lida.consultas).toEqual([expect.objectContaining({ ids: [TARIFA], filtros: { origem: 'manual' } })]);
+  const daConciliacao = await listar([BASE], [ULTIMA], { ...filtros, conciliacaoId: CONCILIACAO });
+  expect(daConciliacao.consultas).toEqual([expect.objectContaining({ ids: [ULTIMA] })]);
+  const vazia = await listar([BASE], [], { situacaoConciliacao: 'sem_extrato' });
+  expect([vazia.pagina, vazia.consultas]).toEqual([{ itens: [], proximoCursor: null }, []]);
+});
+
+it('S7.9c: linha sem situação é defeito: não inventa uma', () => {
+  const nenhuma = { conciliacoes: new Map<string, string>(), situacoes: new Map() };
+  expect(() => new MovimentacaoMapper().paraDto(BASE, nenhuma, ATOR)).toThrow('sem situação');
 });

@@ -8,6 +8,10 @@ import {
   type TipoDeMovimentacao,
 } from '../../../domain/baixas/movimentacao.js';
 import {
+  SITUACOES_NA_CONCILIACAO,
+  type SituacaoNaConciliacao,
+} from '../../../domain/conciliacao/situacao-da-movimentacao.js';
+import {
   DataSchema,
   exigirInicioAteFim,
   PaginacaoSchema,
@@ -34,6 +38,8 @@ export interface FiltrosDasMovimentacoes {
 export interface EntradaListarMovimentacoes extends FiltrosDasMovimentacoes {
   /** Combina com os outros; o service o troca pelos ids das movimentações dela. */
   readonly conciliacaoId?: string | undefined;
+  /** Também combina; o service a troca pelos ids da página. */
+  readonly situacaoConciliacao?: SituacaoNaConciliacao | undefined;
   readonly cursor?: string | undefined;
   readonly limite: number;
 }
@@ -64,6 +70,12 @@ export class ListarMovimentacoesValidator extends ValidadorEntrada<EntradaListar
       conciliacaoId: UuidSchema.optional().describe(
         'As movimentações desta conciliação ativa. Desfeita, inexistente ou de outra empresa: lista vazia, não 404',
       ),
+      situacaoConciliacao: z
+        .enum(SITUACOES_NA_CONCILIACAO)
+        .optional()
+        .describe(
+          'Uma só, como está agora. Com origem=conciliacao, pendente traz as criadas pelo extrato que ficaram soltas',
+        ),
       busca: textoDeCadastro(TAMANHO_MAXIMO_BUSCA)
         .optional()
         .describe('Parte da descrição da movimentação; não procura na pessoa nem no título'),

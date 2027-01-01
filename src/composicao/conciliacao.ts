@@ -10,8 +10,9 @@ import { ExtratosController } from '../modules/conciliacao/controllers/extratos.
 import { ConciliacaoMapper } from '../modules/conciliacao/mappers/conciliacao.mapper.js';
 import { CriacaoPelaLinhaMapper } from '../modules/conciliacao/mappers/criacao-pela-linha.mapper.js';
 import { LinhaDoExtratoMapper } from '../modules/conciliacao/mappers/linha-do-extrato.mapper.js';
+import { PendentesMapper } from '../modules/conciliacao/mappers/pendentes.mapper.js';
 import { SugestaoMapper } from '../modules/conciliacao/mappers/sugestao.mapper.js';
-import { AjusteDasConsultasRepository } from '../modules/conciliacao/repositories/ajuste-das-consultas.repository.js';
+import { AjusteDasConsultasRepository } from '../infra/db/ajuste-das-consultas.repository.js';
 import { ConciliacoesRepository } from '../modules/conciliacao/repositories/conciliacoes.repository.js';
 import { AceiteDeSugestoesService } from '../modules/conciliacao/services/aceite-de-sugestoes.service.js';
 import { AvaliacaoDasSugestoes } from '../modules/conciliacao/services/avaliacao-das-sugestoes.js';
@@ -24,6 +25,7 @@ import { DesfazerConciliacaoService } from '../modules/conciliacao/services/desf
 import { DisputasService } from '../modules/conciliacao/services/disputas.service.js';
 import { LigacaoDaConciliacao } from '../modules/conciliacao/services/ligacao-da-conciliacao.js';
 import { LinhaALancarService } from '../modules/conciliacao/services/linha-a-lancar.service.js';
+import { PendentesService } from '../modules/conciliacao/services/pendentes.service.js';
 import { SugestoesService } from '../modules/conciliacao/services/sugestoes.service.js';
 import { TransacaoDaCriacao } from '../modules/conciliacao/services/transacao-da-criacao.js';
 import { IdDaConciliacaoValidator } from '../modules/conciliacao/validators/id-da-conciliacao.validator.js';
@@ -35,8 +37,8 @@ import { montarLancamentoDeAvulsa } from './avulsas.js';
 import type { Base } from './base.js';
 import { montarContasParaConciliar } from './contas-financeiras.js';
 import { montarVinculosDaEmpresa } from './equipe.js';
-import { montarLinhasDoExtrato, montarLinhasPendentes } from './extratos.js';
-import { montarLivroAConciliar } from './movimentacoes.js';
+import { montarLinhasDoExtrato, montarLinhasPendentes, montarPendentesDoExtrato } from './extratos.js';
+import { montarLivroAConciliar, montarSituacaoNaConciliacao } from './movimentacoes.js';
 import { montarModulosDaEmpresa } from './organizacoes.js';
 import { montarParcelasAConciliar } from './titulos.js';
 import { montarExecutorDeTransicao } from './transicoes.js';
@@ -85,7 +87,18 @@ function montarDesfazer({ banco }: Pick<Base, 'banco'>): DesfazerConciliacaoServ
   });
 }
 
-/** /conciliacao (S7.6, S7.7a, S7.7c, S7.8b). */
+function montarPendentes({ banco }: Pick<Base, 'banco'>): PendentesService {
+  return new PendentesService({
+    banco,
+    ajuste: new AjusteDasConsultasRepository(),
+    contas: montarContasParaConciliar(),
+    extrato: montarPendentesDoExtrato(),
+    livro: montarSituacaoNaConciliacao(),
+    mapper: new PendentesMapper(),
+  });
+}
+
+/** /conciliacao (S7.6, S7.7a, S7.7c, S7.8b, S7.9c). */
 export function montarConciliacao({ banco }: Pick<Base, 'banco'>): ConciliacaoController {
   const criterios = criteriosDeConciliacao();
   const leitura = {
@@ -98,6 +111,7 @@ export function montarConciliacao({ banco }: Pick<Base, 'banco'>): ConciliacaoCo
   const escrita = { banco, ligacao: montarLigacao({ banco }), conciliacoes: montarRepositorio() };
   const servicos = {
     sugestoes: new SugestoesService({ ...leitura, mapper: new SugestaoMapper(criterios) }),
+    pendentes: montarPendentes({ banco }),
     conciliacoes: new ConciliacoesService(escrita),
     aceite: new AceiteDeSugestoesService({ ...leitura, ...escrita }),
     desistencia: montarDesfazer({ banco }),

@@ -1,4 +1,4 @@
-// S7.7a a S7.9b · listar o extrato, conciliar 500 com 500 e desfazer, aceitar 100 sugestões, criar pela linha,
+// S7.7a a S7.9c · contar os pendentes, listar o extrato, conciliar 500 com 500 e desfazer, aceitar 100 sugestões, criar pela linha,
 // estornar e desfazer uma importação de 10.000 linhas numa conta com 200.000 linhas e 200.000 movimentações, metade
 // conciliada, e 50.000 parcelas, com a estatística do Postgres de antes de tudo isso entrar. O limite é folgado:
 // pega plano que explode com o volume, não máquina lenta.
@@ -25,10 +25,13 @@ import {
   pedirDesfazer,
   resumo,
 } from './apoio-da-conciliacao.js';
+import { linhasDe } from '../../movimentacoes/__tests__/apoio-das-consultas.js';
 import { criadaDe, criarPelaLinha } from './apoio-da-criacao.js';
 import { linhasDoExtrato } from './apoio-da-listagem.js';
-import { type Cena, novaCenaDeConciliacao } from './apoio-das-sugestoes.js';
+import { baixaEm } from './apoio-das-contas-pendentes.js';
+import { type Cena, emDezembro, novaCenaDeConciliacao } from './apoio-das-sugestoes.js';
 import { aceitar, aceitasDe } from './apoio-do-aceite.js';
+import { pendentesDe, pendentesNoLivroDe } from './apoio-dos-pendentes.js';
 import {
   apagarTitulosDiretos,
   carregar,
@@ -128,8 +131,13 @@ beforeAll(async () => {
   for (const tabela of TABELAS) await dono.query(`alter table ${tabela} set (autovacuum_enabled = false)`);
   cena = await novaCenaDeConciliacao(app);
   await conciliarOk(cena, { linhas: await linhas(cena, -1n), movs: [await avulsa(cena, -1n)] });
+  // Com baixas de outra empresa na estatística, o banco conhece títulos e parcelas, mas não os desta.
+  const outra = await novaCenaDeConciliacao(app);
+  for (const centavos of [500n, 700n, 900n]) await baixaEm(outra, { centavos, data: emDezembro(15) });
   await dono.query(`analyze ${TABELAS.join(', ')}`);
   await encher(cena);
+  // A carga ainda indo para o disco faria a primeira leitura esperar por ela, e não pela consulta.
+  await dono.query('checkpoint');
 }, 120_000);
 
 afterAll(async () => {
@@ -261,7 +269,30 @@ async function listarContaCheia(): Promise<void> {
   expect(new Set(todas.map(({ situacao }) => situacao))).toEqual(new Set(['pendente', 'conciliada']));
 }
 
+/**
+ * S7.9c: as duas contagens e o filtro, que leem a empresa inteira. Duas vezes: a primeira, logo depois da carga ou do
+ * `analyze`, é a mais lenta. Devolve `[linhas, movimentações]` pendentes.
+ */
+async function contarContaCheia(estatistica: string): Promise<[number, number]> {
+  const limite = 50;
+  const filtro = { situacaoConciliacao: 'pendente', limite };
+  for (const vez of ['1ª', '2ª']) {
+    const quando = `${estatistica}, ${vez}`;
+    const doLivro = await medir(`GET /movimentacoes pendente, ${quando}`, async () => linhasDe(cena, filtro));
+    expect(doLivro.map((l) => l.situacaoConciliacao)).toEqual(vezes(limite, () => 'pendente'));
+    await medir(`GET /movimentacoes pendente da conta, ${quando}`, async () =>
+      linhasDe(cena, { ...filtro, contaId: cena.contaId }),
+    );
+    await medir(`GET /conciliacao/pendentes, ${quando}`, async () => pendentesDe(cena));
+    await medir(`GET /conciliacao/pendentes/livro, ${quando}`, async () => pendentesNoLivroDe(cena));
+  }
+  const { linhasPendentes } = await pendentesDe(cena);
+  const { movimentacoesPendentes } = await pendentesNoLivroDe(cena);
+  return [linhasPendentes, movimentacoesPendentes];
+}
+
 it('com a estatística velha', async () => {
+  expect(await contarContaCheia('velha')).toEqual([VOLUME / 2, VOLUME / 2]);
   await listarContaCheia();
   await desfazerQuinhentas('velha');
   await aceitarCem('velha');
@@ -274,6 +305,7 @@ it('com a estatística certa', async () => {
   // As duas rodadas passam, juntas, das 30 escritas por minuto: outra app, com o limite zerado.
   cena = { ...cena, app: novaApp() };
   await dono.query(`analyze ${TABELAS.join(', ')}`);
+  for (const quantas of await contarContaCheia('certa')) expect(quantas).toBeGreaterThanOrEqual(VOLUME / 2);
   await desfazerQuinhentas('certa');
   await aceitarCem('certa');
   await criarNaContaCheia();

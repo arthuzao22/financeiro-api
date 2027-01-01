@@ -17,6 +17,7 @@ import { EncerrarLeitura } from '../modules/extratos/jobs/encerrar-leitura.taref
 import { ProcessarExtrato } from '../modules/extratos/jobs/processar-extrato.tarefa.js';
 import { ImportacaoMapper } from '../modules/extratos/mappers/importacao.mapper.js';
 import { MapeamentoCsvMapper } from '../modules/extratos/mappers/mapeamento-csv.mapper.js';
+import { ContagemDoExtratoRepository } from '../modules/extratos/repositories/contagem-do-extrato.repository.js';
 import { ExtratoLinhasRepository } from '../modules/extratos/repositories/extrato-linhas.repository.js';
 import { ImportacaoLinhasRepository } from '../modules/extratos/repositories/importacao-linhas.repository.js';
 import { ImportacoesRepository } from '../modules/extratos/repositories/importacoes.repository.js';
@@ -24,6 +25,7 @@ import { LinhasPendentesRepository } from '../modules/extratos/repositories/linh
 import { LinhasDoExtratoRepository } from '../modules/extratos/repositories/linhas-do-extrato.repository.js';
 import { LinhasDesfeitasRepository } from '../modules/extratos/repositories/linhas-desfeitas.repository.js';
 import { MapeamentosCsvRepository } from '../modules/extratos/repositories/mapeamentos-csv.repository.js';
+import { PeriodosDoExtratoRepository } from '../modules/extratos/repositories/periodos-do-extrato.repository.js';
 import { AcoesDaPessoa } from '../modules/extratos/services/acoes-da-pessoa.js';
 import { ConfirmacaoDaImportacaoService } from '../modules/extratos/services/confirmacao-da-importacao.service.js';
 import { DesistenciaDaImportacaoService } from '../modules/extratos/services/desistencia-da-importacao.service.js';
@@ -37,6 +39,7 @@ import { LinhasDoExtratoService } from '../modules/extratos/services/linhas-do-e
 import { LinhasPendentesService } from '../modules/extratos/services/linhas-pendentes.service.js';
 import { MapeamentoDaImportacaoService } from '../modules/extratos/services/mapeamento-da-importacao.service.js';
 import { MapeamentosCsvService } from '../modules/extratos/services/mapeamentos-csv.service.js';
+import { PendentesDoExtratoService } from '../modules/extratos/services/pendentes-do-extrato.service.js';
 import { PreviaService } from '../modules/extratos/services/previa.service.js';
 import { ProcessamentoDeExtratosService } from '../modules/extratos/services/processamento-de-extratos.service.js';
 import { TransicoesDoSistema } from '../modules/extratos/services/transicoes-do-sistema.js';
@@ -135,6 +138,11 @@ export function montarLinhasPendentes(): LinhasPendentesService {
 /** O extrato como a consulta o mostra (S7.9b). */
 export function montarLinhasDoExtrato(): LinhasDoExtratoService {
   return new LinhasDoExtratoService(new LinhasDoExtratoRepository());
+}
+
+/** O que falta conciliar no extrato (S7.9c). */
+export function montarPendentesDoExtrato(): PendentesDoExtratoService {
+  return new PendentesDoExtratoService(new ContagemDoExtratoRepository(), new PeriodosDoExtratoRepository());
 }
 
 /** /mapeamentos-csv (S7.5). */

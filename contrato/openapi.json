@@ -30307,7 +30307,7 @@
         "tags": [
           "Movimentações"
         ],
-        "summary": "O livro da empresa ativa: tudo que entrou e saiu das contas, uma linha por movimentação, da dataEfetiva mais nova para a mais antiga (e por id), por cursor. Exige titulos.ver e também cadastros.ver: sem uma delas, 403 sem_permissao na rota inteira. Filtros opcionais, combinados com E: contaId, inicio e fim (inclusivos), tipo, sentido, origem, conciliacaoId (as desta conciliação ativa) e busca na descrição. A baixa de várias parcelas é uma linha só, com o total e todos os titulos; a transferência são duas, uma por conta. A estornada e o estorno aparecem os dois, cada um na sua data: nada some do livro. O estorno traz pessoa, titulos e categoria da original. Linhas de um dia do extrato: contaId e o mesmo dia em inicio e fim. Entre páginas nada se repete nem é pulado; o que for lançado em data já lida só aparece ao recarregar. Não há total por filtro: somar originais e estornos num recorte qualquer enganaria (com tipo=tarifa, a tarifa desfeita contaria e o estorno dela não). Para totais, use GET /contas/{id}/extrato e GET /contas/saldos.",
+        "summary": "O livro da empresa ativa: tudo que entrou e saiu das contas, uma linha por movimentação, da dataEfetiva mais nova para a mais antiga (e por id), por cursor. Exige titulos.ver e também cadastros.ver: sem uma delas, 403 sem_permissao na rota inteira. Filtros opcionais, combinados com E: contaId, inicio e fim (inclusivos), tipo, sentido, origem, conciliacaoId (as desta conciliação ativa), situacaoConciliacao e busca na descrição. situacaoConciliacao diz se a linha espera o extrato do banco, e muda sem ninguém tocar nela: importar ou desfazer uma importação muda o período do extrato da conta. Com esse filtro, a linha que muda de situação no meio da leitura sai ou entra na lista: recarregue. A baixa de várias parcelas é uma linha só, com o total e todos os titulos; a transferência são duas, uma por conta. A estornada e o estorno aparecem os dois, cada um na sua data: nada some do livro. O estorno traz pessoa, titulos e categoria da original. Linhas de um dia do extrato: contaId e o mesmo dia em inicio e fim. Entre páginas nada se repete nem é pulado; o que for lançado em data já lida só aparece ao recarregar. Não há total por filtro: somar originais e estornos num recorte qualquer enganaria (com tipo=tarifa, a tarifa desfeita contaria e o estorno dela não). Para totais, use GET /contas/{id}/extrato e GET /contas/saldos.",
         "security": [
           {
             "cookieSessao": []
@@ -30430,6 +30430,21 @@
               "type": "string",
               "format": "uuid",
               "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "situacaoConciliacao",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "Uma só, como está agora. Com origem=conciliacao, pendente traz as criadas pelo extrato que ficaram soltas",
+              "type": "string",
+              "enum": [
+                "conciliada",
+                "pendente",
+                "sem_extrato",
+                "nao_precisa"
+              ]
             }
           },
           {
@@ -30699,6 +30714,16 @@
                             ],
                             "description": "A conciliação ativa desta movimentação; null se não está conciliada ou se a conciliação foi desfeita. Na transferência, cada linha tem a sua"
                           },
+                          "situacaoConciliacao": {
+                            "type": "string",
+                            "enum": [
+                              "conciliada",
+                              "pendente",
+                              "sem_extrato",
+                              "nao_precisa"
+                            ],
+                            "description": "conciliada: está numa conciliação ativa. pendente: espera a linha dela no extrato, porque a data está no período importado da conta ou, em qualquer data, porque foi criada a partir de uma linha. sem_extrato: a conta não tem extrato importado nessa data. nao_precisa: conta caixa, ajuste de saldo que não nasceu do extrato, ou original e estorno livres, que se anulam. Muda sem ninguém tocar na movimentação: importar ou desfazer uma importação muda o período do extrato da conta"
+                          },
                           "acoesPermitidas": {
                             "type": "array",
                             "items": {
@@ -30729,6 +30754,7 @@
                           "titulos",
                           "categoria",
                           "conciliacaoId",
+                          "situacaoConciliacao",
                           "acoesPermitidas"
                         ],
                         "additionalProperties": false
@@ -37739,6 +37765,350 @@
             "description": "Regra de negócio recusou (regra_violada e códigos específicos). Códigos desta rota: conta_inativa",
             "x-codigos": [
               "conta_inativa"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas (limite_excedido). Códigos desta rota: limite_excedido",
+            "x-codigos": [
+              "limite_excedido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro interno (erro_interno); o detalhe fica no log com o requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/conciliacao/pendentes": {
+      "get": {
+        "operationId": "conciliacao.pendentes",
+        "tags": [
+          "Conciliação"
+        ],
+        "summary": "Quantas linhas do extrato esperam conciliação, por conta, e o período já importado de cada uma. Exige conciliacao.operar. É a consulta do menu: mostre linhasPendentes, que soma só as contas ativas. Leia ao entrar e depois de importar, conciliar ou desfazer. Zero aqui não é tudo conciliado: a tela de conciliação confere também GET /conciliacao/pendentes/livro. Nunca some as duas: um pagamento e a linha dele são o mesmo fato. As linhas vêm de GET /extratos com situacao=pendente. A linha anulada (importação desfeita) não conta. Sem filtros e sem paginação.",
+        "security": [
+          {
+            "cookieSessao": []
+          }
+        ],
+        "x-permissao": "conciliacao.operar",
+        "x-modulo": "bancario",
+        "x-regras": [
+          "RN-01",
+          "RN-04",
+          "RN-06",
+          "RN-19",
+          "RN-20"
+        ],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "object",
+                      "properties": {
+                        "linhasPendentes": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991,
+                          "description": "Só das contas ativas: é o número do menu"
+                        },
+                        "emContasInativas": {
+                          "type": "object",
+                          "properties": {
+                            "linhasPendentes": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "linhasPendentes"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "contas": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "contaId": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "ativa": {
+                                "type": "boolean"
+                              },
+                              "periodo": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "inicio": {
+                                        "type": "string",
+                                        "format": "date",
+                                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                                      },
+                                      "fim": {
+                                        "type": "string",
+                                        "format": "date",
+                                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                                      }
+                                    },
+                                    "required": [
+                                      "inicio",
+                                      "fim"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "Da primeira à última linha já importada; null quando a conta não tem extrato"
+                              },
+                              "linhasPendentes": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              }
+                            },
+                            "required": [
+                              "contaId",
+                              "ativa",
+                              "periodo",
+                              "linhasPendentes"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "Todas, também as zeradas, caixa e inativas, por id"
+                        }
+                      },
+                      "required": [
+                        "linhasPendentes",
+                        "emContasInativas",
+                        "contas"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou sessão expirada (nao_autenticado). Códigos desta rota: nao_autenticado, sessao_invalida",
+            "x-codigos": [
+              "nao_autenticado",
+              "sessao_invalida"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão (sem_permissao, csrf_invalido, sem_organizacao_ativa, modulo_inativo e códigos específicos). Códigos desta rota: sem_organizacao_ativa, sem_permissao, modulo_inativo",
+            "x-codigos": [
+              "sem_organizacao_ativa",
+              "sem_permissao",
+              "modulo_inativo"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas (limite_excedido). Códigos desta rota: limite_excedido",
+            "x-codigos": [
+              "limite_excedido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro interno (erro_interno); o detalhe fica no log com o requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/conciliacao/pendentes/livro": {
+      "get": {
+        "operationId": "conciliacao.pendentesNoLivro",
+        "tags": [
+          "Conciliação"
+        ],
+        "summary": "Quantas movimentações do livro esperam a linha delas no extrato, por conta. Exige conciliacao.operar. É a consulta da tela de conciliação, mais pesada que GET /conciliacao/pendentes: não a use no menu. Em cada conta, conta as mesmas que GET /movimentacoes traz com contaId e situacaoConciliacao=pendente; nascidasDoExtrato, as que ele traz também com origem=conciliacao. Os totais de cima somam só as contas ativas. Uma movimentação espera conciliação quando a data dela está dentro do período já importado da conta, ou quando nasceu de uma linha do extrato. A situação muda sem ninguém tocar na movimentação: importar ou desfazer uma importação muda o período. Conta caixa, ajuste de saldo que não nasceu do extrato, e original e estorno livres não esperam. Nunca some com linhasPendentes: um pagamento e a linha dele são o mesmo fato. Sem filtros e sem paginação.",
+        "security": [
+          {
+            "cookieSessao": []
+          }
+        ],
+        "x-permissao": "conciliacao.operar",
+        "x-modulo": "bancario",
+        "x-regras": [
+          "RN-01",
+          "RN-04",
+          "RN-06",
+          "RN-19",
+          "RN-20"
+        ],
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "object",
+                      "properties": {
+                        "movimentacoesPendentes": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991,
+                          "description": "Só das contas ativas"
+                        },
+                        "nascidasDoExtrato": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991,
+                          "description": "Já contadas em movimentacoesPendentes: criadas a partir de uma linha do extrato e depois desconciliadas. Só das contas ativas"
+                        },
+                        "emContasInativas": {
+                          "type": "object",
+                          "properties": {
+                            "movimentacoesPendentes": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "movimentacoesPendentes"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "contas": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "contaId": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "ativa": {
+                                "type": "boolean"
+                              },
+                              "movimentacoesPendentes": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "nascidasDoExtrato": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              }
+                            },
+                            "required": [
+                              "contaId",
+                              "ativa",
+                              "movimentacoesPendentes",
+                              "nascidasDoExtrato"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "Todas, também as zeradas, caixa e inativas, por id"
+                        }
+                      },
+                      "required": [
+                        "movimentacoesPendentes",
+                        "nascidasDoExtrato",
+                        "emContasInativas",
+                        "contas"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou sessão expirada (nao_autenticado). Códigos desta rota: nao_autenticado, sessao_invalida",
+            "x-codigos": [
+              "nao_autenticado",
+              "sessao_invalida"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão (sem_permissao, csrf_invalido, sem_organizacao_ativa, modulo_inativo e códigos específicos). Códigos desta rota: sem_organizacao_ativa, sem_permissao, modulo_inativo",
+            "x-codigos": [
+              "sem_organizacao_ativa",
+              "sem_permissao",
+              "modulo_inativo"
             ],
             "content": {
               "application/json": {

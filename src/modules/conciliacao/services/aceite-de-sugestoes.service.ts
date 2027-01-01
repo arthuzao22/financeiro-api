@@ -4,7 +4,7 @@ import { ErroRegra } from '../../../shared/errors/index.js';
 import type { ContasParaConciliarService } from '../../contas-financeiras/services/contas-para-conciliar.service.js';
 import type { LinhasPendentesService } from '../../extratos/services/linhas-pendentes.service.js';
 import type { ConciliacaoDto } from '../mappers/conciliacao.mapper.js';
-import type { AjusteDasConsultasRepository } from '../repositories/ajuste-das-consultas.repository.js';
+import type { AjusteDasConsultasRepository } from '../../../infra/db/ajuste-das-consultas.repository.js';
 import type { ConciliacoesRepository } from '../repositories/conciliacoes.repository.js';
 import type { EntradaAceitarSugestoes } from '../validators/aceitar-sugestoes.validator.js';
 import {

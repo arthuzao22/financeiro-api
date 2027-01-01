@@ -5,6 +5,7 @@ import {
   SENTIDOS,
   TIPOS_DE_MOVIMENTACAO,
 } from '../../../domain/baixas/movimentacao.js';
+import { SITUACOES_NA_CONCILIACAO } from '../../../domain/conciliacao/situacao-da-movimentacao.js';
 import { TIPOS_DE_CONTA_FINANCEIRA } from '../../../domain/contas-financeiras/tipo-de-conta-financeira.js';
 import type { ExtratoDto } from '../mappers/extrato.mapper.js';
 import type { MovimentacaoDto } from '../mappers/movimentacao.mapper.js';
@@ -64,6 +65,15 @@ export const MovimentacaoSchema = z
       .describe(
         'A conciliação ativa desta movimentação; null se não está conciliada ou se a conciliação foi desfeita. ' +
           'Na transferência, cada linha tem a sua',
+      ),
+    situacaoConciliacao: z
+      .enum(SITUACOES_NA_CONCILIACAO)
+      .describe(
+        'conciliada: está numa conciliação ativa. pendente: espera a linha dela no extrato, porque a data está no ' +
+          'período importado da conta ou, em qualquer data, porque foi criada a partir de uma linha. sem_extrato: ' +
+          'a conta não tem extrato importado nessa data. nao_precisa: conta caixa, ajuste de saldo que não nasceu ' +
+          'do extrato, ou original e estorno livres, que se anulam. Muda sem ninguém tocar na movimentação: importar ou desfazer uma importação ' +
+          'muda o período do extrato da conta',
       ),
     acoesPermitidas: z
       .array(z.enum(ACOES_DA_MOVIMENTACAO_NO_PAINEL))

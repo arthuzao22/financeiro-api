@@ -14,7 +14,7 @@ import { Banco, type Tx } from '../../../infra/db/banco.js';
 import { dono, encerrarPools } from '../../../infra/db/__tests__/cenario-de-cadastros.js';
 import { encerrarTudo, erroDe, novaApp } from '../../auth/__tests__/cenario-de-auth.js';
 import { type LinhaComSugestoesDto, SugestaoMapper } from '../mappers/sugestao.mapper.js';
-import { AjusteDasConsultasRepository } from '../repositories/ajuste-das-consultas.repository.js';
+import { AjusteDasConsultasRepository } from '../../../infra/db/ajuste-das-consultas.repository.js';
 import { AvaliacaoDasSugestoes } from '../services/avaliacao-das-sugestoes.js';
 import { DisputasService } from '../services/disputas.service.js';
 import { type DependenciasDasSugestoes, SugestoesService } from '../services/sugestoes.service.js';

@@ -7,7 +7,7 @@ import type {
   LinhasPendentesService,
 } from '../../extratos/services/linhas-pendentes.service.js';
 import type { LinhaComSugestoesDto, SugestaoMapper } from '../mappers/sugestao.mapper.js';
-import type { AjusteDasConsultasRepository } from '../repositories/ajuste-das-consultas.repository.js';
+import type { AjusteDasConsultasRepository } from '../../../infra/db/ajuste-das-consultas.repository.js';
 import type { EntradaListarSugestoes } from '../validators/listar-sugestoes.validator.js';
 import {
   type AvaliacaoDasSugestoes,

@@ -7,6 +7,7 @@ import type {
   Sentido,
   TipoDeMovimentacao,
 } from '../../../domain/baixas/movimentacao.js';
+import type { SituacaoNaConciliacao } from '../../../domain/conciliacao/situacao-da-movimentacao.js';
 import type { AtorDaTransicao } from '../../../domain/estados/tipos.js';
 import type {
   MovimentacaoNaLista,
@@ -34,11 +35,19 @@ export interface MovimentacaoDto {
   readonly titulos: readonly TituloDaMovimentacao[];
   readonly categoria: Nomeado | null;
   readonly conciliacaoId: string | null;
+  readonly situacaoConciliacao: SituacaoNaConciliacao;
   readonly acoesPermitidas: readonly AcaoDaMovimentacaoNoPainel[];
 }
 
 /** A conciliação ativa de cada movimentação conciliada, pelo id desta. */
 export type ConciliacaoPorMovimentacao = ReadonlyMap<string, string>;
+
+export interface ConciliacaoDaPagina {
+  /** Cobre as linhas da página e a outra perna de cada uma; pode ter mais. */
+  readonly conciliacoes: ConciliacaoPorMovimentacao;
+  /** Uma para cada linha da página. */
+  readonly situacoes: ReadonlyMap<string, SituacaoNaConciliacao>;
+}
 
 /** A própria ou a outra perna: o estorno da transferência desfaz as duas (D84 b). */
 const conciliadaEm = (
@@ -46,11 +55,17 @@ const conciliadaEm = (
   conciliacoes: ConciliacaoPorMovimentacao,
 ): boolean => conciliacoes.has(id) || (outraPernaId !== null && conciliacoes.has(outraPernaId));
 
-/** Campo a campo; o ator decide as ações. `conciliacoes` cobre a linha e a outra perna dela. */
+function situacaoDa(id: string, situacoes: ConciliacaoDaPagina['situacoes']): SituacaoNaConciliacao {
+  const situacao = situacoes.get(id);
+  if (situacao === undefined) throw new Error('A movimentação da página veio sem situação na conciliação.');
+  return situacao;
+}
+
+/** Campo a campo; o ator decide as ações. */
 export class MovimentacaoMapper {
   paraDto(
     linha: MovimentacaoNaLista,
-    conciliacoes: ConciliacaoPorMovimentacao,
+    { conciliacoes, situacoes }: ConciliacaoDaPagina,
     ator: AtorDaTransicao,
   ): MovimentacaoDto {
     const estornada = linha.estornoId !== null;
@@ -74,6 +89,7 @@ export class MovimentacaoMapper {
       titulos: linha.titulos,
       categoria: linha.categoria,
       conciliacaoId: conciliacoes.get(linha.id) ?? null,
+      situacaoConciliacao: situacaoDa(linha.id, situacoes),
       acoesPermitidas: acoesDaMovimentacao({ tipo: linha.tipo, estornada, conciliada }, ator),
     };
   }

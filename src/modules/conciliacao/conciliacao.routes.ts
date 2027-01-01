@@ -24,14 +24,16 @@ const cadeiaDasSugestoes = (m: MiddlewaresTitulos): RequestHandler[] => [
 ];
 
 /**
- * /conciliacao (GET /sugestoes, S7.6; POST /, S7.7a: a resposta só traz ids e total, então basta
- * `conciliacao.operar`; POST /sugestoes/aceitar, S7.7c; POST /:id/desfazer, S7.8b, que exige só
- * `conciliacao.desfazer`). Limite de escritas dos títulos, compartilhado.
+ * /conciliacao (GET /sugestoes, S7.6; GET /pendentes e /pendentes/livro, S7.9c: só ids de conta, período e
+ * quantidades; POST /, S7.7a: só ids e total; POST /sugestoes/aceitar, S7.7c; POST /:id/desfazer, S7.8b, que
+ * exige só `conciliacao.desfazer`). Limite de escritas dos títulos, compartilhado.
  */
 export function rotasConciliacao(c: ConciliacaoController, m: MiddlewaresTitulos): Router {
   const escrita = [...m.limitarEscritaDeTitulos, m.idempotencia];
   return Router()
     .get('/sugestoes', ...cadeiaDasSugestoes(m), c.sugestoes)
+    .get('/pendentes', ...cadeia(m), c.pendentes)
+    .get('/pendentes/livro', ...cadeia(m), c.pendentesNoLivro)
     .post('/', ...cadeia(m), ...escrita, comCorpo(new ConciliarValidator(), c.conciliar))
     .post(
       '/sugestoes/aceitar',
