@@ -1161,7 +1161,7 @@ Os códigos de guard saem como 422; a exceção é `importacao_em_andamento`, qu
 
 **Conciliação** (máquina `conciliacao`, `src/domain/conciliacao/conciliacao.maquina.ts`; pronta na S7.1d; nasce `ativa` pelo `POST /conciliacao`, S7.7a, pelo `POST /extratos/:linhaId/criar-movimentacao`, S7.7b, ou pelo `POST /conciliacao/sugestoes/aceitar`, S7.7c, e o `desfazer` tem rota desde a S7.8b, `POST /conciliacao/:id/desfazer`, com auditoria) — `ativa → desfeita` (`desfazer`, `painel`, `conciliacao.desfazer`, exige justificativa; final). Desfazer só desliga, a conciliação inteira (RN-19, D109). A linha do extrato deriva `pendente | conciliada` dos itens ativos; não há situação parcial (D100). O banco já garante a transição, a soma e o estorno recusado (§5.13).
 
-**Recorrência** — `ativa ⇄ pausada`; `ativa|pausada → cancelada`; `ativa → encerrada` (fim ou máximo de ocorrências).
+**Recorrência** (máquina `recorrencia`, `src/domain/recorrencias/recorrencia.maquina.ts`; S8.1, D114; ainda sem rota) — `ativa ⇄ pausada`; `ativa|pausada → cancelada`; `ativa → encerrada` (`sistema`; fim ou máximo de ocorrências). Pausar, retomar e cancelar: `painel`, `recorrencias.gerenciar`, sem justificativa. `retomar` exige data a gerar (`recorrencia_sem_proxima_data`), e `encerrar`, que não haja mais (`recorrencia_com_proxima_data`).
 
 **Cobrança** — `criando → pendente → paga | vencida | cancelada`; `pendente → falhou` (provedor recusou); `paga → estornada` (chargeback/estorno do provedor, gera estorno da baixa).
 

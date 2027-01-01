@@ -98,3 +98,20 @@ describe('DataDeNegocio: ordem e saída', () => {
     expect(String(data('2027-03-09'))).toBe('2027-03-09');
   });
 });
+
+describe('DataDeNegocio.noDia', () => {
+  it.each([
+    ['2027-02-10', 31, '2027-02-28'],
+    ['2028-02-10', 30, '2028-02-29'],
+    ['2027-04-30', 31, '2027-04-30'],
+    ['2027-03-31', 1, '2027-03-01'],
+  ])('%s no dia %i → %s', (texto, dia, esperada) => {
+    expect(DataDeNegocio.deTexto(texto).noDia(dia).paraTexto()).toBe(esperada);
+  });
+
+  it.each([0, -1, 32, 1.5])('dia %d → data_invalida', (dia) => {
+    expect(() => DataDeNegocio.deTexto('2027-03-10').noDia(dia)).toThrow(
+      expect.objectContaining({ codigo: 'data_invalida' }),
+    );
+  });
+});

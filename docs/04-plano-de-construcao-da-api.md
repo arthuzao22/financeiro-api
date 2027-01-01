@@ -944,7 +944,7 @@ Domínio pronto (S7.1a a S7.1d), migration 09 (S7.2a), leitura do arquivo (S7.3a
 
 | Camada | Classes |
 | --- | --- |
-| Domínio | `Frequencia` (interface: `proxima(data)`) → `SemanalFrequencia`, `MensalFrequencia` (dia 31 → último dia), `AnualFrequencia`, `PersonalizadaFrequencia`; `GeradorDeDatas` (fim por data ou quantidade); `ValorVigente`; `recorrencia.maquina.ts` |
+| Domínio (S8.1) | `Frequencia` (interface: `dataDe`, `indicePerto`) → `FrequenciaEmDias` (semanal = 7) e `FrequenciaEmMeses` (dia 31 → último dia; anual = 12), por `montarFrequencia`; `FimDaRecorrencia` (data ou quantidade); `GeradorDeDatas` (`aPartirDe`, `depoisDe`); `valorVigente`; `recorrencia.maquina.ts` |
 | `recorrencias` | `RecorrenciasController`; `RecorrenciasService` (CRUD, pausar/retomar/cancelar, valor com vigência), `GeracaoDeRecorrenciasService` (cria pelo `TitulosService`, então duplicidade e aprovação valem — RN-11); repositories de recorrências, valores e gerações |
 | Job | `GerarRecorrenciasJob` (diário; idempotente por `recorrencia_geracoes`) |
 

@@ -1023,11 +1023,17 @@ Portão S7: aprovado em 01/01/2027, **com ressalva**. S7.1–S7.9 e S7.F1–S7.F
 
 > Da D72: o que ler o livro para DRE e fluxo usa as movimentações originais e os estornos, cada um na sua data, nunca só as "vivas" (não estornadas).
 
-- [ ] **S8.1 Domínio.** `GeradorDeDatas` (semanal, mensal, anual, personalizado; dia 31 em mês curto → último dia; fim por data ou quantidade), `ValorVigente`.
+- [x] **S8.1 Domínio.** `GeradorDeDatas` (semanal, mensal, anual, personalizado; dia 31 em mês curto → último dia; fim por data ou quantidade), `ValorVigente`.
   - Testes: unidade com bordas de calendário.
+  - Como ficou: `src/domain/recorrencias/` (D114). Verificação completa verde em 01/01/2027: 5.592 de unidade e 6.797 de integração.
 - [ ] **S8.2 Migration 10 `recorrencias`.** Ver a tabela.
-- [ ] **S8.3 Cadastro.** `GET/POST/PATCH /recorrencias`, `POST /recorrencias/:id/pausar|retomar|cancelar`, `POST /recorrencias/:id/valores` (valor com vigência), `GET /recorrencias/:id/titulos`.
+  - Da análise financeira da S8.1 (D115): competência por recorrência (mês do vencimento ou o anterior); quem alterou campo sensível da recorrência entra nos impedidos do título gerado (hoje o gatilho `titulos_aprovacao` recusa título que nasce com `editores_sensiveis`; liberar só para o sistema); motivo do bloqueio da geração; `vigente_desde` único por recorrência; `proxima_data` obrigatória na ativa; fim e quantidade nunca juntos.
+  - Propostas a confirmar na tarefa: rateio do modelo só em percentual (em valor, deixa de fechar na primeira mudança de preço) e prazo do desconto em dias antes do vencimento.
+- [ ] **S8.3 Cadastro.** `GET/POST/PATCH /recorrencias`, `POST /recorrencias/:id/pausar|retomar|cancelar`, `POST /recorrencias/:id/valores` (valor com vigência), `GET /recorrencias/:id/titulos`; gerar com confirmação de duplicidade e pular a data (D115 b).
+  - Propostas a confirmar na tarefa: recusar início antes de hoje; depois do 1º título, travar início, frequência, intervalo e dia de referência; ao mudar o valor, listar os títulos já gerados a partir da vigência, sem alterá-los; ao retomar, devolver as datas puladas.
 - [ ] **S8.4 Geração.** Job `recorrencias.gerar` (diário): gera pela antecedência, passa pelo `TitulosService` (duplicidade e aprovação valem — RN-11), idempotente por `recorrencia_geracoes`.
+  - Gera todas as datas dentro da antecedência, não uma por dia; título, geração, contador e próxima data na mesma transação, e ao gerar a última encerra. Vale a alçada do dia da geração. O `TitulosService` precisa de uma entrada com a transação do worker.
+  - Proposta a confirmar na tarefa: categoria, centro, pessoa ou conta inativa bloqueia e avisa, como na D115 b. Decidir também o que fazer com empresa suspensa ou sem assinatura.
   - Testes: critérios "Recorrências" (rodar o job duas vezes não duplica).
 
 **Portão S8.**

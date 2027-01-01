@@ -6,6 +6,7 @@ const FORMATO = /^(\d{4})-(\d{2})-(\d{2})$/;
 const TAMANHO_ANO = 4;
 const TAMANHO_MES_DIA = 2;
 const ANO_MAXIMO = 9999;
+export const MAIOR_DIA = 31;
 /** Dias de 0001-01-01 a 9999-12-31: um salto maior sempre sai da faixa. */
 const MAXIMO_DE_DIAS_NA_FAIXA = 3_652_058;
 
@@ -102,6 +103,12 @@ export class DataDeNegocio {
   /** O último dia do mês desta data (28/29 em fevereiro, 30 ou 31 nos outros). */
   fimDoMes(): DataDeNegocio {
     return new DataDeNegocio(this.ano, this.mes, diasNoMes(this.ano, this.mes));
+  }
+
+  /** O dia `dia` deste mês ou, se o mês é mais curto, o último. Fora de 1 a 31 → `data_invalida`. */
+  noDia(dia: number): DataDeNegocio {
+    if (dia > MAIOR_DIA) throw new ErroValidacao(CODIGO_ERRO);
+    return DataDeNegocio.deCampos(this.ano, this.mes, Math.min(dia, diasNoMes(this.ano, this.mes)));
   }
 
   /**
