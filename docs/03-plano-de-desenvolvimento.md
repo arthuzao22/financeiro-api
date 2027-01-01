@@ -978,6 +978,22 @@ Conferir também o que **hoje é recusado** (ou não funciona) e um banco poderi
 
 Limite conhecido: duas compras iguais no mesmo dia, em CSVs separados que tragam só uma cada, contam como a mesma.
 
+Situação do portão em 01/01/2027: **ainda não aprovado**. S7.1 a S7.9 e S7.F1 prontas; verificação completa verde com o código de `fc3b275` (5.513 de unidade, 6.787 de integração); 18 rotas novas no contrato, nenhuma removida; auditoria de segurança sem achado crítico nem alto (1 médio, 6 baixos). Falta conferir os arquivos reais.
+
+Ajustes propostos no portão (só começam com o OK do usuário):
+
+- [ ] **S7.F2 CI do GitHub dentro do prazo.** Os testes de integração, em série, não cabem nos 20 minutos do job `verificar`: a execução é cancelada e o build nem roda (última verde: `78a70d8`, 28/12/2026). Sem CI verde, o Render não publica (`autoDeployTrigger: checksPass`). Dividir a integração em partes paralelas, cada uma com o seu banco, num job próprio.
+- [ ] **S7.F3 Consultas com risco de lentidão.** Achados da revisão da correção da S7.9c, por leitura, **sem medição**: medir com a estatística velha e só corrigir o que se confirmar.
+  - `pagou_outros_titulos` em `baixas-do-titulo.ts` e a categoria da avulsa na listagem do livro têm a mesma forma da consulta que dava 500;
+  - filtro pendente com a conta (4,1 s, prazo de 5 s): suspeitas na busca final da página, que repete o filtro da conta, e no conjunto dos estornos; corrigir também o comentário do prazo em `consulta-de-movimentacoes.service.ts` ("até 3 s");
+  - agenda de parcelas: sem teste de volume;
+  - teste de volume da conciliação: dar alocações e classificações à empresa cheia.
+- [ ] **S7.F4 Proteções da importação.** Da auditoria da S7:
+  - A1 (médio): teto diário de importações por empresa; repetir enviar e descartar o mesmo arquivo acumula até 10.000 linhas por vez, que não se apagam, e ocupa a fila de todas as empresas (o número do teto é decisão do usuário; a limpeza está na S13.4);
+  - A3: limite de escrita e máximo de modelos em `/mapeamentos-csv`;
+  - A4: caracteres de controle e de inversão de texto no extrato, que podem mostrar a descrição trocada;
+  - A6 (a verificar): erro de banco ao confirmar pode levar a descrição do extrato ao log.
+
 ### S8 — Recorrências
 
 > Da D72: o que ler o livro para DRE e fluxo usa as movimentações originais e os estornos, cada um na sua data, nunca só as "vivas" (não estornadas).
@@ -1029,7 +1045,7 @@ Limite conhecido: duas compras iguais no mesmo dia, em CSVs separados que tragam
 
 - [ ] **S11.1 Migration 13 `exportacoes`.**
 - [ ] **S11.2 Relatórios.** `GET /relatorios/{contas-a-pagar, contas-a-receber, inadimplencia, fluxo-de-caixa, dre, dre-consolidada, despesas-por-categoria, despesas-por-fornecedor, receitas-por-cliente, movimentacoes-bancarias, conciliacoes-pendentes, auditoria}` com filtros, cursor e totais.
-- [ ] **S11.3 Exportadores.** `infra/exportacao`: xlsx, csv e pdf atrás de uma porta `Exportador` (dependências novas justificadas: uma biblioteca de xlsx e uma de pdf).
+- [ ] **S11.3 Exportadores.** `infra/exportacao`: xlsx, csv e pdf atrás de uma porta `Exportador` (dependências novas justificadas: uma biblioteca de xlsx e uma de pdf). Texto que começa com `=`, `+`, `-` ou `@` sai neutralizado, para não virar fórmula na planilha, sem mudar o dado guardado (auditoria da S7, A5: a descrição do extrato vem de terceiros).
 - [ ] **S11.4 Exportações.** `POST /exportacoes` (relatório + filtros + formato) → job `exportacoes.gerar` → notificação; `GET /exportacoes`, `GET /exportacoes/:id/url`; job `exportacoes.limpar`.
 - [ ] **S11.5 Auditoria.** `GET /auditoria` (filtros por entidade, usuário, ação, período) e `GET /<entidade>/:id/historico` padronizado. Nota (S2.9, D42 e): filtro `acessoExcepcional` e autor 'Suporte Zanart' nos acessos do suporte; P-30.
   - Testes: critérios "Relatórios" (totais da exportação = totais da tela).
@@ -1053,7 +1069,7 @@ Limite conhecido: duas compras iguais no mesmo dia, em CSVs separados que tragam
 - [ ] **S13.1 Cobrança da assinatura.** Jobs `plataforma.faturar-mes` e `plataforma.faturas-vencidas` do ZGo, adaptados a planos e ao titular (empresa ou grupo): uma fatura por assinatura vigente, nunca por empresa coberta pelo grupo.
 - [ ] **S13.2 Suíte de segurança.** Checklist de `02` §15 inteiro, com `seguranca.int.test.ts`.
   - Antes do deploy (auditoria da S4; ver também S4.3 e S4.4): `statement_timeout` e `lock_timeout`, inclusive no lote de aprovações, que pode segurar 50 títulos e uma conexão por até 15 s (segurança da S5.5d; medir o lote de 50 no ambiente publicado), e em `POST /baixas`, com o mesmo prazo (vale também para a busca de `GET /movimentacoes` e o extrato, que leem o livro da empresa; revisão da S6.9) (segurança da S6.6c: `max` explícito no pool e, de preferência, um lote em curso por usuário e empresa); limite próprio em `GET /titulos/totais`; traduzir o impasse do banco (`40P01`, hoje 500).
-  - Antes do deploy (segurança da S7.9c), leituras pesadas da conciliação: `GET /conciliacao/pendentes` (o menu a chama em toda entrada, até 0,5 s com 200 mil linhas), `GET /conciliacao/pendentes/livro` (até 0,8 s) e o filtro `situacaoConciliacao` de `GET /movimentacoes` (até 1,2 s; 4,1 s com a conta, a máquina ocupada e a estatística velha, perto do prazo de 5 s) usam o pool comum, de 10 conexões sem `max` explícito: poucas sessões no limite geral (300 por minuto) o enchem e atrasam outras empresas. Fazer: limite próprio por usuário na empresa (molde `porUsuarioNaEmpresa`), `max` do pool, 503 no lugar do 500 no prazo estourado (`57014`, `P2028`), e medir no ambiente publicado. `GET /movimentacoes` já tem prazo de 5 s no banco (S7.9c); o extrato da conta, não.
+  - Antes do deploy (segurança da S7.9c), leituras pesadas da conciliação: `GET /conciliacao/pendentes` (o menu a chama em toda entrada, até 0,5 s com 200 mil linhas), `GET /conciliacao/pendentes/livro` (até 0,8 s) e o filtro `situacaoConciliacao` de `GET /movimentacoes` (até 1,2 s; 4,1 s com a conta, a máquina ocupada e a estatística velha, perto do prazo de 5 s) usam o pool comum, de 10 conexões sem `max` explícito: poucas sessões no limite geral (300 por minuto) o enchem e atrasam outras empresas. Fazer: limite próprio por usuário na empresa (molde `porUsuarioNaEmpresa`), `max` do pool, 503 no lugar do 500 no prazo estourado (`57014`, `P2028`), e medir no ambiente publicado. Incluir `GET /conciliacao/sugestoes`, `POST /conciliacao/sugestoes/aceitar` (prazo de 15 s) e `GET /importacoes/:id`, este ainda sem prazo no banco (auditoria da S7, A2). `GET /movimentacoes` já tem prazo de 5 s no banco (S7.9c); o extrato da conta, não.
   - Antes do deploy (S6.4a), impasse raro: uma baixa com encargos ao mesmo tempo que duas trocas seguidas da mesma função de categoria (X → Y → X) pode dar `40P01`. Concluído por análise, **sem teste**. O Postgres desfaz uma das transações e nada fica pela metade; quem perdeu recebe 500 até o impasse ser traduzido.
   - Antes do deploy (S6.4a), tempo da transação: na verificação local, pausas do disco no checkpoint do Postgres (até 27 s) coincidiram com falhas em vários arquivos, com transações acima de 5 s ou sem conseguir começar (`P2028`). O banco descartável de teste passou a usar `synchronous_commit = off`; **em produção isso não muda**: definir os limites de tempo e medir o disco do Postgres do Render.
   - Antes do deploy (S6.4b, P-51), reserva de `Idempotency-Key` presa: se o servidor cai entre o COMMIT e a resposta, a mesma chave responde 409 `requisicao_em_andamento` por até 48 h, e com chave nova uma baixa parcial pode sair em dobro. Fazer a reserva parada há alguns minutos deixar passar nas rotas com chave no livro, e testar.
