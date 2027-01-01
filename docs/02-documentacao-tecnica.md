@@ -2804,7 +2804,7 @@ Erros comuns: 400 `validacao` (`:id` fora do uuid, `versao` ausente, campo a mai
 | Títulos | `/titulos`, `/parcelas` | S4 | Pronta (portão S4 em 21/12/2026) |
 | Aprovações | `/aprovacoes/*` | S5 | Pronta (portão S5 em 23/12/2026); excesso de multa e juros na central desde a S6 |
 | Livro e baixas | `/titulos/:id/baixas`, `/titulos/:id/baixas/excesso`, `/baixas`, `/movimentacoes/:id/estornar`, `/movimentacoes`, `/transferencias`, `/contas/:id/extrato`, `/contas/saldos` | S6 | Pronta (portão S6 em 26/12/2026); situação da conciliação no livro desde a S7.9c |
-| Extratos e conciliação | `/importacoes`, `/mapeamentos-csv`, `/extratos`, `/conciliacao` | S7 | Rotas prontas (S7.3b a S7.9c); falta aprovar o portão da S7, que espera os extratos reais |
+| Extratos e conciliação | `/importacoes`, `/mapeamentos-csv`, `/extratos`, `/conciliacao` | S7 | Pronta (portão S7 em 01/01/2027), com ressalva: conferir a leitura com extratos originais antes de importar dados reais |
 | Recorrências | `/recorrencias` | S8 | Planejada |
 | Grupos | `/auth/trocar-para-grupo`, `/intragrupo` | S9 | Planejada |
 | Fluxo, DRE e dashboard | `/fluxo-de-caixa`, `/dre`, `/dashboard`, `/grupos/atual/*` | S10 | Planejada |

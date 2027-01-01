@@ -888,7 +888,7 @@ Fatias, na ordem. A S7.1b, c e d podem correr em paralelo depois da a; a S7.2a e
   - Testes: editar o modelo não muda importação antiga.
   - Como ficou: `GET`, `GET /generico`, `GET /:id`, `POST` e `PATCH /mapeamentos-csv`; `POST /importacoes` com `mapeamentoId` lê CSV (sem ele, OFX); a importação guarda a cópia da config; sem migration. Decisões: D103. Catálogo: `docs/02` §17.
   - Verificação: 5.339 de unidade e 6.249 de integração. Revisões: código e segurança, sem bloqueante; entraram o aviso `sem_valor_negativo` e a desativação de modelo antigo sem conferir a coerência. QA: 13 quebras de propósito, todas pegas. Fica para depois: um modelo com config inválida gravada direto no banco faz a lista responder 500, e endurecer `ConfigDoMapeamentoSchema` exige migrar os dados.
-  - Pendência antes do portão S7: conferir com arquivos CSV reais do Sicoob e de outro banco (antes deles só há o modelo genérico).
+  - Pendência (adiada no portão S7 para antes de importar dados reais): conferir com arquivos CSV reais do Sicoob e de outro banco (antes deles só há o modelo genérico).
 - [x] **S7.6 Sugestões.** `GET /conciliacao/sugestoes?contaId=`, calculadas na consulta, sem job nem tabela (D100). Depende: S7.1d, S7.2b e S7.4.
   - Da S7.1: o pontuador recebe **todas** as linhas pendentes que disputam as candidatas, e não só as da página. Parcela só com saldo maior que zero, com `encargosEm = (data) => encargosSugeridos(parcela, { principal: saldo, data })`. Cada consulta é limitada a cerca de 1 milhão de pares de mesmo valor e data próxima (10.000 linhas x 1.000 candidatas levam cerca de 1 s e bloqueiam a API).
   - Testes: valor e ±3 dias; medir a consulta.
@@ -1014,6 +1014,11 @@ Ajustes propostos no portão (só começam com o OK do usuário):
   - O cadastro da empresa aceita 18 nomes antigos de fuso que o Postgres local não conhece (ex.: `Europe/Kiev`): o dia do limite é calculado na API, não no SQL.
   - Verificação completa verde em 01/01/2027: 5.518 de unidade e 6.797 de integração.
 
+Portão S7: aprovado em 01/01/2027, **com ressalva**. S7.1–S7.9 e S7.F1–S7.F4 prontas; verificação completa verde com o código de `e987b06` (5518 unidade, 6797 integração); CI verde no GitHub no mesmo commit.
+
+- **Ressalva:** a leitura ainda não foi conferida com arquivos originais de banco. Um OFX e um CSV do Sicoob, **convertidos** (não exportados pelo banco), passaram pelo fluxo inteiro com as datas ajustadas: soma e saldo certos, conta reconhecida, linhas de saldo ignoradas e nenhum lançamento repetido entre os dois formatos. Isso não prova a codificação, as colunas nem o FITID do arquivo original.
+- **Obrigatório antes de importar dados reais** (S13.4): conferir a lista acima com arquivos originais do Sicoob e de outro banco, com entradas e saídas.
+
 ### S8 — Recorrências
 
 > Da D72: o que ler o livro para DRE e fluxo usa as movimentações originais e os estornos, cada um na sua data, nunca só as "vivas" (não estornadas).
@@ -1098,6 +1103,7 @@ Ajustes propostos no portão (só começam com o OK do usuário):
 - [ ] **S13.3 Observabilidade.** Sentry, alertas de outbox, saldo divergente e inbox parada.
   - Da auditoria da S6 (A2): configurar o alerta de saldo divergente para avisar a cada evento (divergências de empresas diferentes caem na mesma issue). A empresa e a quantidade já chegam no alerta (S6.F4).
 - [ ] **S13.4 Deploy.** Blueprint no Render (API, worker, Postgres com PITR, Key Value), domínio `api-zflow.zanart.com.br` (a confirmar), primeiro teste de restauração. **Só com sua confirmação.**
+  - Antes de importar dados reais (ressalva do portão S7): conferir a leitura com extratos originais do Sicoob e de outro banco.
   - Antes do deploy (S7.3b): o **worker** precisa de `BLOB_READ_WRITE_TOKEN` (só o nome; o `render.yaml` já o declara, falta conferir o valor no painel do Render) para baixar o arquivo.
   - Antes do deploy (S7): o **worker publicado** é condição para liberar a importação de extrato; sem ele (papel `zflow_jobs`), toda importação para em `processando`. Definir a limpeza das prévias descartadas e expiradas, que guardam descrições do banco (dado pessoal). Publicar a migration 09b fora do pico: o gatilho novo trava `movimentacoes` por pouco tempo. A limpeza das prévias descartadas exige migration própria (as linhas não aceitam DELETE). Conferir no Blob real a resposta com token revogado (S7.3a).
   - Antes do deploy (segurança da S5.6a): (a) tipo novo de evento do outbox exige publicar o **worker antes da API**: o worker anterior manda tipo desconhecido ao log e o marca como processado, e o aviso some sem alerta (vale da S5.6b em diante, inclusive para `conta.criada` e `conta.primeira_transferencia`, S6.F4); em evento que já existe, só acrescentar campo opcional ao payload; (b) espera crescente entre as tentativas do outbox: hoje são 10 com cerca de 1 s entre elas, e uma queda de uns 10 s pode perder e-mail de senha ou de convite; (c) prazo de retenção dos eventos desistidos, que nunca são apagados, e `cadastro.documento_existente` guarda e-mail no payload (o prazo é decisão do usuário); (d) opcional: o convite comparar a empresa do payload com a do evento.
@@ -1124,7 +1130,7 @@ Ajustes propostos no portão (só começam com o OK do usuário):
 | ~~Detalhes da D69 (base dos 2%, soma das baixas parciais, só título aprovado, efeito prático)~~ | Resolvidos pela D69 (d a g) em 23/12/2026 | — |
 | ~~P-07 (campos que voltam o título aprovado para aprovação)~~ | Resolvida pela D60 (a) em 21/12/2026 | — |
 | ~~P-10 (regras de aprovação sobrepostas)~~ | Resolvida pela D60 (e) em 21/12/2026 | — |
-| Arquivos OFX/CSV reais (Sicoob e mais um banco) | Portão S7 | Você manda |
+| Arquivos OFX/CSV originais (Sicoob e mais um banco) | Antes de importar dados reais (ressalva do portão S7) | Você manda |
 | ~~P-06 (vencidos na projeção), P-11 (inadimplência)~~ | Resolvidas pelas D92 e D93 em 26/12/2026 | — |
 | P-03 (cobrança no MVP) e conta sandbox Asaas | S12 | Você |
 | P-02 (provedor de pagamento), P-08 (fechamento de período; inclui cancelar título de mês fechado, D57 j) | Depois do MVP | Você |
