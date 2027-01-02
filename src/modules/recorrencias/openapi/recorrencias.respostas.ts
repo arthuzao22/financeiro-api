@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ACOES_DA_RECORRENCIA_NO_PAINEL } from '../../../domain/recorrencias/acoes-da-recorrencia.js';
 import { COMPETENCIAS_DA_RECORRENCIA } from '../../../domain/recorrencias/competencia-da-recorrencia.js';
 import { FREQUENCIAS, UNIDADES_DA_RECORRENCIA } from '../../../domain/recorrencias/montador-de-frequencia.js';
 import { STATUS_DA_RECORRENCIA } from '../../../domain/recorrencias/recorrencia.maquina.js';
@@ -7,6 +8,7 @@ import type {
   EncargosDaRecorrenciaDto,
   LinhaDoRateioDaRecorrenciaDto,
   RecorrenciaDto,
+  RecorrenciaRetomadaDto,
   ResumoDaRecorrenciaDto,
   TituloGeradoDto,
   ValorAlteradoDto,
@@ -75,13 +77,22 @@ export const ResumoDaRecorrenciaSchema = z.object({
       'proximaData menos antecedenciaDias; antes de hoje = sai na próxima rodada. null se não está ativa. ' +
         'Com bloqueio, o título espera a pendência',
     ),
-  valorAtual: DinheiroRespostaSchema.describe('O do próximo título; sem próxima data, o último valor'),
+  valorAtual: DinheiroRespostaSchema.nullable().describe(
+    'O do próximo título. Na pausada, o da data em que ela retomaria hoje, que pode não ser proximaData (a ' +
+      'marcada); null se não sobra data. null também na cancelada e na encerrada',
+  ),
   bloqueio: z
     .object({ codigo: z.string(), desde: z.iso.datetime() })
     .nullable()
     .describe('Por que o título da próxima data não foi gerado, e desde quando'),
   criadaEm: z.iso.datetime(),
   versao: z.number().int(),
+  acoesPermitidas: z
+    .array(z.enum(ACOES_DA_RECORRENCIA_NO_PAINEL))
+    .describe(
+      'O que quem chama pode fazer agora. editar vale também para corrigir um valor; alterar_valor = POST ' +
+        '/recorrencias/{id}/valores; pular_data = POST /recorrencias/{id}/pular. Vazia na cancelada e na encerrada',
+    ),
 }) satisfies z.ZodType<ResumoDaRecorrenciaDto>;
 
 export const RecorrenciaSchema = ResumoDaRecorrenciaSchema.extend({
@@ -89,7 +100,7 @@ export const RecorrenciaSchema = ResumoDaRecorrenciaSchema.extend({
   valores: z.array(ValorDaRecorrenciaSchema).describe('O histórico, por vigência'),
 }) satisfies z.ZodType<RecorrenciaDto>;
 
-const TituloGeradoSchema = z.object({
+export const TituloGeradoSchema = z.object({
   id: z.uuid(),
   vencimento: z.iso
     .date()
@@ -105,3 +116,13 @@ export const ValorAlteradoSchema = z.object({
     .describe('Até 100 títulos não cancelados que já saíram no período do valor novo, por data'),
   haMais: z.boolean().describe('Há mais de 100'),
 }) satisfies z.ZodType<ValorAlteradoDto>;
+
+export const RecorrenciaRetomadaSchema = z.object({
+  recorrencia: RecorrenciaSchema,
+  datasPuladas: z
+    .array(z.iso.date())
+    .describe(
+      'As até 100 primeiras datas que venceram na pausa e não serão geradas, da mais antiga à mais nova',
+    ),
+  haMais: z.boolean().describe('Há mais de 100'),
+}) satisfies z.ZodType<RecorrenciaRetomadaDto>;

@@ -1,0 +1,180 @@
+// S8.3c · estados e próxima data com os repositórios falsos: o que vai ao executor, o fuso e o teto das puladas.
+import { describe, expect, it, vi } from 'vitest';
+import { Ator } from '../../../domain/permissoes/ator.js';
+import { ModulosAtivos } from '../../../domain/permissoes/modulos-ativos.js';
+import { encargosAGravar } from '../../../domain/recorrencias/encargos-da-recorrencia.js';
+import { DataDeNegocio } from '../../../domain/valores/data-de-negocio.js';
+import { Dinheiro } from '../../../domain/valores/dinheiro.js';
+import { Banco } from '../../../infra/db/banco.js';
+import { txInerte } from '../../../infra/db/__tests__/tx-inerte.js';
+import { ExecutorDeTransicao } from '../../../infra/transicoes/executor-de-transicao.js';
+import type { MudancaDeStatus, RegistroDeAuditoria } from '../../../infra/transicoes/portas.js';
+import { EstadoRepository } from '../../../infra/transicoes/estado.repository.js';
+import { TABELAS_COM_ESTADO } from '../../../infra/transicoes/tabelas-com-estado.js';
+import { FusoDaEmpresaRepository } from '../../organizacoes/repositories/fuso-da-empresa.repository.js';
+import { RecorrenciaMapper } from '../mappers/recorrencia.mapper.js';
+import { RecorrenciaRateiosRepository } from '../repositories/recorrencia-rateios.repository.js';
+import { RecorrenciaValoresRepository } from '../repositories/recorrencia-valores.repository.js';
+import { RecorrenciasRepository } from '../repositories/recorrencias.repository.js';
+import { EscritaEmRecorrenciaService } from '../services/escrita-em-recorrencia.service.js';
+import { EstadosDaRecorrenciaService } from '../services/estados-da-recorrencia.service.js';
+import { LeituraDeRecorrencias, type RecorrenciaCompleta } from '../services/leitura-de-recorrencias.js';
+import { ProximaDataDaRecorrenciaService } from '../services/proxima-data-da-recorrencia.service.js';
+import { VisaoDeRecorrencias } from '../services/visao-de-recorrencias.js';
+
+const uuid = (fim: number): string => `019b0000-0000-7000-8000-${String(fim).padStart(12, '0')}`;
+const data = (texto: string): DataDeNegocio => DataDeNegocio.deTexto(texto);
+const [EMPRESA, ANA, ID] = [uuid(1), uuid(2), uuid(3)];
+const ator = Ator.doVinculo(
+  { usuarioId: ANA, organizacaoId: EMPRESA, papel: 'financeiro' },
+  ModulosAtivos.semAssinatura(),
+);
+const pedido = { ator, id: ID, origem: { ip: null, userAgent: null, requestId: null } };
+
+const PAUSADA: RecorrenciaCompleta = {
+  id: ID,
+  tipo: 'pagar',
+  status: 'pausada',
+  pessoa: { id: uuid(6), nome: 'Imobiliária' },
+  descricao: 'Aluguel',
+  contaPrevistaId: null,
+  competencia: 'mes_do_vencimento',
+  encargos: encargosAGravar(null),
+  frequencia: 'personalizada',
+  intervalo: { unidade: 'dias', quantidade: 1 },
+  diaDeReferencia: null,
+  inicio: data('2026-12-31'),
+  fim: null,
+  ocorrenciasMax: null,
+  ocorrenciasGeradas: 0,
+  antecedenciaDias: 0,
+  proximaData: data('2026-12-31'),
+  bloqueio: null,
+  duplicidadeConfirmadaPor: null,
+  criadaEm: new Date('2026-12-01T12:00:00Z'),
+  versao: 4,
+  rateio: [],
+  valores: [
+    {
+      id: uuid(4),
+      recorrenciaId: ID,
+      valor: Dinheiro.deTexto('100.00'),
+      vigenteDesde: data('2026-12-31'),
+    },
+  ],
+};
+
+interface Bancada {
+  readonly mudancas: MudancaDeStatus[];
+  readonly auditados: RegistroDeAuditoria[];
+  readonly estados: EstadosDaRecorrenciaService;
+  readonly proximaData: ProximaDataDaRecorrenciaService;
+}
+
+/** O executor é o real, sobre portas falsas. */
+function bancada(agora: string, troca: Partial<RecorrenciaCompleta> = {}): Bancada {
+  const gravada = { ...PAUSADA, ...troca };
+  const { status, versao } = gravada;
+  const mudancas: MudancaDeStatus[] = [];
+  const auditados: RegistroDeAuditoria[] = [];
+  const banco = new Banco('postgresql://inerte:1/nenhum');
+  vi.spyOn(banco, 'comTenant').mockImplementation(async (_ator, operacao) => operacao(txInerte()));
+  const fuso = new FusoDaEmpresaRepository();
+  vi.spyOn(fuso, 'ler').mockResolvedValue('America/Sao_Paulo');
+  const recorrencias = new RecorrenciasRepository();
+  vi.spyOn(recorrencias, 'travar').mockResolvedValue({ versao, status });
+  const leitura = new LeituraDeRecorrencias({
+    recorrencias,
+    rateios: new RecorrenciaRateiosRepository(),
+    valores: new RecorrenciaValoresRepository(),
+  });
+  vi.spyOn(leitura, 'completa').mockResolvedValue(gravada);
+  const auditor = {
+    registrar: async (_tx: unknown, registro: RegistroDeAuditoria): Promise<void> => {
+      auditados.push(registro);
+      await Promise.resolve();
+    },
+    registrarLote: async (): Promise<void> => Promise.reject(new Error('um registro por vez')),
+  };
+  const linhas = new EstadoRepository(TABELAS_COM_ESTADO);
+  vi.spyOn(linhas, 'lerStatus').mockResolvedValue({ status, versao, organizacaoId: EMPRESA });
+  vi.spyOn(linhas, 'mudarStatus').mockImplementation(async (_tx, _alvo, mudanca) => {
+    mudancas.push(mudanca);
+    await Promise.resolve();
+  });
+  const outbox = {
+    publicar: async (): Promise<void> => Promise.resolve(),
+    publicarLote: async (): Promise<void> => Promise.resolve(),
+  };
+  const comum = {
+    banco,
+    recorrencias,
+    escrita: new EscritaEmRecorrenciaService({ recorrencias, leitura, auditor }),
+    executor: new ExecutorDeTransicao(linhas, auditor, outbox),
+    mapper: new RecorrenciaMapper(),
+    visao: new VisaoDeRecorrencias({ fuso, agora: () => new Date(agora) }),
+  };
+  return {
+    mudancas,
+    auditados,
+    estados: new EstadosDaRecorrenciaService(comum),
+    proximaData: new ProximaDataDaRecorrenciaService(comum),
+  };
+}
+
+describe('retomar', () => {
+  it('o hoje é o do fuso da empresa: às 02h UTC ainda é o dia marcado, e nada foi pulado', async () => {
+    const { estados, mudancas } = bancada('2027-01-01T02:00:00Z');
+    const retomada = await estados.retomar({ ...pedido, entrada: { versao: 4 } });
+    expect([retomada.datasPuladas, retomada.haMais]).toEqual([[], false]);
+    expect(mudancas).toMatchObject([{ para: 'ativa', versao: 4, campos: { proxima_data: '2026-12-31' } }]);
+  });
+
+  it('devolve as 100 primeiras puladas e avisa que há mais', async () => {
+    const exatas = await bancada('2027-04-10T12:00:00Z').estados.retomar({
+      ...pedido,
+      entrada: { versao: 4 },
+    });
+    expect([exatas.datasPuladas.length, exatas.haMais]).toEqual([100, false]);
+    const { estados, mudancas, auditados } = bancada('2027-04-11T12:00:00Z');
+    const { datasPuladas, haMais } = await estados.retomar({ ...pedido, entrada: { versao: 4 } });
+    expect([datasPuladas.length, datasPuladas[0], datasPuladas.at(-1), haMais]).toEqual([
+      100,
+      '2026-12-31',
+      '2027-04-09',
+      true,
+    ]);
+    expect(mudancas).toMatchObject([{ campos: { proxima_data: '2027-04-11' } }]);
+    const depois = { datas_puladas: datasPuladas, ha_mais: true };
+    expect(auditados).toMatchObject([{ antes: { proxima_data: '2026-12-31' }, depois }]);
+  });
+
+  it('sem data, nada é gravado nem auditado', async () => {
+    const { estados, mudancas, auditados } = bancada('2027-01-05T12:00:00Z', { fim: data('2027-01-04') });
+    const retomada = estados.retomar({ ...pedido, entrada: { versao: 4 } });
+    await expect(retomada).rejects.toMatchObject({ codigo: 'recorrencia_sem_proxima_data' });
+    expect([mudancas, auditados]).toEqual([[], []]);
+  });
+
+  it('a receber e ativa com data vencida: a máquina recusa antes de pedir justificativa', async () => {
+    const { estados } = bancada('2027-01-05T12:00:00Z', { status: 'ativa', tipo: 'receber' });
+    const retomada = estados.retomar({ ...pedido, entrada: { versao: 4 } });
+    await expect(retomada).rejects.toMatchObject({ codigo: 'transicao_invalida' });
+  });
+});
+
+it('pular a última: o sistema encerra, e as duas auditorias levam a pessoa', async () => {
+  const ultima = { status: 'ativa', fim: data('2026-12-31') } as const;
+  const { proximaData, mudancas, auditados } = bancada('2026-12-31T12:00:00Z', ultima);
+  const entrada = { versao: 4, data: data('2026-12-31'), justificativa: 'O contrato acabou' };
+  await proximaData.pular({ ...pedido, entrada });
+  expect(mudancas).toMatchObject([{ de: 'ativa', para: 'encerrada', campos: { proxima_data: null } }]);
+  expect(auditados).toMatchObject([
+    { acao: 'recorrencia.encerrar', usuarioId: ANA, depois: { origem: 'sistema' } },
+    {
+      acao: 'recorrencia.pular_data',
+      usuarioId: ANA,
+      depois: { data: '2026-12-31', justificativa: 'O contrato acabou' },
+    },
+  ]);
+});

@@ -311,15 +311,19 @@ export class CategoriasService {
 
   /**
    * D56 (P-36): natureza ou analítica não mudam em categoria usada no rateio de título não
-   * cancelado (422 `categoria_em_uso`). Só confere quando um dos dois muda de fato; trava antes a
-   * linha da categoria, para enxergar o rateio de um título gravado em paralelo.
+   * cancelado, nem no de recorrência ativa ou pausada (D119 i): 422 `categoria_em_uso`. Só confere
+   * quando um dos dois muda de fato; trava antes a linha da categoria, para enxergar o rateio gravado em
+   * paralelo.
    */
   private async conferirUso(tx: Tx, ator: Ator, mudanca: MudancaProposta): Promise<void> {
     const { atual, proposta } = mudanca;
     if (!CAMPOS_PRESOS_AO_USO.some((campo) => atual[campo] !== proposta[campo])) return;
     const chave = { organizacaoId: ator.organizacaoId, id: atual.id };
     await this.deps.categorias.travarCategoria(tx, chave);
-    if (await this.deps.categorias.emUsoEmTitulo(tx, chave)) throw new ErroRegra('categoria_em_uso');
+    const { categorias } = this.deps;
+    const emUso =
+      (await categorias.emUsoEmTitulo(tx, chave)) || (await categorias.emUsoEmRecorrencia(tx, chave));
+    if (emUso) throw new ErroRegra('categoria_em_uso');
   }
 
   /** P-49: mudar de pai pode tirar a categoria do alcance das regras de aprovação. */

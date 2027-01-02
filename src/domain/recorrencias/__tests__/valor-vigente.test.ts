@@ -33,8 +33,8 @@ describe('valorVigente', () => {
 });
 
 describe('valorAtual', () => {
-  it('o vigente na próxima data; sem ela, o último do histórico', () => {
-    expect(valorAtual(HISTORICO, DataDeNegocio.deTexto('2027-02-10')).centavos).toBe(150_000n);
-    expect(valorAtual(HISTORICO, null).centavos).toBe(160_000n);
+  it('o vigente na próxima data; sem ela (cancelada ou encerrada), nulo', () => {
+    expect(valorAtual(HISTORICO, DataDeNegocio.deTexto('2027-02-10'))?.centavos).toBe(150_000n);
+    expect(valorAtual(HISTORICO, null)).toBeNull();
   });
 });

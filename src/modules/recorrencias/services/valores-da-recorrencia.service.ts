@@ -26,6 +26,7 @@ import type { EscritaEmRecorrenciaService } from './escrita-em-recorrencia.servi
 import { justificativaDaMudanca } from './justificativa-da-mudanca.js';
 import type { RecorrenciaCompleta } from './leitura-de-recorrencias.js';
 import { retratoDoValor } from './retratos-da-recorrencia.js';
+import type { VisaoDeRecorrencias } from './visao-de-recorrencias.js';
 
 /** Quantos títulos já gerados a mudança de valor devolve. */
 export const MAXIMO_DE_GERADOS = 100;
@@ -38,6 +39,7 @@ export interface DependenciasDosValores {
   readonly escrita: EscritaEmRecorrenciaService;
   readonly mapper: RecorrenciaMapper;
   readonly logger: Pick<Logger, 'warn'>;
+  readonly visao: VisaoDeRecorrencias;
   readonly novoId: () => string;
 }
 
@@ -101,7 +103,8 @@ export class ValoresDaRecorrenciaService {
         antesDe: vigenciaSeguinte(vigenteDesde, antes.valores),
         quantos: MAXIMO_DE_GERADOS + 1,
       });
-      return this.deps.mapper.valorAlteradoParaDto(depois, gerados, MAXIMO_DE_GERADOS);
+      const titulos = { gerados, limite: MAXIMO_DE_GERADOS };
+      return this.deps.mapper.valorAlteradoParaDto(depois, titulos, await this.deps.visao.de(tx, ator));
     });
   }
 
@@ -114,7 +117,9 @@ export class ValoresDaRecorrenciaService {
       const gravado = antes.valores.find(({ id }) => id === valorId);
       if (gravado === undefined) throw new ErroNaoEncontrado('Valor da recorrência');
       const { valor } = entrada;
-      if (gravado.valor.igual(valor)) return this.deps.mapper.paraDto(antes);
+      if (gravado.valor.igual(valor)) {
+        return this.deps.mapper.paraDto(antes, await this.deps.visao.de(tx, ator));
+      }
       if (await this.deps.geracoes.existeDesde(tx, chave, gravado.vigenteDesde)) {
         throw new ErroRegra('recorrencia_valor_ja_usado');
       }
@@ -129,7 +134,7 @@ export class ValoresDaRecorrenciaService {
           exigirGravada(await this.deps.valores.corrigir(tx, { chave, valorId, valor }));
         },
       });
-      return this.deps.mapper.paraDto(depois);
+      return this.deps.mapper.paraDto(depois, await this.deps.visao.de(tx, ator));
     });
   }
 

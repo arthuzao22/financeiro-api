@@ -21,6 +21,13 @@ export interface PeriodoDosGerados {
   readonly quantos: number;
 }
 
+export interface PaginaDosGerados {
+  readonly chave: ChaveDaRecorrencia;
+  /** A última data da página anterior; nula = do começo. */
+  readonly aposData: string | null;
+  readonly quantos: number;
+}
+
 const LinhasDosGerados = z.array(
   z.object({
     id: z.uuid(),
@@ -29,6 +36,14 @@ const LinhasDosGerados = z.array(
     status: z.enum(STATUS_DO_TITULO),
   }),
 );
+
+const geradosDe = (linhas: unknown[]): TituloGerado[] =>
+  LinhasDosGerados.parse(linhas).map((linha) => ({
+    id: linha.id,
+    vencimento: DataDeNegocio.deTexto(linha.data_referencia),
+    valor: Dinheiro.deTexto(linha.valor_total),
+    status: linha.status,
+  }));
 
 /** Os títulos que a recorrência gerou. */
 export class RecorrenciaGeracoesRepository {
@@ -59,11 +74,19 @@ export class RecorrenciaGeracoesRepository {
          AND t.status <> 'cancelado'
        ORDER BY g.data_referencia
        LIMIT ${quantos}`;
-    return LinhasDosGerados.parse(linhas).map((linha) => ({
-      id: linha.id,
-      vencimento: DataDeNegocio.deTexto(linha.data_referencia),
-      valor: Dinheiro.deTexto(linha.valor_total),
-      status: linha.status,
-    }));
+    return geradosDe(linhas);
+  }
+
+  /** Todos, inclusive cancelados, da data mais nova à mais antiga (D119 h); a data não se repete. */
+  async pagina(tx: Tx, { chave, aposData, quantos }: PaginaDosGerados): Promise<TituloGerado[]> {
+    const linhas = await tx.$queryRaw<unknown[]>`
+      SELECT t.id, g.data_referencia::text AS data_referencia, t.valor_total::text AS valor_total, t.status
+        FROM recorrencia_geracoes g
+        JOIN titulos t ON t.id = g.titulo_id AND (t.organizacao_id = g.organizacao_id) IS TRUE
+       WHERE g.organizacao_id = ${chave.organizacaoId}::uuid AND g.recorrencia_id = ${chave.id}::uuid
+         AND g.data_referencia < coalesce(${aposData}::date, 'infinity'::date)
+       ORDER BY g.data_referencia DESC
+       LIMIT ${quantos}`;
+    return geradosDe(linhas);
   }
 }

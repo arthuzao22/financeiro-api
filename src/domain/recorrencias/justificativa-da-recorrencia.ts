@@ -21,3 +21,8 @@ export function descontoAumentou(tipo: TipoDoTitulo, antes: Desconto, depois: De
 export function valorDiminuiu(tipo: TipoDoTitulo, antes: Dinheiro, depois: Dinheiro): boolean {
   return tipo === 'receber' && depois.menorQue(antes);
 }
+
+/** A receber, retomar que pula data deixa de cobrar o que venceu na pausa (D119 d). */
+export function pulouCobranca(tipo: TipoDoTitulo, puladas: readonly unknown[]): boolean {
+  return tipo === 'receber' && puladas.length > 0;
+}

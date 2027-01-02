@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { ErroValidacao } from '../../../shared/errors/index.js';
 import { AlterarValorValidator } from '../validators/alterar-valor.validator.js';
 import { CorrigirValorValidator } from '../validators/corrigir-valor.validator.js';
+import { DecidirDataValidator } from '../validators/decidir-data.validator.js';
 import { EditarRecorrenciaValidator } from '../validators/editar-recorrencia.validator.js';
+import { MudarEstadoValidator } from '../validators/mudar-estado.validator.js';
 
 const editar = new EditarRecorrenciaValidator();
 const alterar = new AlterarValorValidator();
@@ -47,5 +49,37 @@ describe('valor', () => {
     expect(() => corrigir.validar({ versao: 1, valor: '10', vigenteDesde: '2027-02-28' })).toThrow(
       ErroValidacao,
     );
+  });
+});
+
+describe('estado e data (S8.3c)', () => {
+  const estado = new MudarEstadoValidator();
+  const decidir = new DecidirDataValidator();
+  const data = '2027-02-28';
+
+  it('a justificativa é aparada, e a falta dela passa: quem exige é o service', () => {
+    expect(estado.validar({ versao: 1, justificativa: '  Férias  ' })).toEqual({
+      versao: 1,
+      justificativa: 'Férias',
+    });
+    expect(estado.validar({ versao: 1 })).toEqual({ versao: 1 });
+    expect(decidir.validar({ versao: 1, data }).data.paraTexto()).toBe(data);
+  });
+
+  it.each([
+    ['sem versão', {}],
+    ['campo a mais', { versao: 1, status: 'pausada' }],
+    ['justificativa de 501', { versao: 1, justificativa: 'x'.repeat(501) }],
+  ])('400 no estado: %s', (_caso, corpo) => {
+    expect(() => estado.validar(corpo)).toThrow(ErroValidacao);
+  });
+
+  it.each([
+    ['sem data', { versao: 1 }],
+    ['sem versão', { data }],
+    ['data que não existe', { versao: 1, data: '2027-02-30' }],
+    ['campo a mais', { versao: 1, data, proximaData: data }],
+  ])('400 na data: %s', (_caso, corpo) => {
+    expect(() => decidir.validar(corpo)).toThrow(ErroValidacao);
   });
 });

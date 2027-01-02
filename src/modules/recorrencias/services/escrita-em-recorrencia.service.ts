@@ -27,13 +27,19 @@ export interface RegistroDaEscrita {
 export class EscritaEmRecorrenciaService {
   constructor(private readonly deps: DependenciasDaEscrita) {}
 
-  /** Trava (404) → versão (409) → status (422) → leitura. */
+  /** Para editar: também o status (422). */
   async travar(tx: Tx, chave: ChaveDaRecorrencia, versao: number): Promise<RecorrenciaCompleta> {
+    const dados = await this.travarNaVersao(tx, chave, versao);
+    const { status } = dados;
+    if (maquinaDaRecorrencia.ehFinal(status)) throw new ErroRegra('recorrencia_nao_editavel', { status });
+    return dados;
+  }
+
+  /** Trava (404) → versão (409) → leitura. Quem muda o estado deixa a máquina recusar. */
+  async travarNaVersao(tx: Tx, chave: ChaveDaRecorrencia, versao: number): Promise<RecorrenciaCompleta> {
     const travada = await this.deps.recorrencias.travar(tx, chave);
     if (travada === null) throw new ErroNaoEncontrado('Recorrência');
     if (travada.versao !== versao) throw new ErroConflito('estado_alterado', { versao: travada.versao });
-    const { status } = travada;
-    if (maquinaDaRecorrencia.ehFinal(status)) throw new ErroRegra('recorrencia_nao_editavel', { status });
     return this.reler(tx, chave);
   }
 

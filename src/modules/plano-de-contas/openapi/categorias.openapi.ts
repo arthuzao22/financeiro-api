@@ -120,8 +120,8 @@ export const ROTAS_CATEGORIAS: readonly RotaDocumentada[] = [
       'e analítica só mudam em categoria sem filhas (422 categoria_com_filhas); virar sintética ou ' +
       'patrimonial exige linhaDreId null. Sem mudança real: devolve a atual sem gravar. Auditado em ' +
       'categoria.alterar (só os campos que mudaram; natureza e linhaDreId sempre em par). D56: natureza ' +
-      'e analítica também não mudam enquanto a categoria estiver no rateio de título não cancelado (422 ' +
-      'categoria_em_uso); nome, código e linha da DRE seguem livres',
+      'e analítica também não mudam enquanto a categoria estiver no rateio de título não cancelado ' +
+      'ou de recorrência ativa ou pausada (422 categoria_em_uso); nome, código e linha da DRE seguem livres',
     corpo: new AlterarCategoriaValidator().paraOpenApi(),
     regras: ['RN-02'],
     erros: {

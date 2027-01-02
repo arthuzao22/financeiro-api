@@ -55,6 +55,13 @@ export const TABELAS_COM_ESTADO = {
   },
   /** Máquina `conciliacao` (S7.7a): quem desfez e por quê (RN-17); `desfeita_em` e os itens, só o banco grava. */
   conciliacoes: { colunas: ['desfeita_por', 'justificativa_desfazer'] },
+  /**
+   * Máquina `recorrencia` (S8.3c): a próxima data anda junto ao retomar, cancelar e encerrar; bloqueio e
+   * confirmação de duplicidade só valem na ativa e saem com ela.
+   */
+  recorrencias: {
+    colunas: ['proxima_data', 'bloqueio_codigo', 'duplicidade_confirmada_por', 'duplicidade_justificativa'],
+  },
 } as const satisfies Readonly<Record<string, ConfiguracaoDeTabela>>;
 
 /** As tabelas que aceitam transição pelo executor. */

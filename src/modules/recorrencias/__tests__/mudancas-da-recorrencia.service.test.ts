@@ -23,6 +23,7 @@ import {
   MAXIMO_DE_GERADOS,
   ValoresDaRecorrenciaService,
 } from '../services/valores-da-recorrencia.service.js';
+import { VisaoDeRecorrencias } from '../services/visao-de-recorrencias.js';
 
 const uuid = (fim: number): string => `019b0000-0000-7000-8000-${String(fim).padStart(12, '0')}`;
 const data = (texto: string): DataDeNegocio => DataDeNegocio.deTexto(texto);
@@ -119,12 +120,11 @@ function bancada({ gravou = true } = {}): Bancada {
     recorrencias,
     rateios,
     valores,
-    fuso,
     escrita: new EscritaEmRecorrenciaService({ recorrencias, leitura, auditor }),
     referencias: { conferirTroca: anotando('referencias', undefined) },
     mapper: new RecorrenciaMapper(),
     logger: criarLogger('silent'),
-    agora: () => new Date('2027-01-05T12:00:00Z'),
+    visao: new VisaoDeRecorrencias({ fuso, agora: () => new Date('2027-01-05T12:00:00Z') }),
     novoId: () => uuid(50),
   };
   return {

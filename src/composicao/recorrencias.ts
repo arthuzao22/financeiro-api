@@ -13,21 +13,37 @@ import { RecorrenciasRepository } from '../modules/recorrencias/repositories/rec
 import { ConsultaDeRecorrenciasService } from '../modules/recorrencias/services/consulta-de-recorrencias.service.js';
 import { EdicaoDeRecorrenciaService } from '../modules/recorrencias/services/edicao-de-recorrencia.service.js';
 import { EscritaEmRecorrenciaService } from '../modules/recorrencias/services/escrita-em-recorrencia.service.js';
-import { LeituraDeRecorrencias } from '../modules/recorrencias/services/leitura-de-recorrencias.js';
+import { EstadosDaRecorrenciaService } from '../modules/recorrencias/services/estados-da-recorrencia.service.js';
+import {
+  LeituraDeRecorrencias,
+  type RepositoriosDaRecorrencia,
+} from '../modules/recorrencias/services/leitura-de-recorrencias.js';
+import { ProximaDataDaRecorrenciaService } from '../modules/recorrencias/services/proxima-data-da-recorrencia.service.js';
 import { RecorrenciasService } from '../modules/recorrencias/services/recorrencias.service.js';
-import { ValoresDaRecorrenciaService } from '../modules/recorrencias/services/valores-da-recorrencia.service.js';
+import {
+  type DependenciasDosValores,
+  ValoresDaRecorrenciaService,
+} from '../modules/recorrencias/services/valores-da-recorrencia.service.js';
+import { VisaoDeRecorrencias } from '../modules/recorrencias/services/visao-de-recorrencias.js';
 import { IdDaRecorrenciaValidator } from '../modules/recorrencias/validators/id-da-recorrencia.validator.js';
 import { IdDoValorValidator } from '../modules/recorrencias/validators/id-do-valor.validator.js';
 import { ListarRecorrenciasValidator } from '../modules/recorrencias/validators/listar-recorrencias.validator.js';
+import { ListarTitulosGeradosValidator } from '../modules/recorrencias/validators/listar-titulos-gerados.validator.js';
 import type { Base } from './base.js';
 import { montarConferenciaDeReferencias } from './titulos.js';
+import { montarExecutorDeTransicao } from './transicoes.js';
 
-function montarServicos({ banco, logger }: Pick<Base, 'banco' | 'logger'>): ServicosDeRecorrencias {
-  const repositorios = {
+function montarRepositorios(): Pick<DependenciasDosValores, 'geracoes'> & RepositoriosDaRecorrencia {
+  return {
     recorrencias: new RecorrenciasRepository(),
     rateios: new RecorrenciaRateiosRepository(),
     valores: new RecorrenciaValoresRepository(),
+    geracoes: new RecorrenciaGeracoesRepository(),
   };
+}
+
+function montarServicos({ banco, logger }: Pick<Base, 'banco' | 'logger'>): ServicosDeRecorrencias {
+  const repositorios = montarRepositorios();
   const leitura = new LeituraDeRecorrencias(repositorios);
   const auditor = new Auditor();
   const comum = {
@@ -39,14 +55,16 @@ function montarServicos({ banco, logger }: Pick<Base, 'banco' | 'logger'>): Serv
     mapper: new RecorrenciaMapper(),
     escrita: new EscritaEmRecorrenciaService({ recorrencias: repositorios.recorrencias, leitura, auditor }),
     referencias: montarConferenciaDeReferencias(),
-    fuso: new FusoDaEmpresaRepository(),
-    agora: () => new Date(),
+    executor: montarExecutorDeTransicao(),
+    visao: new VisaoDeRecorrencias({ fuso: new FusoDaEmpresaRepository(), agora: () => new Date() }),
     novoId: () => novoUuidV7(),
   };
   return {
     recorrencias: new RecorrenciasService(comum),
     edicao: new EdicaoDeRecorrenciaService(comum),
-    valores: new ValoresDaRecorrenciaService({ ...comum, geracoes: new RecorrenciaGeracoesRepository() }),
+    valores: new ValoresDaRecorrenciaService(comum),
+    estados: new EstadosDaRecorrenciaService(comum),
+    proximaData: new ProximaDataDaRecorrenciaService(comum),
     consulta: new ConsultaDeRecorrenciasService(comum),
   };
 }
@@ -57,5 +75,6 @@ export function montarRecorrencias(base: Pick<Base, 'banco' | 'logger'>): Recorr
     id: new IdDaRecorrenciaValidator(),
     valor: new IdDoValorValidator(),
     listar: new ListarRecorrenciasValidator(),
+    listarTitulos: new ListarTitulosGeradosValidator(),
   });
 }

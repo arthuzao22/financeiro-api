@@ -26,6 +26,7 @@ import { ROTAS_PLATAFORMA_PLANOS } from '../modules/plataforma/openapi/plataform
 import { ROTAS_CATEGORIAS } from '../modules/plano-de-contas/openapi/categorias.openapi.js';
 import { ROTAS_ESTRUTURA_DRE } from '../modules/plano-de-contas/openapi/estrutura-dre.openapi.js';
 import { ROTAS_MODELO_DA_PLATAFORMA } from '../modules/plano-de-contas/openapi/modelo-da-plataforma.openapi.js';
+import { ROTAS_ESTADOS_DA_RECORRENCIA } from '../modules/recorrencias/openapi/estados-da-recorrencia.openapi.js';
 import { ROTAS_RECORRENCIAS } from '../modules/recorrencias/openapi/recorrencias.openapi.js';
 import { ROTAS_SAUDE } from '../modules/saude/openapi/saude.openapi.js';
 import { ROTAS_PARCELAS } from '../modules/titulos/openapi/parcelas.openapi.js';
@@ -48,6 +49,7 @@ export const ROTAS_DOCUMENTADAS: readonly RotaDocumentada[] = [
   ...ROTAS_TITULOS,
   ...ROTAS_PARCELAS,
   ...ROTAS_RECORRENCIAS,
+  ...ROTAS_ESTADOS_DA_RECORRENCIA,
   ...ROTAS_BAIXAS,
   ...ROTAS_AVULSAS,
   ...ROTAS_DO_LIVRO,

@@ -1,11 +1,9 @@
 import type { Ator } from '../../../domain/permissoes/ator.js';
 import { encargosAGravar } from '../../../domain/recorrencias/encargos-da-recorrencia.js';
 import { conferirRecorrenciaNova } from '../../../domain/recorrencias/recorrencia-nova.js';
-import { DataDeNegocio } from '../../../domain/valores/data-de-negocio.js';
 import type { Banco, Tx } from '../../../infra/db/banco.js';
 import type { RegistradorDeAuditoria } from '../../../infra/transicoes/portas.js';
 import type { OrigemRequisicao } from '../../../shared/http/origem.js';
-import type { FusoDaEmpresaRepository } from '../../organizacoes/repositories/fuso-da-empresa.repository.js';
 import type { ConferenciaDeReferenciasService } from '../../titulos/services/conferencia-de-referencias.service.js';
 import type { RecorrenciaDto, RecorrenciaMapper } from '../mappers/recorrencia.mapper.js';
 import type { ChaveDaRecorrencia } from '../repositories/recorrencias.repository.js';
@@ -16,15 +14,15 @@ import type {
   RepositoriosDaRecorrencia,
 } from './leitura-de-recorrencias.js';
 import { retratoDaCriacao } from './retratos-da-recorrencia.js';
+import type { VisaoDeRecorrencias } from './visao-de-recorrencias.js';
 
 export interface DependenciasDasRecorrencias extends RepositoriosDaRecorrencia {
   readonly banco: Banco;
   readonly leitura: LeituraDeRecorrencias;
   readonly referencias: Pick<ConferenciaDeReferenciasService, 'conferir'>;
-  readonly fuso: FusoDaEmpresaRepository;
+  readonly visao: VisaoDeRecorrencias;
   readonly mapper: RecorrenciaMapper;
   readonly auditor: RegistradorDeAuditoria<Tx>;
-  readonly agora: () => Date;
   readonly novoId: () => string;
 }
 
@@ -45,15 +43,15 @@ export class RecorrenciasService {
     return this.deps.banco.comTenant(pedido.ator.noBanco(), async (tx) => {
       const { ator, entrada } = pedido;
       const { organizacaoId } = ator;
-      const hoje = DataDeNegocio.hoje(this.deps.agora(), await this.deps.fuso.ler(tx, organizacaoId));
-      conferirRecorrenciaNova(entrada, hoje);
+      const visao = await this.deps.visao.de(tx, ator);
+      conferirRecorrenciaNova(entrada, visao.hoje);
       const { pessoaId, rateio, contaPrevistaId } = entrada;
       await this.deps.referencias.conferir(tx, { organizacaoId, pessoaId, rateio, contaPrevistaId });
       const chave = { organizacaoId, id: this.deps.novoId() };
       await this.gravar(tx, chave, pedido);
       const dados = await this.reler(tx, chave);
       await this.auditar(tx, pedido, dados);
-      return this.deps.mapper.paraDto(dados);
+      return this.deps.mapper.paraDto(dados, visao);
     });
   }
 

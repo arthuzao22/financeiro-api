@@ -235,6 +235,22 @@ export class CategoriasRepository {
     return linha?.existe ?? false;
   }
 
+  /**
+   * D119 (i): a categoria aparece no rateio de alguma recorrência ativa ou pausada da empresa. Criar e editar a
+   * recorrência travam a categoria que entra (`FOR SHARE`), como no título.
+   */
+  async emUsoEmRecorrencia(tx: Tx, chave: ChaveDaCategoria): Promise<boolean> {
+    const consulta = Prisma.sql`
+      SELECT EXISTS (
+        SELECT 1 FROM recorrencia_rateios x
+          JOIN recorrencias r ON r.id = x.recorrencia_id AND (r.organizacao_id = x.organizacao_id) IS TRUE
+         WHERE x.organizacao_id = ${chave.organizacaoId}::uuid AND x.categoria_id = ${chave.id}::uuid
+           AND r.status IN ('ativa', 'pausada')
+      ) AS existe`;
+    const [linha] = Existencia.parse(await tx.$queryRaw<unknown[]>(consulta));
+    return linha?.existe ?? false;
+  }
+
   /** Quantas categorias ativas apontam a linha da DRE. */
   async contarAtivasNaLinha(tx: Tx, chave: { organizacaoId: string; linhaDreId: string }): Promise<number> {
     const linhas = await tx.$queryRaw<unknown[]>`

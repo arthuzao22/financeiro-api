@@ -73,6 +73,15 @@ export interface MudancaDeValor extends Escrita {
   readonly editorSensivel: string;
 }
 
+export interface AvancoDaProximaData extends Escrita {
+  readonly proximaData: DataDeNegocio;
+}
+
+export interface ConfirmacaoDeDuplicidade extends Escrita {
+  readonly confirmadaPor: string;
+  readonly justificativa: string;
+}
+
 /** Quem criou já é impedido e não entra; quem já está não repete (D116 d). */
 const editoresApos = (editor: string | null): Prisma.Sql => Prisma.sql`
   CASE WHEN ${editor}::uuid IS NULL OR criado_por = ${editor}::uuid
@@ -157,6 +166,26 @@ export class RecorrenciasRepository {
          SET bloqueio_codigo = NULL, duplicidade_confirmada_por = NULL, duplicidade_justificativa = NULL,
              editores_sensiveis = ${editoresApos(mudanca.editorSensivel)}, versao = versao + 1
        WHERE ${naVersao(mudanca)}`;
+    return alteradas === 1;
+  }
+
+  /** A data pulada leva junto o bloqueio e a confirmação, que eram dela. */
+  async avancarProximaData(tx: Tx, avanco: AvancoDaProximaData): Promise<boolean> {
+    const alteradas = await tx.$executeRaw`
+      UPDATE recorrencias
+         SET proxima_data = ${avanco.proximaData.paraTexto()}::date, bloqueio_codigo = NULL,
+             duplicidade_confirmada_por = NULL, duplicidade_justificativa = NULL, versao = versao + 1
+       WHERE ${naVersao(avanco)}`;
+    return alteradas === 1;
+  }
+
+  /** Solta a próxima data para o job gerar (D116 g). */
+  async confirmarDuplicidade(tx: Tx, confirmacao: ConfirmacaoDeDuplicidade): Promise<boolean> {
+    const alteradas = await tx.$executeRaw`
+      UPDATE recorrencias
+         SET bloqueio_codigo = NULL, duplicidade_confirmada_por = ${confirmacao.confirmadaPor}::uuid,
+             duplicidade_justificativa = ${confirmacao.justificativa}, versao = versao + 1
+       WHERE ${naVersao(confirmacao)}`;
     return alteradas === 1;
   }
 

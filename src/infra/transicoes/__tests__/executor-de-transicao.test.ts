@@ -252,10 +252,20 @@ describe('ExecutorDeTransicao (portas em memória)', () => {
     });
     expect(c.eventos[0]?.payload).toEqual({ acao: 'fechar', de: 'aberto', para: 'fechado' });
   });
+
+  it('o contexto da auditoria soma ao registro, sem gravar nem trocar status e versão', async () => {
+    const c = cenario('aberto', 3);
+    const auditoria = { antes: { nota: 'velha', versao: 99 }, depois: { datas: ['x'], status: 'falso' } };
+    await c.executor.executar(tx, pedido({ auditoria }));
+    expect(c.auditorias[0]?.antes).toEqual({ status: 'aberto', versao: 3, nota: 'velha' });
+    const depois = { status: 'fechado', versao: 4, origem: 'painel', datas: ['x'] };
+    expect(c.auditorias[0]?.depois).toEqual(depois);
+    expect(c.mudancas[0]?.campos).toEqual({});
+  });
 });
 
 describe('TABELAS_COM_ESTADO', () => {
-  it('registra títulos, parcelas (P11), solicitações (P12) e importações (P14), cada uma com a sua lista fechada de colunas', () => {
+  it('registra títulos, parcelas (P11), solicitações (P12), importações (P14) e recorrências (P15), cada uma com a sua lista fechada de colunas', () => {
     expect(TABELAS_COM_ESTADO).toEqual({
       titulos: { colunas: ['aprovado_em', 'cancelado_motivo'] },
       parcelas: { colunas: ['valor_baixado'] },
@@ -282,9 +292,22 @@ describe('TABELAS_COM_ESTADO', () => {
         ],
       },
       conciliacoes: { colunas: ['desfeita_por', 'justificativa_desfazer'] },
+      recorrencias: {
+        colunas: [
+          'proxima_data',
+          'bloqueio_codigo',
+          'duplicidade_confirmada_por',
+          'duplicidade_justificativa',
+        ],
+      },
     });
     expectTypeOf<TabelaComEstado>().toEqualTypeOf<
-      'titulos' | 'parcelas' | 'solicitacoes_aprovacao' | 'importacoes_extrato' | 'conciliacoes'
+      | 'titulos'
+      | 'parcelas'
+      | 'solicitacoes_aprovacao'
+      | 'importacoes_extrato'
+      | 'conciliacoes'
+      | 'recorrencias'
     >();
   });
 });

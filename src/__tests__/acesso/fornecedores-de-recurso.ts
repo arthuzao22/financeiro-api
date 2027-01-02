@@ -623,6 +623,17 @@ export const FORNECEDORES: readonly FornecedorDeRecurso[] = [
     corpo: { versao: 1, valor: '200.00' },
     criar: valorDaRecorrencia,
   },
+  { padrao: /^GET \/recorrencias\/\{id\}\/titulos$/, criar: recorrenciaDaEmpresa },
+  {
+    padrao: /^POST \/recorrencias\/\{id\}\/(pausar|retomar|cancelar)$/,
+    corpo: { versao: 1 },
+    criar: recorrenciaDaEmpresa,
+  },
+  {
+    padrao: /^POST \/recorrencias\/\{id\}\/(pular|confirmar-duplicidade)$/,
+    corpo: { versao: 1, data: '2027-02-10', justificativa: 'Uma justificativa' },
+    criar: recorrenciaDaEmpresa,
+  },
   {
     padrao: /^PATCH \/centros-custo\/\{id\}$/,
     corpo: { versao: 1, nome: 'Outro nome' },

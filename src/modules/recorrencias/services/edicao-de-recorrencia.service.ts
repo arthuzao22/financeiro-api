@@ -4,11 +4,9 @@ import {
   planejarEdicaoDaRecorrencia,
 } from '../../../domain/recorrencias/edicao-da-recorrencia.js';
 import { descontoAumentou } from '../../../domain/recorrencias/justificativa-da-recorrencia.js';
-import { DataDeNegocio } from '../../../domain/valores/data-de-negocio.js';
 import type { Banco, Tx } from '../../../infra/db/banco.js';
 import type { Logger } from '../../../infra/logger.js';
 import type { OrigemRequisicao } from '../../../shared/http/origem.js';
-import type { FusoDaEmpresaRepository } from '../../organizacoes/repositories/fuso-da-empresa.repository.js';
 import type { ConferenciaDeReferenciasService } from '../../titulos/services/conferencia-de-referencias.service.js';
 import type { RecorrenciaDto, RecorrenciaMapper } from '../mappers/recorrencia.mapper.js';
 import type { ChaveDaRecorrencia } from '../repositories/recorrencias.repository.js';
@@ -18,16 +16,16 @@ import type { EscritaEmRecorrenciaService } from './escrita-em-recorrencia.servi
 import { justificativaDaMudanca, type MotivoDaJustificativa } from './justificativa-da-mudanca.js';
 import type { RecorrenciaCompleta, RepositoriosDaRecorrencia } from './leitura-de-recorrencias.js';
 import { retratoDaEdicao } from './retratos-da-recorrencia.js';
+import type { VisaoDeRecorrencias } from './visao-de-recorrencias.js';
 
 export interface DependenciasDaEdicao extends RepositoriosDaRecorrencia {
   readonly banco: Banco;
   readonly escrita: EscritaEmRecorrenciaService;
   /** Pessoa → categorias → centros → conta: a ordem das travas, depois da recorrência. */
   readonly referencias: Pick<ConferenciaDeReferenciasService, 'conferirTroca'>;
-  readonly fuso: FusoDaEmpresaRepository;
+  readonly visao: VisaoDeRecorrencias;
   readonly mapper: RecorrenciaMapper;
   readonly logger: Pick<Logger, 'warn'>;
-  readonly agora: () => Date;
   readonly novoId: () => string;
 }
 
@@ -69,10 +67,10 @@ export class EdicaoDeRecorrenciaService {
     const chave = { organizacaoId: ator.organizacaoId, id: pedido.id };
     return this.deps.banco.comTenant(ator.noBanco(), async (tx) => {
       const antes = await this.deps.escrita.travar(tx, chave, entrada.versao);
-      const hoje = DataDeNegocio.hoje(this.deps.agora(), await this.deps.fuso.ler(tx, ator.organizacaoId));
-      const plano = planejarEdicaoDaRecorrencia(antes, entrada, hoje);
+      const visao = await this.deps.visao.de(tx, ator);
+      const plano = planejarEdicaoDaRecorrencia(antes, entrada, visao.hoje);
       const depois = plano === null ? antes : await this.aplicar({ tx, pedido, chave, antes, plano });
-      return this.deps.mapper.paraDto(depois);
+      return this.deps.mapper.paraDto(depois, visao);
     });
   }
 

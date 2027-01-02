@@ -1,3 +1,8 @@
+import {
+  type AcaoDaRecorrenciaNoPainel,
+  acoesDaRecorrencia,
+  type VisaoDaRecorrencia,
+} from '../../../domain/recorrencias/acoes-da-recorrencia.js';
 import type { CompetenciaDaRecorrencia } from '../../../domain/recorrencias/competencia-da-recorrencia.js';
 import {
   type EncargosDaRecorrencia,
@@ -8,8 +13,10 @@ import type {
   NomeDaFrequencia,
 } from '../../../domain/recorrencias/montador-de-frequencia.js';
 import type { StatusDaRecorrencia } from '../../../domain/recorrencias/recorrencia.maquina.js';
+import { dataDoProximoTitulo } from '../../../domain/recorrencias/decisao-da-proxima-data.js';
 import { valorAtual } from '../../../domain/recorrencias/valor-vigente.js';
 import type { StatusDoTitulo, TipoDoTitulo } from '../../../domain/titulos/titulo.maquina.js';
+import type { DataDeNegocio } from '../../../domain/valores/data-de-negocio.js';
 import type { TituloGerado } from '../repositories/recorrencia-geracoes.repository.js';
 import type { RecorrenciaCompleta, RecorrenciaComValores } from '../services/leitura-de-recorrencias.js';
 
@@ -40,10 +47,11 @@ export interface ResumoDaRecorrenciaDto {
   readonly antecedenciaDias: number;
   readonly proximaData: string | null;
   readonly gerarEm: string | null;
-  readonly valorAtual: string;
+  readonly valorAtual: string | null;
   readonly bloqueio: { readonly codigo: string; readonly desde: string } | null;
   readonly criadaEm: string;
   readonly versao: number;
+  readonly acoesPermitidas: readonly AcaoDaRecorrenciaNoPainel[];
 }
 
 export interface LinhaDoRateioDaRecorrenciaDto {
@@ -78,6 +86,25 @@ export interface ValorAlteradoDto {
   readonly haMais: boolean;
 }
 
+/** `POST /recorrencias/:id/retomar`: as datas que venceram na pausa e não serão geradas. */
+export interface RecorrenciaRetomadaDto {
+  readonly recorrencia: RecorrenciaDto;
+  readonly datasPuladas: readonly string[];
+  readonly haMais: boolean;
+}
+
+/** `datas` traz uma além do limite quando há mais. */
+export interface DatasPuladas {
+  readonly datas: readonly DataDeNegocio[];
+  readonly limite: number;
+}
+
+/** Idem. */
+export interface TitulosGerados {
+  readonly gerados: readonly TituloGerado[];
+  readonly limite: number;
+}
+
 function encargosParaDto(encargos: EncargosDaRecorrencia): EncargosDaRecorrenciaDto | null {
   if (semEncargos(encargos)) return null;
   return {
@@ -88,27 +115,29 @@ function encargosParaDto(encargos: EncargosDaRecorrencia): EncargosDaRecorrencia
   };
 }
 
+const textoDa = (data: DataDeNegocio | null): string | null => data?.paraTexto() ?? null;
+
 type Agenda = Pick<
   ResumoDaRecorrenciaDto,
   'inicio' | 'fim' | 'antecedenciaDias' | 'proximaData' | 'gerarEm' | 'valorAtual'
 >;
 
-function agendaParaDto(dados: RecorrenciaComValores): Agenda {
+function agendaParaDto(dados: RecorrenciaComValores, hoje: DataDeNegocio): Agenda {
   const { proximaData, antecedenciaDias } = dados;
   const aGerar = dados.status === 'ativa' ? proximaData : null;
   return {
     inicio: dados.inicio.paraTexto(),
-    fim: dados.fim?.paraTexto() ?? null,
+    fim: textoDa(dados.fim),
     antecedenciaDias,
-    proximaData: proximaData?.paraTexto() ?? null,
-    gerarEm: aGerar?.somarDias(-antecedenciaDias).paraTexto() ?? null,
-    valorAtual: valorAtual(dados.valores, proximaData).paraDecimal(),
+    proximaData: textoDa(proximaData),
+    gerarEm: textoDa(aGerar?.somarDias(-antecedenciaDias) ?? null),
+    valorAtual: valorAtual(dados.valores, dataDoProximoTitulo(dados, hoje))?.paraDecimal() ?? null,
   };
 }
 
-/** Campo a campo, nunca a linha do banco. O mesmo para todo papel com `titulos.ver`. */
+/** Campo a campo, nunca a linha do banco. Os dados são os mesmos para todo papel; as ações, de quem vê. */
 export class RecorrenciaMapper {
-  resumoParaDto(dados: RecorrenciaComValores): ResumoDaRecorrenciaDto {
+  resumoParaDto(dados: RecorrenciaComValores, visao: VisaoDaRecorrencia): ResumoDaRecorrenciaDto {
     const { bloqueio } = dados;
     return {
       id: dados.id,
@@ -124,16 +153,17 @@ export class RecorrenciaMapper {
       diaDeReferencia: dados.diaDeReferencia,
       ocorrenciasMax: dados.ocorrenciasMax,
       ocorrenciasGeradas: dados.ocorrenciasGeradas,
-      ...agendaParaDto(dados),
+      ...agendaParaDto(dados, visao.hoje),
       bloqueio: bloqueio === null ? null : { codigo: bloqueio.codigo, desde: bloqueio.desde.toISOString() },
       criadaEm: dados.criadaEm.toISOString(),
       versao: dados.versao,
+      acoesPermitidas: acoesDaRecorrencia(dados, visao),
     };
   }
 
-  paraDto(dados: RecorrenciaCompleta): RecorrenciaDto {
+  paraDto(dados: RecorrenciaCompleta, visao: VisaoDaRecorrencia): RecorrenciaDto {
     return {
-      ...this.resumoParaDto(dados),
+      ...this.resumoParaDto(dados, visao),
       rateio: dados.rateio.map((linha) => ({
         categoriaId: linha.categoriaId,
         centroDeCustoId: linha.centroDeCustoId,
@@ -147,21 +177,31 @@ export class RecorrenciaMapper {
     };
   }
 
-  /** `gerados` traz um além do limite quando há mais. */
+  tituloGeradoParaDto({ id, vencimento, valor, status }: TituloGerado): TituloGeradoDto {
+    return { id, vencimento: vencimento.paraTexto(), valor: valor.paraDecimal(), status };
+  }
+
   valorAlteradoParaDto(
     dados: RecorrenciaCompleta,
-    gerados: readonly TituloGerado[],
-    limite: number,
+    { gerados, limite }: TitulosGerados,
+    visao: VisaoDaRecorrencia,
   ): ValorAlteradoDto {
     return {
-      recorrencia: this.paraDto(dados),
-      titulosGerados: gerados.slice(0, limite).map(({ id, vencimento, valor, status }) => ({
-        id,
-        vencimento: vencimento.paraTexto(),
-        valor: valor.paraDecimal(),
-        status,
-      })),
+      recorrencia: this.paraDto(dados, visao),
+      titulosGerados: gerados.slice(0, limite).map((gerado) => this.tituloGeradoParaDto(gerado)),
       haMais: gerados.length > limite,
+    };
+  }
+
+  retomadaParaDto(
+    dados: RecorrenciaCompleta,
+    { datas, limite }: DatasPuladas,
+    visao: VisaoDaRecorrencia,
+  ): RecorrenciaRetomadaDto {
+    return {
+      recorrencia: this.paraDto(dados, visao),
+      datasPuladas: datas.slice(0, limite).map((data) => data.paraTexto()),
+      haMais: datas.length > limite,
     };
   }
 }

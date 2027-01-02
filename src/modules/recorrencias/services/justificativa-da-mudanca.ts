@@ -1,7 +1,10 @@
 import { apararJustificativa, exigirJustificativa } from '../../../shared/validators/justificativa.js';
 
-/** O que diminui o que o cliente vai dever, com os nomes da edição do título (D94, D96, D118 g). */
-export type MotivoDaJustificativa = 'desconto_criado_ou_aumentado' | 'valor_reduzido';
+/**
+ * O que diminui o que o cliente vai dever, com os nomes da edição do título (D94, D96, D118 g), e as cobranças
+ * puladas ao retomar (D119 d).
+ */
+export type MotivoDaJustificativa = 'desconto_criado_ou_aumentado' | 'valor_reduzido' | 'datas_puladas';
 
 /**
  * RN-17: com algum motivo, a justificativa é obrigatória → 422 `justificativa_obrigatoria` com `detalhes.motivos`.

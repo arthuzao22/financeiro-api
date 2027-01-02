@@ -14,7 +14,12 @@ import {
 import { erroDe, type SessaoWeb } from '../../auth/__tests__/cenario-de-auth.js';
 import { novaChave } from '../../auth/__tests__/cenario-de-senha.js';
 import type { Referencias } from '../../titulos/__tests__/cenario-de-titulos.js';
-import { RecorrenciaSchema, ResumoDaRecorrenciaSchema } from '../openapi/recorrencias.respostas.js';
+import {
+  RecorrenciaRetomadaSchema,
+  RecorrenciaSchema,
+  ResumoDaRecorrenciaSchema,
+  TituloGeradoSchema,
+} from '../openapi/recorrencias.respostas.js';
 
 // Apoio dos testes de /recorrencias (S8.3). O app usa o relógio real: as datas contam de hoje.
 
@@ -166,12 +171,45 @@ export async function porBaixoDe(id: string): Promise<PorBaixo | undefined> {
   return rows[0];
 }
 
+/** O job não gerou a próxima data. Sobe a versão em 1. */
+export async function bloquear({ id }: Alvo, codigo = 'possivel_duplicidade'): Promise<void> {
+  await comoApp(SISTEMA, mudando(id, { bloqueio_codigo: codigo }));
+}
+
 /** O job bloqueou a próxima data, e a pessoa confirmou a duplicidade. Sobe a versão em 2. */
 export async function bloquearEConfirmar({ e, id }: Alvo): Promise<void> {
-  await comoApp(SISTEMA, mudando(id, { bloqueio_codigo: 'possivel_duplicidade' }));
+  await bloquear({ e, id });
   const confirmacao = {
     duplicidade_confirmada_por: e.usuarioId,
     duplicidade_justificativa: 'São dois contratos',
   };
   await comoApp(sessaoDe(e), mudando(id, confirmacao));
 }
+
+// Estados, próxima data e títulos gerados (S8.3c).
+
+const Retomada = z.object({ dados: RecorrenciaRetomadaSchema.strict() }).strict();
+const Titulos = z
+  .object({
+    dados: z.array(TituloGeradoSchema.strict()),
+    meta: z.object({ proximoCursor: z.string().nullable() }),
+  })
+  .strict();
+
+export function retomadaDe(resposta: Response): z.infer<typeof RecorrenciaRetomadaSchema> {
+  if (!resposta.ok) throw new Error(JSON.stringify(resposta.body));
+  return Retomada.parse(resposta.body).dados;
+}
+
+export function titulosDe(resposta: Response): z.infer<typeof Titulos> {
+  if (!resposta.ok) throw new Error(JSON.stringify(resposta.body));
+  return Titulos.parse(resposta.body);
+}
+
+export type AcaoNaRota = 'pausar' | 'retomar' | 'cancelar' | 'pular' | 'confirmar-duplicidade';
+
+/** `POST /recorrencias/:id/<acao>`, por quem criou o cenário. */
+export const agindo =
+  (app: Express, { sessao }: Pick<Referencias, 'sessao'>) =>
+  async (id: string, acao: AcaoNaRota, corpo: object): Promise<Response> =>
+    mudar(app, sessao, { metodo: 'post', url: `/${id}/${acao}`, corpo });

@@ -12,6 +12,10 @@ import type { RegistroDeAuditoria } from '../../../infra/transicoes/portas.js';
 import { FusoDaEmpresaRepository } from '../../organizacoes/repositories/fuso-da-empresa.repository.js';
 import { RecorrenciaMapper } from '../mappers/recorrencia.mapper.js';
 import type { ModeloDaRecorrencia } from '../repositories/linha-da-recorrencia.js';
+import {
+  RecorrenciaGeracoesRepository,
+  type TituloGerado,
+} from '../repositories/recorrencia-geracoes.repository.js';
 import { RecorrenciaRateiosRepository } from '../repositories/recorrencia-rateios.repository.js';
 import {
   RecorrenciaValoresRepository,
@@ -24,6 +28,7 @@ import {
   type RepositoriosDaRecorrencia,
 } from '../services/leitura-de-recorrencias.js';
 import { RecorrenciasService } from '../services/recorrencias.service.js';
+import { VisaoDeRecorrencias } from '../services/visao-de-recorrencias.js';
 import { CriarRecorrenciaValidator } from '../validators/criar-recorrencia.validator.js';
 
 const uuid = (fim: number): string => `019b0000-0000-7000-8000-${String(fim).padStart(12, '0')}`;
@@ -70,6 +75,7 @@ const valor = (recorrenciaId: string, texto: string, desde: string): ValorDaReco
 interface Lidos {
   readonly modelos: readonly ModeloDaRecorrencia[];
   readonly valores: readonly ValorDaRecorrencia[];
+  readonly gerados?: readonly TituloGerado[];
 }
 
 interface Chamadas {
@@ -77,6 +83,7 @@ interface Chamadas {
   readonly valores: unknown[];
   readonly listas: unknown[];
   readonly historicos: unknown[];
+  readonly paginas: unknown[];
 }
 
 interface Bancada {
@@ -130,23 +137,37 @@ function repositoriosFalsos(
   return { recorrencias, rateios, valores: valoresFalsos(lidos, { passos, chamadas }) };
 }
 
+function geracoesFalsas(gerados: readonly TituloGerado[], chamadas: Chamadas): RecorrenciaGeracoesRepository {
+  const geracoes = new RecorrenciaGeracoesRepository();
+  vi.spyOn(geracoes, 'pagina').mockImplementation(async (_tx, pagina) => {
+    chamadas.paginas.push(pagina);
+    return Promise.resolve([...gerados]);
+  });
+  return geracoes;
+}
+
 /** 01/01/2027 às 02h UTC: ainda 31/12/2026 em São Paulo. */
 const VIRADA = new Date('2027-01-01T02:00:00Z');
 
 function bancada(lidos: Lidos, fuso = 'America/Sao_Paulo'): Bancada {
   const passos: string[] = [];
   const auditados: RegistroDeAuditoria[] = [];
-  const chamadas: Chamadas = { recorrencias: [], valores: [], listas: [], historicos: [] };
+  const chamadas: Chamadas = { recorrencias: [], valores: [], listas: [], historicos: [], paginas: [] };
   const banco = new Banco('postgresql://inerte:1/nenhum');
   vi.spyOn(banco, 'comTenant').mockImplementation(async (_ator, operacao) => operacao(txInerte()));
   const repositorioDoFuso = new FusoDaEmpresaRepository();
   vi.spyOn(repositorioDoFuso, 'ler').mockResolvedValue(fuso);
   const repositorios = repositoriosFalsos(lidos, { passos, chamadas });
-  const comum = { banco, leitura: new LeituraDeRecorrencias(repositorios), mapper: new RecorrenciaMapper() };
-  const criacao = new RecorrenciasService({
+  const comum = {
     ...repositorios,
+    banco,
+    leitura: new LeituraDeRecorrencias(repositorios),
+    geracoes: geracoesFalsas(lidos.gerados ?? [], chamadas),
+    mapper: new RecorrenciaMapper(),
+    visao: new VisaoDeRecorrencias({ fuso: repositorioDoFuso, agora: () => VIRADA }),
+  };
+  const criacao = new RecorrenciasService({
     ...comum,
-    fuso: repositorioDoFuso,
     referencias: {
       conferir: async (_tx, referencias) => {
         passos.push(`referencias de ${referencias.pessoaId}`);
@@ -161,7 +182,6 @@ function bancada(lidos: Lidos, fuso = 'America/Sao_Paulo'): Bancada {
       },
       registrarLote: async () => Promise.reject(new Error('a criação grava um registro só')),
     },
-    agora: () => VIRADA,
     novoId: () => uuid(50),
   });
   return { passos, auditados, chamadas, criacao, consulta: new ConsultaDeRecorrenciasService(comum) };
@@ -237,23 +257,57 @@ describe('consulta', () => {
       codigo: 'cursor_invalido',
     });
     await expect(consulta.obter(ator, uuid(7))).rejects.toMatchObject({ codigo: 'nao_encontrado' });
+    const titulos = consulta.listarTitulos(ator, uuid(7), { limite: 2 });
+    await expect(titulos).rejects.toMatchObject({ codigo: 'nao_encontrado' });
+  });
+
+  it('títulos gerados: lê um a mais, e o cursor é a data do último da página', async () => {
+    const gerados = ['2027-03-10', '2027-02-10', '2027-01-10'].map((vencimento, indice) => ({
+      id: uuid(70 + indice),
+      vencimento: data(vencimento),
+      valor: Dinheiro.deTexto('10.00'),
+      status: 'cancelado' as const,
+    }));
+    const { consulta, chamadas } = bancada({ ...GRAVADA, gerados });
+    const pagina = await consulta.listarTitulos(ator, uuid(50), { limite: 2 });
+    expect(pagina.itens).toEqual([
+      { id: uuid(70), vencimento: '2027-03-10', valor: '10.00', status: 'cancelado' },
+      { id: uuid(71), vencimento: '2027-02-10', valor: '10.00', status: 'cancelado' },
+    ]);
+    const cursor = pagina.proximoCursor ?? '';
+    const ultima = await consulta.listarTitulos(ator, uuid(50), { limite: 3, cursor });
+    expect(ultima.proximoCursor).toBeNull();
+    expect(chamadas.paginas).toMatchObject([
+      { aposData: null, quantos: 3 },
+      { aposData: '2027-02-10', quantos: 4 },
+    ]);
+    const ruim = consulta.listarTitulos(ator, uuid(50), { limite: 3, cursor: 'x' });
+    await expect(ruim).rejects.toMatchObject({ codigo: 'cursor_invalido' });
   });
 });
 
 describe('RecorrenciaMapper', () => {
   const mapper = new RecorrenciaMapper();
+  const visao = { ator, hoje: data('2027-01-05') };
 
-  it('encerrada: sem próxima data nem geração, com o último valor', () => {
+  it('encerrada: sem próxima data, geração, valor atual nem ações (D119 g)', () => {
     const valores = [valor('r', '10.00', '2027-01-10'), valor('r', '12.00', '2027-02-10')];
     const dados = { ...modelo('r', { status: 'encerrada', proximaData: null }), valores };
-    const dto = mapper.resumoParaDto(dados);
-    expect([dto.proximaData, dto.gerarEm, dto.valorAtual, dto.encargos]).toEqual([null, null, '12.00', null]);
+    const dto = mapper.resumoParaDto(dados, visao);
+    expect([dto.proximaData, dto.gerarEm, dto.valorAtual, dto.encargos]).toEqual([null, null, null, null]);
+    expect(dto.acoesPermitidas).toEqual([]);
   });
 
-  it('pausada: guarda a próxima data, mas não diz quando gera; o valor é o da próxima data', () => {
+  it('pausada: guarda a próxima data, mas não diz quando gera; o valor é o de quando retomaria hoje (D119 g)', () => {
     const valores = [valor('r', '10.00', '2027-01-10'), valor('r', '12.00', '2027-02-10')];
-    const dto = mapper.resumoParaDto({ ...modelo('r', { status: 'pausada' }), valores });
-    expect([dto.proximaData, dto.gerarEm, dto.valorAtual]).toEqual(['2027-01-10', null, '10.00']);
+    const naPausa = (hoje: string, fim: string | null = null): unknown[] => {
+      const pausada = modelo('r', { status: 'pausada', fim: fim === null ? null : data(fim) });
+      const dto = mapper.resumoParaDto({ ...pausada, valores }, { ator, hoje: data(hoje) });
+      return [dto.proximaData, dto.gerarEm, dto.valorAtual];
+    };
+    expect(naPausa('2027-01-05')).toEqual(['2027-01-10', null, '10.00']);
+    expect(naPausa('2027-01-11')).toEqual(['2027-01-10', null, '12.00']);
+    expect(naPausa('2027-01-11', '2027-02-09')).toEqual(['2027-01-10', null, null]);
   });
 
   it('encargos e bloqueio preenchidos', () => {
@@ -263,7 +317,7 @@ describe('RecorrenciaMapper', () => {
     });
     const bloqueio = { codigo: 'possivel_duplicidade', desde: new Date('2027-01-05T10:00:00Z') };
     const valores = [valor('r', '10.00', '2027-01-10')];
-    expect(mapper.resumoParaDto({ ...modelo('r', { encargos, bloqueio }), valores })).toMatchObject({
+    expect(mapper.resumoParaDto({ ...modelo('r', { encargos, bloqueio }), valores }, visao)).toMatchObject({
       encargos: { multa: '2.0000', jurosAoMes: '1.0000', desconto: '0.00', descontoDias: null },
       bloqueio: { codigo: 'possivel_duplicidade', desde: '2027-01-05T10:00:00.000Z' },
     });

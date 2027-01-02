@@ -133,8 +133,8 @@ export class ExecutorDeTransicao<X = Tx, T extends string = TabelaComEstado> {
       acao: `${comando.maquina.nome}.${comando.acao}`,
       entidadeTipo: comando.maquina.nome,
       entidadeId: mudanca.id,
-      antes: { status: mudanca.de, versao: mudanca.versao },
-      depois: this.depois(comando.origem, mudanca),
+      antes: { ...comando.auditoria?.antes, status: mudanca.de, versao: mudanca.versao },
+      depois: { ...comando.auditoria?.depois, ...this.depois(comando.origem, mudanca) },
       origem: comando.requisicao ?? null,
     };
   }

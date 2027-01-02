@@ -1,3 +1,4 @@
+import type { DataDeNegocio } from '../../../domain/valores/data-de-negocio.js';
 import type { Dinheiro } from '../../../domain/valores/dinheiro.js';
 import type { DadoAuditado } from '../../../infra/auditoria/auditor.js';
 import type { ValorDaRecorrencia } from '../repositories/recorrencia-valores.repository.js';
@@ -25,6 +26,8 @@ function retratoDoRateio({ rateio }: RecorrenciaCompleta): Retrato[] {
 
 type Retratista = (dados: RecorrenciaCompleta) => DadoAuditado;
 
+const proximaData: Retratista = (dados) => dados.proximaData?.paraTexto() ?? null;
+
 /** O que a edição muda, um a um: na auditoria entra só o que ficou diferente. */
 const EDITAVEIS: Readonly<Record<string, Retratista>> = {
   pessoaId: (dados) => dados.pessoa.id,
@@ -39,7 +42,7 @@ const EDITAVEIS: Readonly<Record<string, Retratista>> = {
   fim: (dados) => dados.fim?.paraTexto() ?? null,
   ocorrenciasMax: (dados) => dados.ocorrenciasMax,
   antecedenciaDias: (dados) => dados.antecedenciaDias,
-  proximaData: (dados) => dados.proximaData?.paraTexto() ?? null,
+  proximaData,
   rateio: retratoDoRateio,
   valores: (dados) =>
     dados.valores.map(({ valor, vigenteDesde }) => ({
@@ -93,6 +96,20 @@ export function retratoDaEdicao(
 ): AntesEDepois {
   const mudou = diferencas({ ...EDITAVEIS, ...DA_PROXIMA_DATA }, { antes, depois });
   return { antes: mudou.antes, depois: { ...mudou.depois, ...comJustificativa(justificativa) } };
+}
+
+export interface DecisaoSobreAData extends Par {
+  readonly data: DataDeNegocio;
+  readonly justificativa: string;
+}
+
+/** `recorrencia.pular_data` e `recorrencia.confirmar_duplicidade`: a data decidida, por quê e o que mudou. */
+export function retratoDaDecisao({ data, justificativa, ...par }: DecisaoSobreAData): AntesEDepois {
+  const { antes, depois } = diferencas(
+    { status: (dados) => dados.status, proximaData, ...DA_PROXIMA_DATA },
+    par,
+  );
+  return { antes, depois: { ...depois, data: data.paraTexto(), justificativa } };
 }
 
 export interface ValorMudado extends Par {

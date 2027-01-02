@@ -118,7 +118,7 @@ financeiro-api/
     │   ├── extratos/        leitor-de-extrato (interface) · leitor-ofx · leitor-csv · mapeamento-csv
     │   │                    impressao-digital · normalizador-de-descricao
     │   ├── conciliacao/     pontuador-de-conciliacao · criterios/
-    │   ├── recorrencias/    gerador-de-datas · frequencias/ · valor-vigente
+    │   ├── recorrencias/    gerador-de-datas · frequencias/ · valor-vigente · acoes · decisao-da-proxima-data
     │   ├── consolidacao/    eliminacao-intragrupo · consolidador
     │   ├── fluxo/           montador-de-fluxo · granularidades/ · projecao
     │   ├── dre/             montador-de-dre · linha-calculada
@@ -949,12 +949,14 @@ Domínio pronto (S7.1a a S7.1d), migration 09 (S7.2a), leitura do arquivo (S7.3a
 | Domínio (S8.3b) | `planejarEdicaoDaRecorrencia` (`edicao-da-recorrencia.ts`), `campos-da-edicao.ts`, `valores-da-recorrencia.ts` (`conferirValor`, vigência, limite de 120), `justificativa-da-recorrencia.ts` (`descontoAumentou`, `valorDiminuiu`), `valoresAUsar` |
 | `recorrencias` (S8.3a: criar, listar, ver) | `RecorrenciasController`; `RecorrenciasService` (criar); `ConsultaDeRecorrenciasService` (listar, obter); `LeituraDeRecorrencias`; `RecorrenciasRepository`, `RecorrenciaRateiosRepository`, `RecorrenciaValoresRepository`; `RecorrenciaMapper`; `CriarRecorrenciaValidator`, `ListarRecorrenciasValidator`, `IdDaRecorrenciaValidator`; composição em `src/composicao/recorrencias.ts` |
 | `recorrencias` (S8.3b: editar, alterar e corrigir valor) | `EdicaoDeRecorrenciaService`; `ValoresDaRecorrenciaService`; `EscritaEmRecorrenciaService` (trava, releitura, auditoria); `conflitos-da-recorrencia.ts`, `justificativa-da-mudanca.ts`, `retratos-da-recorrencia.ts`; `RecorrenciaGeracoesRepository`; `EditarRecorrenciaValidator`, `AlterarValorValidator`, `CorrigirValorValidator`, `IdDoValorValidator` (campos comuns em `campos-da-recorrencia.ts`) |
+| Domínio (S8.3c) | `acoesDaRecorrencia` (`acoes-da-recorrencia.ts`); `decisao-da-proxima-data.ts` (`proximaDataAoRetomar`, `dataDoProximoTitulo`, `datasPuladas`, `proximaDataAoPular`, `exigirConfirmavel`) |
 | Reuso | `ConferenciaDeReferenciasService` (em `titulos`: pessoa, categorias, centros e conta, D117 c; `conferirTroca` na edição); `src/infra/ids/ids-em-ordem.ts` |
-| `recorrencias` (a fazer) | pausar, retomar e cancelar, com `acoesPermitidas` (S8.3c); `GeracaoDeRecorrenciasService` (cria pelo `TitulosService`, então duplicidade e aprovação valem — RN-11) |
+| `recorrencias` (S8.3c: estados, próxima data, títulos gerados) | `EstadosDaRecorrenciaService` (pausar, retomar, cancelar, pelo `ExecutorDeTransicao`); `ProximaDataDaRecorrenciaService` (pular, confirmar duplicidade); `VisaoDeRecorrencias` (o "hoje" da empresa e o ator, para o DTO); `listarTitulos` em `ConsultaDeRecorrenciasService`; `MudarEstadoValidator`, `DecidirDataValidator`, `ListarTitulosGeradosValidator`; `openapi/estados-da-recorrencia.openapi.ts` |
+| `recorrencias` (a fazer) | `GeracaoDeRecorrenciasService` (cria pelo `TitulosService`, então duplicidade e aprovação valem — RN-11) |
 | Job | `GerarRecorrenciasJob` (diário; idempotente por `recorrencia_geracoes`) |
 
 **Banco — migration 10 `recorrencias`** (`20270101233323_recorrencias`; `docs/02` §5.14).
-**Contrato:** tag `Recorrências` — prontas: `recorrencias.criar`, `recorrencias.listar`, `recorrencias.obter` (S8.3a), `recorrencias.editar`, `recorrencias.alterarValor`, `recorrencias.corrigirValor` (S8.3b); a fazer: as demais `recorrencias.*` e `recorrencias.titulos`.
+**Contrato:** tag `Recorrências` — prontas: `recorrencias.criar`, `recorrencias.listar`, `recorrencias.obter` (S8.3a), `recorrencias.editar`, `recorrencias.alterarValor`, `recorrencias.corrigirValor` (S8.3b), `recorrencias.pausar`, `recorrencias.retomar`, `recorrencias.cancelar`, `recorrencias.pularData`, `recorrencias.confirmarDuplicidade`, `recorrencias.listarTitulos` (S8.3c).
 **Testes:** critérios "Recorrências"; job rodando duas vezes não duplica.
 
 ### P16 — Grupos econômicos

@@ -117,15 +117,12 @@ const LISTAR: RotaDocumentada = {
   },
 };
 
-const OBTER: RotaDocumentada = {
+/** O que toda leitura de uma recorrência tem em comum. */
+export const DA_LEITURA = {
   ...BASE,
   metodo: 'get',
-  caminho: '/recorrencias/:id',
-  operacao: 'recorrencias.obter',
-  resumo: 'A recorrência com o rateio e o histórico de valores. De outra empresa → 404.',
   permissao: 'titulos.ver',
   regras: ['RN-06', 'RN-11'],
-  resposta: RecorrenciaSchema,
   erros: [REQUISICAO_INVALIDA, NAO_AUTENTICADO, PROIBIDO, NAO_ENCONTRADO, LIMITE_EXCEDIDO],
   codigos: {
     [REQUISICAO_INVALIDA]: ['validacao'],
@@ -134,10 +131,18 @@ const OBTER: RotaDocumentada = {
     [NAO_ENCONTRADO]: ['nao_encontrado'],
     [LIMITE_EXCEDIDO]: LIMITE,
   },
+} as const;
+
+const OBTER: RotaDocumentada = {
+  ...DA_LEITURA,
+  caminho: '/recorrencias/:id',
+  operacao: 'recorrencias.obter',
+  resumo: 'A recorrência com o rateio e o histórico de valores. De outra empresa → 404.',
+  resposta: RecorrenciaSchema,
 };
 
 /** O que toda mudança numa recorrência existente tem em comum. */
-const DA_MUDANCA = {
+export const DA_MUDANCA = {
   ...BASE,
   permissao: 'recorrencias.gerenciar',
   idempotente: true,
@@ -153,7 +158,7 @@ const DA_MUDANCA = {
   ],
 } as const;
 
-const codigosDaMudanca = (regras: readonly string[]): NonNullable<RotaDocumentada['codigos']> => ({
+export const codigosDaMudanca = (regras: readonly string[]): NonNullable<RotaDocumentada['codigos']> => ({
   [REQUISICAO_INVALIDA]: ['validacao', 'idempotency_key_obrigatoria'],
   [NAO_AUTENTICADO]: SEM_SESSAO,
   [PROIBIDO]: ['csrf_invalido', ...SEM_ACESSO],

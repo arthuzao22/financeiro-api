@@ -36,10 +36,10 @@ export function valoresAUsar(
   return historico.filter(({ vigenteDesde }) => !vigenteDesde.menorQue(primeira));
 }
 
-/** O valor do próximo título; sem próxima data (cancelada ou encerrada), o último do histórico. */
+/** O valor do próximo título, pela data dele; nulo se não há próximo (D119 g). */
 export function valorAtual(
   historico: readonly ValorComVigencia[],
-  proximaData: DataDeNegocio | null,
-): Dinheiro {
-  return proximaData === null ? maisRecente(historico).valor : valorVigente(historico, proximaData);
+  dataDoProximo: DataDeNegocio | null,
+): Dinheiro | null {
+  return dataDoProximo === null ? null : valorVigente(historico, dataDoProximo);
 }
