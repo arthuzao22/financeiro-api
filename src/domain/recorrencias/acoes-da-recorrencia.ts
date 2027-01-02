@@ -4,6 +4,7 @@ import {
   esperaConfirmacao,
   proximaDataAoRetomar,
   type RecorrenciaComProximaData,
+  temAtrasoAConferir,
 } from './decisao-da-proxima-data.js';
 import { maquinaDaRecorrencia } from './recorrencia.maquina.js';
 import { MAXIMO_DE_VALORES } from './valores-da-recorrencia.js';
@@ -17,6 +18,8 @@ export const ACOES_DA_RECORRENCIA_NO_PAINEL = [
   'cancelar',
   'pular_data',
   'confirmar_duplicidade',
+  'gerar_atrasadas',
+  'pular_atrasadas',
 ] as const;
 export type AcaoDaRecorrenciaNoPainel = (typeof ACOES_DA_RECORRENCIA_NO_PAINEL)[number];
 
@@ -42,6 +45,8 @@ const FORA_DA_MAQUINA: Readonly<Partial<Record<AcaoDaRecorrenciaNoPainel, Criter
   pular_data: ({ status }) => status === 'ativa',
   confirmar_duplicidade: (recorrencia, ator) =>
     ator.pode('titulos.confirmar_duplicidade') && esperaConfirmacao(recorrencia),
+  gerar_atrasadas: temAtrasoAConferir,
+  pular_atrasadas: temAtrasoAConferir,
 };
 
 /** `acoesPermitidas`: só o que a rota aceitaria agora. Toda escrita pede as duas permissões (D119 a). */

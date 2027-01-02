@@ -56,6 +56,7 @@ const PAUSADA: RecorrenciaCompleta = {
   proximaData: data('2026-12-31'),
   bloqueio: null,
   duplicidadeConfirmadaPor: null,
+  atrasoLiberadoAte: null,
   criadaEm: new Date('2026-12-01T12:00:00Z'),
   versao: 4,
   rateio: [],
@@ -70,6 +71,8 @@ const PAUSADA: RecorrenciaCompleta = {
 };
 
 interface Bancada {
+  /** O que foi ao banco como liberação do atraso. */
+  readonly liberadasAte: () => string[];
   readonly mudancas: MudancaDeStatus[];
   readonly auditados: RegistroDeAuditoria[];
   /** O que saiu para o outbox, fora as transições. */
@@ -79,7 +82,11 @@ interface Bancada {
 }
 
 /** O executor é o real, sobre portas falsas. */
-function bancada(agora: string, troca: Partial<RecorrenciaCompleta> = {}): Bancada {
+function bancada(
+  agora: string,
+  troca: Partial<RecorrenciaCompleta> = {},
+  fusoDaEmpresa = 'America/Sao_Paulo',
+): Bancada {
   const gravada = { ...PAUSADA, ...troca };
   const { status, versao } = gravada;
   const mudancas: MudancaDeStatus[] = [];
@@ -88,10 +95,11 @@ function bancada(agora: string, troca: Partial<RecorrenciaCompleta> = {}): Banca
   const banco = new Banco('postgresql://inerte:1/nenhum');
   vi.spyOn(banco, 'comTenant').mockImplementation(async (_ator, operacao) => operacao(txInerte()));
   const fuso = new FusoDaEmpresaRepository();
-  vi.spyOn(fuso, 'ler').mockResolvedValue('America/Sao_Paulo');
+  vi.spyOn(fuso, 'ler').mockResolvedValue(fusoDaEmpresa);
   const recorrencias = new RecorrenciasRepository();
   vi.spyOn(recorrencias, 'travar').mockResolvedValue({ versao, status });
   vi.spyOn(recorrencias, 'avancarProximaData').mockResolvedValue(true);
+  const liberar = vi.spyOn(recorrencias, 'liberarAtraso').mockResolvedValue(true);
   const leitura = new LeituraDeRecorrencias({
     recorrencias,
     rateios: new RecorrenciaRateiosRepository(),
@@ -129,6 +137,7 @@ function bancada(agora: string, troca: Partial<RecorrenciaCompleta> = {}): Banca
     visao: new VisaoDeRecorrencias({ fuso, agora: () => new Date(agora) }),
   };
   return {
+    liberadasAte: () => liberar.mock.calls.map(([, { ate }]) => ate.paraTexto()),
     mudancas,
     auditados,
     eventos,
@@ -160,7 +169,12 @@ describe('retomar', () => {
       true,
     ]);
     expect(mudancas).toMatchObject([{ campos: { proxima_data: '2027-04-11' } }]);
-    const depois = { datas_puladas: datasPuladas, ha_mais: true };
+    const depois = {
+      datas_puladas: datasPuladas,
+      ha_mais: true,
+      ultima_data_pulada: '2027-04-10',
+      total_de_puladas: 101,
+    };
     expect(auditados).toMatchObject([{ antes: { proxima_data: '2026-12-31' }, depois }]);
   });
 
@@ -217,4 +231,28 @@ it('D117 i: pede a geração só se, depois da escrita, está ativa e no prazo',
   const cedo = bancada('2026-12-30T12:00:00Z', { status: 'ativa' });
   await cedo.proximaData.pular({ ...pedido, entrada: decisao });
   expect(cedo.eventos).toEqual([]);
+});
+
+it('D121 c: pular as atrasadas devolve e audita as 100 primeiras, e avisa que há mais', async () => {
+  const bloqueio = { codigo: 'atraso_a_conferir', desde: new Date('2027-01-31T08:00:00Z') };
+  const { proximaData, auditados } = bancada('2027-04-11T12:00:00Z', { status: 'ativa', bloqueio });
+  const entrada = { versao: 4, justificativa: 'Foram pagas por fora' };
+  const { datasPuladas, haMais } = await proximaData.pularAtrasadas({ ...pedido, entrada });
+  expect([datasPuladas.length, datasPuladas.at(-1), haMais]).toEqual([100, '2027-04-09', true]);
+  expect(auditados).toMatchObject([
+    {
+      acao: 'recorrencia.pular_atrasadas',
+      depois: { datasPuladas, haMais: true, ultimaDataPulada: '2027-04-10', totalDePuladas: 101 },
+    },
+  ]);
+});
+
+it.each([
+  ['Pacific/Kiritimati', '2027-03-02T12:00:00Z', '2027-03-03'],
+  ['Pacific/Pago_Pago', '2027-03-03T05:00:00Z', '2027-03-02'],
+])('D121 b: em %s, às %s, libera até %s, o hoje da empresa', async (fuso, agora, ate) => {
+  const bloqueio = { codigo: 'atraso_a_conferir', desde: new Date('2027-02-01T08:00:00Z') };
+  const { proximaData, liberadasAte } = bancada(agora, { status: 'ativa', bloqueio }, fuso);
+  await proximaData.gerarAtrasadas({ ...pedido, entrada: { versao: 4 } });
+  expect(liberadasAte()).toEqual([ate]);
 });

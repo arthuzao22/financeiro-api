@@ -64,10 +64,11 @@ describe('datas', () => {
     expect(await datasDa(r.id)).toEqual([mes(0)]);
   });
 
-  it('atrasadas: todas de uma vez, com o vencimento original, e encerra pela data final', async () => {
-    const r = await criada(app, ref, { valor: '1203.00', fim: mes(3) });
-    await gerarNoDia(ref, r.id, INICIO.somarMeses(8));
-    expect(await datasDa(r.id)).toEqual(meses(4));
+  it('atrasadas até 30 dias: todas de uma vez, com o vencimento original, e encerra pela data final', async () => {
+    const semanas = [0, 7, 14, 21].map((dias) => texto(INICIO.somarDias(dias)));
+    const r = await criada(app, ref, { valor: '1203.00', frequencia: 'semanal', fim: semanas[3] });
+    await gerarNoDia(ref, r.id, INICIO.somarDias(30));
+    expect(await datasDa(r.id)).toEqual(semanas);
     expect(await situacaoDa(r.id)).toMatchObject({ status: 'encerrada', geradas: 4, proxima: null });
   });
 
@@ -78,7 +79,7 @@ describe('datas', () => {
       await gerarNoDia(ref, r.id, INICIO);
       const pular = { versao: 2, data: mes(1), justificativa: 'Este mês não tem' };
       recorrenciaDe(await agir(r.id, 'pular', pular));
-      await gerarNoDia(ref, r.id, INICIO.somarMeses(12));
+      for (const indice of [2, 3]) await gerarNoDia(ref, r.id, INICIO.somarMeses(indice));
       expect(await situacaoDa(r.id)).toMatchObject({ status: 'encerrada', proxima: null });
       return datasDa(r.id);
     };
@@ -90,7 +91,8 @@ describe('datas', () => {
     const janeiro = HOJE.somarMeses(12).ano;
     const inicio = `${String(janeiro)}-01-31`;
     const r = await criada(app, ref, { valor: '1204.00', inicio, ocorrenciasMax: 4 });
-    await gerarNoDia(ref, r.id, INICIO.somarMeses(30));
+    const fimDeJaneiro = DataDeNegocio.deTexto(inicio);
+    for (const indice of [0, 1, 2, 3]) await gerarNoDia(ref, r.id, fimDeJaneiro.somarMeses(indice));
     const fevereiro = texto(DataDeNegocio.deCampos(janeiro, 3, 1).somarDias(-1));
     const ano = String(janeiro);
     expect(await datasDa(r.id)).toEqual([inicio, fevereiro, `${ano}-03-31`, `${ano}-04-30`]);
@@ -98,9 +100,10 @@ describe('datas', () => {
 
   it('até 100 por execução; o resto sai na seguinte', async () => {
     const intervalo = { unidade: 'dias', quantidade: 1 };
-    const diaria = { frequencia: 'personalizada', intervalo, ocorrenciasMax: 101, valor: '1205.00' };
-    const r = await criada(app, ref, diaria);
-    const worker = workerEm(INICIO.somarDias(200));
+    // Com 90 dias de antecedência, as 101 cabem no prazo sem atraso longo.
+    const diaria = { frequencia: 'personalizada', intervalo, ocorrenciasMax: 101, antecedenciaDias: 90 };
+    const r = await criada(app, ref, { ...diaria, valor: '1205.00' });
+    const worker = workerEm(INICIO.somarDias(20));
     await worker.gerar(ref, r.id);
     expect(await situacaoDa(r.id)).toMatchObject({ status: 'ativa', geradas: 100 });
     await worker.gerar(ref, r.id);
@@ -140,7 +143,7 @@ describe('o título', () => {
     });
     const corpo = { versao: 1, valor: '200.00', vigenteDesde: mes(1) };
     await mudar(app, ref.sessao, { metodo: 'post', url: `/${r.id}/valores`, corpo });
-    await gerarNoDia(ref, r.id, INICIO.somarMeses(2));
+    for (const indice of [0, 1, 2]) await gerarNoDia(ref, r.id, INICIO.somarMeses(indice));
     const gerados = await geradosDa(r.id);
     const esperado = (indice: number, valor: string): object => ({
       vencimento: mes(indice),
@@ -258,19 +261,21 @@ describe('alçada (RN-09, RN-11): a do dia da geração', () => {
 describe('empresas', () => {
   it('suspensa não gera; reativada, gera o atraso. A chave de outra empresa não acha nada', async () => {
     const dela = await referencias(app);
-    const r = await criada(app, dela);
+    // A segunda data entra no prazo antes de a primeira ter atraso longo.
+    const r = await criada(app, dela, { antecedenciaDias: 5 });
+    const dia = INICIO.somarDias(28);
     const mudarStatus = async (status: string): Promise<unknown> =>
       banco.comSistema(
         async (tx) =>
           tx.$executeRaw`update organizacoes set status = ${status} where id = ${dela.empresa}::uuid`,
       );
     await mudarStatus('suspensa');
-    await gerarNoDia(dela, r.id, INICIO.somarMeses(1));
+    await gerarNoDia(dela, r.id, dia);
     expect(await titulosNa(dela)).toBe(0);
     await mudarStatus('ativa');
-    await gerarNoDia(ref, r.id, INICIO.somarMeses(1));
+    await gerarNoDia(ref, r.id, dia);
     expect(await titulosNa(dela)).toBe(0);
-    await gerarNoDia(dela, r.id, INICIO.somarMeses(1));
+    await gerarNoDia(dela, r.id, dia);
     expect(await datasDa(r.id)).toEqual(meses(2));
   });
 

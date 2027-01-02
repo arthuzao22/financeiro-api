@@ -61,6 +61,7 @@ const modelo = (id: string, troca: Partial<ModeloDaRecorrencia> = {}): ModeloDaR
   proximaData: data('2027-01-10'),
   bloqueio: null,
   duplicidadeConfirmadaPor: null,
+  atrasoLiberadoAte: null,
   criadaEm: new Date('2027-01-01T12:00:00Z'),
   versao: 1,
   ...troca,

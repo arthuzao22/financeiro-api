@@ -50,6 +50,7 @@ const ATIVA: RecorrenciaAGerar & { id: string } = {
   antecedenciaDias: 10,
   proximaData: data('2027-01-20'),
   bloqueio: null,
+  atrasoLiberadoAte: null,
 };
 
 describe('PedidoDeGeracao', () => {

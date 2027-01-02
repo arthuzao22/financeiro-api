@@ -1391,6 +1391,8 @@ model Recorrencia {
   /// Quem confirmou a possível duplicidade da próxima data, e por quê (D115 b). Saem quando ela muda.
   duplicidadeConfirmadaPor        String?              @map("duplicidade_confirmada_por") @db.Uuid
   duplicidadeJustificativa        String?              @map("duplicidade_justificativa")
+  /// Até que vencimento a pessoa mandou gerar com mais de 30 dias de atraso (D121 b). Só avança.
+  atrasoLiberadoAte               DateTime?            @map("atraso_liberado_ate") @db.Date
   /// Quem mudou valor ou outro campo sensível: com `criado_por`, não aprova os títulos gerados (D115 c).
   editoresSensiveis               String[]             @default([]) @map("editores_sensiveis") @db.Uuid
   versao                          Int                  @default(1)

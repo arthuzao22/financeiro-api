@@ -8,6 +8,19 @@ export interface CamposDaRecorrencia extends CamposDaFrequencia {
   readonly ocorrenciasMax: number | null;
 }
 
+export interface PeriodoDeDatas {
+  readonly desde: DataDeNegocio;
+  /** Exclusiva. */
+  readonly ate: DataDeNegocio;
+}
+
+/** As datas de um período, com só as primeiras por extenso. */
+export interface DatasDoPeriodo {
+  readonly primeiras: readonly DataDeNegocio[];
+  readonly total: number;
+  readonly ultima: DataDeNegocio | null;
+}
+
 /** As datas de vencimento de uma recorrência. Não conhece pausa nem antecedência: quem chama diz de onde seguir. */
 export class GeradorDeDatas {
   private constructor(
@@ -37,10 +50,28 @@ export class GeradorDeDatas {
     return this.aPartirDe(data.somarDias(1), geradas);
   }
 
+  /** Conta pelos índices, e só monta até `limite` datas: o período pode ter milhares. Não olha a quantidade. */
+  entre({ desde, ate }: PeriodoDeDatas, limite: number): DatasDoPeriodo {
+    const primeiro = this.indiceDesde(desde);
+    const total = Math.max(0, this.indiceDesde(this.fim.limitar(ate)) - primeiro);
+    const primeiras = Array.from({ length: Math.min(total, limite) }, (_nada, posicao) =>
+      this.dataDe(primeiro + posicao),
+    );
+    return { primeiras, total, ultima: total === 0 ? null : this.dataDe(primeiro + total - 1) };
+  }
+
   private primeiraDesde(data: DataDeNegocio): DataDeNegocio {
-    if (!data.maiorQue(this.inicio)) return this.inicio;
+    return this.dataDe(this.indiceDesde(data));
+  }
+
+  private dataDe(indice: number): DataDeNegocio {
+    return this.frequencia.dataDe(this.inicio, indice);
+  }
+
+  /** O índice da primeira data em `data` ou depois dela. */
+  private indiceDesde(data: DataDeNegocio): number {
+    if (!data.maiorQue(this.inicio)) return 0;
     const indice = this.frequencia.indicePerto(this.inicio, data);
-    const candidata = this.frequencia.dataDe(this.inicio, indice);
-    return candidata.menorQue(data) ? this.frequencia.dataDe(this.inicio, indice + 1) : candidata;
+    return this.dataDe(indice).menorQue(data) ? indice + 1 : indice;
   }
 }

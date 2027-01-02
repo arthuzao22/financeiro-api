@@ -26,7 +26,7 @@ import {
 /** `PATCH /recorrencias/:id` (D118): ausente não muda, nulo tira. `tipo` e `valor` não entram (400). */
 export type EntradaEditarRecorrencia = PedidoDeEdicaoDaRecorrencia & {
   readonly versao: number;
-  /** Aparada; exigida no service (422) ao criar ou aumentar o desconto a receber (RN-17, D94). */
+  /** Aparada; exigida no service (422) a receber, ao diminuir o que o cliente vai dever (RN-17, D94, D121 f). */
   readonly justificativa?: string | undefined;
 };
 
@@ -71,8 +71,8 @@ export class EditarRecorrenciaValidator extends ValidadorEntrada<EntradaEditarRe
       encargos: EncargosSchema.nullable().optional().describe('Substitui todos; null zera'),
       ...CamposDasDatas,
       justificativa: JustificativaSchema.describe(
-        'Obrigatória (10 a 500) em recorrência a receber ao criar ou aumentar o desconto, dar mais prazo a ele ' +
-          'ou voltar o início para quando o valor era menor (RN-17)',
+        'Obrigatória (10 a 500) em recorrência a receber ao criar ou aumentar o desconto, dar mais prazo a ele, ' +
+          'voltar o início para quando o valor era menor ou passar a próxima data por cima de datas vencidas (RN-17)',
       ),
     })
     .strict()

@@ -8,6 +8,7 @@ import { Percentual } from '../../valores/percentual.js';
 import { bloqueioDaRecusa } from '../bloqueio-da-geracao.js';
 import { encargosAGravar } from '../encargos-da-recorrencia.js';
 import {
+  atrasoSemLiberacao,
   dataAGerar,
   geraAgora,
   type ModeloDoTitulo,
@@ -31,6 +32,7 @@ const RECORRENCIA: RecorrenciaAGerar = {
   antecedenciaDias: 10,
   proximaData: data('2027-01-31'),
   bloqueio: null,
+  atrasoLiberadoAte: null,
 };
 
 describe('dataAGerar (D120 a, b, e, f)', () => {
@@ -43,13 +45,32 @@ describe('dataAGerar (D120 a, b, e, f)', () => {
     expect(em('2027-05-01')).toBe('2027-01-31');
   });
 
-  it('só a ativa; a duplicidade espera a pessoa, e o cadastro inválido tenta de novo', () => {
+  it('só a ativa; a duplicidade e o atraso longo esperam a pessoa, e o cadastro inválido tenta de novo', () => {
     expect(em('2027-01-31', { status: 'pausada' })).toBeUndefined();
     expect(em('2027-01-31', { status: 'encerrada', proximaData: null })).toBeUndefined();
     expect(em('2027-01-31', { bloqueio: { codigo: 'possivel_duplicidade' } })).toBeUndefined();
+    expect(em('2027-05-01', { bloqueio: { codigo: 'atraso_a_conferir' } })).toBeUndefined();
     const invalido = { bloqueio: { codigo: 'cadastro_invalido' } };
     expect(em('2027-01-31', invalido)).toBe('2027-01-31');
     expect(geraAgora({ ...RECORRENCIA, ...invalido }, data('2027-01-31'))).toBe(false);
+  });
+});
+
+describe('atrasoSemLiberacao (D121 a, b)', () => {
+  const em = (hoje: string, troca: Partial<RecorrenciaAGerar> = {}): boolean =>
+    atrasoSemLiberacao({ ...RECORRENCIA, ...troca }, data('2027-01-31'), data(hoje));
+
+  it('30 dias ainda sai sozinha; 31 espera a pessoa', () => {
+    expect([em('2027-01-21'), em('2027-03-02'), em('2027-03-03')]).toEqual([false, false, true]);
+  });
+
+  it('a liberação vale até a data dela, inclusive, e não para as seguintes', () => {
+    const liberada = (ate: string): boolean => em('2027-06-01', { atrasoLiberadoAte: data(ate) });
+    expect([liberada('2027-01-30'), liberada('2027-01-31'), liberada('2027-05-01')]).toEqual([
+      true,
+      false,
+      false,
+    ]);
   });
 });
 

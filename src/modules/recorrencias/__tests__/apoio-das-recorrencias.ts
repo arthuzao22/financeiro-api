@@ -206,7 +206,14 @@ export function titulosDe(resposta: Response): z.infer<typeof Titulos> {
   return Titulos.parse(resposta.body);
 }
 
-export type AcaoNaRota = 'pausar' | 'retomar' | 'cancelar' | 'pular' | 'confirmar-duplicidade';
+export type AcaoNaRota =
+  | 'pausar'
+  | 'retomar'
+  | 'cancelar'
+  | 'pular'
+  | 'confirmar-duplicidade'
+  | 'gerar-atrasadas'
+  | 'pular-atrasadas';
 
 /** `POST /recorrencias/:id/<acao>`, por quem criou o cenário. */
 export const agindo =

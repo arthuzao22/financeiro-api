@@ -42,6 +42,9 @@ describe('acoesDaRecorrencia', () => {
     expect(acoes()).toEqual(daAtiva);
     expect(acoes({ bloqueio: { codigo: 'conta_inativa' } })).toEqual(daAtiva);
     expect(acoes({ bloqueio: DUPLICIDADE })).toEqual([...daAtiva, 'confirmar_duplicidade']);
+    const atraso = { bloqueio: { codigo: 'atraso_a_conferir' } };
+    expect(acoes(atraso)).toEqual([...daAtiva, 'gerar_atrasadas', 'pular_atrasadas']);
+    expect(acoes({ ...atraso, permissoes: TODAS.slice(0, 1) })).toEqual([]);
   });
 
   it('pausada: retomar só enquanto sobra data', () => {

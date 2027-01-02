@@ -56,6 +56,7 @@ const GRAVADA: RecorrenciaCompleta = {
   proximaData: data('2027-02-10'),
   bloqueio: null,
   duplicidadeConfirmadaPor: null,
+  atrasoLiberadoAte: null,
   criadaEm: new Date('2027-01-01T12:00:00Z'),
   versao: 1,
   rateio: rateio.map((linha) => ({ ...linha, natureza: 'despesa' })),

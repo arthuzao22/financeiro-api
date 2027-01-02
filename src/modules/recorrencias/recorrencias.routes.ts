@@ -7,7 +7,9 @@ import { CorrigirValorValidator } from './validators/corrigir-valor.validator.js
 import { CriarRecorrenciaValidator } from './validators/criar-recorrencia.validator.js';
 import { DecidirDataValidator } from './validators/decidir-data.validator.js';
 import { EditarRecorrenciaValidator } from './validators/editar-recorrencia.validator.js';
+import { GerarAtrasadasValidator } from './validators/gerar-atrasadas.validator.js';
 import { MudarEstadoValidator } from './validators/mudar-estado.validator.js';
+import { PularAtrasadasValidator } from './validators/pular-atrasadas.validator.js';
 
 export interface MiddlewaresDasRecorrencias extends MiddlewaresDeCadastro {
   readonly limitarEscritaDeTitulos: readonly RequestHandler[];
@@ -39,6 +41,8 @@ export function rotasRecorrencias(c: RecorrenciasController, m: MiddlewaresDasRe
     .post('/:id/retomar', ...comLeitura, comCorpo(new MudarEstadoValidator(), c.retomar))
     .post('/:id/cancelar', ...comLeitura, comCorpo(new MudarEstadoValidator(), c.cancelar))
     .post('/:id/pular', ...comLeitura, comCorpo(new DecidirDataValidator(), c.pular))
+    .post('/:id/gerar-atrasadas', ...comLeitura, comCorpo(new GerarAtrasadasValidator(), c.gerarAtrasadas))
+    .post('/:id/pular-atrasadas', ...comLeitura, comCorpo(new PularAtrasadasValidator(), c.pularAtrasadas))
     .post(
       '/:id/confirmar-duplicidade',
       ...confirmacao,

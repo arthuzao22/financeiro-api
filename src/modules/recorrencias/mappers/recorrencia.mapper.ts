@@ -4,6 +4,7 @@ import {
   type VisaoDaRecorrencia,
 } from '../../../domain/recorrencias/acoes-da-recorrencia.js';
 import type { CompetenciaDaRecorrencia } from '../../../domain/recorrencias/competencia-da-recorrencia.js';
+import type { DatasPuladas } from '../../../domain/recorrencias/datas-puladas.js';
 import {
   type EncargosDaRecorrencia,
   semEncargos,
@@ -93,13 +94,7 @@ export interface RecorrenciaRetomadaDto {
   readonly haMais: boolean;
 }
 
-/** `datas` traz uma além do limite quando há mais. */
-export interface DatasPuladas {
-  readonly datas: readonly DataDeNegocio[];
-  readonly limite: number;
-}
-
-/** Idem. */
+/** `gerados` traz um além do limite quando há mais. */
 export interface TitulosGerados {
   readonly gerados: readonly TituloGerado[];
   readonly limite: number;
@@ -195,13 +190,13 @@ export class RecorrenciaMapper {
 
   retomadaParaDto(
     dados: RecorrenciaCompleta,
-    { datas, limite }: DatasPuladas,
+    { primeiras, haMais }: DatasPuladas,
     visao: VisaoDaRecorrencia,
   ): RecorrenciaRetomadaDto {
     return {
       recorrencia: this.paraDto(dados, visao),
-      datasPuladas: datas.slice(0, limite).map((data) => data.paraTexto()),
-      haMais: datas.length > limite,
+      datasPuladas: primeiras.map((data) => data.paraTexto()),
+      haMais,
     };
   }
 }

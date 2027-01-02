@@ -2,7 +2,7 @@ import { apararJustificativa, exigirJustificativa } from '../../../shared/valida
 
 /**
  * O que diminui o que o cliente vai dever, com os nomes da edição do título (D94, D96, D118 g), e as cobranças
- * puladas ao retomar (D119 d).
+ * vencidas puladas ao retomar (D119 d) ou ao editar (D121 f).
  */
 export type MotivoDaJustificativa = 'desconto_criado_ou_aumentado' | 'valor_reduzido' | 'datas_puladas';
 

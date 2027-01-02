@@ -1,10 +1,13 @@
 import type { RotaDocumentada } from '../../../shared/http/documentacao.js';
 import { StatusHttp } from '../../../shared/http/status-http.js';
 import { DecidirDataValidator } from '../validators/decidir-data.validator.js';
+import { GerarAtrasadasValidator } from '../validators/gerar-atrasadas.validator.js';
 import { ListarTitulosGeradosValidator } from '../validators/listar-titulos-gerados.validator.js';
 import { MudarEstadoValidator } from '../validators/mudar-estado.validator.js';
+import { PularAtrasadasValidator } from '../validators/pular-atrasadas.validator.js';
 import { codigosDaMudanca, DA_LEITURA, DA_MUDANCA } from './recorrencias.openapi.js';
 import {
+  AtrasadasPuladasSchema,
   RecorrenciaRetomadaSchema,
   RecorrenciaSchema,
   TituloGeradoSchema,
@@ -134,6 +137,7 @@ const CONFIRMAR_DUPLICIDADE: RotaDocumentada = {
     'Confirma que o título da próxima data não é repetido: o bloqueio sai, e o título é gerado em seguida,',
     'em segundo plano: a resposta não espera por ele. Só com bloqueio.codigo possivel_duplicidade (422 recorrencia_sem_duplicidade_a_confirmar).',
     ...DA_DECISAO,
+    'Se a data já venceu, o atraso dela também fica liberado.',
     'Vale só para essa data, e cai se ela bloquear por outro motivo antes de o título sair. Exige também titulos.confirmar_duplicidade (403 sem_permissao).',
     ACESSO,
     'Auditado em recorrencia.confirmar_duplicidade.',
@@ -143,6 +147,55 @@ const CONFIRMAR_DUPLICIDADE: RotaDocumentada = {
     'recorrencia_sem_duplicidade_a_confirmar',
     'justificativa_obrigatoria',
   ]),
+};
+
+const SO_COM_ATRASO =
+  'Só com bloqueio.codigo atraso_a_conferir: a próxima data venceu há mais de 30 dias, e nada é gerado até a ' +
+  'pessoa escolher (422 recorrencia_sem_atraso_a_conferir).';
+
+const GERAR_ATRASADAS: RotaDocumentada = {
+  ...DA_MUDANCA,
+  metodo: 'post',
+  caminho: '/recorrencias/:id/gerar-atrasadas',
+  operacao: 'recorrencias.gerarAtrasadas',
+  resumo: [
+    'Manda gerar todas as datas vencidas até hoje (no fuso da empresa), com o vencimento original. O bloqueio',
+    'sai, e os títulos são gerados em seguida, em segundo plano: a resposta não espera por eles. Saem até 100',
+    'datas por execução, e o resto, nas rodadas diárias seguintes. Cada título ainda',
+    'passa por duplicidade, cadastro e aprovação, e pode bloquear a recorrência por outro motivo.',
+    SO_COM_ATRASO,
+    ACESSO,
+    'Auditado em recorrencia.gerar_atrasadas.',
+  ].join(' '),
+  regras: ['RN-07b', 'RN-11', 'RN-18'],
+  corpo: new GerarAtrasadasValidator().paraOpenApi(),
+  resposta: RecorrenciaSchema,
+  codigos: { ...codigosDaMudanca([]), [REGRA_VIOLADA]: ['recorrencia_sem_atraso_a_conferir'] },
+};
+
+const PULAR_ATRASADAS: RotaDocumentada = {
+  ...DA_MUDANCA,
+  metodo: 'post',
+  caminho: '/recorrencias/:id/pular-atrasadas',
+  operacao: 'recorrencias.pularAtrasadas',
+  resumo: [
+    'Pula as datas vencidas antes de hoje (no fuso da empresa): os títulos delas não são gerados, e a recorrência',
+    'segue da primeira data de hoje em diante. datasPuladas traz essas datas, da mais antiga à mais nova. Não',
+    'contam em ocorrenciasMax, e fim não anda: se não sobra data, a recorrência encerra (status encerrada).',
+    SO_COM_ATRASO,
+    'Exige justificativa de 10 a 500 caracteres (422 justificativa_obrigatoria).',
+    ACESSO,
+    TITULOS_FICAM,
+    'Auditado em recorrencia.pular_atrasadas, com as datas puladas, e, se encerrou, também em',
+    'recorrencia.encerrar.',
+  ].join(' '),
+  regras: ['RN-11', 'RN-17', 'RN-18'],
+  corpo: new PularAtrasadasValidator().paraOpenApi(),
+  resposta: AtrasadasPuladasSchema,
+  codigos: {
+    ...codigosDaMudanca([]),
+    [REGRA_VIOLADA]: ['recorrencia_sem_atraso_a_conferir', 'justificativa_obrigatoria'],
+  },
 };
 
 const LISTAR_TITULOS: RotaDocumentada = {
@@ -164,5 +217,7 @@ export const ROTAS_ESTADOS_DA_RECORRENCIA: readonly RotaDocumentada[] = [
   CANCELAR,
   PULAR,
   CONFIRMAR_DUPLICIDADE,
+  GERAR_ATRASADAS,
+  PULAR_ATRASADAS,
   LISTAR_TITULOS,
 ];

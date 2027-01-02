@@ -86,7 +86,8 @@ export const ResumoDaRecorrenciaSchema = z.object({
     .nullable()
     .describe(
       'Por que o título da próxima data não foi gerado, e desde quando. possivel_duplicidade espera a pessoa ' +
-        '(confirmar ou pular); cadastro_invalido (pessoa, categoria, centro ou conta que não serve mais) e ' +
+        '(confirmar ou pular); atraso_a_conferir (vencida há mais de 30 dias) também (gerar ou pular as ' +
+        'atrasadas, ou pular a data); cadastro_invalido (pessoa, categoria, centro ou conta que não serve mais) e ' +
         'modelo_invalido (rateio ou encargos não fecham com o valor) são tentados de novo todo dia, ou logo depois de editar a recorrência',
     ),
   criadaEm: z.iso.datetime(),
@@ -95,7 +96,8 @@ export const ResumoDaRecorrenciaSchema = z.object({
     .array(z.enum(ACOES_DA_RECORRENCIA_NO_PAINEL))
     .describe(
       'O que quem chama pode fazer agora. editar vale também para corrigir um valor; alterar_valor = POST ' +
-        '/recorrencias/{id}/valores; pular_data = POST /recorrencias/{id}/pular. Vazia na cancelada e na encerrada',
+        '/recorrencias/{id}/valores; pular_data = POST /recorrencias/{id}/pular; gerar_atrasadas e pular_atrasadas ' +
+        'só com bloqueio.codigo atraso_a_conferir. Vazia na cancelada e na encerrada',
     ),
 }) satisfies z.ZodType<ResumoDaRecorrenciaDto>;
 
@@ -129,4 +131,11 @@ export const RecorrenciaRetomadaSchema = z.object({
       'As até 100 primeiras datas que venceram na pausa e não serão geradas, da mais antiga à mais nova',
     ),
   haMais: z.boolean().describe('Há mais de 100'),
+}) satisfies z.ZodType<RecorrenciaRetomadaDto>;
+
+/** `POST /recorrencias/:id/pular-atrasadas`: a mesma forma, com outro período. */
+export const AtrasadasPuladasSchema = RecorrenciaRetomadaSchema.extend({
+  datasPuladas: z
+    .array(z.iso.date())
+    .describe('As até 100 primeiras datas vencidas que não serão geradas, da mais antiga à mais nova'),
 }) satisfies z.ZodType<RecorrenciaRetomadaDto>;

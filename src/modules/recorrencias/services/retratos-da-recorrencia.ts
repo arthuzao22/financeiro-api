@@ -1,3 +1,4 @@
+import type { DatasPuladas } from '../../../domain/recorrencias/datas-puladas.js';
 import type { DataDeNegocio } from '../../../domain/valores/data-de-negocio.js';
 import type { Dinheiro } from '../../../domain/valores/dinheiro.js';
 import type { DadoAuditado } from '../../../infra/auditoria/auditor.js';
@@ -90,28 +91,43 @@ function diferencas(campos: Readonly<Record<string, Retratista>>, { antes, depoi
 const comJustificativa = (justificativa: string | null): Retrato =>
   justificativa === null ? {} : { justificativa };
 
-/** `recorrencia.editar`: o que mudou, inclusive por consequência (próxima data, bloqueio, valor do início). */
-export function retratoDaEdicao(
-  antes: RecorrenciaCompleta,
-  depois: RecorrenciaCompleta,
-  justificativa: string | null,
-): AntesEDepois {
-  const mudou = diferencas({ ...EDITAVEIS, ...DA_PROXIMA_DATA }, { antes, depois });
-  return { antes: mudou.antes, depois: { ...mudou.depois, ...comJustificativa(justificativa) } };
+/** As 100 primeiras por extenso; das outras, a última e o total. */
+export const retratoDasPuladas = ({ primeiras, haMais, ultima, total }: DatasPuladas): Retrato => ({
+  datasPuladas: primeiras.map((data) => data.paraTexto()),
+  haMais,
+  ultimaDataPulada: ultima?.paraTexto() ?? null,
+  totalDePuladas: total,
+});
+
+export interface Edicao extends Par {
+  readonly puladas: DatasPuladas;
+  readonly justificativa: string | null;
 }
+
+/**
+ * `recorrencia.editar`: o que mudou, inclusive por consequência (próxima data, bloqueio, valor do início), e as
+ * datas vencidas que ficaram para trás, se houver (D121 f).
+ */
+export function retratoDaEdicao({ puladas, justificativa, ...par }: Edicao): AntesEDepois {
+  const { antes, depois } = diferencas({ ...EDITAVEIS, ...DA_PROXIMA_DATA }, par);
+  const pulo = puladas.total === 0 ? {} : retratoDasPuladas(puladas);
+  return { antes, depois: { ...depois, ...pulo, ...comJustificativa(justificativa) } };
+}
+
+const atrasoLiberadoAte: Retratista = (dados) => dados.atrasoLiberadoAte?.paraTexto() ?? null;
 
 export interface DecisaoSobreAData extends Par {
-  readonly data: DataDeNegocio;
-  readonly justificativa: string;
+  /** O que a pessoa decidiu, e por quê. */
+  readonly decidido: Retrato;
 }
 
-/** `recorrencia.pular_data` e `recorrencia.confirmar_duplicidade`: a data decidida, por quê e o que mudou. */
-export function retratoDaDecisao({ data, justificativa, ...par }: DecisaoSobreAData): AntesEDepois {
+/** Pular, confirmar duplicidade, gerar e pular as atrasadas: o que mudou e o que a pessoa decidiu. */
+export function retratoDaDecisao({ decidido, ...par }: DecisaoSobreAData): AntesEDepois {
   const { antes, depois } = diferencas(
-    { status: (dados) => dados.status, proximaData, ...DA_PROXIMA_DATA },
+    { status: (dados) => dados.status, proximaData, ...DA_PROXIMA_DATA, atrasoLiberadoAte },
     par,
   );
-  return { antes, depois: { ...depois, data: data.paraTexto(), justificativa } };
+  return { antes, depois: { ...depois, ...decidido } };
 }
 
 export interface ValorMudado extends Par {

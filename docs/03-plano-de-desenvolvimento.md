@@ -101,6 +101,7 @@ Cada migration nasce com `npm run db:migrate:criar -- --name <nome>` e é comple
 | 09 | `extratos` (`20261227100000_extratos`) | S7.2a | `mapeamentos_csv`, `importacoes_extrato`, `importacao_linhas`, `extrato_linhas` (únicos por FITID e por impressão digital e ocorrência). Data depois de `20261226150000`, com `lock_timeout` |
 | 09b | `conciliacoes` (`20261228100000_conciliacoes`) | S7.2b | `conciliacoes`, `conciliacao_itens`, conferência no COMMIT, recusa do estorno de movimentação conciliada e do desfazer de importação com linha conciliada (`docs/02` §5.13) |
 | 10 | `recorrencias` (`20270101233323_recorrencias`) | S8.2 | `recorrencias`, `recorrencia_rateios`, `recorrencia_valores`, `recorrencia_geracoes` (único por data), com RLS, conferência no COMMIT e editores impedidos; `titulos_aprovacao()` recriada: o sistema cria título já com `editores_sensiveis` (`docs/02` §5.14). Trava as tabelas referenciadas por instantes, com `lock_timeout` de 400 ms |
+| 10b | `recorrencias_atraso` (`20270102150739_recorrencias_atraso`) | S8.F1 | `recorrencias.atraso_liberado_ate` (D121); `recorrencias_proteger()` recriada; `categorias_em_uso()` passa a contar o rateio de recorrência ativa ou pausada; o rateio da recorrência trava a categoria e só aceita a analítica (`docs/02` §5.14). Sem backfill, `lock_timeout` de 400 ms; compatível com a API anterior |
 | 11 | `grupos_rls_consolidado` | S9.1 | Políticas de leitura consolidada e de escrita intragrupo nas tabelas financeiras e na contraparte de `auditoria_logs` e `eventos_outbox` (§5.2 do 02); `operacoes_intragrupo`; `pessoas.organizacao_espelho_id` |
 | 12 | `indices_leitura` | S10.1 | Índices de cobertura para fluxo, DRE e dashboard (com `organizacao_id` à frente) |
 | 13 | `exportacoes` | S11.1 | `exportacoes` |
@@ -1050,7 +1051,7 @@ Portão S7: aprovado em 01/01/2027, **com ressalva**. S7.1–S7.9 e S7.F1–S7.F
 
 Portão S8: aprovado em 02/01/2027. S8.1–S8.4 prontas; verificação completa verde com o código de `14eca5d` (5818 unidade, 7144 integração). CI do GitHub ainda não rodou nesses commits. Antes da S9:
 
-- [ ] **S8.F1 Atraso longo na geração** (P-78, D121). Migration 10b: `recorrencias.atraso_liberado_ate` e o gatilho `categorias_em_uso` estendido às recorrências vivas (D119 i). Bloqueio `atraso_a_conferir`, `POST /recorrencias/:id/gerar-atrasadas` e `POST /recorrencias/:id/pular-atrasadas`.
+- [x] **S8.F1 Atraso longo na geração** (P-78, D121). Migration 10b: `recorrencias.atraso_liberado_ate` e o gatilho `categorias_em_uso` estendido às recorrências vivas (D119 i). Bloqueio `atraso_a_conferir`, `POST /recorrencias/:id/gerar-atrasadas` e `POST /recorrencias/:id/pular-atrasadas`.
   - Testes: 30 dias gera, 31 bloqueia; liberar gera todas; pular segue de hoje em diante; duplicidade e aprovação continuam valendo.
 
 ### S9 — Grupos econômicos

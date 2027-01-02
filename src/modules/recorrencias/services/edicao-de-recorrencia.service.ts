@@ -3,7 +3,10 @@ import {
   type PlanoDaEdicaoDaRecorrencia,
   planejarEdicaoDaRecorrencia,
 } from '../../../domain/recorrencias/edicao-da-recorrencia.js';
-import { descontoAumentou } from '../../../domain/recorrencias/justificativa-da-recorrencia.js';
+import {
+  descontoAumentou,
+  pulouCobranca,
+} from '../../../domain/recorrencias/justificativa-da-recorrencia.js';
 import type { Banco, Tx } from '../../../infra/db/banco.js';
 import type { Logger } from '../../../infra/logger.js';
 import type { OrigemRequisicao } from '../../../shared/http/origem.js';
@@ -49,12 +52,13 @@ interface EmCurso {
   readonly visao: VisaoNaEmpresa;
 }
 
-/** O que a edição tira do que o cliente vai dever (D118 g). */
+/** O que a edição tira do que o cliente vai dever (D118 g, D121 f). */
 function motivosDa({ antes, plano }: EmCurso): MotivoDaJustificativa[] {
   const aumentou = descontoAumentou(antes.tipo, antes.encargos, plano.campos.encargos);
   return [
     ...(aumentou ? (['desconto_criado_ou_aumentado'] as const) : []),
     ...(plano.voltaAValorMenor ? (['valor_reduzido'] as const) : []),
+    ...(pulouCobranca(antes.tipo, plano.puladas) ? (['datas_puladas'] as const) : []),
   ];
 }
 
@@ -93,7 +97,7 @@ export class EdicaoDeRecorrenciaService {
       origem: pedido.origem,
       acao: 'recorrencia.editar',
       id: antes.id,
-      ...retratoDaEdicao(antes, depois, justificativa),
+      ...retratoDaEdicao({ antes, depois, puladas: plano.puladas, justificativa }),
     });
     await this.deps.geracao.pedir(tx, depois, emCurso.visao);
     return depois;

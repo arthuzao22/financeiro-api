@@ -4,7 +4,10 @@ import {
   MESES_DA_COMPETENCIA,
 } from '../../../domain/recorrencias/competencia-da-recorrencia.js';
 import type { CamposEditaveis } from '../../../domain/recorrencias/campos-da-edicao.js';
-import { BLOQUEIO_POR_DUPLICIDADE } from '../../../domain/recorrencias/decisao-da-proxima-data.js';
+import {
+  BLOQUEIO_POR_ATRASO,
+  BLOQUEIO_POR_DUPLICIDADE,
+} from '../../../domain/recorrencias/decisao-da-proxima-data.js';
 import type { EncargosDaRecorrencia } from '../../../domain/recorrencias/encargos-da-recorrencia.js';
 import type { CamposDaRecorrencia } from '../../../domain/recorrencias/gerador-de-datas.js';
 import { MAXIMO_DE_ANTECEDENCIA } from '../../../domain/recorrencias/recorrencia-nova.js';
@@ -85,6 +88,11 @@ export interface AvancoDaGeracao extends AvancoDaProximaData {
   readonly geradas: number;
 }
 
+/** D121 (b): as datas até aqui saem, mesmo com atraso longo. */
+export interface LiberacaoDoAtraso extends Escrita {
+  readonly ate: DataDeNegocio;
+}
+
 export interface BloqueioDaProximaData extends Escrita {
   readonly codigo: string;
 }
@@ -122,6 +130,8 @@ const LinhasAGerar = z.array(z.object({ id: z.uuid(), organizacaoId: z.uuid(), p
 export interface ConfirmacaoDeDuplicidade extends Escrita {
   readonly confirmadaPor: string;
   readonly justificativa: string;
+  /** A data confirmada, se está atrasada: libera também o atraso dela (D121 e). */
+  readonly liberaAtrasoAte: DataDeNegocio | null;
 }
 
 /** Quem criou já é impedido e não entra; quem já está não repete (D116 d). */
@@ -274,18 +284,32 @@ export class RecorrenciasRepository {
         FROM recorrencias
        WHERE status = 'ativa' AND proxima_data <= ${teto}::date
          AND proxima_data - antecedencia_dias <= ${ate.paraTexto()}::date
-         AND bloqueio_codigo IS DISTINCT FROM ${BLOQUEIO_POR_DUPLICIDADE} ${seguintes}
+         AND bloqueio_codigo IS DISTINCT FROM ${BLOQUEIO_POR_DUPLICIDADE}
+         AND bloqueio_codigo IS DISTINCT FROM ${BLOQUEIO_POR_ATRASO} ${seguintes}
        ORDER BY proxima_data, id
        LIMIT ${quantas}`;
     return LinhasAGerar.parse(linhas);
   }
 
-  /** Solta a próxima data para o job gerar (D116 g). */
+  /** Solta as datas vencidas até `ate` para o job gerar (D121 b). O banco confere que é a pessoa da sessão. */
+  async liberarAtraso(tx: Tx, liberacao: LiberacaoDoAtraso): Promise<boolean> {
+    const alteradas = await tx.$executeRaw`
+      UPDATE recorrencias
+         SET atraso_liberado_ate = ${liberacao.ate.paraTexto()}::date, bloqueio_codigo = NULL,
+             versao = versao + 1
+       WHERE ${naVersao(liberacao)}`;
+    return alteradas === 1;
+  }
+
+  /** Solta a próxima data para o job gerar (D116 g). O GREATEST ignora o nulo: a liberação só avança. */
   async confirmarDuplicidade(tx: Tx, confirmacao: ConfirmacaoDeDuplicidade): Promise<boolean> {
     const alteradas = await tx.$executeRaw`
       UPDATE recorrencias
          SET bloqueio_codigo = NULL, duplicidade_confirmada_por = ${confirmacao.confirmadaPor}::uuid,
-             duplicidade_justificativa = ${confirmacao.justificativa}, versao = versao + 1
+             duplicidade_justificativa = ${confirmacao.justificativa},
+             atraso_liberado_ate =
+               GREATEST(atraso_liberado_ate, ${confirmacao.liberaAtrasoAte?.paraTexto() ?? null}::date),
+             versao = versao + 1
        WHERE ${naVersao(confirmacao)}`;
     return alteradas === 1;
   }

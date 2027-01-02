@@ -2,6 +2,7 @@ import type {
   MotivoDoBloqueio,
   PendenciaDoBloqueio,
 } from '../../../domain/recorrencias/bloqueio-da-geracao.js';
+import { MAXIMO_DE_DIAS_DE_ATRASO } from '../../../domain/recorrencias/geracao-do-titulo.js';
 import { ModulosAtivos } from '../../../domain/permissoes/modulos-ativos.js';
 import type { DataDeNegocio } from '../../../domain/valores/data-de-negocio.js';
 import type { Tx } from '../../../infra/db/banco.js';
@@ -32,6 +33,9 @@ const DO_CADASTRO =
 const CORPOS: Readonly<Record<PendenciaDoBloqueio, string>> = {
   duplicidade:
     'Já existe um título parecido. Confira: confirme que não é repetido ou pule a data. Até lá, nada é gerado.',
+  atraso:
+    `Há títulos atrasados há mais de ${String(MAXIMO_DE_DIAS_DE_ATRASO)} dias. Escolha na recorrência: gerar os ` +
+    'atrasados ou seguir de hoje em diante. Até lá, nada é gerado.',
   pessoa: `A pessoa da recorrência não pode mais ser usada. ${DO_CADASTRO}`,
   categoria: `Uma categoria da recorrência não pode mais ser usada. ${DO_CADASTRO}`,
   centro_de_custo: `Um centro de custo da recorrência não pode mais ser usado. ${DO_CADASTRO}`,

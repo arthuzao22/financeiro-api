@@ -37,6 +37,11 @@ export class FimDaRecorrencia {
     return this.fim === null || !data.maiorQue(this.fim);
   }
 
+  /** O fim de um período, exclusivo, sem passar da data final. */
+  limitar(ate: DataDeNegocio): DataDeNegocio {
+    return this.fim !== null && ate.maiorQue(this.fim) ? this.fim.somarDias(1) : ate;
+  }
+
   private static cabe(quantidade: number): boolean {
     return Number.isSafeInteger(quantidade) && quantidade >= 1 && quantidade <= MAXIMO_DE_OCORRENCIAS;
   }

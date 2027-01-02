@@ -15,11 +15,13 @@ import type { EntradaCorrigirValor } from '../validators/corrigir-valor.validato
 import type { EntradaCriarRecorrencia } from '../validators/criar-recorrencia.validator.js';
 import type { EntradaDecidirData } from '../validators/decidir-data.validator.js';
 import type { EntradaEditarRecorrencia } from '../validators/editar-recorrencia.validator.js';
+import type { EntradaGerarAtrasadas } from '../validators/gerar-atrasadas.validator.js';
 import type { IdDaRecorrenciaValidator } from '../validators/id-da-recorrencia.validator.js';
 import type { IdDoValorValidator } from '../validators/id-do-valor.validator.js';
 import type { ListarRecorrenciasValidator } from '../validators/listar-recorrencias.validator.js';
 import type { ListarTitulosGeradosValidator } from '../validators/listar-titulos-gerados.validator.js';
 import type { EntradaMudarEstado } from '../validators/mudar-estado.validator.js';
+import type { EntradaPularAtrasadas } from '../validators/pular-atrasadas.validator.js';
 
 export interface ServicosDeRecorrencias {
   readonly recorrencias: RecorrenciasService;
@@ -114,5 +116,17 @@ export class RecorrenciasController {
     const { id } = this.validadores.id.validar(req.params);
     const pedido = { ator: atorDa(req), id, entrada, origem: origemDa(req) };
     res.status(StatusHttp.OK).json(Resposta.ok(await this.servicos.proximaData.confirmarDuplicidade(pedido)));
+  };
+
+  gerarAtrasadas: AcaoComCorpo<EntradaGerarAtrasadas> = async (entrada, req, res) => {
+    const { id } = this.validadores.id.validar(req.params);
+    const pedido = { ator: atorDa(req), id, entrada, origem: origemDa(req) };
+    res.status(StatusHttp.OK).json(Resposta.ok(await this.servicos.proximaData.gerarAtrasadas(pedido)));
+  };
+
+  pularAtrasadas: AcaoComCorpo<EntradaPularAtrasadas> = async (entrada, req, res) => {
+    const { id } = this.validadores.id.validar(req.params);
+    const pedido = { ator: atorDa(req), id, entrada, origem: origemDa(req) };
+    res.status(StatusHttp.OK).json(Resposta.ok(await this.servicos.proximaData.pularAtrasadas(pedido)));
   };
 }

@@ -1,5 +1,6 @@
 import type { TipoDoTitulo } from '../titulos/titulo.maquina.js';
 import type { Dinheiro } from '../valores/dinheiro.js';
+import type { DatasPuladas } from './datas-puladas.js';
 import type { EncargosDaRecorrencia } from './encargos-da-recorrencia.js';
 
 type Desconto = Pick<EncargosDaRecorrencia, 'desconto' | 'descontoDias'>;
@@ -22,7 +23,7 @@ export function valorDiminuiu(tipo: TipoDoTitulo, antes: Dinheiro, depois: Dinhe
   return tipo === 'receber' && depois.menorQue(antes);
 }
 
-/** A receber, retomar que pula data deixa de cobrar o que venceu na pausa (D119 d). */
-export function pulouCobranca(tipo: TipoDoTitulo, puladas: readonly unknown[]): boolean {
-  return tipo === 'receber' && puladas.length > 0;
+/** A receber, retomar ou editar pulando data vencida deixa de cobrá-la (D119 d, D121 f). */
+export function pulouCobranca(tipo: TipoDoTitulo, { total }: Pick<DatasPuladas, 'total'>): boolean {
+  return tipo === 'receber' && total > 0;
 }

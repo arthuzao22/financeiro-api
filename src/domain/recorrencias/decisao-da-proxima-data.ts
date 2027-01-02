@@ -6,6 +6,9 @@ import type { StatusDaRecorrencia } from './recorrencia.maquina.js';
 /** O job achou um título parecido e espera a pessoa confirmar ou pular (RN-07b, D115 b). */
 export const BLOQUEIO_POR_DUPLICIDADE = 'possivel_duplicidade';
 
+/** A próxima data venceu há tempo demais, e a pessoa escolhe entre gerar e pular as atrasadas (D121). */
+export const BLOQUEIO_POR_ATRASO = 'atraso_a_conferir';
+
 /** A recorrência como gravada. */
 export interface RecorrenciaComProximaData extends CamposDaRecorrencia {
   readonly status: StatusDaRecorrencia;
@@ -36,26 +39,13 @@ export const dataDoProximoTitulo = (
 ): DataDeNegocio | null =>
   recorrencia.status === 'pausada' ? proximaDataAoRetomar(recorrencia, hoje) : recorrencia.proximaData;
 
-export interface PeriodoPulado {
-  /** A data de onde a recorrência segue, exclusiva. */
-  readonly ate: DataDeNegocio;
-  /** Para de contar aqui: uma pausa longa tem datas demais. */
-  readonly quantas: number;
-}
-
-/** As datas da marcada, inclusive, até a nova, da mais antiga à mais nova (D117 g). */
-export function datasPuladas(
+/** D121 (c): a primeira data válida de hoje em diante; nula se não sobra nenhuma. Outro bloqueio → 422. */
+export function proximaDataAoPularAtrasadas(
   recorrencia: RecorrenciaComProximaData,
-  { ate, quantas }: PeriodoPulado,
-): DataDeNegocio[] {
-  const gerador = GeradorDeDatas.criar(recorrencia);
-  const puladas: DataDeNegocio[] = [];
-  let data = recorrencia.proximaData;
-  while (data?.menorQue(ate) === true && puladas.length < quantas) {
-    puladas.push(data);
-    data = gerador.depoisDe(data, recorrencia.ocorrenciasGeradas);
-  }
-  return puladas;
+  hoje: DataDeNegocio,
+): DataDeNegocio | null {
+  exigirAtrasoAConferir(recorrencia);
+  return GeradorDeDatas.criar(recorrencia).aPartirDe(hoje, recorrencia.ocorrenciasGeradas);
 }
 
 /** A pessoa diz a data sobre a qual decide: se a próxima já é outra, nada muda (409; D119 e, f). */
@@ -75,9 +65,19 @@ export function proximaDataAoPular(
   return GeradorDeDatas.criar(recorrencia).depoisDe(data, ocorrenciasGeradas);
 }
 
+type ComBloqueio = Pick<RecorrenciaComProximaData, 'bloqueio'>;
+
 /** O banco só guarda bloqueio na ativa. */
-export const esperaConfirmacao = ({ bloqueio }: Pick<RecorrenciaComProximaData, 'bloqueio'>): boolean =>
+export const esperaConfirmacao = ({ bloqueio }: ComBloqueio): boolean =>
   bloqueio?.codigo === BLOQUEIO_POR_DUPLICIDADE;
+
+export const temAtrasoAConferir = ({ bloqueio }: ComBloqueio): boolean =>
+  bloqueio?.codigo === BLOQUEIO_POR_ATRASO;
+
+/** D121 (b, c): gerar e pular as atrasadas, só com esse bloqueio. */
+export function exigirAtrasoAConferir(recorrencia: ComBloqueio): void {
+  if (!temAtrasoAConferir(recorrencia)) throw new ErroRegra('recorrencia_sem_atraso_a_conferir');
+}
 
 /** D119 (f): só a próxima data, bloqueada por possível duplicidade. */
 export function exigirConfirmavel(recorrencia: RecorrenciaComProximaData, data: DataDeNegocio): void {

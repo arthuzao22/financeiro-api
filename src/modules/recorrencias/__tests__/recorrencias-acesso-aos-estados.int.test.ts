@@ -30,10 +30,27 @@ afterAll(async () => {
   await encerrarPools();
 });
 
-const ACOES: readonly AcaoNaRota[] = ['pausar', 'retomar', 'cancelar', 'pular', 'confirmar-duplicidade'];
-const daData = { data: texto(INICIO), justificativa: 'Uma justificativa' };
-const corpoDe = (acao: AcaoNaRota, versao: number): object =>
-  acao === 'pular' || acao === 'confirmar-duplicidade' ? { versao, ...daData } : { versao };
+const justificativa = 'Uma justificativa';
+const daData = { data: texto(INICIO), justificativa };
+const EXTRAS: Readonly<Record<AcaoNaRota, object>> = {
+  pausar: {},
+  retomar: {},
+  cancelar: {},
+  pular: daData,
+  'confirmar-duplicidade': daData,
+  'gerar-atrasadas': {},
+  'pular-atrasadas': { justificativa },
+};
+const ACOES: readonly AcaoNaRota[] = [
+  'pausar',
+  'retomar',
+  'cancelar',
+  'pular',
+  'confirmar-duplicidade',
+  'gerar-atrasadas',
+  'pular-atrasadas',
+];
+const corpoDe = (acao: AcaoNaRota, versao: number): object => ({ versao, ...EXTRAS[acao] });
 
 describe('acesso e versão', () => {
   let app: Express;

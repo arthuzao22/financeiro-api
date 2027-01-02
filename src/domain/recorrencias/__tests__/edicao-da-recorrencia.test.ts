@@ -232,3 +232,30 @@ describe('valores', () => {
     expect(plano({ antecedenciaDias: 6 }, { encargos }).sensivel).toBe(false);
   });
 });
+
+describe('datas vencidas que a edição deixa para trás (D121 f)', () => {
+  const vencida = {
+    inicio: data('2026-11-30'),
+    proximaData: data('2026-11-30'),
+    valores: [valor('100.00', '2026-11-30')],
+  };
+  const puladas = (pedido: PedidoDeEdicaoDaRecorrencia, troca: Partial<RecorrenciaEmEdicao> = {}): string[] =>
+    plano(pedido, { ...vencida, ...troca }).puladas.primeiras.map((pulada) => pulada.paraTexto());
+
+  it('o início de hoje em diante pula as que já venceram, e não as que ainda vão vencer', () => {
+    expect(puladas({ inicio: HOJE })).toEqual(['2026-11-30', '2026-12-30']);
+    expect(puladas({ inicio: data('2027-06-01') })).toEqual(['2026-11-30', '2026-12-30']);
+  });
+
+  it('trocar a frequência pula só até a próxima data nova', () => {
+    const semanal: PedidoDeEdicaoDaRecorrencia = { frequencia: 'semanal' };
+    expect(puladas(semanal, { proximaData: data('2026-12-30') })).toEqual(['2026-12-30']);
+    expect(puladas(semanal)).toEqual([]);
+  });
+
+  it('marcada de hoje em diante, ou próxima data que não muda: nenhuma', () => {
+    const deHoje = { inicio: HOJE, proximaData: HOJE, valores: [valor('100.00', '2027-01-05')] };
+    expect(puladas({ inicio: data('2027-02-01') }, deHoje)).toEqual([]);
+    expect(puladas({ descricao: 'Outra' })).toEqual([]);
+  });
+});

@@ -1,5 +1,5 @@
 import { ErroRegra } from '../../shared/errors/index.js';
-import { BLOQUEIO_POR_DUPLICIDADE } from './decisao-da-proxima-data.js';
+import { BLOQUEIO_POR_ATRASO, BLOQUEIO_POR_DUPLICIDADE } from './decisao-da-proxima-data.js';
 
 /** D120 (f): pessoa, categoria, centro ou conta que não serve mais. O job tenta de novo todo dia. */
 export const BLOQUEIO_POR_CADASTRO = 'cadastro_invalido';
@@ -7,26 +7,37 @@ export const BLOQUEIO_POR_CADASTRO = 'cadastro_invalido';
 export const BLOQUEIO_POR_MODELO = 'modelo_invalido';
 
 export type CodigoDoBloqueio =
-  typeof BLOQUEIO_POR_DUPLICIDADE | typeof BLOQUEIO_POR_CADASTRO | typeof BLOQUEIO_POR_MODELO;
+  | typeof BLOQUEIO_POR_DUPLICIDADE
+  | typeof BLOQUEIO_POR_ATRASO
+  | typeof BLOQUEIO_POR_CADASTRO
+  | typeof BLOQUEIO_POR_MODELO;
 
 /** O que a pessoa precisa corrigir ou decidir. */
 export type PendenciaDoBloqueio =
-  'duplicidade' | 'pessoa' | 'categoria' | 'centro_de_custo' | 'conta' | 'modelo';
+  'duplicidade' | 'atraso' | 'pessoa' | 'categoria' | 'centro_de_custo' | 'conta' | 'modelo';
 
 export interface MotivoDoBloqueio {
   readonly codigo: CodigoDoBloqueio;
   readonly pendencia: PendenciaDoBloqueio;
-  /** O código da recusa do título, ex.: `conta_inativa`. */
+  /** O código da recusa do título, ex.: `conta_inativa`; no atraso, o do bloqueio. */
   readonly recusa: string;
 }
 
 const CODIGO_DA_PENDENCIA: Readonly<Record<PendenciaDoBloqueio, CodigoDoBloqueio>> = {
   duplicidade: BLOQUEIO_POR_DUPLICIDADE,
+  atraso: BLOQUEIO_POR_ATRASO,
   pessoa: BLOQUEIO_POR_CADASTRO,
   categoria: BLOQUEIO_POR_CADASTRO,
   centro_de_custo: BLOQUEIO_POR_CADASTRO,
   conta: BLOQUEIO_POR_CADASTRO,
   modelo: BLOQUEIO_POR_MODELO,
+};
+
+/** D121 (a): conferido antes de tentar o título, e não uma recusa dele. */
+export const ATRASO_A_CONFERIR: MotivoDoBloqueio = {
+  codigo: BLOQUEIO_POR_ATRASO,
+  pendencia: 'atraso',
+  recusa: BLOQUEIO_POR_ATRASO,
 };
 
 /**

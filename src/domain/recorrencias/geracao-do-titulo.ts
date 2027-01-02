@@ -4,7 +4,11 @@ import type { LinhaPorPercentual } from '../titulos/rateio.js';
 import type { Competencia } from '../valores/competencia.js';
 import type { DataDeNegocio } from '../valores/data-de-negocio.js';
 import { type CompetenciaDaRecorrencia, competenciaDoTitulo } from './competencia-da-recorrencia.js';
-import { esperaConfirmacao, type RecorrenciaComProximaData } from './decisao-da-proxima-data.js';
+import {
+  esperaConfirmacao,
+  type RecorrenciaComProximaData,
+  temAtrasoAConferir,
+} from './decisao-da-proxima-data.js';
 import {
   type EncargosDaRecorrencia,
   encargosDoPedido,
@@ -13,8 +17,13 @@ import {
 import { GeradorDeDatas } from './gerador-de-datas.js';
 import { type ValorComVigencia, valorVigente } from './valor-vigente.js';
 
+/** Vencida há mais dias que isto, a data espera a pessoa (D121 a). */
+export const MAXIMO_DE_DIAS_DE_ATRASO = 30;
+
 export interface RecorrenciaAGerar extends RecorrenciaComProximaData {
   readonly antecedenciaDias: number;
+  /** Até que vencimento a pessoa mandou gerar com atraso longo (D121 b). */
+  readonly atrasoLiberadoAte: DataDeNegocio | null;
 }
 
 /** O que a recorrência copia para cada título. */
@@ -40,12 +49,23 @@ export interface TituloDaData extends PedidoDeTituloNovo {
 
 /**
  * D120 (a, b, e): a próxima data, se já dá para gerar, mesmo atrasada; nula antes do prazo, fora da ativa ou
- * esperando a pessoa decidir a duplicidade. Os outros bloqueios não impedem de tentar.
+ * esperando a pessoa decidir a duplicidade ou o atraso (D121 a). Os outros bloqueios não impedem de tentar.
  */
 export function dataAGerar(recorrencia: RecorrenciaAGerar, hoje: DataDeNegocio): DataDeNegocio | null {
   const { status, proximaData, antecedenciaDias } = recorrencia;
-  if (status !== 'ativa' || proximaData === null || esperaConfirmacao(recorrencia)) return null;
+  if (status !== 'ativa' || proximaData === null) return null;
+  if (esperaConfirmacao(recorrencia) || temAtrasoAConferir(recorrencia)) return null;
   return proximaData.somarDias(-antecedenciaDias).maiorQue(hoje) ? null : proximaData;
+}
+
+/** D121 (a, b): venceu há mais de 30 dias, e a pessoa não liberou o atraso dela. */
+export function atrasoSemLiberacao(
+  { atrasoLiberadoAte: liberadoAte }: Pick<RecorrenciaAGerar, 'atrasoLiberadoAte'>,
+  data: DataDeNegocio,
+  hoje: DataDeNegocio,
+): boolean {
+  if (liberadoAte !== null && !data.maiorQue(liberadoAte)) return false;
+  return data.somarDias(MAXIMO_DE_DIAS_DE_ATRASO).menorQue(hoje);
 }
 
 /** Vale pedir a geração na hora (D117 i): com bloqueio, quem tenta de novo é o job. */

@@ -9,6 +9,7 @@ import {
   type PedidoDeEdicaoDaRecorrencia,
   type RecorrenciaEmEdicao,
 } from './campos-da-edicao.js';
+import { type DatasPuladas, datasPuladas } from './datas-puladas.js';
 import { GeradorDeDatas } from './gerador-de-datas.js';
 import { exigirDescontoAproveitavel, exigirInicioNaJanela, recusarRecorrencia } from './recorrencia-nova.js';
 import { valorDiminuiu } from './justificativa-da-recorrencia.js';
@@ -39,6 +40,8 @@ export interface PlanoDaEdicaoDaRecorrencia {
   readonly limpaBloqueio: boolean;
   /** A receber, a próxima data volta para quando valia menos (D118 g). */
   readonly voltaAValorMenor: boolean;
+  /** As datas já vencidas que a próxima data nova deixa para trás (D121 f). */
+  readonly puladas: DatasPuladas;
 }
 
 const algumDe = (alterados: readonly CampoEditavel[], conjunto: ReadonlySet<CampoEditavel>): boolean =>
@@ -68,6 +71,13 @@ function proximaDataApos(
   return proxima ?? recusarRecorrencia('termino_sem_proxima_data');
 }
 
+/** Nas datas de antes da edição; as de hoje em diante ainda não venceram. */
+const vencidasPuladas = (
+  atual: RecorrenciaEmEdicao,
+  proximaData: DataDeNegocio,
+  hoje: DataDeNegocio,
+): DatasPuladas => datasPuladas(atual, proximaData.menorQue(hoje) ? proximaData : hoje);
+
 function valorParaOInicio(
   valores: readonly ValorComVigencia[],
   inicio: DataDeNegocio,
@@ -89,6 +99,16 @@ function voltouAValorMenor(
   if (!proximaData.menorQue(marcada)) return false;
   return valorDiminuiu(atual.tipo, valorVigente(valores, marcada), valorVigente(valores, proximaData));
 }
+
+/** O que, a receber, pede justificativa por causa da próxima data nova. */
+const oQueDeixaDeCobrar = (
+  atual: RecorrenciaEmEdicao,
+  { valores, proximaData }: Pick<RecorrenciaEmEdicao, 'valores'> & { readonly proximaData: DataDeNegocio },
+  hoje: DataDeNegocio,
+): Pick<PlanoDaEdicaoDaRecorrencia, 'voltaAValorMenor' | 'puladas'> => ({
+  voltaAValorMenor: voltouAValorMenor(atual, valores, proximaData),
+  puladas: vencidasPuladas(atual, proximaData, hoje),
+});
 
 /**
  * Planeja o PATCH da recorrência, sem banco; nulo se nada muda de fato. Recusas (422), nesta ordem:
@@ -114,6 +134,6 @@ export function planejarEdicaoDaRecorrencia(
   exigirDescontoAproveitavel(campos.encargos.descontoDias, campos.antecedenciaDias);
   const sensivel = algumDe(alterados, SENSIVEIS);
   const limpaBloqueio = sensivel || alterados.includes('contaPrevistaId');
-  const voltaAValorMenor = voltouAValorMenor(atual, valores, proximaData);
-  return { campos, alterados, proximaData, valorDoInicio, sensivel, limpaBloqueio, voltaAValorMenor };
+  const aCobrar = oQueDeixaDeCobrar(atual, { valores, proximaData }, hoje);
+  return { campos, alterados, proximaData, valorDoInicio, sensivel, limpaBloqueio, ...aCobrar };
 }

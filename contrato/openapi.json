@@ -27294,7 +27294,7 @@
                               "type": "null"
                             }
                           ],
-                          "description": "Por que o título da próxima data não foi gerado, e desde quando. possivel_duplicidade espera a pessoa (confirmar ou pular); cadastro_invalido (pessoa, categoria, centro ou conta que não serve mais) e modelo_invalido (rateio ou encargos não fecham com o valor) são tentados de novo todo dia, ou logo depois de editar a recorrência"
+                          "description": "Por que o título da próxima data não foi gerado, e desde quando. possivel_duplicidade espera a pessoa (confirmar ou pular); atraso_a_conferir (vencida há mais de 30 dias) também (gerar ou pular as atrasadas, ou pular a data); cadastro_invalido (pessoa, categoria, centro ou conta que não serve mais) e modelo_invalido (rateio ou encargos não fecham com o valor) são tentados de novo todo dia, ou logo depois de editar a recorrência"
                         },
                         "criadaEm": {
                           "type": "string",
@@ -27317,10 +27317,12 @@
                               "retomar",
                               "cancelar",
                               "pular_data",
-                              "confirmar_duplicidade"
+                              "confirmar_duplicidade",
+                              "gerar_atrasadas",
+                              "pular_atrasadas"
                             ]
                           },
-                          "description": "O que quem chama pode fazer agora. editar vale também para corrigir um valor; alterar_valor = POST /recorrencias/{id}/valores; pular_data = POST /recorrencias/{id}/pular. Vazia na cancelada e na encerrada"
+                          "description": "O que quem chama pode fazer agora. editar vale também para corrigir um valor; alterar_valor = POST /recorrencias/{id}/valores; pular_data = POST /recorrencias/{id}/pular; gerar_atrasadas e pular_atrasadas só com bloqueio.codigo atraso_a_conferir. Vazia na cancelada e na encerrada"
                         },
                         "rateio": {
                           "type": "array",
@@ -27908,7 +27910,7 @@
                                 "type": "null"
                               }
                             ],
-                            "description": "Por que o título da próxima data não foi gerado, e desde quando. possivel_duplicidade espera a pessoa (confirmar ou pular); cadastro_invalido (pessoa, categoria, centro ou conta que não serve mais) e modelo_invalido (rateio ou encargos não fecham com o valor) são tentados de novo todo dia, ou logo depois de editar a recorrência"
+                            "description": "Por que o título da próxima data não foi gerado, e desde quando. possivel_duplicidade espera a pessoa (confirmar ou pular); atraso_a_conferir (vencida há mais de 30 dias) também (gerar ou pular as atrasadas, ou pular a data); cadastro_invalido (pessoa, categoria, centro ou conta que não serve mais) e modelo_invalido (rateio ou encargos não fecham com o valor) são tentados de novo todo dia, ou logo depois de editar a recorrência"
                           },
                           "criadaEm": {
                             "type": "string",
@@ -27931,10 +27933,12 @@
                                 "retomar",
                                 "cancelar",
                                 "pular_data",
-                                "confirmar_duplicidade"
+                                "confirmar_duplicidade",
+                                "gerar_atrasadas",
+                                "pular_atrasadas"
                               ]
                             },
-                            "description": "O que quem chama pode fazer agora. editar vale também para corrigir um valor; alterar_valor = POST /recorrencias/{id}/valores; pular_data = POST /recorrencias/{id}/pular. Vazia na cancelada e na encerrada"
+                            "description": "O que quem chama pode fazer agora. editar vale também para corrigir um valor; alterar_valor = POST /recorrencias/{id}/valores; pular_data = POST /recorrencias/{id}/pular; gerar_atrasadas e pular_atrasadas só com bloqueio.codigo atraso_a_conferir. Vazia na cancelada e na encerrada"
                           }
                         },
                         "required": [
@@ -28364,7 +28368,7 @@
                               "type": "null"
                             }
                           ],
-                          "description": "Por que o título da próxima data não foi gerado, e desde quando. possivel_duplicidade espera a pessoa (confirmar ou pular); cadastro_invalido (pessoa, categoria, centro ou conta que não serve mais) e modelo_invalido (rateio ou encargos não fecham com o valor) são tentados de novo todo dia, ou logo depois de editar a recorrência"
+                          "description": "Por que o título da próxima data não foi gerado, e desde quando. possivel_duplicidade espera a pessoa (confirmar ou pular); atraso_a_conferir (vencida há mais de 30 dias) também (gerar ou pular as atrasadas, ou pular a data); cadastro_invalido (pessoa, categoria, centro ou conta que não serve mais) e modelo_invalido (rateio ou encargos não fecham com o valor) são tentados de novo todo dia, ou logo depois de editar a recorrência"
                         },
                         "criadaEm": {
                           "type": "string",
@@ -28387,10 +28391,12 @@
                               "retomar",
                               "cancelar",
                               "pular_data",
-                              "confirmar_duplicidade"
+                              "confirmar_duplicidade",
+                              "gerar_atrasadas",
+                              "pular_atrasadas"
                             ]
                           },
-                          "description": "O que quem chama pode fazer agora. editar vale também para corrigir um valor; alterar_valor = POST /recorrencias/{id}/valores; pular_data = POST /recorrencias/{id}/pular. Vazia na cancelada e na encerrada"
+                          "description": "O que quem chama pode fazer agora. editar vale também para corrigir um valor; alterar_valor = POST /recorrencias/{id}/valores; pular_data = POST /recorrencias/{id}/pular; gerar_atrasadas e pular_atrasadas só com bloqueio.codigo atraso_a_conferir. Vazia na cancelada e na encerrada"
                         },
                         "rateio": {
                           "type": "array",
@@ -28579,7 +28585,7 @@
         "tags": [
           "Recorrências"
         ],
-        "summary": "Edita a recorrência: campo ausente não muda e null tira. tipo nunca muda, e o valor tem rota própria (400). Exige recorrencias.gerenciar e também titulos.ver. Só ativa ou pausada (422 recorrencia_nao_editavel com detalhes.status), com a versao lida (409 estado_alterado com detalhes.versao). Depois do 1º título gerado, inicio, frequencia, intervalo e diaDeReferencia não mudam: 422 recorrencia_com_titulos com detalhes.campos. inicio novo leva proximaData para ele; mudar só frequencia, intervalo ou diaDeReferencia a leva para a primeira data válida a partir da que estava marcada. Inicio mais cedo que o primeiro valor: o primeiro valor passa a valer desde ele, numa linha nova de valores. As combinações são as da criação (422 recorrencia_invalida e encargos_invalidos, com detalhes.motivo), mais termino_sem_proxima_data: o término novo não deixa nenhuma data (para parar, cancele). Rateio e desconto são conferidos em todo valor ainda a usar: o da próxima data e os seguintes. Só referência nova é conferida: a já vinculada e desativada não trava a edição. O rateio enviado substitui o inteiro, e a ordem das linhas conta (a última leva o resto em centavos). São sensíveis pessoa, rateio, encargos, início, frequência, intervalo, dia de referência e término: quem os muda não aprova os títulos gerados depois (RN-08), e bloqueio e confirmação de duplicidade saem. contaPrevistaId nova tira só o bloqueio. Os títulos já gerados não mudam. A receber, criar ou aumentar o desconto ou dar mais prazo a ele (descontoDias menor) exige justificativa de 10 a 500 caracteres (422 justificativa_obrigatoria com detalhes.motivos: desconto_criado_ou_aumentado). Também voltar o início para quando o valor era menor (valor_reduzido). Sem mudança real, devolve a atual sem gravar. Auditado em recorrencia.editar, só com o que mudou.",
+        "summary": "Edita a recorrência: campo ausente não muda e null tira. tipo nunca muda, e o valor tem rota própria (400). Exige recorrencias.gerenciar e também titulos.ver. Só ativa ou pausada (422 recorrencia_nao_editavel com detalhes.status), com a versao lida (409 estado_alterado com detalhes.versao). Depois do 1º título gerado, inicio, frequencia, intervalo e diaDeReferencia não mudam: 422 recorrencia_com_titulos com detalhes.campos. inicio novo leva proximaData para ele; mudar só frequencia, intervalo ou diaDeReferencia a leva para a primeira data válida a partir da que estava marcada. Inicio mais cedo que o primeiro valor: o primeiro valor passa a valer desde ele, numa linha nova de valores. As combinações são as da criação (422 recorrencia_invalida e encargos_invalidos, com detalhes.motivo), mais termino_sem_proxima_data: o término novo não deixa nenhuma data (para parar, cancele). Rateio e desconto são conferidos em todo valor ainda a usar: o da próxima data e os seguintes. Só referência nova é conferida: a já vinculada e desativada não trava a edição. O rateio enviado substitui o inteiro, e a ordem das linhas conta (a última leva o resto em centavos). São sensíveis pessoa, rateio, encargos, início, frequência, intervalo, dia de referência e término: quem os muda não aprova os títulos gerados depois (RN-08), e bloqueio e confirmação de duplicidade saem. contaPrevistaId nova tira só o bloqueio. Os títulos já gerados não mudam. A receber, criar ou aumentar o desconto ou dar mais prazo a ele (descontoDias menor) exige justificativa de 10 a 500 caracteres (422 justificativa_obrigatoria com detalhes.motivos: desconto_criado_ou_aumentado). Também voltar o início para quando o valor era menor (valor_reduzido) e levar proximaData para depois de datas já vencidas, que não serão geradas (datas_puladas). A pagar, as puladas só vão para a auditoria. Sem mudança real, devolve a atual sem gravar. Auditado em recorrencia.editar, só com o que mudou.",
         "security": [
           {
             "cookieSessao": [],
@@ -28837,7 +28843,7 @@
                     "maximum": 90
                   },
                   "justificativa": {
-                    "description": "Obrigatória (10 a 500) em recorrência a receber ao criar ou aumentar o desconto, dar mais prazo a ele ou voltar o início para quando o valor era menor (RN-17)",
+                    "description": "Obrigatória (10 a 500) em recorrência a receber ao criar ou aumentar o desconto, dar mais prazo a ele, voltar o início para quando o valor era menor ou passar a próxima data por cima de datas vencidas (RN-17)",
                     "type": "string",
                     "maxLength": 500,
                     "pattern": "^[^\\u0000-\\u0009\\u000B-\\u000C\\u000E-\\u001F\\u007F-\\u009F\\u2028\\u2029]*$"
@@ -29134,7 +29140,7 @@
                               "type": "null"
                             }
                           ],
-                          "description": "Por que o título da próxima data não foi gerado, e desde quando. possivel_duplicidade espera a pessoa (confirmar ou pular); cadastro_invalido (pessoa, categoria, centro ou conta que não serve mais) e modelo_invalido (rateio ou encargos não fecham com o valor) são tentados de novo todo dia, ou logo depois de editar a recorrência"
+                          "description": "Por que o título da próxima data não foi gerado, e desde quando. possivel_duplicidade espera a pessoa (confirmar ou pular); atraso_a_conferir (vencida há mais de 30 dias) também (gerar ou pular as atrasadas, ou pular a data); cadastro_invalido (pessoa, categoria, centro ou conta que não serve mais) e modelo_invalido (rateio ou encargos não fecham com o valor) são tentados de novo todo dia, ou logo depois de editar a recorrência"
                         },
                         "criadaEm": {
                           "type": "string",
@@ -29157,10 +29163,12 @@
                               "retomar",
                               "cancelar",
                               "pular_data",
-                              "confirmar_duplicidade"
+                              "confirmar_duplicidade",
+                              "gerar_atrasadas",
+                              "pular_atrasadas"
                             ]
                           },
-                          "description": "O que quem chama pode fazer agora. editar vale também para corrigir um valor; alterar_valor = POST /recorrencias/{id}/valores; pular_data = POST /recorrencias/{id}/pular. Vazia na cancelada e na encerrada"
+                          "description": "O que quem chama pode fazer agora. editar vale também para corrigir um valor; alterar_valor = POST /recorrencias/{id}/valores; pular_data = POST /recorrencias/{id}/pular; gerar_atrasadas e pular_atrasadas só com bloqueio.codigo atraso_a_conferir. Vazia na cancelada e na encerrada"
                         },
                         "rateio": {
                           "type": "array",
@@ -29776,7 +29784,7 @@
                                   "type": "null"
                                 }
                               ],
-                              "description": "Por que o título da próxima data não foi gerado, e desde quando. possivel_duplicidade espera a pessoa (confirmar ou pular); cadastro_invalido (pessoa, categoria, centro ou conta que não serve mais) e modelo_invalido (rateio ou encargos não fecham com o valor) são tentados de novo todo dia, ou logo depois de editar a recorrência"
+                              "description": "Por que o título da próxima data não foi gerado, e desde quando. possivel_duplicidade espera a pessoa (confirmar ou pular); atraso_a_conferir (vencida há mais de 30 dias) também (gerar ou pular as atrasadas, ou pular a data); cadastro_invalido (pessoa, categoria, centro ou conta que não serve mais) e modelo_invalido (rateio ou encargos não fecham com o valor) são tentados de novo todo dia, ou logo depois de editar a recorrência"
                             },
                             "criadaEm": {
                               "type": "string",
@@ -29799,10 +29807,12 @@
                                   "retomar",
                                   "cancelar",
                                   "pular_data",
-                                  "confirmar_duplicidade"
+                                  "confirmar_duplicidade",
+                                  "gerar_atrasadas",
+                                  "pular_atrasadas"
                                 ]
                               },
-                              "description": "O que quem chama pode fazer agora. editar vale também para corrigir um valor; alterar_valor = POST /recorrencias/{id}/valores; pular_data = POST /recorrencias/{id}/pular. Vazia na cancelada e na encerrada"
+                              "description": "O que quem chama pode fazer agora. editar vale também para corrigir um valor; alterar_valor = POST /recorrencias/{id}/valores; pular_data = POST /recorrencias/{id}/pular; gerar_atrasadas e pular_atrasadas só com bloqueio.codigo atraso_a_conferir. Vazia na cancelada e na encerrada"
                             },
                             "rateio": {
                               "type": "array",
@@ -30460,7 +30470,7 @@
                               "type": "null"
                             }
                           ],
-                          "description": "Por que o título da próxima data não foi gerado, e desde quando. possivel_duplicidade espera a pessoa (confirmar ou pular); cadastro_invalido (pessoa, categoria, centro ou conta que não serve mais) e modelo_invalido (rateio ou encargos não fecham com o valor) são tentados de novo todo dia, ou logo depois de editar a recorrência"
+                          "description": "Por que o título da próxima data não foi gerado, e desde quando. possivel_duplicidade espera a pessoa (confirmar ou pular); atraso_a_conferir (vencida há mais de 30 dias) também (gerar ou pular as atrasadas, ou pular a data); cadastro_invalido (pessoa, categoria, centro ou conta que não serve mais) e modelo_invalido (rateio ou encargos não fecham com o valor) são tentados de novo todo dia, ou logo depois de editar a recorrência"
                         },
                         "criadaEm": {
                           "type": "string",
@@ -30483,10 +30493,12 @@
                               "retomar",
                               "cancelar",
                               "pular_data",
-                              "confirmar_duplicidade"
+                              "confirmar_duplicidade",
+                              "gerar_atrasadas",
+                              "pular_atrasadas"
                             ]
                           },
-                          "description": "O que quem chama pode fazer agora. editar vale também para corrigir um valor; alterar_valor = POST /recorrencias/{id}/valores; pular_data = POST /recorrencias/{id}/pular. Vazia na cancelada e na encerrada"
+                          "description": "O que quem chama pode fazer agora. editar vale também para corrigir um valor; alterar_valor = POST /recorrencias/{id}/valores; pular_data = POST /recorrencias/{id}/pular; gerar_atrasadas e pular_atrasadas só com bloqueio.codigo atraso_a_conferir. Vazia na cancelada e na encerrada"
                         },
                         "rateio": {
                           "type": "array",
@@ -31070,7 +31082,7 @@
                               "type": "null"
                             }
                           ],
-                          "description": "Por que o título da próxima data não foi gerado, e desde quando. possivel_duplicidade espera a pessoa (confirmar ou pular); cadastro_invalido (pessoa, categoria, centro ou conta que não serve mais) e modelo_invalido (rateio ou encargos não fecham com o valor) são tentados de novo todo dia, ou logo depois de editar a recorrência"
+                          "description": "Por que o título da próxima data não foi gerado, e desde quando. possivel_duplicidade espera a pessoa (confirmar ou pular); atraso_a_conferir (vencida há mais de 30 dias) também (gerar ou pular as atrasadas, ou pular a data); cadastro_invalido (pessoa, categoria, centro ou conta que não serve mais) e modelo_invalido (rateio ou encargos não fecham com o valor) são tentados de novo todo dia, ou logo depois de editar a recorrência"
                         },
                         "criadaEm": {
                           "type": "string",
@@ -31093,10 +31105,12 @@
                               "retomar",
                               "cancelar",
                               "pular_data",
-                              "confirmar_duplicidade"
+                              "confirmar_duplicidade",
+                              "gerar_atrasadas",
+                              "pular_atrasadas"
                             ]
                           },
-                          "description": "O que quem chama pode fazer agora. editar vale também para corrigir um valor; alterar_valor = POST /recorrencias/{id}/valores; pular_data = POST /recorrencias/{id}/pular. Vazia na cancelada e na encerrada"
+                          "description": "O que quem chama pode fazer agora. editar vale também para corrigir um valor; alterar_valor = POST /recorrencias/{id}/valores; pular_data = POST /recorrencias/{id}/pular; gerar_atrasadas e pular_atrasadas só com bloqueio.codigo atraso_a_conferir. Vazia na cancelada e na encerrada"
                         },
                         "rateio": {
                           "type": "array",
@@ -31668,7 +31682,7 @@
                                   "type": "null"
                                 }
                               ],
-                              "description": "Por que o título da próxima data não foi gerado, e desde quando. possivel_duplicidade espera a pessoa (confirmar ou pular); cadastro_invalido (pessoa, categoria, centro ou conta que não serve mais) e modelo_invalido (rateio ou encargos não fecham com o valor) são tentados de novo todo dia, ou logo depois de editar a recorrência"
+                              "description": "Por que o título da próxima data não foi gerado, e desde quando. possivel_duplicidade espera a pessoa (confirmar ou pular); atraso_a_conferir (vencida há mais de 30 dias) também (gerar ou pular as atrasadas, ou pular a data); cadastro_invalido (pessoa, categoria, centro ou conta que não serve mais) e modelo_invalido (rateio ou encargos não fecham com o valor) são tentados de novo todo dia, ou logo depois de editar a recorrência"
                             },
                             "criadaEm": {
                               "type": "string",
@@ -31691,10 +31705,12 @@
                                   "retomar",
                                   "cancelar",
                                   "pular_data",
-                                  "confirmar_duplicidade"
+                                  "confirmar_duplicidade",
+                                  "gerar_atrasadas",
+                                  "pular_atrasadas"
                                 ]
                               },
-                              "description": "O que quem chama pode fazer agora. editar vale também para corrigir um valor; alterar_valor = POST /recorrencias/{id}/valores; pular_data = POST /recorrencias/{id}/pular. Vazia na cancelada e na encerrada"
+                              "description": "O que quem chama pode fazer agora. editar vale também para corrigir um valor; alterar_valor = POST /recorrencias/{id}/valores; pular_data = POST /recorrencias/{id}/pular; gerar_atrasadas e pular_atrasadas só com bloqueio.codigo atraso_a_conferir. Vazia na cancelada e na encerrada"
                             },
                             "rateio": {
                               "type": "array",
@@ -32297,7 +32313,7 @@
                               "type": "null"
                             }
                           ],
-                          "description": "Por que o título da próxima data não foi gerado, e desde quando. possivel_duplicidade espera a pessoa (confirmar ou pular); cadastro_invalido (pessoa, categoria, centro ou conta que não serve mais) e modelo_invalido (rateio ou encargos não fecham com o valor) são tentados de novo todo dia, ou logo depois de editar a recorrência"
+                          "description": "Por que o título da próxima data não foi gerado, e desde quando. possivel_duplicidade espera a pessoa (confirmar ou pular); atraso_a_conferir (vencida há mais de 30 dias) também (gerar ou pular as atrasadas, ou pular a data); cadastro_invalido (pessoa, categoria, centro ou conta que não serve mais) e modelo_invalido (rateio ou encargos não fecham com o valor) são tentados de novo todo dia, ou logo depois de editar a recorrência"
                         },
                         "criadaEm": {
                           "type": "string",
@@ -32320,10 +32336,12 @@
                               "retomar",
                               "cancelar",
                               "pular_data",
-                              "confirmar_duplicidade"
+                              "confirmar_duplicidade",
+                              "gerar_atrasadas",
+                              "pular_atrasadas"
                             ]
                           },
-                          "description": "O que quem chama pode fazer agora. editar vale também para corrigir um valor; alterar_valor = POST /recorrencias/{id}/valores; pular_data = POST /recorrencias/{id}/pular. Vazia na cancelada e na encerrada"
+                          "description": "O que quem chama pode fazer agora. editar vale também para corrigir um valor; alterar_valor = POST /recorrencias/{id}/valores; pular_data = POST /recorrencias/{id}/pular; gerar_atrasadas e pular_atrasadas só com bloqueio.codigo atraso_a_conferir. Vazia na cancelada e na encerrada"
                         },
                         "rateio": {
                           "type": "array",
@@ -32900,7 +32918,7 @@
                               "type": "null"
                             }
                           ],
-                          "description": "Por que o título da próxima data não foi gerado, e desde quando. possivel_duplicidade espera a pessoa (confirmar ou pular); cadastro_invalido (pessoa, categoria, centro ou conta que não serve mais) e modelo_invalido (rateio ou encargos não fecham com o valor) são tentados de novo todo dia, ou logo depois de editar a recorrência"
+                          "description": "Por que o título da próxima data não foi gerado, e desde quando. possivel_duplicidade espera a pessoa (confirmar ou pular); atraso_a_conferir (vencida há mais de 30 dias) também (gerar ou pular as atrasadas, ou pular a data); cadastro_invalido (pessoa, categoria, centro ou conta que não serve mais) e modelo_invalido (rateio ou encargos não fecham com o valor) são tentados de novo todo dia, ou logo depois de editar a recorrência"
                         },
                         "criadaEm": {
                           "type": "string",
@@ -32923,10 +32941,12 @@
                               "retomar",
                               "cancelar",
                               "pular_data",
-                              "confirmar_duplicidade"
+                              "confirmar_duplicidade",
+                              "gerar_atrasadas",
+                              "pular_atrasadas"
                             ]
                           },
-                          "description": "O que quem chama pode fazer agora. editar vale também para corrigir um valor; alterar_valor = POST /recorrencias/{id}/valores; pular_data = POST /recorrencias/{id}/pular. Vazia na cancelada e na encerrada"
+                          "description": "O que quem chama pode fazer agora. editar vale também para corrigir um valor; alterar_valor = POST /recorrencias/{id}/valores; pular_data = POST /recorrencias/{id}/pular; gerar_atrasadas e pular_atrasadas só com bloqueio.codigo atraso_a_conferir. Vazia na cancelada e na encerrada"
                         },
                         "rateio": {
                           "type": "array",
@@ -33162,7 +33182,7 @@
         "tags": [
           "Recorrências"
         ],
-        "summary": "Confirma que o título da próxima data não é repetido: o bloqueio sai, e o título é gerado em seguida, em segundo plano: a resposta não espera por ele. Só com bloqueio.codigo possivel_duplicidade (422 recorrencia_sem_duplicidade_a_confirmar). data é a proximaData lida: se já é outra → 409 recorrencia_data_divergente com detalhes.proximaData. Exige justificativa de 10 a 500 caracteres (422 justificativa_obrigatoria). Vale só para essa data, e cai se ela bloquear por outro motivo antes de o título sair. Exige também titulos.confirmar_duplicidade (403 sem_permissao). Exige recorrencias.gerenciar e também titulos.ver, com a versao lida (409 estado_alterado com detalhes.versao). Auditado em recorrencia.confirmar_duplicidade.",
+        "summary": "Confirma que o título da próxima data não é repetido: o bloqueio sai, e o título é gerado em seguida, em segundo plano: a resposta não espera por ele. Só com bloqueio.codigo possivel_duplicidade (422 recorrencia_sem_duplicidade_a_confirmar). data é a proximaData lida: se já é outra → 409 recorrencia_data_divergente com detalhes.proximaData. Exige justificativa de 10 a 500 caracteres (422 justificativa_obrigatoria). Se a data já venceu, o atraso dela também fica liberado. Vale só para essa data, e cai se ela bloquear por outro motivo antes de o título sair. Exige também titulos.confirmar_duplicidade (403 sem_permissao). Exige recorrencias.gerenciar e também titulos.ver, com a versao lida (409 estado_alterado com detalhes.versao). Auditado em recorrencia.confirmar_duplicidade.",
         "security": [
           {
             "cookieSessao": [],
@@ -33517,7 +33537,7 @@
                               "type": "null"
                             }
                           ],
-                          "description": "Por que o título da próxima data não foi gerado, e desde quando. possivel_duplicidade espera a pessoa (confirmar ou pular); cadastro_invalido (pessoa, categoria, centro ou conta que não serve mais) e modelo_invalido (rateio ou encargos não fecham com o valor) são tentados de novo todo dia, ou logo depois de editar a recorrência"
+                          "description": "Por que o título da próxima data não foi gerado, e desde quando. possivel_duplicidade espera a pessoa (confirmar ou pular); atraso_a_conferir (vencida há mais de 30 dias) também (gerar ou pular as atrasadas, ou pular a data); cadastro_invalido (pessoa, categoria, centro ou conta que não serve mais) e modelo_invalido (rateio ou encargos não fecham com o valor) são tentados de novo todo dia, ou logo depois de editar a recorrência"
                         },
                         "criadaEm": {
                           "type": "string",
@@ -33540,10 +33560,12 @@
                               "retomar",
                               "cancelar",
                               "pular_data",
-                              "confirmar_duplicidade"
+                              "confirmar_duplicidade",
+                              "gerar_atrasadas",
+                              "pular_atrasadas"
                             ]
                           },
-                          "description": "O que quem chama pode fazer agora. editar vale também para corrigir um valor; alterar_valor = POST /recorrencias/{id}/valores; pular_data = POST /recorrencias/{id}/pular. Vazia na cancelada e na encerrada"
+                          "description": "O que quem chama pode fazer agora. editar vale também para corrigir um valor; alterar_valor = POST /recorrencias/{id}/valores; pular_data = POST /recorrencias/{id}/pular; gerar_atrasadas e pular_atrasadas só com bloqueio.codigo atraso_a_conferir. Vazia na cancelada e na encerrada"
                         },
                         "rateio": {
                           "type": "array",
@@ -33724,6 +33746,1243 @@
             "description": "Regra de negócio recusou (regra_violada e códigos específicos). Códigos desta rota: recorrencia_sem_duplicidade_a_confirmar, justificativa_obrigatoria",
             "x-codigos": [
               "recorrencia_sem_duplicidade_a_confirmar",
+              "justificativa_obrigatoria"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas (limite_excedido). Códigos desta rota: limite_excedido",
+            "x-codigos": [
+              "limite_excedido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro interno (erro_interno); o detalhe fica no log com o requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Serviço indisponível no momento. Códigos desta rota: limite_indisponivel",
+            "x-codigos": [
+              "limite_indisponivel"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/recorrencias/{id}/gerar-atrasadas": {
+      "post": {
+        "operationId": "recorrencias.gerarAtrasadas",
+        "tags": [
+          "Recorrências"
+        ],
+        "summary": "Manda gerar todas as datas vencidas até hoje (no fuso da empresa), com o vencimento original. O bloqueio sai, e os títulos são gerados em seguida, em segundo plano: a resposta não espera por eles. Saem até 100 datas por execução, e o resto, nas rodadas diárias seguintes. Cada título ainda passa por duplicidade, cadastro e aprovação, e pode bloquear a recorrência por outro motivo. Só com bloqueio.codigo atraso_a_conferir: a próxima data venceu há mais de 30 dias, e nada é gerado até a pessoa escolher (422 recorrencia_sem_atraso_a_conferir). Exige recorrencias.gerenciar e também titulos.ver, com a versao lida (409 estado_alterado com detalhes.versao). Auditado em recorrencia.gerar_atrasadas.",
+        "security": [
+          {
+            "cookieSessao": [],
+            "csrf": []
+          }
+        ],
+        "x-permissao": "recorrencias.gerenciar",
+        "x-modulo": "contas_a_pagar",
+        "x-idempotente": true,
+        "x-regras": [
+          "RN-07b",
+          "RN-11",
+          "RN-18"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Chave única por ação (8 a 100 caracteres). Repetir com o mesmo corpo devolve a mesma resposta; com corpo diferente, 409 idempotencia_conflito.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 100
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "versao": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991,
+                    "description": "A versão lida da recorrência (409 estado_alterado se mudou)"
+                  }
+                },
+                "required": [
+                  "versao"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "tipo": {
+                          "type": "string",
+                          "enum": [
+                            "pagar",
+                            "receber"
+                          ]
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "ativa",
+                            "pausada",
+                            "cancelada",
+                            "encerrada"
+                          ]
+                        },
+                        "pessoa": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "nome": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "nome"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "descricao": {
+                          "type": "string"
+                        },
+                        "contaPrevistaId": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "competencia": {
+                          "type": "string",
+                          "enum": [
+                            "mes_do_vencimento",
+                            "mes_anterior"
+                          ],
+                          "description": "O mês da DRE de cada título: o do vencimento ou o anterior"
+                        },
+                        "encargos": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "multa": {
+                                  "type": "string",
+                                  "pattern": "^(0|[1-9]\\d{0,2})\\.\\d{4}$",
+                                  "description": "Percentual com 4 casas (ex.: \"66.6667\")"
+                                },
+                                "jurosAoMes": {
+                                  "type": "string",
+                                  "pattern": "^(0|[1-9]\\d{0,2})\\.\\d{4}$",
+                                  "description": "Percentual com 4 casas (ex.: \"66.6667\")"
+                                },
+                                "desconto": {
+                                  "type": "string",
+                                  "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                  "description": "Desconto em valor fixo (\"0.00\" = sem desconto)"
+                                },
+                                "descontoDias": {
+                                  "anyOf": [
+                                    {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "Dias antes do vencimento em que o desconto acaba"
+                                }
+                              },
+                              "required": [
+                                "multa",
+                                "jurosAoMes",
+                                "desconto",
+                                "descontoDias"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "null = sem multa, juros nem desconto"
+                        },
+                        "frequencia": {
+                          "type": "string",
+                          "enum": [
+                            "semanal",
+                            "mensal",
+                            "anual",
+                            "personalizada"
+                          ]
+                        },
+                        "intervalo": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "unidade": {
+                                  "type": "string",
+                                  "enum": [
+                                    "dias",
+                                    "semanas",
+                                    "meses"
+                                  ]
+                                },
+                                "quantidade": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                }
+                              },
+                              "required": [
+                                "unidade",
+                                "quantidade"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Só na personalizada"
+                        },
+                        "diaDeReferencia": {
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "null = o dia do início"
+                        },
+                        "inicio": {
+                          "type": "string",
+                          "format": "date",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                          "description": "O 1º vencimento"
+                        },
+                        "fim": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "date",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Último vencimento possível, inclusive"
+                        },
+                        "ocorrenciasMax": {
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "ocorrenciasGeradas": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "Títulos já gerados, mesmo os cancelados depois"
+                        },
+                        "antecedenciaDias": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "proximaData": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "date",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Vencimento do próximo título; null se não há mais"
+                        },
+                        "gerarEm": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "date",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "proximaData menos antecedenciaDias; até hoje = sai em segundo plano, em seguida ou na rodada diária. null se não está ativa. Com bloqueio, o título espera a pendência"
+                        },
+                        "valorAtual": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                              "description": "String decimal sem sinal com 2 casas (ex.: \"1500.00\")"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "O do próximo título. Na pausada, o da data em que ela retomaria hoje, que pode não ser proximaData (a marcada); null se não sobra data. null também na cancelada e na encerrada"
+                        },
+                        "bloqueio": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "codigo": {
+                                  "type": "string"
+                                },
+                                "desde": {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                }
+                              },
+                              "required": [
+                                "codigo",
+                                "desde"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Por que o título da próxima data não foi gerado, e desde quando. possivel_duplicidade espera a pessoa (confirmar ou pular); atraso_a_conferir (vencida há mais de 30 dias) também (gerar ou pular as atrasadas, ou pular a data); cadastro_invalido (pessoa, categoria, centro ou conta que não serve mais) e modelo_invalido (rateio ou encargos não fecham com o valor) são tentados de novo todo dia, ou logo depois de editar a recorrência"
+                        },
+                        "criadaEm": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "versao": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "acoesPermitidas": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "editar",
+                              "alterar_valor",
+                              "pausar",
+                              "retomar",
+                              "cancelar",
+                              "pular_data",
+                              "confirmar_duplicidade",
+                              "gerar_atrasadas",
+                              "pular_atrasadas"
+                            ]
+                          },
+                          "description": "O que quem chama pode fazer agora. editar vale também para corrigir um valor; alterar_valor = POST /recorrencias/{id}/valores; pular_data = POST /recorrencias/{id}/pular; gerar_atrasadas e pular_atrasadas só com bloqueio.codigo atraso_a_conferir. Vazia na cancelada e na encerrada"
+                        },
+                        "rateio": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "categoriaId": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "centroDeCustoId": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "percentual": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9]\\d{0,2})\\.\\d{4}$",
+                                "description": "Percentual com 4 casas (ex.: \"66.6667\")"
+                              }
+                            },
+                            "required": [
+                              "categoriaId",
+                              "centroDeCustoId",
+                              "percentual"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "Na ordem enviada"
+                        },
+                        "valores": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "valor": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                "description": "String decimal sem sinal com 2 casas (ex.: \"1500.00\")"
+                              },
+                              "vigenteDesde": {
+                                "type": "string",
+                                "format": "date",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                                "description": "Vale para os vencimentos desta data até o valor seguinte"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "valor",
+                              "vigenteDesde"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "O histórico, por vigência"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "tipo",
+                        "status",
+                        "pessoa",
+                        "descricao",
+                        "contaPrevistaId",
+                        "competencia",
+                        "encargos",
+                        "frequencia",
+                        "intervalo",
+                        "diaDeReferencia",
+                        "inicio",
+                        "fim",
+                        "ocorrenciasMax",
+                        "ocorrenciasGeradas",
+                        "antecedenciaDias",
+                        "proximaData",
+                        "gerarEm",
+                        "valorAtual",
+                        "bloqueio",
+                        "criadaEm",
+                        "versao",
+                        "acoesPermitidas",
+                        "rateio",
+                        "valores"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos (validacao, json_invalido). Códigos desta rota: validacao, idempotency_key_obrigatoria",
+            "x-codigos": [
+              "validacao",
+              "idempotency_key_obrigatoria"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou sessão expirada (nao_autenticado). Códigos desta rota: nao_autenticado, sessao_invalida",
+            "x-codigos": [
+              "nao_autenticado",
+              "sessao_invalida"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão (sem_permissao, csrf_invalido, sem_organizacao_ativa, modulo_inativo e códigos específicos). Códigos desta rota: sem_organizacao_ativa, sem_permissao, csrf_invalido",
+            "x-codigos": [
+              "sem_organizacao_ativa",
+              "sem_permissao",
+              "csrf_invalido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado, ou de outra empresa (nao_encontrado). Códigos desta rota: nao_encontrado",
+            "x-codigos": [
+              "nao_encontrado"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Estado alterado por outra requisição ou chave de idempotência reutilizada. Códigos desta rota: estado_alterado, idempotencia_conflito, requisicao_em_andamento",
+            "x-codigos": [
+              "estado_alterado",
+              "idempotencia_conflito",
+              "requisicao_em_andamento"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra de negócio recusou (regra_violada e códigos específicos). Códigos desta rota: recorrencia_sem_atraso_a_conferir",
+            "x-codigos": [
+              "recorrencia_sem_atraso_a_conferir"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Muitas tentativas (limite_excedido). Códigos desta rota: limite_excedido",
+            "x-codigos": [
+              "limite_excedido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro interno (erro_interno); o detalhe fica no log com o requestId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Serviço indisponível no momento. Códigos desta rota: limite_indisponivel",
+            "x-codigos": [
+              "limite_indisponivel"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/recorrencias/{id}/pular-atrasadas": {
+      "post": {
+        "operationId": "recorrencias.pularAtrasadas",
+        "tags": [
+          "Recorrências"
+        ],
+        "summary": "Pula as datas vencidas antes de hoje (no fuso da empresa): os títulos delas não são gerados, e a recorrência segue da primeira data de hoje em diante. datasPuladas traz essas datas, da mais antiga à mais nova. Não contam em ocorrenciasMax, e fim não anda: se não sobra data, a recorrência encerra (status encerrada). Só com bloqueio.codigo atraso_a_conferir: a próxima data venceu há mais de 30 dias, e nada é gerado até a pessoa escolher (422 recorrencia_sem_atraso_a_conferir). Exige justificativa de 10 a 500 caracteres (422 justificativa_obrigatoria). Exige recorrencias.gerenciar e também titulos.ver, com a versao lida (409 estado_alterado com detalhes.versao). Os títulos já gerados não mudam. Auditado em recorrencia.pular_atrasadas, com as datas puladas, e, se encerrou, também em recorrencia.encerrar.",
+        "security": [
+          {
+            "cookieSessao": [],
+            "csrf": []
+          }
+        ],
+        "x-permissao": "recorrencias.gerenciar",
+        "x-modulo": "contas_a_pagar",
+        "x-idempotente": true,
+        "x-regras": [
+          "RN-11",
+          "RN-17",
+          "RN-18"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Chave única por ação (8 a 100 caracteres). Repetir com o mesmo corpo devolve a mesma resposta; com corpo diferente, 409 idempotencia_conflito.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 100
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "versao": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991,
+                    "description": "A versão lida da recorrência (409 estado_alterado se mudou)"
+                  },
+                  "justificativa": {
+                    "description": "Obrigatória, de 10 a 500 caracteres (422)",
+                    "type": "string",
+                    "maxLength": 500,
+                    "pattern": "^[^\\u0000-\\u0009\\u000B-\\u000C\\u000E-\\u001F\\u007F-\\u009F\\u2028\\u2029]*$"
+                  }
+                },
+                "required": [
+                  "versao"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dados"
+                  ],
+                  "properties": {
+                    "dados": {
+                      "type": "object",
+                      "properties": {
+                        "recorrencia": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "tipo": {
+                              "type": "string",
+                              "enum": [
+                                "pagar",
+                                "receber"
+                              ]
+                            },
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "ativa",
+                                "pausada",
+                                "cancelada",
+                                "encerrada"
+                              ]
+                            },
+                            "pessoa": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                "nome": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "nome"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "descricao": {
+                              "type": "string"
+                            },
+                            "contaPrevistaId": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "competencia": {
+                              "type": "string",
+                              "enum": [
+                                "mes_do_vencimento",
+                                "mes_anterior"
+                              ],
+                              "description": "O mês da DRE de cada título: o do vencimento ou o anterior"
+                            },
+                            "encargos": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "multa": {
+                                      "type": "string",
+                                      "pattern": "^(0|[1-9]\\d{0,2})\\.\\d{4}$",
+                                      "description": "Percentual com 4 casas (ex.: \"66.6667\")"
+                                    },
+                                    "jurosAoMes": {
+                                      "type": "string",
+                                      "pattern": "^(0|[1-9]\\d{0,2})\\.\\d{4}$",
+                                      "description": "Percentual com 4 casas (ex.: \"66.6667\")"
+                                    },
+                                    "desconto": {
+                                      "type": "string",
+                                      "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                      "description": "Desconto em valor fixo (\"0.00\" = sem desconto)"
+                                    },
+                                    "descontoDias": {
+                                      "anyOf": [
+                                        {
+                                          "type": "integer",
+                                          "minimum": -9007199254740991,
+                                          "maximum": 9007199254740991
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ],
+                                      "description": "Dias antes do vencimento em que o desconto acaba"
+                                    }
+                                  },
+                                  "required": [
+                                    "multa",
+                                    "jurosAoMes",
+                                    "desconto",
+                                    "descontoDias"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "description": "null = sem multa, juros nem desconto"
+                            },
+                            "frequencia": {
+                              "type": "string",
+                              "enum": [
+                                "semanal",
+                                "mensal",
+                                "anual",
+                                "personalizada"
+                              ]
+                            },
+                            "intervalo": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "unidade": {
+                                      "type": "string",
+                                      "enum": [
+                                        "dias",
+                                        "semanas",
+                                        "meses"
+                                      ]
+                                    },
+                                    "quantidade": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "unidade",
+                                    "quantidade"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "description": "Só na personalizada"
+                            },
+                            "diaDeReferencia": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "description": "null = o dia do início"
+                            },
+                            "inicio": {
+                              "type": "string",
+                              "format": "date",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                              "description": "O 1º vencimento"
+                            },
+                            "fim": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "date",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "description": "Último vencimento possível, inclusive"
+                            },
+                            "ocorrenciasMax": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "ocorrenciasGeradas": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991,
+                              "description": "Títulos já gerados, mesmo os cancelados depois"
+                            },
+                            "antecedenciaDias": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "proximaData": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "date",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "description": "Vencimento do próximo título; null se não há mais"
+                            },
+                            "gerarEm": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "date",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "description": "proximaData menos antecedenciaDias; até hoje = sai em segundo plano, em seguida ou na rodada diária. null se não está ativa. Com bloqueio, o título espera a pendência"
+                            },
+                            "valorAtual": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                  "description": "String decimal sem sinal com 2 casas (ex.: \"1500.00\")"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "description": "O do próximo título. Na pausada, o da data em que ela retomaria hoje, que pode não ser proximaData (a marcada); null se não sobra data. null também na cancelada e na encerrada"
+                            },
+                            "bloqueio": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "codigo": {
+                                      "type": "string"
+                                    },
+                                    "desde": {
+                                      "type": "string",
+                                      "format": "date-time",
+                                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                    }
+                                  },
+                                  "required": [
+                                    "codigo",
+                                    "desde"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "description": "Por que o título da próxima data não foi gerado, e desde quando. possivel_duplicidade espera a pessoa (confirmar ou pular); atraso_a_conferir (vencida há mais de 30 dias) também (gerar ou pular as atrasadas, ou pular a data); cadastro_invalido (pessoa, categoria, centro ou conta que não serve mais) e modelo_invalido (rateio ou encargos não fecham com o valor) são tentados de novo todo dia, ou logo depois de editar a recorrência"
+                            },
+                            "criadaEm": {
+                              "type": "string",
+                              "format": "date-time",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                            },
+                            "versao": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "acoesPermitidas": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "enum": [
+                                  "editar",
+                                  "alterar_valor",
+                                  "pausar",
+                                  "retomar",
+                                  "cancelar",
+                                  "pular_data",
+                                  "confirmar_duplicidade",
+                                  "gerar_atrasadas",
+                                  "pular_atrasadas"
+                                ]
+                              },
+                              "description": "O que quem chama pode fazer agora. editar vale também para corrigir um valor; alterar_valor = POST /recorrencias/{id}/valores; pular_data = POST /recorrencias/{id}/pular; gerar_atrasadas e pular_atrasadas só com bloqueio.codigo atraso_a_conferir. Vazia na cancelada e na encerrada"
+                            },
+                            "rateio": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "categoriaId": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  },
+                                  "centroDeCustoId": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "format": "uuid",
+                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "percentual": {
+                                    "type": "string",
+                                    "pattern": "^(0|[1-9]\\d{0,2})\\.\\d{4}$",
+                                    "description": "Percentual com 4 casas (ex.: \"66.6667\")"
+                                  }
+                                },
+                                "required": [
+                                  "categoriaId",
+                                  "centroDeCustoId",
+                                  "percentual"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "description": "Na ordem enviada"
+                            },
+                            "valores": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  },
+                                  "valor": {
+                                    "type": "string",
+                                    "pattern": "^(0|[1-9]\\d{0,12})\\.\\d{2}$",
+                                    "description": "String decimal sem sinal com 2 casas (ex.: \"1500.00\")"
+                                  },
+                                  "vigenteDesde": {
+                                    "type": "string",
+                                    "format": "date",
+                                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                                    "description": "Vale para os vencimentos desta data até o valor seguinte"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "valor",
+                                  "vigenteDesde"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "description": "O histórico, por vigência"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "tipo",
+                            "status",
+                            "pessoa",
+                            "descricao",
+                            "contaPrevistaId",
+                            "competencia",
+                            "encargos",
+                            "frequencia",
+                            "intervalo",
+                            "diaDeReferencia",
+                            "inicio",
+                            "fim",
+                            "ocorrenciasMax",
+                            "ocorrenciasGeradas",
+                            "antecedenciaDias",
+                            "proximaData",
+                            "gerarEm",
+                            "valorAtual",
+                            "bloqueio",
+                            "criadaEm",
+                            "versao",
+                            "acoesPermitidas",
+                            "rateio",
+                            "valores"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "datasPuladas": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "format": "date",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                          },
+                          "description": "As até 100 primeiras datas vencidas que não serão geradas, da mais antiga à mais nova"
+                        },
+                        "haMais": {
+                          "type": "boolean",
+                          "description": "Há mais de 100"
+                        }
+                      },
+                      "required": [
+                        "recorrencia",
+                        "datasPuladas",
+                        "haMais"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados inválidos (validacao, json_invalido). Códigos desta rota: validacao, idempotency_key_obrigatoria",
+            "x-codigos": [
+              "validacao",
+              "idempotency_key_obrigatoria"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem sessão ou sessão expirada (nao_autenticado). Códigos desta rota: nao_autenticado, sessao_invalida",
+            "x-codigos": [
+              "nao_autenticado",
+              "sessao_invalida"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sem permissão (sem_permissao, csrf_invalido, sem_organizacao_ativa, modulo_inativo e códigos específicos). Códigos desta rota: sem_organizacao_ativa, sem_permissao, csrf_invalido",
+            "x-codigos": [
+              "sem_organizacao_ativa",
+              "sem_permissao",
+              "csrf_invalido"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Não encontrado, ou de outra empresa (nao_encontrado). Códigos desta rota: nao_encontrado",
+            "x-codigos": [
+              "nao_encontrado"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Estado alterado por outra requisição ou chave de idempotência reutilizada. Códigos desta rota: estado_alterado, idempotencia_conflito, requisicao_em_andamento",
+            "x-codigos": [
+              "estado_alterado",
+              "idempotencia_conflito",
+              "requisicao_em_andamento"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Erro"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Regra de negócio recusou (regra_violada e códigos específicos). Códigos desta rota: recorrencia_sem_atraso_a_conferir, justificativa_obrigatoria",
+            "x-codigos": [
+              "recorrencia_sem_atraso_a_conferir",
               "justificativa_obrigatoria"
             ],
             "content": {

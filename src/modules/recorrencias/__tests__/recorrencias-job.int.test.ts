@@ -66,8 +66,8 @@ describe('job recorrencias.gerar', () => {
 
   it('dois jobs e a tarefa ao mesmo tempo: um título por data, sem falha', async () => {
     const dela = await referencias(app);
-    const r = await criada(app, dela, { valor: '10.00', ocorrenciasMax: 3 });
-    const dia = INICIO.somarMeses(2);
+    const r = await criada(app, dela, { valor: '10.00', frequencia: 'semanal', ocorrenciasMax: 3 });
+    const dia = INICIO.somarDias(14);
     const tarefa = async (): Promise<void> => gerarNoDia(dela, r.id, dia);
     const jobs = [workerEm(dia), workerEm(dia)];
     // O job passa por todas as empresas: o que interessa é não falhar nesta.

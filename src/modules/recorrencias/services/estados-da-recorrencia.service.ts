@@ -1,5 +1,6 @@
 import type { Ator } from '../../../domain/permissoes/ator.js';
-import { datasPuladas, proximaDataAoRetomar } from '../../../domain/recorrencias/decisao-da-proxima-data.js';
+import { datasPuladas } from '../../../domain/recorrencias/datas-puladas.js';
+import { proximaDataAoRetomar } from '../../../domain/recorrencias/decisao-da-proxima-data.js';
 import { pulouCobranca } from '../../../domain/recorrencias/justificativa-da-recorrencia.js';
 import {
   type AcaoDaRecorrencia,
@@ -22,9 +23,6 @@ import type { RecorrenciaCompleta } from './leitura-de-recorrencias.js';
 import type { PedidoDeGeracao } from './pedido-de-geracao.js';
 import { SEM_BLOQUEIO } from './sem-bloqueio.js';
 import type { VisaoDeRecorrencias, VisaoNaEmpresa } from './visao-de-recorrencias.js';
-
-/** Quantas datas puladas a retomada devolve. */
-export const MAXIMO_DE_PULADAS = 100;
 
 export interface DependenciasDosEstados {
   readonly banco: Banco;
@@ -90,23 +88,24 @@ export class EstadosDaRecorrenciaService {
     });
   }
 
-  /** Sem data, ou se não está pausada, nada é pulado, e é a máquina que recusa. */
+  /** Sem data, ou se não está pausada, é a máquina que recusa, antes da justificativa. */
   async retomar(pedido: PedidoDeEstado): Promise<RecorrenciaRetomadaDto> {
     return this.transicionar(pedido, async ({ mudar, antes, visao }) => {
-      const limite = MAXIMO_DE_PULADAS;
       const ate = proximaDataAoRetomar(antes, visao.hoje);
-      const datas = ate === null ? [] : datasPuladas(antes, { ate, quantas: limite + 1 });
+      const puladas = datasPuladas(antes, ate);
       const depois = await mudar({
         acao: 'retomar',
         temProximaData: ate !== null,
         campos: { proxima_data: ate?.paraTexto() ?? null },
-        motivos: pulouCobranca(antes.tipo, datas) ? ['datas_puladas'] : [],
+        motivos: pulouCobranca(antes.tipo, puladas) ? ['datas_puladas'] : [],
         auditado: {
-          datas_puladas: datas.slice(0, limite).map((data) => data.paraTexto()),
-          ha_mais: datas.length > limite,
+          datas_puladas: puladas.primeiras.map((data) => data.paraTexto()),
+          ha_mais: puladas.haMais,
+          ultima_data_pulada: puladas.ultima?.paraTexto() ?? null,
+          total_de_puladas: puladas.total,
         },
       });
-      return this.deps.mapper.retomadaParaDto(depois, { datas, limite }, visao);
+      return this.deps.mapper.retomadaParaDto(depois, puladas, visao);
     });
   }
 

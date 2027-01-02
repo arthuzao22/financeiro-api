@@ -1,5 +1,10 @@
-import { bloqueioDaRecusa, type MotivoDoBloqueio } from '../../../domain/recorrencias/bloqueio-da-geracao.js';
 import {
+  ATRASO_A_CONFERIR,
+  bloqueioDaRecusa,
+  type MotivoDoBloqueio,
+} from '../../../domain/recorrencias/bloqueio-da-geracao.js';
+import {
+  atrasoSemLiberacao,
   dataAGerar,
   proximaDataAposGerar,
   tituloDaData,
@@ -48,6 +53,8 @@ interface EmCurso {
   readonly chave: ChaveDaRecorrencia;
   readonly antes: RecorrenciaCompleta;
   readonly data: DataDeNegocio;
+  /** Venceu há tempo demais para sair sem a pessoa (D121 a). */
+  readonly esperaAPessoa: boolean;
   /** A que vem depois desta; nula se é a última. */
   readonly seguinte: DataDeNegocio | null;
   readonly autoria: AutoriaDaRecorrencia;
@@ -55,11 +62,12 @@ interface EmCurso {
 
 /**
  * Gera os títulos no prazo de uma recorrência (S8.4, D120), uma transação do sistema por data: trava a
- * recorrência → relê tudo → prazo e empresa ativa → título com as conferências do manual → geração → contador e
- * próxima data, ou o encerramento → auditoria. A trava da empresa vem depois da do módulo (a da alçada), a ordem
- * de quem tira o módulo; antes dela, o status é só lido. Repetir, ou rodar ao mesmo tempo que outra execução, não duplica:
- * a segunda espera a trava e já lê a data seguinte. A recusa do título grava o bloqueio na mesma transação. Em
- * `comSistema` o RLS não separa as empresas: toda consulta daqui leva a empresa da chave.
+ * recorrência → relê tudo → prazo e empresa ativa → atraso longo, que bloqueia (D121) → título com as
+ * conferências do manual → geração → contador e próxima data, ou o encerramento → auditoria. A trava da empresa
+ * vem depois da do módulo (a da alçada), a ordem de quem tira o módulo; antes dela, o status é só lido. Repetir,
+ * ou rodar ao mesmo tempo que outra execução, não duplica: a segunda espera a trava e já lê a data seguinte. A
+ * recusa do título grava o bloqueio na mesma transação. Em `comSistema` o RLS não separa as empresas: toda
+ * consulta daqui leva a empresa da chave.
  */
 export class GeracaoDeTitulosService {
   constructor(private readonly deps: DependenciasDaGeracao) {}
@@ -83,6 +91,10 @@ export class GeracaoDeTitulosService {
   private async gerarProxima(tx: Tx, chave: ChaveDaRecorrencia): Promise<boolean> {
     const emCurso = await this.preparar(tx, chave);
     if (emCurso === null) return false;
+    if (emCurso.esperaAPessoa) {
+      await this.bloquear(emCurso, ATRASO_A_CONFERIR);
+      return false;
+    }
     const tituloId = await this.criarTitulo(emCurso);
     if (tituloId === null) return false;
     // Suspensa desde a leitura de `preparar`: o título já gravado sai com a transação.
@@ -103,7 +115,8 @@ export class GeracaoDeTitulosService {
     if (data === null || !(await vinculos.empresaAtivaSemTrava(tx, chave.organizacaoId))) return null;
     const autoria = await recorrencias.autoria(tx, chave);
     if (autoria === null) throw new Error('Recorrência travada não encontrada na mesma transação.');
-    return { tx, chave, antes, data, seguinte: proximaDataAposGerar(antes, data), autoria };
+    const esperaAPessoa = atrasoSemLiberacao(antes, data, hoje);
+    return { tx, chave, antes, data, esperaAPessoa, seguinte: proximaDataAposGerar(antes, data), autoria };
   }
 
   /** A recusa das conferências, que vem antes de qualquer gravação do título, bloqueia: devolve `null`. */
