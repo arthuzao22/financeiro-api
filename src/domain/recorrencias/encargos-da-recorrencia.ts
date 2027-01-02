@@ -36,6 +36,11 @@ export function encargosAGravar(pedidos: EncargosPedidos | null): EncargosDaReco
   return { multa, jurosAoMes, desconto: desconto ?? Dinheiro.zero(), descontoDias: descontoDias ?? null };
 }
 
+/** Os gravados de volta à forma do pedido, para conferir de novo contra outro valor. */
+export function encargosDoPedido({ descontoDias, ...resto }: EncargosDaRecorrencia): EncargosPedidos {
+  return { ...resto, descontoDias: descontoDias ?? undefined };
+}
+
 export function semEncargos({ multa, jurosAoMes, desconto }: EncargosDaRecorrencia): boolean {
   return multa.ehZero() && jurosAoMes.ehZero() && desconto.ehZero();
 }

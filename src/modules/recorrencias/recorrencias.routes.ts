@@ -2,23 +2,31 @@ import { type RequestHandler, Router } from 'express';
 import type { MiddlewaresDeCadastro } from '../../shared/http/cadeias-de-cadastro.js';
 import { comCorpo } from '../../shared/validators/com-corpo.js';
 import type { RecorrenciasController } from './controllers/recorrencias.controller.js';
+import { AlterarValorValidator } from './validators/alterar-valor.validator.js';
+import { CorrigirValorValidator } from './validators/corrigir-valor.validator.js';
 import { CriarRecorrenciaValidator } from './validators/criar-recorrencia.validator.js';
+import { EditarRecorrenciaValidator } from './validators/editar-recorrencia.validator.js';
 
 export interface MiddlewaresDasRecorrencias extends MiddlewaresDeCadastro {
   readonly limitarEscritaDeTitulos: readonly RequestHandler[];
 }
 
 /**
- * /recorrencias (S8.3, D117 a): leitura com `titulos.ver`, escrita com `recorrencias.gerenciar`. Sem
- * `exigirModulo` (contas a pagar e a receber são sempre ativos); o limite de escritas é o dos títulos,
- * compartilhado.
+ * /recorrencias (S8.3, D117 a): leitura com `titulos.ver`, escrita com `recorrencias.gerenciar`. Mudar uma
+ * recorrência pede as duas, porque a resposta a mostra (D118 a). Sem `exigirModulo` (contas a pagar e a receber
+ * são sempre ativos); o limite de escritas é o dos títulos, compartilhado.
  */
 export function rotasRecorrencias(c: RecorrenciasController, m: MiddlewaresDasRecorrencias): Router {
   const base = [m.autenticar, m.csrf, m.contextoOrg];
   const leitura = [...base, m.exigir('titulos.ver')];
-  const escrita = [...base, m.exigir('recorrencias.gerenciar'), ...m.limitarEscritaDeTitulos, m.idempotencia];
+  const escrita = [...m.limitarEscritaDeTitulos, m.idempotencia];
+  const criacao = [...base, m.exigir('recorrencias.gerenciar'), ...escrita];
+  const comLeitura = [...base, m.exigir('recorrencias.gerenciar'), m.exigir('titulos.ver'), ...escrita];
   return Router()
     .get('/', ...leitura, c.listar)
     .get('/:id', ...leitura, c.obter)
-    .post('/', ...escrita, comCorpo(new CriarRecorrenciaValidator(), c.criar));
+    .post('/', ...criacao, comCorpo(new CriarRecorrenciaValidator(), c.criar))
+    .patch('/:id', ...comLeitura, comCorpo(new EditarRecorrenciaValidator(), c.editar))
+    .post('/:id/valores', ...comLeitura, comCorpo(new AlterarValorValidator(), c.alterarValor))
+    .patch('/:id/valores/:valorId', ...comLeitura, comCorpo(new CorrigirValorValidator(), c.corrigirValor));
 }

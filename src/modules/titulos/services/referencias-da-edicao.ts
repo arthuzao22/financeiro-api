@@ -1,7 +1,8 @@
 import type { PlanoDeEdicao } from '../../../domain/titulos/edicao-do-titulo.js';
+import type { DestinoDoRateio } from '../../../domain/titulos/rateio.js';
 import type { Tx } from '../../../infra/db/banco.js';
 import type { DadosDoTitulo } from '../repositories/titulos.repository.js';
-import type { ContextoDasReferencias } from '../regras/contexto-das-referencias.js';
+import type { ContextoDasReferencias, ReferenciasDaCriacao } from '../regras/contexto-das-referencias.js';
 
 /** O que a edição sabe para escolher as referências a conferir. */
 export interface ReferenciasEmEdicao {
@@ -16,6 +17,41 @@ export interface ReferenciasEmEdicao {
 function novos(pedidos: readonly (string | null)[], gravados: readonly (string | null)[]): string[] {
   const ja = new Set(gravados);
   return [...new Set(pedidos)].filter((id): id is string => id !== null && !ja.has(id));
+}
+
+/** Categorias e centros das linhas finais que não estavam nas gravadas. */
+function destinosNovos(
+  finais: readonly DestinoDoRateio[],
+  gravadas: readonly DestinoDoRateio[],
+): Pick<ContextoDasReferencias, 'categoriaIds' | 'centroIds'> {
+  return {
+    categoriaIds: novos(
+      finais.map((linha) => linha.categoriaId),
+      gravadas.map((linha) => linha.categoriaId),
+    ),
+    centroIds: novos(
+      finais.map((linha) => linha.centroDeCustoId),
+      gravadas.map((linha) => linha.centroDeCustoId),
+    ),
+  };
+}
+
+/** As referências de um cadastro editado, como estavam e como ficam. */
+export interface TrocaDeReferencias {
+  readonly antes: Omit<ReferenciasDaCriacao, 'organizacaoId'>;
+  readonly depois: ReferenciasDaCriacao;
+}
+
+/** O critério de `contextoDaEdicao` para quem tem uma conta prevista só (a recorrência, S8.3b). */
+export function contextoDaTroca(tx: Tx, { antes, depois }: TrocaDeReferencias): ContextoDasReferencias {
+  return {
+    tx,
+    organizacaoId: depois.organizacaoId,
+    pessoaId: depois.pessoaId,
+    conferirPessoaAtiva: depois.pessoaId !== antes.pessoaId,
+    ...destinosNovos(depois.rateio, antes.rateio),
+    contaPrevistaId: depois.contaPrevistaId === antes.contaPrevistaId ? null : depois.contaPrevistaId,
+  };
 }
 
 /** Conta enviada e diferente da de alguma parcela ativa; a herdada ou a já de todas não se confere. */
@@ -33,20 +69,12 @@ function contaNova(edicao: ReferenciasEmEdicao): string | null {
  */
 export function contextoDaEdicao(tx: Tx, edicao: ReferenciasEmEdicao): ContextoDasReferencias {
   const { antes, plano } = edicao;
-  const linhas = plano.rateio?.linhas ?? [];
   return {
     tx,
     organizacaoId: edicao.organizacaoId,
     pessoaId: plano.campos.pessoaId,
     conferirPessoaAtiva: plano.pessoaTrocada,
-    categoriaIds: novos(
-      linhas.map((linha) => linha.categoriaId),
-      antes.rateio.map((linha) => linha.categoriaId),
-    ),
-    centroIds: novos(
-      linhas.map((linha) => linha.centroDeCustoId),
-      antes.rateio.map((linha) => linha.centroDeCustoId),
-    ),
+    ...destinosNovos(plano.rateio?.linhas ?? [], antes.rateio),
     contaPrevistaId: contaNova(edicao),
   };
 }

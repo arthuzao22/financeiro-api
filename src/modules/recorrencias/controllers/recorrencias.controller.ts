@@ -5,19 +5,28 @@ import { Resposta } from '../../../shared/http/resposta.js';
 import { StatusHttp } from '../../../shared/http/status-http.js';
 import type { AcaoComCorpo } from '../../../shared/validators/com-corpo.js';
 import type { ConsultaDeRecorrenciasService } from '../services/consulta-de-recorrencias.service.js';
+import type { EdicaoDeRecorrenciaService } from '../services/edicao-de-recorrencia.service.js';
 import type { RecorrenciasService } from '../services/recorrencias.service.js';
+import type { ValoresDaRecorrenciaService } from '../services/valores-da-recorrencia.service.js';
+import type { EntradaAlterarValor } from '../validators/alterar-valor.validator.js';
+import type { EntradaCorrigirValor } from '../validators/corrigir-valor.validator.js';
 import type { EntradaCriarRecorrencia } from '../validators/criar-recorrencia.validator.js';
+import type { EntradaEditarRecorrencia } from '../validators/editar-recorrencia.validator.js';
 import type { IdDaRecorrenciaValidator } from '../validators/id-da-recorrencia.validator.js';
+import type { IdDoValorValidator } from '../validators/id-do-valor.validator.js';
 import type { ListarRecorrenciasValidator } from '../validators/listar-recorrencias.validator.js';
 
 export interface ServicosDeRecorrencias {
   readonly recorrencias: RecorrenciasService;
+  readonly edicao: EdicaoDeRecorrenciaService;
+  readonly valores: ValoresDaRecorrenciaService;
   readonly consulta: ConsultaDeRecorrenciasService;
 }
 
 /** Validadores da URL (o corpo passa por `comCorpo` na rota). */
 export interface ValidadoresDeRecorrencias {
   readonly id: IdDaRecorrenciaValidator;
+  readonly valor: IdDoValorValidator;
   readonly listar: ListarRecorrenciasValidator;
 }
 
@@ -42,5 +51,23 @@ export class RecorrenciasController {
   criar: AcaoComCorpo<EntradaCriarRecorrencia> = async (entrada, req, res) => {
     const pedido = { ator: atorDa(req), entrada, origem: origemDa(req) };
     res.status(StatusHttp.CRIADO).json(Resposta.criado(await this.servicos.recorrencias.criar(pedido)));
+  };
+
+  editar: AcaoComCorpo<EntradaEditarRecorrencia> = async (entrada, req, res) => {
+    const { id } = this.validadores.id.validar(req.params);
+    const pedido = { ator: atorDa(req), id, entrada, origem: origemDa(req) };
+    res.status(StatusHttp.OK).json(Resposta.ok(await this.servicos.edicao.editar(pedido)));
+  };
+
+  alterarValor: AcaoComCorpo<EntradaAlterarValor> = async (entrada, req, res) => {
+    const { id } = this.validadores.id.validar(req.params);
+    const pedido = { ator: atorDa(req), id, entrada, origem: origemDa(req) };
+    res.status(StatusHttp.CRIADO).json(Resposta.criado(await this.servicos.valores.alterar(pedido)));
+  };
+
+  corrigirValor: AcaoComCorpo<EntradaCorrigirValor> = async (entrada, req, res) => {
+    const { id, valorId } = this.validadores.valor.validar(req.params);
+    const pedido = { ator: atorDa(req), id, valorId, entrada, origem: origemDa(req) };
+    res.status(StatusHttp.OK).json(Resposta.ok(await this.servicos.valores.corrigir(pedido)));
   };
 }

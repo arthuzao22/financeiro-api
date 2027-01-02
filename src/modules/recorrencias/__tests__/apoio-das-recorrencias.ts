@@ -2,8 +2,16 @@ import type { Express } from 'express';
 import request, { type Response } from 'supertest';
 import { z } from 'zod';
 import { DataDeNegocio } from '../../../domain/valores/data-de-negocio.js';
-import { dono } from '../../../infra/db/__tests__/cenario-de-cadastros.js';
-import type { SessaoWeb } from '../../auth/__tests__/cenario-de-auth.js';
+import { comoApp, dono } from '../../../infra/db/__tests__/cenario-de-cadastros.js';
+import {
+  type Alvo,
+  gerar,
+  type Geracao,
+  mudando,
+  sessaoDe,
+  SISTEMA,
+} from '../../../infra/db/__tests__/cenario-de-recorrencias.js';
+import { erroDe, type SessaoWeb } from '../../auth/__tests__/cenario-de-auth.js';
 import { novaChave } from '../../auth/__tests__/cenario-de-senha.js';
 import type { Referencias } from '../../titulos/__tests__/cenario-de-titulos.js';
 import { RecorrenciaSchema, ResumoDaRecorrenciaSchema } from '../openapi/recorrencias.respostas.js';
@@ -86,4 +94,84 @@ export async function auditoriasDa(id: string): Promise<unknown[]> {
     [id],
   );
   return rows;
+}
+
+// Mudanças numa recorrência existente (S8.3b).
+
+export interface Mudanca {
+  readonly metodo: 'patch' | 'post';
+  /** Depois de `/recorrencias`. */
+  readonly url: string;
+  readonly corpo: object;
+  readonly chave?: string;
+}
+
+export async function mudar(app: Express, sessao: SessaoWeb, mudanca: Mudanca): Promise<Response> {
+  const url = `${ROTA}${mudanca.url}`;
+  const pedido = mudanca.metodo === 'patch' ? request(app).patch(url) : request(app).post(url);
+  return pedido
+    .set('Cookie', `sid=${sessao.sid}`)
+    .set('X-CSRF-Token', sessao.csrf)
+    .set('Idempotency-Key', mudanca.chave ?? novaChave('recorrencias'))
+    .send(mudanca.corpo);
+}
+
+/** O status, o código e os detalhes da recusa. */
+export function recusaDe(resposta: Response): [number, string, unknown] {
+  const { codigo, detalhes } = erroDe(resposta);
+  return [resposta.status, codigo, detalhes];
+}
+
+/** A recorrência mínima, com trocas no corpo. */
+export const criada = async (app: Express, ref: Referencias, troca: object = {}): Promise<Recorrencia> =>
+  recorrenciaDe(await criar(app, ref.sessao, { corpo: { ...corpoMinimo(ref), ...troca } }));
+
+/** Para os apoios do banco: gerar título, bloquear e confirmar. */
+export const noBanco = (ref: Referencias, id: string): Alvo => ({
+  e: {
+    organizacaoId: ref.empresa,
+    usuarioId: ref.usuarioId,
+    pessoaId: ref.pessoaId,
+    categoriaId: ref.categorias[0],
+    contaId: ref.contaId,
+  },
+  id,
+});
+
+/** Como o job: o título da data, e a próxima um mês depois. Devolve o id do título. */
+export async function gerarEm(
+  alvo: Alvo,
+  data: DataDeNegocio,
+  titulo: Geracao['titulo'] = {},
+): Promise<string> {
+  const geracao = { data: texto(data), proxima: texto(data.somarMeses(1)), titulo };
+  return z.string().parse(await gerar(alvo, geracao));
+}
+
+export interface PorBaixo {
+  readonly editores: string[];
+  readonly bloqueio: string | null;
+  readonly confirmadaPor: string | null;
+  readonly justificativa: string | null;
+}
+
+/** O que a API não mostra. */
+export async function porBaixoDe(id: string): Promise<PorBaixo | undefined> {
+  const { rows } = await dono.query<PorBaixo & Record<string, unknown>>(
+    `select editores_sensiveis as editores, bloqueio_codigo as bloqueio,
+            duplicidade_confirmada_por as "confirmadaPor", duplicidade_justificativa as justificativa
+       from recorrencias where id = $1`,
+    [id],
+  );
+  return rows[0];
+}
+
+/** O job bloqueou a próxima data, e a pessoa confirmou a duplicidade. Sobe a versão em 2. */
+export async function bloquearEConfirmar({ e, id }: Alvo): Promise<void> {
+  await comoApp(SISTEMA, mudando(id, { bloqueio_codigo: 'possivel_duplicidade' }));
+  const confirmacao = {
+    duplicidade_confirmada_por: e.usuarioId,
+    duplicidade_justificativa: 'São dois contratos',
+  };
+  await comoApp(sessaoDe(e), mudando(id, confirmacao));
 }

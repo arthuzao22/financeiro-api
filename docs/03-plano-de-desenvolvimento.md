@@ -1030,14 +1030,16 @@ Portão S7: aprovado em 01/01/2027, **com ressalva**. S7.1–S7.9 e S7.F1–S7.F
   - Como ficou: `docs/02` §5.14 e D116. Banco e testes de banco; sem rota nem service. Verificação completa em 01/01/2027: 5.592 de unidade e 6.915 de integração (368 arquivos). Na primeira rodada, dois testes de aprovações caíram com 500 no login, com a máquina disputada por lint, build e unidade; passaram em três repetições e na integração inteira refeita com o mesmo código.
 - [ ] **S8.3 Cadastro** (D117), em três partes:
   - [x] **S8.3a Criar, listar e ver.** `POST /recorrencias`, `GET /recorrencias`, `GET /recorrencias/:id`.
-  - [ ] **S8.3b Editar e mudar o valor.** `PATCH /recorrencias/:id`, `POST /recorrencias/:id/valores` (valor com vigência) e correção do valor ainda não usado (D116 f).
-    - Exigir também `titulos.ver` (a resposta mostra a recorrência); teto de valores por recorrência; repetir a conferência da D117 (h); definir o `valorAtual` da cancelada com valor futuro que nunca valeu.
+  - [x] **S8.3b Editar e mudar o valor.** `PATCH /recorrencias/:id`, `POST /recorrencias/:id/valores` (valor com vigência) e correção do valor ainda não usado (D116 f).
+    - Exigir também `titulos.ver` (a resposta mostra a recorrência); teto de valores por recorrência; repetir a conferência da D117 (h). Regras na D118.
     - Mudar campo sensível registra o editor e, se havia confirmação de duplicidade, limpa. Travas da D117 (e).
+    - Como ficou: D118 e `docs/02` §17. Verificação em 02/01/2027: 5.732 de unidade e 7.014 de integração (372 arquivos). A integração só passou na terceira rodada, com o mesmo código: na primeira, o Postgres local caiu e se recuperou (causa não achada); na segunda, três testes de edição de título falharam, com transações acima de 5 s. A terceira rodou em duas partes em vez de três; nela, os testes de volume esperavam a gravação em disco.
   - [ ] **S8.3c Estados, duplicidade e títulos.** `POST /recorrencias/:id/pausar|retomar|cancelar`, confirmar duplicidade e pular a data (D115 b), `GET /recorrencias/:id/titulos`.
-    - Registrar `recorrencias` em `TABELAS_COM_ESTADO`. A rota de confirmação grava quem confirmou e a justificativa, limpa o bloqueio e audita; quem gera é o job (D116 g). Pular a última data encerra. Categoria em uso por recorrência viva: decidir se também trava `analitica` e `natureza` (P-36).
+    - Registrar `recorrencias` em `TABELAS_COM_ESTADO`. A rota de confirmação grava quem confirmou e a justificativa, limpa o bloqueio e audita; quem gera é o job (D116 g). Pular a última data encerra. Definir o `valorAtual` da cancelada com valor futuro que nunca valeu. Categoria em uso por recorrência viva: decidir se também trava `analitica` e `natureza` (P-36).
 - [ ] **S8.4 Geração.** Job `recorrencias.gerar` (diário): gera pela antecedência, passa pelo `TitulosService` (duplicidade e aprovação valem — RN-11), idempotente por `recorrencia_geracoes`.
   - Gera todas as datas dentro da antecedência, não uma por dia; título, geração, contador e próxima data na mesma transação, e ao gerar a última encerra. Vale a alçada do dia da geração. O `TitulosService` precisa de uma entrada com a transação do worker. Travar a recorrência antes de ler valor, rateio e editores, e recusar data que o `GeradorDeDatas` não produz.
-  - Gerar também logo após a criação quando a próxima data já está dentro da antecedência (D117 i): sem isso, a que começa hoje só geraria no dia seguinte, já vencida.
+  - Depois de bloquear por duplicidade, não repetir o aviso se só a conta prevista mudou (D115 b, D118 e). Decidir se gerar sobe a `versao`.
+  - Gerar também logo após criar ou editar quando a próxima data já está dentro da antecedência (D117 i): sem isso, a que começa hoje só geraria no dia seguinte, já vencida.
   - Proposta a confirmar na tarefa: categoria, centro, pessoa ou conta inativa bloqueia e avisa, como na D115 b. Decidir também o que fazer com empresa suspensa ou sem assinatura.
   - Testes: critérios "Recorrências" (rodar o job duas vezes não duplica).
 

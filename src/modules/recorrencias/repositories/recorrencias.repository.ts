@@ -3,9 +3,15 @@ import {
   type CompetenciaDaRecorrencia,
   MESES_DA_COMPETENCIA,
 } from '../../../domain/recorrencias/competencia-da-recorrencia.js';
+import type { CamposEditaveis } from '../../../domain/recorrencias/campos-da-edicao.js';
 import type { EncargosDaRecorrencia } from '../../../domain/recorrencias/encargos-da-recorrencia.js';
 import type { CamposDaRecorrencia } from '../../../domain/recorrencias/gerador-de-datas.js';
+import {
+  STATUS_DA_RECORRENCIA,
+  type StatusDaRecorrencia,
+} from '../../../domain/recorrencias/recorrencia.maquina.js';
 import type { TipoDoTitulo } from '../../../domain/titulos/titulo.maquina.js';
+import type { DataDeNegocio } from '../../../domain/valores/data-de-negocio.js';
 import type { Tx } from '../../../infra/db/banco.js';
 import { Prisma } from '../../../infra/db/generated/client.js';
 import type { FiltrosDasRecorrencias } from '../validators/listar-recorrencias.validator.js';
@@ -42,6 +48,40 @@ export interface ConsultaDasRecorrencias {
   readonly quantas: number;
 }
 
+export interface RecorrenciaTravada {
+  readonly versao: number;
+  readonly status: StatusDaRecorrencia;
+}
+
+const LinhasTravadas = z.array(z.object({ versao: z.number().int(), status: z.enum(STATUS_DA_RECORRENCIA) }));
+
+/** O que toda escrita na recorrência leva. */
+interface Escrita {
+  readonly chave: ChaveDaRecorrencia;
+  readonly versaoLida: number;
+}
+
+export interface AlteracaoDaRecorrencia extends Escrita {
+  readonly campos: Omit<CamposEditaveis, 'rateio'>;
+  readonly proximaData: DataDeNegocio;
+  /** Quem fez a edição sensível; nulo = não sensível, e a confirmação de duplicidade fica. */
+  readonly editorSensivel: string | null;
+  readonly limpaBloqueio: boolean;
+}
+
+export interface MudancaDeValor extends Escrita {
+  readonly editorSensivel: string;
+}
+
+/** Quem criou já é impedido e não entra; quem já está não repete (D116 d). */
+const editoresApos = (editor: string | null): Prisma.Sql => Prisma.sql`
+  CASE WHEN ${editor}::uuid IS NULL OR criado_por = ${editor}::uuid
+         OR ${editor}::uuid = ANY(editores_sensiveis) THEN editores_sensiveis
+       ELSE array_append(editores_sensiveis, ${editor}::uuid) END`;
+
+const naVersao = ({ chave, versaoLida }: Escrita): Prisma.Sql => Prisma.sql`
+  organizacao_id = ${chave.organizacaoId}::uuid AND id = ${chave.id}::uuid AND versao = ${versaoLida}`;
+
 const NADA = Prisma.empty;
 
 function filtrosDe({ filtros: f, aposId }: ConsultaDasRecorrencias): Prisma.Sql {
@@ -69,6 +109,55 @@ export class RecorrenciasRepository {
               ${nova.diaDeReferencia}, ${inicio.paraTexto()}::date, ${nova.fim?.paraTexto() ?? null}::date,
               ${nova.ocorrenciasMax}, ${nova.antecedenciaDias}, ${inicio.paraTexto()}::date,
               ${nova.criadoPor}::uuid)`;
+  }
+
+  /** Antes de tudo, na ordem global das travas; `null` se não é desta empresa. */
+  async travar(tx: Tx, { organizacaoId, id }: ChaveDaRecorrencia): Promise<RecorrenciaTravada | null> {
+    const linhas = await tx.$queryRaw<unknown[]>`
+      SELECT versao, status FROM recorrencias
+       WHERE organizacao_id = ${organizacaoId}::uuid AND id = ${id}::uuid
+         FOR NO KEY UPDATE`;
+    return LinhasTravadas.parse(linhas)[0] ?? null;
+  }
+
+  /**
+   * Grava a edição e sobe a `versao`; `false` se ela mudou desde a leitura. O editor entra no mesmo comando,
+   * antes do rateio e dos valores: o banco os recusa de quem não está na lista.
+   */
+  async atualizar(tx: Tx, alteracao: AlteracaoDaRecorrencia): Promise<boolean> {
+    const { campos: c, proximaData, editorSensivel: editor } = alteracao;
+    const { encargos: e } = c;
+    const alteradas = await tx.$executeRaw`
+      UPDATE recorrencias
+         SET pessoa_id = ${c.pessoaId}::uuid, descricao = ${c.descricao},
+             conta_prevista_id = ${c.contaPrevistaId}::uuid,
+             competencia_meses = ${MESES_DA_COMPETENCIA[c.competencia]},
+             multa_pct = ${e.multa.paraDecimal()}::numeric,
+             juros_mes_pct = ${e.jurosAoMes.paraDecimal()}::numeric,
+             desconto_valor = ${e.desconto.paraDecimal()}::numeric, desconto_dias = ${e.descontoDias},
+             frequencia = ${c.frequencia}, intervalo = ${c.intervalo?.quantidade ?? null},
+             unidade_intervalo = ${c.intervalo?.unidade ?? null}, dia_referencia = ${c.diaDeReferencia},
+             inicio = ${c.inicio.paraTexto()}::date, fim = ${c.fim?.paraTexto() ?? null}::date,
+             ocorrencias_max = ${c.ocorrenciasMax}, antecedencia_dias = ${c.antecedenciaDias},
+             proxima_data = ${proximaData.paraTexto()}::date,
+             bloqueio_codigo = CASE WHEN ${alteracao.limpaBloqueio} THEN NULL ELSE bloqueio_codigo END,
+             duplicidade_confirmada_por =
+               CASE WHEN ${editor}::uuid IS NULL THEN duplicidade_confirmada_por END,
+             duplicidade_justificativa =
+               CASE WHEN ${editor}::uuid IS NULL THEN duplicidade_justificativa END,
+             editores_sensiveis = ${editoresApos(editor)}, versao = versao + 1
+       WHERE ${naVersao(alteracao)}`;
+    return alteradas === 1;
+  }
+
+  /** A parte da recorrência na mudança de valor, sempre sensível: antes de gravar o valor. */
+  async registrarMudancaDeValor(tx: Tx, mudanca: MudancaDeValor): Promise<boolean> {
+    const alteradas = await tx.$executeRaw`
+      UPDATE recorrencias
+         SET bloqueio_codigo = NULL, duplicidade_confirmada_por = NULL, duplicidade_justificativa = NULL,
+             editores_sensiveis = ${editoresApos(mudanca.editorSensivel)}, versao = versao + 1
+       WHERE ${naVersao(mudanca)}`;
+    return alteradas === 1;
   }
 
   /** `null` se não é desta empresa. */

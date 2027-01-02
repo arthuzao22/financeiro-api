@@ -20,19 +20,21 @@ export interface PedidoDeRecorrencia extends CamposDaRecorrencia {
   readonly antecedenciaDias: number;
 }
 
-function recusar(motivo: string): never {
+/** 422 `recorrencia_invalida`, com `detalhes.motivo`. */
+export function recusarRecorrencia(motivo: string): never {
   throw new ErroRegra('recorrencia_invalida', { motivo });
 }
 
-function exigirInicioNaJanela(inicio: DataDeNegocio, hoje: DataDeNegocio): void {
-  if (inicio.menorQue(hoje)) recusar('inicio_no_passado');
-  if (inicio.maiorQue(hoje.somarMeses(ANOS_ATE_O_INICIO * MESES_NO_ANO))) recusar('inicio_distante');
+/** D117 (b). */
+export function exigirInicioNaJanela(inicio: DataDeNegocio, hoje: DataDeNegocio): void {
+  if (inicio.menorQue(hoje)) recusarRecorrencia('inicio_no_passado');
+  const limite = hoje.somarMeses(ANOS_ATE_O_INICIO * MESES_NO_ANO);
+  if (inicio.maiorQue(limite)) recusarRecorrencia('inicio_distante');
 }
 
 /** D117 (h): com o prazo acabando antes da geração, o desconto não valeria em título nenhum. */
-function exigirDescontoAproveitavel({ encargos, antecedenciaDias }: PedidoDeRecorrencia): void {
-  const dias = encargos?.descontoDias ?? 0;
-  if (dias > antecedenciaDias) {
+export function exigirDescontoAproveitavel(descontoDias: number | null, antecedenciaDias: number): void {
+  if (descontoDias !== null && descontoDias > antecedenciaDias) {
     throw new ErroRegra('encargos_invalidos', { motivo: 'desconto_antes_da_geracao' });
   }
 }
@@ -47,5 +49,5 @@ export function conferirRecorrenciaNova(pedido: PedidoDeRecorrencia, hoje: DataD
   GeradorDeDatas.criar(pedido);
   Rateio.porPercentual(valor, rateio);
   conferirEncargos(encargos, { valor, vencimento: inicio });
-  exigirDescontoAproveitavel(pedido);
+  exigirDescontoAproveitavel(encargos?.descontoDias ?? null, pedido.antecedenciaDias);
 }

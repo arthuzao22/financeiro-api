@@ -2,12 +2,14 @@ import { z } from 'zod';
 import { COMPETENCIAS_DA_RECORRENCIA } from '../../../domain/recorrencias/competencia-da-recorrencia.js';
 import { FREQUENCIAS, UNIDADES_DA_RECORRENCIA } from '../../../domain/recorrencias/montador-de-frequencia.js';
 import { STATUS_DA_RECORRENCIA } from '../../../domain/recorrencias/recorrencia.maquina.js';
-import { TIPOS_DO_TITULO } from '../../../domain/titulos/titulo.maquina.js';
+import { STATUS_DO_TITULO, TIPOS_DO_TITULO } from '../../../domain/titulos/titulo.maquina.js';
 import type {
   EncargosDaRecorrenciaDto,
   LinhaDoRateioDaRecorrenciaDto,
   RecorrenciaDto,
   ResumoDaRecorrenciaDto,
+  TituloGeradoDto,
+  ValorAlteradoDto,
   ValorDaRecorrenciaDto,
 } from '../mappers/recorrencia.mapper.js';
 
@@ -86,3 +88,20 @@ export const RecorrenciaSchema = ResumoDaRecorrenciaSchema.extend({
   rateio: z.array(LinhaDoRateioSchema).describe('Na ordem enviada'),
   valores: z.array(ValorDaRecorrenciaSchema).describe('O histórico, por vigência'),
 }) satisfies z.ZodType<RecorrenciaDto>;
+
+const TituloGeradoSchema = z.object({
+  id: z.uuid(),
+  vencimento: z.iso
+    .date()
+    .describe('A data da recorrência que o gerou; o título pode ter sido editado depois'),
+  valor: DinheiroRespostaSchema.describe('O valor total do título, que não muda com a recorrência'),
+  status: z.enum(STATUS_DO_TITULO),
+}) satisfies z.ZodType<TituloGeradoDto>;
+
+export const ValorAlteradoSchema = z.object({
+  recorrencia: RecorrenciaSchema,
+  titulosGerados: z
+    .array(TituloGeradoSchema)
+    .describe('Até 100 títulos não cancelados que já saíram no período do valor novo, por data'),
+  haMais: z.boolean().describe('Há mais de 100'),
+}) satisfies z.ZodType<ValorAlteradoDto>;

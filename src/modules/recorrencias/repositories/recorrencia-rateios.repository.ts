@@ -39,6 +39,13 @@ export class RecorrenciaRateiosRepository {
           AS x(id, categoria_id, centro_custo_id, percentual)`;
   }
 
+  /** A edição troca o rateio inteiro: apaga e insere. */
+  async apagarDa(tx: Tx, { organizacaoId, id }: ChaveDaRecorrencia): Promise<void> {
+    await tx.$executeRaw`
+      DELETE FROM recorrencia_rateios
+       WHERE organizacao_id = ${organizacaoId}::uuid AND recorrencia_id = ${id}::uuid`;
+  }
+
   /** Na ordem do corpo. */
   async da(tx: Tx, { organizacaoId, id }: ChaveDaRecorrencia): Promise<LinhaDoRateioGravada[]> {
     const linhas = await tx.$queryRaw<unknown[]>`

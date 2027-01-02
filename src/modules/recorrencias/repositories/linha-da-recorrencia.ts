@@ -41,6 +41,8 @@ export interface ModeloDaRecorrencia {
   readonly proximaData: DataDeNegocio | null;
   /** Por que a próxima data não foi gerada, e desde quando. */
   readonly bloqueio: { readonly codigo: string; readonly desde: Date } | null;
+  /** Quem confirmou a possível duplicidade da próxima data (D115 b); só auditado. */
+  readonly duplicidadeConfirmadaPor: string | null;
   readonly criadaEm: Date;
   readonly versao: number;
 }
@@ -70,6 +72,7 @@ export const LinhaDaRecorrencia = z.object({
   proxima_data: z.string().nullable(),
   bloqueio_codigo: z.string().nullable(),
   bloqueada_em: z.date().nullable(),
+  duplicidade_confirmada_por: z.uuid().nullable(),
   criada_em: z.date(),
   versao: z.number().int(),
 });
@@ -83,7 +86,7 @@ export const COLUNAS_DA_RECORRENCIA = Prisma.sql`
   r.desconto_valor::text AS desconto_valor, r.desconto_dias, r.frequencia, r.intervalo, r.unidade_intervalo,
   r.dia_referencia, r.inicio::text AS inicio, r.fim::text AS fim, r.ocorrencias_max, r.ocorrencias_geradas,
   r.antecedencia_dias, r.proxima_data::text AS proxima_data, r.bloqueio_codigo, r.bloqueada_em,
-  r.created_at AS criada_em, r.versao`;
+  r.duplicidade_confirmada_por, r.created_at AS criada_em, r.versao`;
 
 const dataOuNulo = (texto: string | null): DataDeNegocio | null =>
   texto === null ? null : DataDeNegocio.deTexto(texto);
@@ -130,6 +133,7 @@ export function modeloDe(linha: Linha): ModeloDaRecorrencia {
     antecedenciaDias: linha.antecedencia_dias,
     proximaData: dataOuNulo(linha.proxima_data),
     bloqueio: bloqueioDe(linha),
+    duplicidadeConfirmadaPor: linha.duplicidade_confirmada_por,
     criadaEm: linha.criada_em,
     versao: linha.versao,
   };

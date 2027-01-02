@@ -3,6 +3,7 @@ import type { ValorComVigencia } from '../../../domain/recorrencias/valor-vigent
 import { DataDeNegocio } from '../../../domain/valores/data-de-negocio.js';
 import { Dinheiro } from '../../../domain/valores/dinheiro.js';
 import type { Tx } from '../../../infra/db/banco.js';
+import type { ChaveDaRecorrencia } from './recorrencias.repository.js';
 
 export interface ValorDaRecorrencia extends ValorComVigencia {
   readonly id: string;
@@ -12,6 +13,12 @@ export interface ValorDaRecorrencia extends ValorComVigencia {
 export interface NovoValor extends ValorDaRecorrencia {
   readonly organizacaoId: string;
   readonly criadoPor: string;
+}
+
+export interface CorrecaoDoValor {
+  readonly chave: ChaveDaRecorrencia;
+  readonly valorId: string;
+  readonly valor: Dinheiro;
 }
 
 const LinhasDoValor = z.array(
@@ -27,6 +34,15 @@ export class RecorrenciaValoresRepository {
       VALUES (${novo.id}::uuid, ${novo.organizacaoId}::uuid, ${novo.recorrenciaId}::uuid,
               ${novo.valor.paraDecimal()}::numeric, ${novo.vigenteDesde.paraTexto()}::date,
               ${novo.criadoPor}::uuid)`;
+  }
+
+  /** Só o valor: a vigência nunca muda. O banco recusa se algum título saiu a partir dela (D116 f). */
+  async corrigir(tx: Tx, { chave, valorId, valor }: CorrecaoDoValor): Promise<boolean> {
+    const corrigidos = await tx.$executeRaw`
+      UPDATE recorrencia_valores SET valor = ${valor.paraDecimal()}::numeric
+       WHERE organizacao_id = ${chave.organizacaoId}::uuid AND recorrencia_id = ${chave.id}::uuid
+         AND id = ${valorId}::uuid`;
+    return corrigidos === 1;
   }
 
   /** Os valores de todas as pedidas, por vigência dentro de cada uma. */

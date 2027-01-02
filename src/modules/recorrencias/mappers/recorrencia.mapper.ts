@@ -9,7 +9,8 @@ import type {
 } from '../../../domain/recorrencias/montador-de-frequencia.js';
 import type { StatusDaRecorrencia } from '../../../domain/recorrencias/recorrencia.maquina.js';
 import { valorAtual } from '../../../domain/recorrencias/valor-vigente.js';
-import type { TipoDoTitulo } from '../../../domain/titulos/titulo.maquina.js';
+import type { StatusDoTitulo, TipoDoTitulo } from '../../../domain/titulos/titulo.maquina.js';
+import type { TituloGerado } from '../repositories/recorrencia-geracoes.repository.js';
 import type { RecorrenciaCompleta, RecorrenciaComValores } from '../services/leitura-de-recorrencias.js';
 
 export interface EncargosDaRecorrenciaDto {
@@ -57,10 +58,24 @@ export interface ValorDaRecorrenciaDto {
   readonly vigenteDesde: string;
 }
 
-/** A recorrência completa (`POST /recorrencias` e `GET /recorrencias/:id`). */
+/** A recorrência completa (criar, ver, editar e corrigir o valor). */
 export interface RecorrenciaDto extends ResumoDaRecorrenciaDto {
   readonly rateio: readonly LinhaDoRateioDaRecorrenciaDto[];
   readonly valores: readonly ValorDaRecorrenciaDto[];
+}
+
+export interface TituloGeradoDto {
+  readonly id: string;
+  readonly vencimento: string;
+  readonly valor: string;
+  readonly status: StatusDoTitulo;
+}
+
+/** `POST /recorrencias/:id/valores`: os títulos já gerados no período do valor ficam como estão (D117 f). */
+export interface ValorAlteradoDto {
+  readonly recorrencia: RecorrenciaDto;
+  readonly titulosGerados: readonly TituloGeradoDto[];
+  readonly haMais: boolean;
 }
 
 function encargosParaDto(encargos: EncargosDaRecorrencia): EncargosDaRecorrenciaDto | null {
@@ -129,6 +144,24 @@ export class RecorrenciaMapper {
         valor: valor.paraDecimal(),
         vigenteDesde: vigenteDesde.paraTexto(),
       })),
+    };
+  }
+
+  /** `gerados` traz um além do limite quando há mais. */
+  valorAlteradoParaDto(
+    dados: RecorrenciaCompleta,
+    gerados: readonly TituloGerado[],
+    limite: number,
+  ): ValorAlteradoDto {
+    return {
+      recorrencia: this.paraDto(dados),
+      titulosGerados: gerados.slice(0, limite).map(({ id, vencimento, valor, status }) => ({
+        id,
+        vencimento: vencimento.paraTexto(),
+        valor: valor.paraDecimal(),
+        status,
+      })),
+      haMais: gerados.length > limite,
     };
   }
 }

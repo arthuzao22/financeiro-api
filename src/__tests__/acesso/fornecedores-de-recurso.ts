@@ -341,6 +341,16 @@ const recorrenciaDaEmpresa: FornecedorDeRecurso['criar'] = async (organizacaoId)
   };
 };
 
+/** O valor inicial da recorrência (`/recorrencias/{id}/valores/{valorId}`). */
+const valorDaRecorrencia: FornecedorDeRecurso['criar'] = async (organizacaoId) => {
+  const recorrencia = await recorrenciaDaEmpresa(organizacaoId);
+  const recorrenciaId = recorrencia.parametros.id ?? '';
+  const valor = await banco.comSistema(async (tx) =>
+    tx.recorrenciaValor.findFirst({ where: { recorrenciaId } }),
+  );
+  return { ...recorrencia, parametros: { id: recorrenciaId, valorId: valor?.id ?? '' } };
+};
+
 /**
  * Parcela (`/parcelas/{id}`) do título de `tituloDaEmpresa`: o id na URL é o da parcela. O retrato
  * soma ao do título a auditoria da parcela (`parcela.agendar` grava com `entidadeTipo: 'parcela'`).
@@ -598,6 +608,21 @@ export const FORNECEDORES: readonly FornecedorDeRecurso[] = [
     criar: parcelaDaEmpresa,
   },
   { padrao: /^GET \/recorrencias\/\{id\}$/, criar: recorrenciaDaEmpresa },
+  {
+    padrao: /^PATCH \/recorrencias\/\{id\}$/,
+    corpo: { versao: 1, descricao: 'Outra descrição' },
+    criar: recorrenciaDaEmpresa,
+  },
+  {
+    padrao: /^POST \/recorrencias\/\{id\}\/valores$/,
+    corpo: { versao: 1, valor: '200.00', vigenteDesde: '2027-03-10' },
+    criar: recorrenciaDaEmpresa,
+  },
+  {
+    padrao: /^PATCH \/recorrencias\/\{id\}\/valores\/\{valorId\}$/,
+    corpo: { versao: 1, valor: '200.00' },
+    criar: valorDaRecorrencia,
+  },
   {
     padrao: /^PATCH \/centros-custo\/\{id\}$/,
     corpo: { versao: 1, nome: 'Outro nome' },
