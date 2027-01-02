@@ -1046,7 +1046,12 @@ Portão S7: aprovado em 01/01/2027, **com ressalva**. S7.1–S7.9 e S7.F1–S7.F
   - Testes: critérios "Recorrências" (rodar o job duas vezes não duplica).
   - Pendências: P-78 (atraso longo), P-79 (título a receber que nasce vencido) e P-80 (contador). Para depois: erro permanente nas tarefas de fila; erro cru do banco no log dos outros jobs (`AgendadorDeJobs`); aviso novo quando muda o cadastro que bloqueia.
 
-**Portão S8.**
+**Portão S8:** **painel pode fazer o cadastro e o acompanhamento das recorrências.**
+
+Portão S8: aprovado em 02/01/2027. S8.1–S8.4 prontas; verificação completa verde com o código de `14eca5d` (5818 unidade, 7144 integração). CI do GitHub ainda não rodou nesses commits. Antes da S9:
+
+- [ ] **S8.F1 Atraso longo na geração** (P-78, D121). Migration 10b: `recorrencias.atraso_liberado_ate` e o gatilho `categorias_em_uso` estendido às recorrências vivas (D119 i). Bloqueio `atraso_a_conferir`, `POST /recorrencias/:id/gerar-atrasadas` e `POST /recorrencias/:id/pular-atrasadas`.
+  - Testes: 30 dias gera, 31 bloqueia; liberar gera todas; pular segue de hoje em diante; duplicidade e aprovação continuam valendo.
 
 ### S9 — Grupos econômicos
 

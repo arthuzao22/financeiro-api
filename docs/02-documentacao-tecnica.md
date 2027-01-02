@@ -2969,7 +2969,7 @@ Mudar só a `descricao`, a `competencia` ou a antecedência não tira o bloqueio
 | Aprovações | `/aprovacoes/*` | S5 | Pronta (portão S5 em 23/12/2026); excesso de multa e juros na central desde a S6 |
 | Livro e baixas | `/titulos/:id/baixas`, `/titulos/:id/baixas/excesso`, `/baixas`, `/movimentacoes/:id/estornar`, `/movimentacoes`, `/transferencias`, `/contas/:id/extrato`, `/contas/saldos` | S6 | Pronta (portão S6 em 26/12/2026); situação da conciliação no livro desde a S7.9c |
 | Extratos e conciliação | `/importacoes`, `/mapeamentos-csv`, `/extratos`, `/conciliacao` | S7 | Pronta (portão S7 em 01/01/2027), com ressalva: conferir a leitura com extratos originais antes de importar dados reais |
-| Recorrências | `/recorrencias` | S8 | Parcial: criar, listar e ver (S8.3a); editar, alterar e corrigir o valor (S8.3b); pausar, retomar, cancelar, pular data, confirmar duplicidade e títulos gerados (S8.3c); geração automática dos títulos (S8.4). Falta o portão S8 |
+| Recorrências | `/recorrencias` | S8 | Parcial: criar, listar e ver (S8.3a); editar, alterar e corrigir o valor (S8.3b); pausar, retomar, cancelar, pular data, confirmar duplicidade e títulos gerados (S8.3c); geração automática dos títulos (S8.4). Portão S8 aprovado; falta o atraso longo (S8.F1) |
 | Grupos | `/auth/trocar-para-grupo`, `/intragrupo` | S9 | Planejada |
 | Fluxo, DRE e dashboard | `/fluxo-de-caixa`, `/dre`, `/dashboard`, `/grupos/atual/*` | S10 | Planejada |
 | Relatórios e auditoria | `/relatorios/*`, `/exportacoes`, `/auditoria` | S11 | Planejada |
