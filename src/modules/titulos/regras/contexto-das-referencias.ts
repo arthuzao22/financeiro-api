@@ -1,3 +1,4 @@
+import type { DestinoDoRateio } from '../../../domain/titulos/rateio.js';
 import type { Tx } from '../../../infra/db/banco.js';
 
 /** A conta prevista a conferir (D52 f; sozinha no agendamento da parcela, D55 d). */
@@ -20,6 +21,31 @@ export interface ContextoDasReferencias extends ContextoDaConta {
   readonly categoriaIds: readonly string[];
   /** Sem repetição; vazio quando nenhuma linha do rateio tem centro. */
   readonly centroIds: readonly string[];
+}
+
+/** O que se cria para uma pessoa: o título (D52) ou a recorrência que o gera (D117 c). */
+export interface ReferenciasDaCriacao {
+  readonly organizacaoId: string;
+  readonly pessoaId: string;
+  readonly rateio: readonly DestinoDoRateio[];
+  readonly contaPrevistaId: string | null;
+}
+
+const semRepetir = (ids: readonly (string | null)[]): string[] =>
+  [...new Set(ids)].filter((id): id is string => id !== null);
+
+/** Na criação, todas as referências são conferidas. */
+export function contextoDaCriacao(
+  tx: Tx,
+  { rateio, ...referencias }: ReferenciasDaCriacao,
+): ContextoDasReferencias {
+  return {
+    ...referencias,
+    tx,
+    conferirPessoaAtiva: true,
+    categoriaIds: semRepetir(rateio.map((linha) => linha.categoriaId)),
+    centroIds: semRepetir(rateio.map((linha) => linha.centroDeCustoId)),
+  };
 }
 
 /** Os ids pedidos que não vieram na leitura. */

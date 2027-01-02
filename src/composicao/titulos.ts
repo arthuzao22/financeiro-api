@@ -34,6 +34,7 @@ import { NotaFiscalDoTituloService } from '../modules/titulos/services/nota-fisc
 import { AlcadaDaEdicaoService } from '../modules/titulos/services/alcada-da-edicao.service.js';
 import { AgendamentoDeParcelaService } from '../modules/titulos/services/agendamento-de-parcela.service.js';
 import { CancelamentoDeTituloService } from '../modules/titulos/services/cancelamento-de-titulo.service.js';
+import { ConferenciaDeReferenciasService } from '../modules/titulos/services/conferencia-de-referencias.service.js';
 import { ConsultaDeTitulosService } from '../modules/titulos/services/consulta-de-titulos.service.js';
 import { DuplicidadeDeTituloService } from '../modules/titulos/services/duplicidade-de-titulo.service.js';
 import { EdicaoDeTituloService } from '../modules/titulos/services/edicao-de-titulo.service.js';
@@ -69,6 +70,11 @@ function montarRegras(): ConjuntoDeRegras<ContextoDasReferencias> {
     new CentrosDeCustoAtivosRegra(referencias),
     new ContaPrevistaAtivaRegra(referencias),
   ]);
+}
+
+/** As mesmas regras e travas para a recorrência (S8.3). */
+export function montarConferenciaDeReferencias(): ConferenciaDeReferenciasService {
+  return new ConferenciaDeReferenciasService(montarRegras());
 }
 
 const agora = (): Date => new Date();

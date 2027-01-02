@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DataDeNegocio } from '../../valores/data-de-negocio.js';
 import { Dinheiro } from '../../valores/dinheiro.js';
-import { type ValorComVigencia, valorVigente } from '../valor-vigente.js';
+import { valorAtual, type ValorComVigencia, valorVigente } from '../valor-vigente.js';
 
 const desde = (vigenteDesde: string, centavos: bigint): ValorComVigencia => ({
   valor: Dinheiro.deCentavos(centavos),
@@ -29,5 +29,12 @@ describe('valorVigente', () => {
   it('antes do primeiro valor, ou sem nenhum, é erro de programação', () => {
     expect(() => valorVigente(HISTORICO, DataDeNegocio.deTexto('2027-01-09'))).toThrow('sem valor vigente');
     expect(() => valorVigente([], DataDeNegocio.deTexto('2027-01-10'))).toThrow('sem valor vigente');
+  });
+});
+
+describe('valorAtual', () => {
+  it('o vigente na próxima data; sem ela, o último do histórico', () => {
+    expect(valorAtual(HISTORICO, DataDeNegocio.deTexto('2027-02-10')).centavos).toBe(150_000n);
+    expect(valorAtual(HISTORICO, null).centavos).toBe(160_000n);
   });
 });

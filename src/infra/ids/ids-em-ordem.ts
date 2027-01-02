@@ -1,4 +1,4 @@
-import { novoUuidV7 } from '../../../infra/ids/uuid-v7.js';
+import { novoUuidV7 } from './uuid-v7.js';
 
 /**
  * `quantidade` UUIDv7 em ordem crescente: no mesmo milissegundo a parte aleatória não segue a

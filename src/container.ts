@@ -23,6 +23,7 @@ import {
   montarEstruturaDre,
   montarModeloDaPlataforma,
 } from './composicao/plano-de-contas.js';
+import { montarRecorrencias } from './composicao/recorrencias.js';
 import { montarSaude } from './composicao/saude.js';
 import { montarSenha } from './composicao/senha.js';
 import { montarParcelas, montarTitulos } from './composicao/titulos.js';
@@ -56,6 +57,7 @@ import type { ControllersPlataforma } from './modules/plataforma/plataforma.rout
 import type { CategoriasController } from './modules/plano-de-contas/controllers/categorias.controller.js';
 import type { EstruturaDreController } from './modules/plano-de-contas/controllers/estrutura-dre.controller.js';
 import type { ModeloDaPlataformaController } from './modules/plano-de-contas/controllers/modelo-da-plataforma.controller.js';
+import type { RecorrenciasController } from './modules/recorrencias/controllers/recorrencias.controller.js';
 import type { SaudeController } from './modules/saude/controllers/saude.controller.js';
 import type { ParcelasController } from './modules/titulos/controllers/parcelas.controller.js';
 import type { TitulosController } from './modules/titulos/controllers/titulos.controller.js';
@@ -103,6 +105,8 @@ export interface Container extends Base {
     readonly titulos: TitulosController;
     /** Agenda por parcela da empresa ativa (S4.4). */
     readonly parcelas: ParcelasController;
+    /** Recorrências de títulos da empresa ativa (S8.3). */
+    readonly recorrencias: RecorrenciasController;
     /** Baixas de parcelas, uma ou várias de uma vez, da empresa ativa (S6.4b, S6.6c). */
     readonly baixas: BaixasController;
     /** Estorno de baixas e de avulsas da empresa ativa (S6.7c, S6.8b). */
@@ -138,6 +142,7 @@ type ControllersDaEmpresa = Pick<
   | 'centrosDeCusto'
   | 'titulos'
   | 'parcelas'
+  | 'recorrencias'
   | 'baixas'
   | 'estornos'
   | 'avulsas'
@@ -151,7 +156,7 @@ type ControllersDaEmpresa = Pick<
   | 'centralDeAprovacoes'
 >;
 
-/** Cadastros (S3), títulos (S4), aprovações (S5), baixas, avulsas e livro (S6), extratos e conciliação (S7) da empresa ativa. */
+/** Cadastros (S3), títulos (S4), aprovações (S5), baixas, avulsas e livro (S6), extratos e conciliação (S7), recorrências (S8) da empresa ativa. */
 function montarControllersDaEmpresa(base: Base, arquivos: ArquivosService): ControllersDaEmpresa {
   return {
     pessoas: montarPessoas(base),
@@ -161,6 +166,7 @@ function montarControllersDaEmpresa(base: Base, arquivos: ArquivosService): Cont
     centrosDeCusto: montarCentrosDeCusto(base),
     titulos: montarTitulos(base, arquivos),
     parcelas: montarParcelas(base),
+    recorrencias: montarRecorrencias(base),
     baixas: montarBaixas(base, arquivos),
     estornos: montarEstornos(base),
     avulsas: montarAvulsas(base),

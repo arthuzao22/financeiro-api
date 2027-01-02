@@ -945,11 +945,14 @@ Domínio pronto (S7.1a a S7.1d), migration 09 (S7.2a), leitura do arquivo (S7.3a
 | Camada | Classes |
 | --- | --- |
 | Domínio (S8.1) | `Frequencia` (interface: `dataDe`, `indicePerto`) → `FrequenciaEmDias` (semanal = 7) e `FrequenciaEmMeses` (dia 31 → último dia; anual = 12), por `montarFrequencia`; `FimDaRecorrencia` (data ou quantidade); `GeradorDeDatas` (`aPartirDe`, `depoisDe`); `valorVigente`; `recorrencia.maquina.ts` |
-| `recorrencias` | `RecorrenciasController`; `RecorrenciasService` (CRUD, pausar/retomar/cancelar, valor com vigência), `GeracaoDeRecorrenciasService` (cria pelo `TitulosService`, então duplicidade e aprovação valem — RN-11); repositories de recorrências, valores e gerações |
+| Domínio (S8.3a) | `conferirRecorrenciaNova` (`recorrencia-nova.ts`: início, datas, rateio, encargos); `conferirEncargos` e `encargosAGravar`; competência (`competencia-da-recorrencia.ts`); `valorAtual` |
+| `recorrencias` (S8.3a: criar, listar, ver) | `RecorrenciasController`; `RecorrenciasService` (criar); `ConsultaDeRecorrenciasService` (listar, obter); `LeituraDeRecorrencias`; `RecorrenciasRepository`, `RecorrenciaRateiosRepository`, `RecorrenciaValoresRepository`; `RecorrenciaMapper`; `CriarRecorrenciaValidator`, `ListarRecorrenciasValidator`, `IdDaRecorrenciaValidator`; composição em `src/composicao/recorrencias.ts` |
+| Reuso | `ConferenciaDeReferenciasService` (em `titulos`: pessoa, categorias, centros e conta, D117 c); `src/infra/ids/ids-em-ordem.ts` |
+| `recorrencias` (a fazer) | editar e valor com vigência (S8.3b); pausar, retomar e cancelar (S8.3c); `GeracaoDeRecorrenciasService` (cria pelo `TitulosService`, então duplicidade e aprovação valem — RN-11) e o repository de gerações |
 | Job | `GerarRecorrenciasJob` (diário; idempotente por `recorrencia_geracoes`) |
 
 **Banco — migration 10 `recorrencias`** (`20270101233323_recorrencias`; `docs/02` §5.14).
-**Contrato:** tag `Recorrências` — `recorrencias.*`, `recorrencias.alterarValor`, `recorrencias.titulos`.
+**Contrato:** tag `Recorrências` — prontas: `recorrencias.criar`, `recorrencias.listar`, `recorrencias.obter` (S8.3a); a fazer: as demais `recorrencias.*`, `recorrencias.alterarValor`, `recorrencias.titulos`.
 **Testes:** critérios "Recorrências"; job rodando duas vezes não duplica.
 
 ### P16 — Grupos econômicos

@@ -33,6 +33,7 @@ import {
   montarModeloDaPlataforma,
 } from '../../../composicao/plano-de-contas.js';
 import { montarPlataforma } from '../../../composicao/plataforma.js';
+import { montarRecorrencias } from '../../../composicao/recorrencias.js';
 import { montarSaude } from '../../../composicao/saude.js';
 import { montarSegundoFator } from '../../../composicao/segundo-fator.js';
 import { montarSenha } from '../../../composicao/senha.js';
@@ -166,6 +167,7 @@ export function novaAppCom(subst: Substitutos): Express {
       centrosDeCusto: montarCentrosDeCusto(base),
       titulos: montarTitulos(base, arquivos),
       parcelas: montarParcelas(base),
+      recorrencias: montarRecorrencias(base),
       baixas: montarBaixas(base, arquivos),
       estornos: montarEstornos(base),
       avulsas: montarAvulsas(base),

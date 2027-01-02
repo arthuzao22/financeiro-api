@@ -20,7 +20,7 @@ import type { PossiveisDuplicidades, TituloDto, TituloMapper } from '../mappers/
 import type { ParcelasRepository } from '../repositories/parcelas.repository.js';
 import type { RateiosRepository } from '../repositories/rateios.repository.js';
 import type { DadosDoTitulo, TitulosRepository } from '../repositories/titulos.repository.js';
-import type { ContextoDasReferencias } from '../regras/contexto-das-referencias.js';
+import { contextoDaCriacao, type ContextoDasReferencias } from '../regras/contexto-das-referencias.js';
 import type { EntradaCriarTitulo } from '../validators/criar-titulo.validator.js';
 import { existentesConfirmadas, justificativaDaConfirmacao } from './confirmacao-de-duplicidade.js';
 import { traduzindoConflitosDoTitulo } from './conflitos-do-titulo.js';
@@ -67,9 +67,6 @@ interface Conferida {
 
 const ENTIDADE = 'titulo';
 
-const semRepetir = (ids: readonly (string | null)[]): string[] =>
-  [...new Set(ids)].filter((id): id is string => id !== null);
-
 /** D52 (d): a linha é lida no "hoje" da empresa e confere com a parcela única (o validator garante uma). */
 function lerLinha(criacao: Criacao, hoje: DataDeNegocio): LinhaDigitavel | null {
   const texto = criacao.pedido.entrada.linhaDigitavel;
@@ -79,18 +76,10 @@ function lerLinha(criacao: Criacao, hoje: DataDeNegocio): LinhaDigitavel | null 
   return linha;
 }
 
-function contextoDasRegras(tx: Tx, criacao: Criacao): ContextoDasReferencias {
-  const { ator, entrada } = criacao.pedido;
-  const { linhas } = criacao.novo.rateio;
-  return {
-    tx,
-    organizacaoId: ator.organizacaoId,
-    pessoaId: entrada.pessoaId,
-    conferirPessoaAtiva: true,
-    categoriaIds: semRepetir(linhas.map((linha) => linha.categoriaId)),
-    centroIds: semRepetir(linhas.map((linha) => linha.centroDeCustoId)),
-    contaPrevistaId: entrada.contaPrevistaId,
-  };
+function contextoDasRegras(tx: Tx, { pedido, novo }: Criacao): ContextoDasReferencias {
+  const { pessoaId, contaPrevistaId } = pedido.entrada;
+  const { organizacaoId } = pedido.ator;
+  return contextoDaCriacao(tx, { organizacaoId, pessoaId, rateio: novo.rateio.linhas, contaPrevistaId });
 }
 
 /**

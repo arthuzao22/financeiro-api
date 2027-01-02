@@ -1,0 +1,41 @@
+import { regraDosEncargos } from '../titulos/montadores-do-titulo.js';
+import type { ParcelaDosEncargos } from '../titulos/regra-de-encargos.js';
+import { Dinheiro } from '../valores/dinheiro.js';
+import { Percentual } from '../valores/percentual.js';
+
+/** D116 (b). */
+export const MAXIMO_DE_DIAS_DO_DESCONTO = 365;
+
+export interface EncargosPedidos {
+  readonly multa: Percentual;
+  readonly jurosAoMes: Percentual;
+  readonly desconto?: Dinheiro | undefined;
+  /** Dias antes do vencimento em que o desconto acaba; 0 = no vencimento. Com desconto, e só com ele. */
+  readonly descontoDias?: number | undefined;
+}
+
+/** Os encargos como ficam gravados: sem desconto, zero e prazo nulo. */
+export interface EncargosDaRecorrencia {
+  readonly multa: Percentual;
+  readonly jurosAoMes: Percentual;
+  readonly desconto: Dinheiro;
+  readonly descontoDias: number | null;
+}
+
+/** Os mesmos limites dos encargos do título, com o prazo virando data no vencimento dado. */
+export function conferirEncargos(pedidos: EncargosPedidos | null, parcela: ParcelaDosEncargos): void {
+  if (pedidos === null) return;
+  const { descontoDias, ...resto } = pedidos;
+  const descontoAte = descontoDias === undefined ? undefined : parcela.vencimento.somarDias(-descontoDias);
+  regraDosEncargos({ ...resto, descontoAte }).conferir(parcela);
+}
+
+export function encargosAGravar(pedidos: EncargosPedidos | null): EncargosDaRecorrencia {
+  const zero = Percentual.deTexto('0');
+  const { multa, jurosAoMes, desconto, descontoDias } = pedidos ?? { multa: zero, jurosAoMes: zero };
+  return { multa, jurosAoMes, desconto: desconto ?? Dinheiro.zero(), descontoDias: descontoDias ?? null };
+}
+
+export function semEncargos({ multa, jurosAoMes, desconto }: EncargosDaRecorrencia): boolean {
+  return multa.ehZero() && jurosAoMes.ehZero() && desconto.ehZero();
+}

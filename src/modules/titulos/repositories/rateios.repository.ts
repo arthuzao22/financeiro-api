@@ -1,6 +1,6 @@
 import type { Rateio } from '../../../domain/titulos/rateio.js';
 import type { Tx } from '../../../infra/db/banco.js';
-import { idsEmOrdem } from './ids-em-ordem.js';
+import { idsEmOrdem } from '../../../infra/ids/ids-em-ordem.js';
 import type { ChaveDoTitulo } from './titulos.repository.js';
 
 export interface LoteDoRateio {

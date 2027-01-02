@@ -7,7 +7,7 @@ import type { TipoDoTitulo } from '../../../domain/titulos/titulo.maquina.js';
 import { DataDeNegocio } from '../../../domain/valores/data-de-negocio.js';
 import { Dinheiro } from '../../../domain/valores/dinheiro.js';
 import type { Tx } from '../../../infra/db/banco.js';
-import { idsEmOrdem } from './ids-em-ordem.js';
+import { idsEmOrdem } from '../../../infra/ids/ids-em-ordem.js';
 import type { ChaveDoTitulo } from './titulos.repository.js';
 
 /** Parcelas que entram, na criação ou na edição: nascem abertas, com a mesma conta e os mesmos encargos. */

@@ -37,6 +37,7 @@ import {
   rotasEstruturaDre,
   rotasModeloDaPlataforma,
 } from './modules/plano-de-contas/plano-de-contas.routes.js';
+import { rotasRecorrencias } from './modules/recorrencias/recorrencias.routes.js';
 import { rotasSaude } from './modules/saude/saude.routes.js';
 import { rotasParcelas } from './modules/titulos/parcelas.routes.js';
 import { rotasTitulos } from './modules/titulos/titulos.routes.js';
@@ -112,7 +113,7 @@ export class App {
 
   /**
    * Títulos a pagar e a receber, agenda por parcela (S4), baixas, estornos, transferências, avulsas e o
-   * livro (S6), importação de extrato e conciliação (S7) e aprovações (S5: regras antes da central) da empresa ativa.
+   * livro (S6), importação de extrato e conciliação (S7), recorrências (S8) e aprovações (S5: regras antes da central) da empresa ativa.
    */
   private rotasDeTitulos(): Router {
     const { controllers, middlewares } = this.container;
@@ -130,6 +131,7 @@ export class App {
       .use('/extratos', rotasExtratos(controllers.extratos, middlewares))
       .use('/conciliacao', rotasConciliacao(controllers.conciliacao, middlewares))
       .use('/parcelas', rotasParcelas(controllers.parcelas, middlewares))
+      .use('/recorrencias', rotasRecorrencias(controllers.recorrencias, middlewares))
       .use('/aprovacoes/regras', rotasRegrasDeAprovacao(controllers.regrasDeAprovacao, middlewares))
       .use('/aprovacoes', rotasCentralDeAprovacoes(controllers.centralDeAprovacoes, middlewares));
   }

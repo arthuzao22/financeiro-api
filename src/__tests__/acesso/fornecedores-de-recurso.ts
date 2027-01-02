@@ -16,6 +16,7 @@ import { inserirArquivo } from '../../infra/db/__tests__/cenario-de-anexos.js';
 import { parConciliado } from '../../infra/db/__tests__/cenario-de-conciliacoes.js';
 import { abrir, type EmpresaDeExtratos, importar } from '../../infra/db/__tests__/cenario-de-extratos.js';
 import { lancarUm } from '../../infra/db/__tests__/cenario-do-livro.js';
+import { criarRecorrencia } from '../../infra/db/__tests__/cenario-de-recorrencias.js';
 import { inserirTitulo } from '../../infra/db/__tests__/cenario-de-titulos.js';
 import { MODELO_GENERICO } from '../../domain/extratos/csv/modelo-generico.js';
 import { novoUuidV7 } from '../../infra/ids/uuid-v7.js';
@@ -317,6 +318,29 @@ const tituloDaEmpresa: FornecedorDeRecurso['criar'] = async (organizacaoId) => {
   };
 };
 
+/** Recorrência (`/recorrencias/{id}`) mensal, ativa, sem título gerado, da empresa dada. */
+const recorrenciaDaEmpresa: FornecedorDeRecurso['criar'] = async (organizacaoId) => {
+  const { usuarioId } = await criarMembro(organizacaoId, { papel: 'financeiro' });
+  const id = await criarRecorrencia({
+    organizacaoId,
+    usuarioId,
+    pessoaId: await inserirPessoa({ organizacaoId, ehFornecedor: true }),
+    categoriaId: await inserirAnalitica({ organizacaoId }),
+    contaId: await inserirConta({ organizacaoId }),
+  });
+  return {
+    parametros: { id },
+    retrato: async () =>
+      banco.comSistema(async (tx) => ({
+        recorrencia: await tx.recorrencia.findUnique({
+          where: { id },
+          include: { rateios: true, valores: true },
+        }),
+        auditoria: await tx.auditoriaLog.findMany({ where: { entidadeTipo: 'recorrencia', entidadeId: id } }),
+      })),
+  };
+};
+
 /**
  * Parcela (`/parcelas/{id}`) do título de `tituloDaEmpresa`: o id na URL é o da parcela. O retrato
  * soma ao do título a auditoria da parcela (`parcela.agendar` grava com `entidadeTipo: 'parcela'`).
@@ -573,6 +597,7 @@ export const FORNECEDORES: readonly FornecedorDeRecurso[] = [
     corpo: { versao: 1, dataProgramada: '2099-01-05' },
     criar: parcelaDaEmpresa,
   },
+  { padrao: /^GET \/recorrencias\/\{id\}$/, criar: recorrenciaDaEmpresa },
   {
     padrao: /^PATCH \/centros-custo\/\{id\}$/,
     corpo: { versao: 1, nome: 'Outro nome' },
