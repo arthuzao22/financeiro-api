@@ -1,5 +1,6 @@
 import type { CampoSensivel } from '../../../domain/titulos/campos-sensiveis.js';
 import { modoDoRateio } from '../../../domain/titulos/rateio.js';
+import type { DataDeNegocio } from '../../../domain/valores/data-de-negocio.js';
 import type { DadoAuditado } from '../../../infra/auditoria/auditor.js';
 import type { SituacaoNaAlcada } from '../../aprovacoes/services/alcada.service.js';
 import type { PossiveisDuplicidades } from '../mappers/titulo.mapper.js';
@@ -37,15 +38,26 @@ function retratoDoRateio(dados: DadosDoTitulo): Retrato {
 /** Como a alçada foi resolvida; nula = regras não consultadas, e a auditoria não afirma nada. */
 const retratoDaAlcada = (alcada: SituacaoNaAlcada | null): Retrato => (alcada === null ? {} : { alcada });
 
+/** A recorrência e a data dela que geraram o título (S8.4). */
+export interface RecorrenciaDeOrigem {
+  readonly id: string;
+  readonly data: DataDeNegocio;
+}
+
 export interface ConferenciasDaCriacao {
   readonly confirmouDuplicidade: boolean;
   readonly alcada: SituacaoNaAlcada | null;
+  /** Ausente ou nula no título lançado por uma pessoa. */
+  readonly recorrencia?: RecorrenciaDeOrigem | null;
 }
+
+const retratoDaOrigem = (recorrencia: RecorrenciaDeOrigem | null): Retrato =>
+  recorrencia === null ? {} : { recorrencia: { id: recorrencia.id, data: recorrencia.data.paraTexto() } };
 
 /** `titulo.criar` (D52): o título inteiro como gravado, com a natureza de cada categoria (D52 c). */
 export function retratoDaCriacao(
   dados: DadosDoTitulo,
-  { confirmouDuplicidade, alcada }: ConferenciasDaCriacao,
+  { confirmouDuplicidade, alcada, recorrencia = null }: ConferenciasDaCriacao,
 ): Retrato {
   return {
     tipo: dados.tipo,
@@ -59,15 +71,27 @@ export function retratoDaCriacao(
     versao: dados.versao,
     confirmouDuplicidade,
     ...retratoDaAlcada(alcada),
+    ...retratoDaOrigem(recorrencia),
     parcelas: dados.parcelas.map(retratoDaParcela),
     rateio: retratoDoRateio(dados),
   };
 }
 
+/** A confirmação aceita da RN-07b. */
+export interface Confirmacao {
+  readonly justificativa: string;
+  /** Quem confirmou antes, na recorrência; ausente = quem está lançando, que já é o autor do registro. */
+  readonly confirmadaPor?: string;
+}
+
 /** `titulo.confirmar_duplicidade` (RN-07b, D52 h): a justificativa e as existentes no momento. */
-export function retratoDaConfirmacao(justificativa: string, possiveis: PossiveisDuplicidades): Retrato {
+export function retratoDaConfirmacao(
+  { justificativa, confirmadaPor }: Confirmacao,
+  possiveis: PossiveisDuplicidades,
+): Retrato {
   return {
     justificativa,
+    ...(confirmadaPor === undefined ? {} : { confirmadaPor }),
     existentes: possiveis.existentes.map((existente) => ({
       tituloId: existente.tituloId,
       parcelaId: existente.parcelaId,

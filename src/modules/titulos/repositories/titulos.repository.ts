@@ -107,6 +107,8 @@ export interface NovoTitulo {
   readonly competencia: Competencia;
   readonly valorTotal: Dinheiro;
   readonly criadoPor: string;
+  /** Os impedidos de aprovar que o título já traz (RN-08): só o da recorrência os tem ao nascer. */
+  readonly editoresSensiveis: readonly string[];
 }
 
 export interface ChaveDoTitulo {
@@ -285,15 +287,16 @@ const editoresApos = (editor: string | null): Prisma.Sql => Prisma.sql`
  * `titulos_linha_digitavel_uk` (RN-07a): quem chama traduz para 409.
  */
 export class TitulosRepository {
-  /** Status inicial vem do service (`aguardando_aprovacao` ou `aberto`, RN-09); `criado_por` = usuário do contexto (RLS). */
+  /** Status inicial vem do service (`aguardando_aprovacao` ou `aberto`, RN-09); `criado_por` = usuário do contexto (RLS), ou o da recorrência, no worker. */
   async inserir(tx: Tx, novo: NovoTitulo): Promise<void> {
     await tx.$executeRaw`
       INSERT INTO titulos (id, organizacao_id, tipo, pessoa_id, descricao, documento_numero,
-                           linha_digitavel, competencia, valor_total, status, criado_por)
+                           linha_digitavel, competencia, valor_total, status, criado_por,
+                           editores_sensiveis)
       VALUES (${novo.id}::uuid, ${novo.organizacaoId}::uuid, ${novo.tipo}, ${novo.pessoaId}::uuid,
               ${novo.descricao}, ${novo.documentoNumero}, ${novo.linhaDigitavel},
               ${novo.competencia.primeiroDia().paraTexto()}::date, ${novo.valorTotal.paraDecimal()}::numeric,
-              ${novo.status}, ${novo.criadoPor}::uuid)`;
+              ${novo.status}, ${novo.criadoPor}::uuid, ${[...novo.editoresSensiveis]}::uuid[])`;
   }
 
   /**

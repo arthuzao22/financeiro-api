@@ -15,8 +15,9 @@ import { exigirGravada, gravandoSemCorrida } from './conflitos-da-recorrencia.js
 import type { EscritaEmRecorrenciaService } from './escrita-em-recorrencia.service.js';
 import { justificativaDaMudanca, type MotivoDaJustificativa } from './justificativa-da-mudanca.js';
 import type { RecorrenciaCompleta, RepositoriosDaRecorrencia } from './leitura-de-recorrencias.js';
+import type { PedidoDeGeracao } from './pedido-de-geracao.js';
 import { retratoDaEdicao } from './retratos-da-recorrencia.js';
-import type { VisaoDeRecorrencias } from './visao-de-recorrencias.js';
+import type { VisaoDeRecorrencias, VisaoNaEmpresa } from './visao-de-recorrencias.js';
 
 export interface DependenciasDaEdicao extends RepositoriosDaRecorrencia {
   readonly banco: Banco;
@@ -24,6 +25,8 @@ export interface DependenciasDaEdicao extends RepositoriosDaRecorrencia {
   /** Pessoa → categorias → centros → conta: a ordem das travas, depois da recorrência. */
   readonly referencias: Pick<ConferenciaDeReferenciasService, 'conferirTroca'>;
   readonly visao: VisaoDeRecorrencias;
+  /** Gera na hora, em segundo plano, o que a escrita deixou no prazo (D117 i). */
+  readonly geracao: Pick<PedidoDeGeracao, 'pedir'>;
   readonly mapper: RecorrenciaMapper;
   readonly logger: Pick<Logger, 'warn'>;
   readonly novoId: () => string;
@@ -43,6 +46,7 @@ interface EmCurso {
   readonly chave: ChaveDaRecorrencia;
   readonly antes: RecorrenciaCompleta;
   readonly plano: PlanoDaEdicaoDaRecorrencia;
+  readonly visao: VisaoNaEmpresa;
 }
 
 /** O que a edição tira do que o cliente vai dever (D118 g). */
@@ -57,7 +61,7 @@ function motivosDa({ antes, plano }: EmCurso): MotivoDaJustificativa[] {
 /**
  * Edição da recorrência (S8.3b, D118), numa transação: trava, versão e status → plano puro (422; sem mudança
  * devolve a atual sem gravar) → justificativa (422) → referências novas (422) → recorrência com o editor →
- * rateio → valor do início novo → auditoria. Nesta ordem: o banco recusa rateio e valor antes do editor.
+ * rateio → valor do início novo → auditoria → pedido de geração. Nesta ordem: o banco recusa rateio e valor antes do editor.
  */
 export class EdicaoDeRecorrenciaService {
   constructor(private readonly deps: DependenciasDaEdicao) {}
@@ -69,7 +73,7 @@ export class EdicaoDeRecorrenciaService {
       const antes = await this.deps.escrita.travar(tx, chave, entrada.versao);
       const visao = await this.deps.visao.de(tx, ator);
       const plano = planejarEdicaoDaRecorrencia(antes, entrada, visao.hoje);
-      const depois = plano === null ? antes : await this.aplicar({ tx, pedido, chave, antes, plano });
+      const depois = plano === null ? antes : await this.aplicar({ tx, pedido, chave, antes, plano, visao });
       return this.deps.mapper.paraDto(depois, visao);
     });
   }
@@ -91,6 +95,7 @@ export class EdicaoDeRecorrenciaService {
       id: antes.id,
       ...retratoDaEdicao(antes, depois, justificativa),
     });
+    await this.deps.geracao.pedir(tx, depois, emCurso.visao);
     return depois;
   }
 

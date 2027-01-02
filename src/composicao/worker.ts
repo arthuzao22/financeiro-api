@@ -13,6 +13,7 @@ import type { Base } from './base.js';
 import { montarConferenciaDeSaldos } from './conferencia-de-saldos.js';
 import { montarEmails } from './emails.js';
 import { montarDestinosDeExtrato, montarProcessamentoDeExtratos } from './extratos.js';
+import { montarDestinosDeRecorrencia, montarGeracaoDeRecorrencias } from './geracao-de-recorrencias.js';
 import { montarLembretesDeAprovacao } from './lembretes-de-aprovacao.js';
 import { montarDestinoDeNotificacoes } from './notificacoes.js';
 
@@ -69,6 +70,7 @@ export function montarDestinosDoOutbox(
     ...montarDestinosDeAprovacao(base),
     ...montarDestinosDeConta(base),
     ...montarDestinosDeExtrato(fila),
+    ...montarDestinosDeRecorrencia(fila),
   ]);
 }
 
@@ -78,10 +80,11 @@ export function montarWorker(container: Base): PecasDoWorker {
   const agendador = new AgendadorDeJobs(env.urlDeMigracao(), logger, rastreador);
   const { destinos, tarefas } = montarEmails(container, agendador);
   const lembretes = montarLembretesDeAprovacao(container, agendador);
+  const recorrencias = montarGeracaoDeRecorrencias(container);
   return {
     agendador,
-    jobs: [montarConferenciaDeSaldos(container), lembretes.job],
-    tarefas: [...tarefas, lembretes.tarefa, montarProcessamentoDeExtratos(container)],
+    jobs: [montarConferenciaDeSaldos(container), lembretes.job, recorrencias.job],
+    tarefas: [...tarefas, lembretes.tarefa, montarProcessamentoDeExtratos(container), recorrencias.tarefa],
     varreduras: [montarVarreduraDoOutbox(container, montarDestinosDoOutbox(container, agendador, destinos))],
   };
 }

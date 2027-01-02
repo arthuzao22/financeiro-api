@@ -1,5 +1,6 @@
 import { Auditor } from '../infra/auditoria/auditor.js';
 import { novoUuidV7 } from '../infra/ids/uuid-v7.js';
+import { OutboxPublisher } from '../infra/outbox/outbox-publisher.js';
 import { FusoDaEmpresaRepository } from '../modules/organizacoes/repositories/fuso-da-empresa.repository.js';
 import {
   RecorrenciasController,
@@ -18,6 +19,7 @@ import {
   LeituraDeRecorrencias,
   type RepositoriosDaRecorrencia,
 } from '../modules/recorrencias/services/leitura-de-recorrencias.js';
+import { PedidoDeGeracao } from '../modules/recorrencias/services/pedido-de-geracao.js';
 import { ProximaDataDaRecorrenciaService } from '../modules/recorrencias/services/proxima-data-da-recorrencia.service.js';
 import { RecorrenciasService } from '../modules/recorrencias/services/recorrencias.service.js';
 import {
@@ -33,7 +35,8 @@ import type { Base } from './base.js';
 import { montarConferenciaDeReferencias } from './titulos.js';
 import { montarExecutorDeTransicao } from './transicoes.js';
 
-function montarRepositorios(): Pick<DependenciasDosValores, 'geracoes'> & RepositoriosDaRecorrencia {
+export function montarRepositoriosDeRecorrencias(): Pick<DependenciasDosValores, 'geracoes'> &
+  RepositoriosDaRecorrencia {
   return {
     recorrencias: new RecorrenciasRepository(),
     rateios: new RecorrenciaRateiosRepository(),
@@ -43,7 +46,7 @@ function montarRepositorios(): Pick<DependenciasDosValores, 'geracoes'> & Reposi
 }
 
 function montarServicos({ banco, logger }: Pick<Base, 'banco' | 'logger'>): ServicosDeRecorrencias {
-  const repositorios = montarRepositorios();
+  const repositorios = montarRepositoriosDeRecorrencias();
   const leitura = new LeituraDeRecorrencias(repositorios);
   const auditor = new Auditor();
   const comum = {
@@ -57,6 +60,7 @@ function montarServicos({ banco, logger }: Pick<Base, 'banco' | 'logger'>): Serv
     referencias: montarConferenciaDeReferencias(),
     executor: montarExecutorDeTransicao(),
     visao: new VisaoDeRecorrencias({ fuso: new FusoDaEmpresaRepository(), agora: () => new Date() }),
+    geracao: new PedidoDeGeracao(new OutboxPublisher()),
     novoId: () => novoUuidV7(),
   };
   return {

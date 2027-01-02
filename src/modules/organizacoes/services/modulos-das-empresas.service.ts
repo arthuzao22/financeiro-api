@@ -20,9 +20,14 @@ export interface ConsultaDeModulo {
   readonly organizacaoIds: readonly string[];
 }
 
-/** Módulos contratados de várias empresas (RN-23), na transação `comAdmin` de quem chama. */
+/** Módulos contratados sem depender da empresa da sessão (RN-23): em `comAdmin` ou `comSistema`. */
 export class ModulosDasEmpresasService {
   constructor(private readonly deps: DependenciasModulosDasEmpresas) {}
+
+  /** Os de uma empresa, para a alçada no worker (S8.4): o mesmo que `ModulosDaEmpresaService.contratadosNa`. */
+  async contratadosNa(tx: Tx, organizacaoId: string): Promise<ModulosAtivos> {
+    return this.modulosEm(this.deps.agora(), await this.deps.coberturas.ler(tx, [organizacaoId]));
+  }
 
   /** Das empresas dadas, as que têm o módulo hoje, cada uma no seu fuso. */
   async comModulo(tx: Tx, { modulo, organizacaoIds }: ConsultaDeModulo): Promise<ReadonlySet<string>> {

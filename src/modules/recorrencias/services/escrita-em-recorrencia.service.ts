@@ -16,7 +16,8 @@ export interface DependenciasDaEscrita {
 
 export interface RegistroDaEscrita {
   readonly ator: Ator;
-  readonly origem: OrigemRequisicao;
+  /** Nula no worker. */
+  readonly origem: OrigemRequisicao | null;
   readonly acao: string;
   readonly id: string;
   readonly antes: Retrato;

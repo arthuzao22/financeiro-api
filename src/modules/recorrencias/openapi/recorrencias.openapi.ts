@@ -46,8 +46,8 @@ const CRIAR: RotaDocumentada = {
   caminho: '/recorrencias',
   operacao: 'recorrencias.criar',
   resumo: [
-    'Cria a recorrência de um título a pagar ou a receber. Nasce ativa e não gera título agora: cada título é',
-    'gerado antecedenciaDias antes do vencimento (gerarEm).',
+    'Cria a recorrência de um título a pagar ou a receber. Nasce ativa. Cada título é gerado antecedenciaDias',
+    'antes do vencimento (gerarEm); se o prazo já chegou, sai em seguida, em segundo plano: a resposta não espera.',
     'As datas contam sempre do inicio: vencendo no dia 31, o mês curto vence no último dia e o seguinte volta',
     'ao 31. diaDeReferencia serve ao início no último dia do mês (início em 28/02 com referência 31: sempre no',
     'fim do mês). Termina em fim, depois de ocorrenciasMax títulos, ou não termina.',

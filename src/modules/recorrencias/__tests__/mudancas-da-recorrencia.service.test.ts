@@ -9,7 +9,7 @@ import { Percentual } from '../../../domain/valores/percentual.js';
 import { Banco } from '../../../infra/db/banco.js';
 import { txInerte } from '../../../infra/db/__tests__/tx-inerte.js';
 import { criarLogger } from '../../../infra/logger.js';
-import type { RegistroDeAuditoria } from '../../../infra/transicoes/portas.js';
+import type { EventoDeDominio, RegistroDeAuditoria } from '../../../infra/transicoes/portas.js';
 import { FusoDaEmpresaRepository } from '../../organizacoes/repositories/fuso-da-empresa.repository.js';
 import { RecorrenciaMapper } from '../mappers/recorrencia.mapper.js';
 import { RecorrenciaGeracoesRepository } from '../repositories/recorrencia-geracoes.repository.js';
@@ -23,6 +23,7 @@ import {
   MAXIMO_DE_GERADOS,
   ValoresDaRecorrenciaService,
 } from '../services/valores-da-recorrencia.service.js';
+import { PedidoDeGeracao } from '../services/pedido-de-geracao.js';
 import { VisaoDeRecorrencias } from '../services/visao-de-recorrencias.js';
 
 const uuid = (fim: number): string => `019b0000-0000-7000-8000-${String(fim).padStart(12, '0')}`;
@@ -67,6 +68,8 @@ interface Bancada {
   readonly passos: string[];
   readonly editores: unknown[];
   readonly auditados: RegistroDeAuditoria[];
+  /** O que saiu para o outbox, fora as transições. */
+  readonly eventos: EventoDeDominio[];
   readonly geracoes: RecorrenciaGeracoesRepository;
   readonly edicao: EdicaoDeRecorrenciaService;
   readonly valores: ValoresDaRecorrenciaService;
@@ -77,6 +80,7 @@ function bancada({ gravou = true } = {}): Bancada {
   const passos: string[] = [];
   const editores: unknown[] = [];
   const auditados: RegistroDeAuditoria[] = [];
+  const eventos: EventoDeDominio[] = [];
   const anotando =
     <T>(passo: string, resultado: T) =>
     async (): Promise<T> => {
@@ -115,6 +119,10 @@ function bancada({ gravou = true } = {}): Bancada {
     },
     registrarLote: async (): Promise<void> => Promise.reject(new Error('um registro só')),
   };
+  const publicar = async (_tx: unknown, evento: EventoDeDominio): Promise<void> => {
+    eventos.push(evento);
+    await Promise.resolve();
+  };
   const comum = {
     banco,
     recorrencias,
@@ -123,6 +131,7 @@ function bancada({ gravou = true } = {}): Bancada {
     escrita: new EscritaEmRecorrenciaService({ recorrencias, leitura, auditor }),
     referencias: { conferirTroca: anotando('referencias', undefined) },
     mapper: new RecorrenciaMapper(),
+    geracao: new PedidoDeGeracao({ publicar }),
     logger: criarLogger('silent'),
     visao: new VisaoDeRecorrencias({ fuso, agora: () => new Date('2027-01-05T12:00:00Z') }),
     novoId: () => uuid(50),
@@ -131,6 +140,7 @@ function bancada({ gravou = true } = {}): Bancada {
     passos,
     editores,
     auditados,
+    eventos,
     geracoes,
     edicao: new EdicaoDeRecorrenciaService(comum),
     valores: new ValoresDaRecorrenciaService({ ...comum, geracoes }),

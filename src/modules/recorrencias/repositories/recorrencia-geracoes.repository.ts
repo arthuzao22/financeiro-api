@@ -28,6 +28,13 @@ export interface PaginaDosGerados {
   readonly quantos: number;
 }
 
+export interface NovaGeracao {
+  readonly id: string;
+  readonly chave: ChaveDaRecorrencia;
+  readonly data: DataDeNegocio;
+  readonly tituloId: string;
+}
+
 const LinhasDosGerados = z.array(
   z.object({
     id: z.uuid(),
@@ -47,6 +54,14 @@ const geradosDe = (linhas: unknown[]): TituloGerado[] =>
 
 /** Os títulos que a recorrência gerou. */
 export class RecorrenciaGeracoesRepository {
+  /** Em `comSistema`, depois do título e antes de avançar a próxima data: o banco confere que era ela. */
+  async inserir(tx: Tx, { id, chave, data, tituloId }: NovaGeracao): Promise<void> {
+    await tx.$executeRaw`
+      INSERT INTO recorrencia_geracoes (id, organizacao_id, recorrencia_id, data_referencia, titulo_id)
+      VALUES (${id}::uuid, ${chave.organizacaoId}::uuid, ${chave.id}::uuid, ${data.paraTexto()}::date,
+              ${tituloId}::uuid)`;
+  }
+
   /** Algum título saiu com data em `desde` ou depois, mesmo cancelado (D116 f). */
   async existeDesde(
     tx: Tx,

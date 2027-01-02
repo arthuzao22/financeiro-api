@@ -293,7 +293,7 @@ export class EdicaoDeTituloService {
     });
     await this.registrar(emCurso, { acao: 'titulo.editar', ...retrato });
     if (confirmacao === null || possiveis === null) return;
-    const confirmada = retratoDaConfirmacao(confirmacao, possiveis);
+    const confirmada = retratoDaConfirmacao({ justificativa: confirmacao }, possiveis);
     await this.registrar(emCurso, { acao: 'titulo.confirmar_duplicidade', depois: confirmada });
   }
 

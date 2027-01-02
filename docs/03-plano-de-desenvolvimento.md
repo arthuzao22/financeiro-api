@@ -1037,13 +1037,14 @@ Portão S7: aprovado em 01/01/2027, **com ressalva**. S7.1–S7.9 e S7.F1–S7.F
   - [x] **S8.3c Estados, duplicidade e títulos.** `POST /recorrencias/:id/pausar|retomar|cancelar`, confirmar duplicidade e pular a data (D115 b), `GET /recorrencias/:id/titulos`.
     - Registrar `recorrencias` em `TABELAS_COM_ESTADO`. A rota de confirmação grava quem confirmou e a justificativa, limpa o bloqueio e audita; quem gera é o job (D116 g). Pular a última data encerra. `valorAtual` da cancelada e categoria em uso: regras na D119.
     - Como ficou: D119 e `docs/02` §17. Verificação completa verde em 02/01/2027: 5.792 de unidade e 7.098 de integração (376 arquivos), com a integração em duas partes.
-- [ ] **S8.4 Geração.** Job `recorrencias.gerar` (diário): gera pela antecedência, passa pelo `TitulosService` (duplicidade e aprovação valem — RN-11), idempotente por `recorrencia_geracoes`.
+- [x] **S8.4 Geração.** Job `recorrencias.gerar` (diário): gera pela antecedência, passa pelo `TitulosService` (duplicidade e aprovação valem — RN-11), idempotente por `recorrencia_geracoes`.
   - Gera todas as datas dentro da antecedência, não uma por dia; título, geração, contador e próxima data na mesma transação, e ao gerar a última encerra. Vale a alçada do dia da geração. O `TitulosService` precisa de uma entrada com a transação do worker. Travar a recorrência antes de ler valor, rateio e editores, e recusar data que o `GeradorDeDatas` não produz.
-  - Depois de bloquear por duplicidade, não repetir o aviso se só a conta prevista mudou (D115 b, D118 e). Decidir se gerar sobe a `versao`.
+  - Depois de bloquear por duplicidade, não repetir o aviso se só a conta prevista mudou (D115 b, D118 e).
   - Na próxima migration que tocar o assunto, estender às recorrências vivas o gatilho `categorias_em_uso` (D119 i; hoje só no service).
   - Gerar também logo após criar, editar, retomar ou pular quando a próxima data já está dentro da antecedência (D117 i): sem isso, a que começa hoje só geraria no dia seguinte, já vencida.
-  - Proposta a confirmar na tarefa: categoria, centro, pessoa ou conta inativa bloqueia e avisa, como na D115 b. Decidir também o que fazer com empresa suspensa ou sem assinatura.
+  - Cadastro inativo, atraso, avisos e empresa suspensa: regras na D120.
   - Testes: critérios "Recorrências" (rodar o job duas vezes não duplica).
+  - Pendências: P-78 (atraso longo), P-79 (título a receber que nasce vencido) e P-80 (contador). Para depois: erro permanente nas tarefas de fila; erro cru do banco no log dos outros jobs (`AgendadorDeJobs`); aviso novo quando muda o cadastro que bloqueia.
 
 **Portão S8.**
 

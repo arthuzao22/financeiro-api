@@ -97,6 +97,20 @@ describe('AgendadorDeJobs (pg-boss falso)', () => {
     ]);
   });
 
+  it('o prazo do job, quando dado, vai na fila e no agendamento', async () => {
+    const demorado = { ...job('demorado', async () => Promise.resolve()), prazoSegundos: 7200 };
+    await montar().agendador.iniciar([demorado]);
+
+    expect(boss.filas.get('demorado')).toEqual({
+      name: 'demorado',
+      ...OPCOES_DE_RETENTATIVA,
+      expireInSeconds: 7200,
+    });
+    expect(boss.chamadas).toContain(
+      'schedule ["demorado","0 5 * * *",{},{"tz":"America/Sao_Paulo","retryLimit":3,"retryDelay":150,"retryBackoff":true,"expireInSeconds":7200}]',
+    );
+  });
+
   it('o trabalho executa o job', async () => {
     const executar = vi.fn(async () => Promise.resolve('ok'));
     await montar().agendador.iniciar([job('a', executar)]);

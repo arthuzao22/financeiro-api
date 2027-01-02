@@ -26740,7 +26740,7 @@
         "tags": [
           "Recorrências"
         ],
-        "summary": "Cria a recorrência de um título a pagar ou a receber. Nasce ativa e não gera título agora: cada título é gerado antecedenciaDias antes do vencimento (gerarEm). As datas contam sempre do inicio: vencendo no dia 31, o mês curto vence no último dia e o seguinte volta ao 31. diaDeReferencia serve ao início no último dia do mês (início em 28/02 com referência 31: sempre no fim do mês). Termina em fim, depois de ocorrenciasMax títulos, ou não termina. Combinação incoerente → 422 recorrencia_invalida com detalhes.motivo: inicio_no_passado, inicio_distante, intervalo_obrigatorio, intervalo_so_na_personalizada, intervalo_fora_da_faixa, dia_de_referencia_so_em_meses, dia_de_referencia_diferente_do_inicio, fim_e_quantidade ou fim_antes_do_inicio. Encargos → 422 encargos_invalidos com detalhes.motivo: percentual_fora_da_faixa, desconto_sem_data (falta descontoDias), data_sem_desconto (descontoDias sem desconto), desconto_maior_que_parcela (o desconto precisa ser menor que o valor) ou desconto_antes_da_geracao (descontoDias maior que antecedenciaDias: o desconto acabaria antes de o título existir). Pessoa, categorias, centros e conta seguem as regras de POST /titulos. Auditado em recorrencia.criar. Limite de escritas compartilhado com o dos títulos (30 por minuto por usuário na empresa ativa).",
+        "summary": "Cria a recorrência de um título a pagar ou a receber. Nasce ativa. Cada título é gerado antecedenciaDias antes do vencimento (gerarEm); se o prazo já chegou, sai em seguida, em segundo plano: a resposta não espera. As datas contam sempre do inicio: vencendo no dia 31, o mês curto vence no último dia e o seguinte volta ao 31. diaDeReferencia serve ao início no último dia do mês (início em 28/02 com referência 31: sempre no fim do mês). Termina em fim, depois de ocorrenciasMax títulos, ou não termina. Combinação incoerente → 422 recorrencia_invalida com detalhes.motivo: inicio_no_passado, inicio_distante, intervalo_obrigatorio, intervalo_so_na_personalizada, intervalo_fora_da_faixa, dia_de_referencia_so_em_meses, dia_de_referencia_diferente_do_inicio, fim_e_quantidade ou fim_antes_do_inicio. Encargos → 422 encargos_invalidos com detalhes.motivo: percentual_fora_da_faixa, desconto_sem_data (falta descontoDias), data_sem_desconto (descontoDias sem desconto), desconto_maior_que_parcela (o desconto precisa ser menor que o valor) ou desconto_antes_da_geracao (descontoDias maior que antecedenciaDias: o desconto acabaria antes de o título existir). Pessoa, categorias, centros e conta seguem as regras de POST /titulos. Auditado em recorrencia.criar. Limite de escritas compartilhado com o dos títulos (30 por minuto por usuário na empresa ativa).",
         "security": [
           {
             "cookieSessao": [],
@@ -27255,7 +27255,7 @@
                               "type": "null"
                             }
                           ],
-                          "description": "proximaData menos antecedenciaDias; antes de hoje = sai na próxima rodada. null se não está ativa. Com bloqueio, o título espera a pendência"
+                          "description": "proximaData menos antecedenciaDias; até hoje = sai em segundo plano, em seguida ou na rodada diária. null se não está ativa. Com bloqueio, o título espera a pendência"
                         },
                         "valorAtual": {
                           "anyOf": [
@@ -27294,7 +27294,7 @@
                               "type": "null"
                             }
                           ],
-                          "description": "Por que o título da próxima data não foi gerado, e desde quando"
+                          "description": "Por que o título da próxima data não foi gerado, e desde quando. possivel_duplicidade espera a pessoa (confirmar ou pular); cadastro_invalido (pessoa, categoria, centro ou conta que não serve mais) e modelo_invalido (rateio ou encargos não fecham com o valor) são tentados de novo todo dia, ou logo depois de editar a recorrência"
                         },
                         "criadaEm": {
                           "type": "string",
@@ -27869,7 +27869,7 @@
                                 "type": "null"
                               }
                             ],
-                            "description": "proximaData menos antecedenciaDias; antes de hoje = sai na próxima rodada. null se não está ativa. Com bloqueio, o título espera a pendência"
+                            "description": "proximaData menos antecedenciaDias; até hoje = sai em segundo plano, em seguida ou na rodada diária. null se não está ativa. Com bloqueio, o título espera a pendência"
                           },
                           "valorAtual": {
                             "anyOf": [
@@ -27908,7 +27908,7 @@
                                 "type": "null"
                               }
                             ],
-                            "description": "Por que o título da próxima data não foi gerado, e desde quando"
+                            "description": "Por que o título da próxima data não foi gerado, e desde quando. possivel_duplicidade espera a pessoa (confirmar ou pular); cadastro_invalido (pessoa, categoria, centro ou conta que não serve mais) e modelo_invalido (rateio ou encargos não fecham com o valor) são tentados de novo todo dia, ou logo depois de editar a recorrência"
                           },
                           "criadaEm": {
                             "type": "string",
@@ -28325,7 +28325,7 @@
                               "type": "null"
                             }
                           ],
-                          "description": "proximaData menos antecedenciaDias; antes de hoje = sai na próxima rodada. null se não está ativa. Com bloqueio, o título espera a pendência"
+                          "description": "proximaData menos antecedenciaDias; até hoje = sai em segundo plano, em seguida ou na rodada diária. null se não está ativa. Com bloqueio, o título espera a pendência"
                         },
                         "valorAtual": {
                           "anyOf": [
@@ -28364,7 +28364,7 @@
                               "type": "null"
                             }
                           ],
-                          "description": "Por que o título da próxima data não foi gerado, e desde quando"
+                          "description": "Por que o título da próxima data não foi gerado, e desde quando. possivel_duplicidade espera a pessoa (confirmar ou pular); cadastro_invalido (pessoa, categoria, centro ou conta que não serve mais) e modelo_invalido (rateio ou encargos não fecham com o valor) são tentados de novo todo dia, ou logo depois de editar a recorrência"
                         },
                         "criadaEm": {
                           "type": "string",
@@ -29095,7 +29095,7 @@
                               "type": "null"
                             }
                           ],
-                          "description": "proximaData menos antecedenciaDias; antes de hoje = sai na próxima rodada. null se não está ativa. Com bloqueio, o título espera a pendência"
+                          "description": "proximaData menos antecedenciaDias; até hoje = sai em segundo plano, em seguida ou na rodada diária. null se não está ativa. Com bloqueio, o título espera a pendência"
                         },
                         "valorAtual": {
                           "anyOf": [
@@ -29134,7 +29134,7 @@
                               "type": "null"
                             }
                           ],
-                          "description": "Por que o título da próxima data não foi gerado, e desde quando"
+                          "description": "Por que o título da próxima data não foi gerado, e desde quando. possivel_duplicidade espera a pessoa (confirmar ou pular); cadastro_invalido (pessoa, categoria, centro ou conta que não serve mais) e modelo_invalido (rateio ou encargos não fecham com o valor) são tentados de novo todo dia, ou logo depois de editar a recorrência"
                         },
                         "criadaEm": {
                           "type": "string",
@@ -29737,7 +29737,7 @@
                                   "type": "null"
                                 }
                               ],
-                              "description": "proximaData menos antecedenciaDias; antes de hoje = sai na próxima rodada. null se não está ativa. Com bloqueio, o título espera a pendência"
+                              "description": "proximaData menos antecedenciaDias; até hoje = sai em segundo plano, em seguida ou na rodada diária. null se não está ativa. Com bloqueio, o título espera a pendência"
                             },
                             "valorAtual": {
                               "anyOf": [
@@ -29776,7 +29776,7 @@
                                   "type": "null"
                                 }
                               ],
-                              "description": "Por que o título da próxima data não foi gerado, e desde quando"
+                              "description": "Por que o título da próxima data não foi gerado, e desde quando. possivel_duplicidade espera a pessoa (confirmar ou pular); cadastro_invalido (pessoa, categoria, centro ou conta que não serve mais) e modelo_invalido (rateio ou encargos não fecham com o valor) são tentados de novo todo dia, ou logo depois de editar a recorrência"
                             },
                             "criadaEm": {
                               "type": "string",
@@ -30421,7 +30421,7 @@
                               "type": "null"
                             }
                           ],
-                          "description": "proximaData menos antecedenciaDias; antes de hoje = sai na próxima rodada. null se não está ativa. Com bloqueio, o título espera a pendência"
+                          "description": "proximaData menos antecedenciaDias; até hoje = sai em segundo plano, em seguida ou na rodada diária. null se não está ativa. Com bloqueio, o título espera a pendência"
                         },
                         "valorAtual": {
                           "anyOf": [
@@ -30460,7 +30460,7 @@
                               "type": "null"
                             }
                           ],
-                          "description": "Por que o título da próxima data não foi gerado, e desde quando"
+                          "description": "Por que o título da próxima data não foi gerado, e desde quando. possivel_duplicidade espera a pessoa (confirmar ou pular); cadastro_invalido (pessoa, categoria, centro ou conta que não serve mais) e modelo_invalido (rateio ou encargos não fecham com o valor) são tentados de novo todo dia, ou logo depois de editar a recorrência"
                         },
                         "criadaEm": {
                           "type": "string",
@@ -31031,7 +31031,7 @@
                               "type": "null"
                             }
                           ],
-                          "description": "proximaData menos antecedenciaDias; antes de hoje = sai na próxima rodada. null se não está ativa. Com bloqueio, o título espera a pendência"
+                          "description": "proximaData menos antecedenciaDias; até hoje = sai em segundo plano, em seguida ou na rodada diária. null se não está ativa. Com bloqueio, o título espera a pendência"
                         },
                         "valorAtual": {
                           "anyOf": [
@@ -31070,7 +31070,7 @@
                               "type": "null"
                             }
                           ],
-                          "description": "Por que o título da próxima data não foi gerado, e desde quando"
+                          "description": "Por que o título da próxima data não foi gerado, e desde quando. possivel_duplicidade espera a pessoa (confirmar ou pular); cadastro_invalido (pessoa, categoria, centro ou conta que não serve mais) e modelo_invalido (rateio ou encargos não fecham com o valor) são tentados de novo todo dia, ou logo depois de editar a recorrência"
                         },
                         "criadaEm": {
                           "type": "string",
@@ -31629,7 +31629,7 @@
                                   "type": "null"
                                 }
                               ],
-                              "description": "proximaData menos antecedenciaDias; antes de hoje = sai na próxima rodada. null se não está ativa. Com bloqueio, o título espera a pendência"
+                              "description": "proximaData menos antecedenciaDias; até hoje = sai em segundo plano, em seguida ou na rodada diária. null se não está ativa. Com bloqueio, o título espera a pendência"
                             },
                             "valorAtual": {
                               "anyOf": [
@@ -31668,7 +31668,7 @@
                                   "type": "null"
                                 }
                               ],
-                              "description": "Por que o título da próxima data não foi gerado, e desde quando"
+                              "description": "Por que o título da próxima data não foi gerado, e desde quando. possivel_duplicidade espera a pessoa (confirmar ou pular); cadastro_invalido (pessoa, categoria, centro ou conta que não serve mais) e modelo_invalido (rateio ou encargos não fecham com o valor) são tentados de novo todo dia, ou logo depois de editar a recorrência"
                             },
                             "criadaEm": {
                               "type": "string",
@@ -32258,7 +32258,7 @@
                               "type": "null"
                             }
                           ],
-                          "description": "proximaData menos antecedenciaDias; antes de hoje = sai na próxima rodada. null se não está ativa. Com bloqueio, o título espera a pendência"
+                          "description": "proximaData menos antecedenciaDias; até hoje = sai em segundo plano, em seguida ou na rodada diária. null se não está ativa. Com bloqueio, o título espera a pendência"
                         },
                         "valorAtual": {
                           "anyOf": [
@@ -32297,7 +32297,7 @@
                               "type": "null"
                             }
                           ],
-                          "description": "Por que o título da próxima data não foi gerado, e desde quando"
+                          "description": "Por que o título da próxima data não foi gerado, e desde quando. possivel_duplicidade espera a pessoa (confirmar ou pular); cadastro_invalido (pessoa, categoria, centro ou conta que não serve mais) e modelo_invalido (rateio ou encargos não fecham com o valor) são tentados de novo todo dia, ou logo depois de editar a recorrência"
                         },
                         "criadaEm": {
                           "type": "string",
@@ -32861,7 +32861,7 @@
                               "type": "null"
                             }
                           ],
-                          "description": "proximaData menos antecedenciaDias; antes de hoje = sai na próxima rodada. null se não está ativa. Com bloqueio, o título espera a pendência"
+                          "description": "proximaData menos antecedenciaDias; até hoje = sai em segundo plano, em seguida ou na rodada diária. null se não está ativa. Com bloqueio, o título espera a pendência"
                         },
                         "valorAtual": {
                           "anyOf": [
@@ -32900,7 +32900,7 @@
                               "type": "null"
                             }
                           ],
-                          "description": "Por que o título da próxima data não foi gerado, e desde quando"
+                          "description": "Por que o título da próxima data não foi gerado, e desde quando. possivel_duplicidade espera a pessoa (confirmar ou pular); cadastro_invalido (pessoa, categoria, centro ou conta que não serve mais) e modelo_invalido (rateio ou encargos não fecham com o valor) são tentados de novo todo dia, ou logo depois de editar a recorrência"
                         },
                         "criadaEm": {
                           "type": "string",
@@ -33162,7 +33162,7 @@
         "tags": [
           "Recorrências"
         ],
-        "summary": "Confirma que o título da próxima data não é repetido: o bloqueio sai, e o título é gerado na próxima rodada, não nesta chamada. Só com bloqueio.codigo possivel_duplicidade (422 recorrencia_sem_duplicidade_a_confirmar). data é a proximaData lida: se já é outra → 409 recorrencia_data_divergente com detalhes.proximaData. Exige justificativa de 10 a 500 caracteres (422 justificativa_obrigatoria). Vale só para essa data. Exige também titulos.confirmar_duplicidade (403 sem_permissao). Exige recorrencias.gerenciar e também titulos.ver, com a versao lida (409 estado_alterado com detalhes.versao). Auditado em recorrencia.confirmar_duplicidade.",
+        "summary": "Confirma que o título da próxima data não é repetido: o bloqueio sai, e o título é gerado em seguida, em segundo plano: a resposta não espera por ele. Só com bloqueio.codigo possivel_duplicidade (422 recorrencia_sem_duplicidade_a_confirmar). data é a proximaData lida: se já é outra → 409 recorrencia_data_divergente com detalhes.proximaData. Exige justificativa de 10 a 500 caracteres (422 justificativa_obrigatoria). Vale só para essa data, e cai se ela bloquear por outro motivo antes de o título sair. Exige também titulos.confirmar_duplicidade (403 sem_permissao). Exige recorrencias.gerenciar e também titulos.ver, com a versao lida (409 estado_alterado com detalhes.versao). Auditado em recorrencia.confirmar_duplicidade.",
         "security": [
           {
             "cookieSessao": [],
@@ -33478,7 +33478,7 @@
                               "type": "null"
                             }
                           ],
-                          "description": "proximaData menos antecedenciaDias; antes de hoje = sai na próxima rodada. null se não está ativa. Com bloqueio, o título espera a pendência"
+                          "description": "proximaData menos antecedenciaDias; até hoje = sai em segundo plano, em seguida ou na rodada diária. null se não está ativa. Com bloqueio, o título espera a pendência"
                         },
                         "valorAtual": {
                           "anyOf": [
@@ -33517,7 +33517,7 @@
                               "type": "null"
                             }
                           ],
-                          "description": "Por que o título da próxima data não foi gerado, e desde quando"
+                          "description": "Por que o título da próxima data não foi gerado, e desde quando. possivel_duplicidade espera a pessoa (confirmar ou pular); cadastro_invalido (pessoa, categoria, centro ou conta que não serve mais) e modelo_invalido (rateio ou encargos não fecham com o valor) são tentados de novo todo dia, ou logo depois de editar a recorrência"
                         },
                         "criadaEm": {
                           "type": "string",

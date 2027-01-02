@@ -96,6 +96,14 @@ export class VinculosDaEmpresaRepository {
     return linha?.status === EMPRESA_ATIVA;
   }
 
+  /** Como `empresaAtiva`, sem travar: pode mudar logo depois. */
+  async empresaAtivaSemTrava(tx: Tx, organizacaoId: string): Promise<boolean> {
+    const linhas = await tx.$queryRaw<unknown[]>`
+      SELECT status FROM organizacoes WHERE id = ${organizacaoId}::uuid`;
+    const [linha] = LinhasDaEmpresa.parse(linhas);
+    return linha?.status === EMPRESA_ATIVA;
+  }
+
   async obter(tx: Tx, { organizacaoId, usuarioId }: ChaveDoVinculo): Promise<VinculoDaEmpresa | null> {
     const linhas = await tx.$queryRaw<unknown[]>`${SELECT_VINCULO}
        WHERE ou.organizacao_id = ${organizacaoId}::uuid AND ou.usuario_id = ${usuarioId}::uuid`;

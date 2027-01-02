@@ -295,6 +295,7 @@ describe('TABELAS_COM_ESTADO', () => {
       recorrencias: {
         colunas: [
           'proxima_data',
+          'ocorrencias_geradas',
           'bloqueio_codigo',
           'duplicidade_confirmada_por',
           'duplicidade_justificativa',

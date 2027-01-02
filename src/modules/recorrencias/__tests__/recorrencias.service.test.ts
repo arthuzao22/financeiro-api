@@ -8,7 +8,7 @@ import { Dinheiro } from '../../../domain/valores/dinheiro.js';
 import { Percentual } from '../../../domain/valores/percentual.js';
 import { Banco } from '../../../infra/db/banco.js';
 import { txInerte } from '../../../infra/db/__tests__/tx-inerte.js';
-import type { RegistroDeAuditoria } from '../../../infra/transicoes/portas.js';
+import type { EventoDeDominio, RegistroDeAuditoria } from '../../../infra/transicoes/portas.js';
 import { FusoDaEmpresaRepository } from '../../organizacoes/repositories/fuso-da-empresa.repository.js';
 import { RecorrenciaMapper } from '../mappers/recorrencia.mapper.js';
 import type { ModeloDaRecorrencia } from '../repositories/linha-da-recorrencia.js';
@@ -28,6 +28,7 @@ import {
   type RepositoriosDaRecorrencia,
 } from '../services/leitura-de-recorrencias.js';
 import { RecorrenciasService } from '../services/recorrencias.service.js';
+import { PedidoDeGeracao } from '../services/pedido-de-geracao.js';
 import { VisaoDeRecorrencias } from '../services/visao-de-recorrencias.js';
 import { CriarRecorrenciaValidator } from '../validators/criar-recorrencia.validator.js';
 
@@ -89,6 +90,8 @@ interface Chamadas {
 interface Bancada {
   readonly passos: string[];
   readonly auditados: RegistroDeAuditoria[];
+  /** O que saiu para o outbox, fora as transições. */
+  readonly eventos: EventoDeDominio[];
   /** Com que argumentos cada repositório foi chamado, sem a transação. */
   readonly chamadas: Chamadas;
   readonly criacao: RecorrenciasService;
@@ -152,18 +155,24 @@ const VIRADA = new Date('2027-01-01T02:00:00Z');
 function bancada(lidos: Lidos, fuso = 'America/Sao_Paulo'): Bancada {
   const passos: string[] = [];
   const auditados: RegistroDeAuditoria[] = [];
+  const eventos: EventoDeDominio[] = [];
   const chamadas: Chamadas = { recorrencias: [], valores: [], listas: [], historicos: [], paginas: [] };
   const banco = new Banco('postgresql://inerte:1/nenhum');
   vi.spyOn(banco, 'comTenant').mockImplementation(async (_ator, operacao) => operacao(txInerte()));
   const repositorioDoFuso = new FusoDaEmpresaRepository();
   vi.spyOn(repositorioDoFuso, 'ler').mockResolvedValue(fuso);
   const repositorios = repositoriosFalsos(lidos, { passos, chamadas });
+  const publicar = async (_tx: unknown, evento: EventoDeDominio): Promise<void> => {
+    eventos.push(evento);
+    await Promise.resolve();
+  };
   const comum = {
     ...repositorios,
     banco,
     leitura: new LeituraDeRecorrencias(repositorios),
     geracoes: geracoesFalsas(lidos.gerados ?? [], chamadas),
     mapper: new RecorrenciaMapper(),
+    geracao: new PedidoDeGeracao({ publicar }),
     visao: new VisaoDeRecorrencias({ fuso: repositorioDoFuso, agora: () => VIRADA }),
   };
   const criacao = new RecorrenciasService({
@@ -184,7 +193,14 @@ function bancada(lidos: Lidos, fuso = 'America/Sao_Paulo'): Bancada {
     },
     novoId: () => uuid(50),
   });
-  return { passos, auditados, chamadas, criacao, consulta: new ConsultaDeRecorrenciasService(comum) };
+  return {
+    passos,
+    auditados,
+    eventos,
+    chamadas,
+    criacao,
+    consulta: new ConsultaDeRecorrenciasService(comum),
+  };
 }
 
 const entrada = (inicio: string): ReturnType<CriarRecorrenciaValidator['validar']> =>
@@ -202,7 +218,7 @@ const GRAVADA = { modelos: [modelo(uuid(50))], valores: [valor(uuid(50), '1500.0
 
 describe('criar', () => {
   it('confere as referências, grava recorrência, rateio e valor, nesta ordem, e audita (RN-18)', async () => {
-    const { passos, auditados, chamadas, criacao } = bancada(GRAVADA);
+    const { passos, auditados, eventos, chamadas, criacao } = bancada(GRAVADA);
     const criada = await criacao.criar({ ator, entrada: entrada('2027-01-10'), origem });
 
     expect(passos).toEqual([`referencias de ${PESSOA}`, 'recorrencia', 'rateio', 'valor', 'auditoria']);
@@ -213,6 +229,8 @@ describe('criar', () => {
     expect(auditados).toMatchObject([
       { acao: 'recorrencia.criar', entidadeTipo: 'recorrencia', entidadeId: uuid(50), usuarioId: ANA },
     ]);
+    // Vence em 10/01 com 10 dias de antecedência: em 31/12 já está no prazo (D117 i).
+    expect(eventos).toMatchObject([{ tipo: 'recorrencia.a_gerar', agregadoId: uuid(50) }]);
     expect(criada).toMatchObject({ id: uuid(50), valorAtual: '1500.00', gerarEm: '2026-12-31' });
   });
 

@@ -25,8 +25,9 @@ import { exigirGravada, gravandoSemCorrida } from './conflitos-da-recorrencia.js
 import type { EscritaEmRecorrenciaService } from './escrita-em-recorrencia.service.js';
 import { justificativaDaMudanca } from './justificativa-da-mudanca.js';
 import type { RecorrenciaCompleta } from './leitura-de-recorrencias.js';
+import type { PedidoDeGeracao } from './pedido-de-geracao.js';
 import { retratoDoValor } from './retratos-da-recorrencia.js';
-import type { VisaoDeRecorrencias } from './visao-de-recorrencias.js';
+import type { VisaoDeRecorrencias, VisaoNaEmpresa } from './visao-de-recorrencias.js';
 
 /** Quantos títulos já gerados a mudança de valor devolve. */
 export const MAXIMO_DE_GERADOS = 100;
@@ -40,6 +41,8 @@ export interface DependenciasDosValores {
   readonly mapper: RecorrenciaMapper;
   readonly logger: Pick<Logger, 'warn'>;
   readonly visao: VisaoDeRecorrencias;
+  /** Gera na hora, em segundo plano, o que a escrita deixou no prazo (D117 i). */
+  readonly geracao: Pick<PedidoDeGeracao, 'pedir'>;
   readonly novoId: () => string;
 }
 
@@ -65,6 +68,12 @@ interface Mudanca {
   readonly gravar: () => Promise<void>;
 }
 
+/** Como ficou, para quem vê. */
+interface Mudada {
+  readonly depois: RecorrenciaCompleta;
+  readonly visao: VisaoNaEmpresa;
+}
+
 const chaveDe = ({ ator, id }: Pedido<unknown>): ChaveDaRecorrencia => ({
   organizacaoId: ator.organizacaoId,
   id,
@@ -87,7 +96,7 @@ export class ValoresDaRecorrenciaService {
       exigirVigenciaLivre(vigenteDesde, antes);
       const novo = { id: this.deps.novoId(), recorrenciaId: chave.id, valor, vigenteDesde };
       const criadoPor = ator.noBanco().usuarioId;
-      const depois = await this.mudar({
+      const { depois, visao } = await this.mudar({
         tx,
         pedido,
         antes,
@@ -104,7 +113,7 @@ export class ValoresDaRecorrenciaService {
         quantos: MAXIMO_DE_GERADOS + 1,
       });
       const titulos = { gerados, limite: MAXIMO_DE_GERADOS };
-      return this.deps.mapper.valorAlteradoParaDto(depois, titulos, await this.deps.visao.de(tx, ator));
+      return this.deps.mapper.valorAlteradoParaDto(depois, titulos, visao);
     });
   }
 
@@ -123,7 +132,7 @@ export class ValoresDaRecorrenciaService {
       if (await this.deps.geracoes.existeDesde(tx, chave, gravado.vigenteDesde)) {
         throw new ErroRegra('recorrencia_valor_ja_usado');
       }
-      const depois = await this.mudar({
+      const { depois, visao } = await this.mudar({
         tx,
         pedido,
         antes,
@@ -134,12 +143,12 @@ export class ValoresDaRecorrenciaService {
           exigirGravada(await this.deps.valores.corrigir(tx, { chave, valorId, valor }));
         },
       });
-      return this.deps.mapper.paraDto(depois, await this.deps.visao.de(tx, ator));
+      return this.deps.mapper.paraDto(depois, visao);
     });
   }
 
-  /** Confere o valor → justificativa → recorrência com o editor → valor → auditoria. */
-  private async mudar(mudanca: Mudanca): Promise<RecorrenciaCompleta> {
+  /** Confere o valor → justificativa → recorrência com o editor → valor → auditoria → pedido de geração. */
+  private async mudar(mudanca: Mudanca): Promise<Mudada> {
     const { tx, pedido, antes, acao, novo, valorAntes } = mudanca;
     conferirValor(novo.valor, { ...antes, proximaData: proximaDataMarcada(antes) });
     const diminuiu = valorDiminuiu(antes.tipo, valorAntes, novo.valor);
@@ -157,7 +166,9 @@ export class ValoresDaRecorrenciaService {
       id: antes.id,
       ...retratoDoValor({ antes, depois, novo, valorAntes, justificativa }),
     });
-    return depois;
+    const visao = await this.deps.visao.de(tx, pedido.ator);
+    await this.deps.geracao.pedir(tx, depois, visao);
+    return { depois, visao };
   }
 
   /** O editor antes do valor: o banco recusa o valor de quem não está registrado. */

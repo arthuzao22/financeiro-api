@@ -4,8 +4,10 @@ import {
   MESES_DA_COMPETENCIA,
 } from '../../../domain/recorrencias/competencia-da-recorrencia.js';
 import type { CamposEditaveis } from '../../../domain/recorrencias/campos-da-edicao.js';
+import { BLOQUEIO_POR_DUPLICIDADE } from '../../../domain/recorrencias/decisao-da-proxima-data.js';
 import type { EncargosDaRecorrencia } from '../../../domain/recorrencias/encargos-da-recorrencia.js';
 import type { CamposDaRecorrencia } from '../../../domain/recorrencias/gerador-de-datas.js';
+import { MAXIMO_DE_ANTECEDENCIA } from '../../../domain/recorrencias/recorrencia-nova.js';
 import {
   STATUS_DA_RECORRENCIA,
   type StatusDaRecorrencia,
@@ -77,6 +79,46 @@ export interface AvancoDaProximaData extends Escrita {
   readonly proximaData: DataDeNegocio;
 }
 
+/** Depois de gerar o título da próxima data. */
+export interface AvancoDaGeracao extends AvancoDaProximaData {
+  /** Já com o título que acabou de sair. */
+  readonly geradas: number;
+}
+
+export interface BloqueioDaProximaData extends Escrita {
+  readonly codigo: string;
+}
+
+/** O que só o título gerado leva: de quem é, quem não o aprova (RN-08) e a confirmação da RN-07b. */
+export interface AutoriaDaRecorrencia {
+  readonly criadoPor: string;
+  readonly editoresSensiveis: readonly string[];
+  readonly confirmacao: { readonly confirmadaPor: string; readonly justificativa: string } | null;
+}
+
+/** Onde a página anterior da lista a gerar parou. */
+export interface PosicaoAGerar extends ChaveDaRecorrencia {
+  readonly proximaData: string;
+}
+
+export interface ConsultaAGerar {
+  /** O dia de hoje no fuso mais adiantado. */
+  readonly ate: DataDeNegocio;
+  readonly apos: PosicaoAGerar | null;
+  readonly quantas: number;
+}
+
+const LinhasDaAutoria = z.array(
+  z.object({
+    criado_por: z.uuid(),
+    editores_sensiveis: z.array(z.uuid()),
+    duplicidade_confirmada_por: z.uuid().nullable(),
+    duplicidade_justificativa: z.string().nullable(),
+  }),
+);
+
+const LinhasAGerar = z.array(z.object({ id: z.uuid(), organizacaoId: z.uuid(), proximaData: z.string() }));
+
 export interface ConfirmacaoDeDuplicidade extends Escrita {
   readonly confirmadaPor: string;
   readonly justificativa: string;
@@ -101,7 +143,7 @@ function filtrosDe({ filtros: f, aposId }: ConsultaDasRecorrencias): Prisma.Sql 
   return Prisma.sql`${status} ${tipo} ${pessoa} ${apos}`;
 }
 
-/** As recorrências da empresa ativa (`comTenant`); rateio e valores têm repositório próprio. */
+/** As recorrências da empresa ativa (`comTenant`) e as do worker (`comSistema`); rateio e valores têm repositório próprio. */
 export class RecorrenciasRepository {
   async inserir(tx: Tx, nova: NovaRecorrencia): Promise<void> {
     const { encargos: e, inicio } = nova;
@@ -177,6 +219,65 @@ export class RecorrenciasRepository {
              duplicidade_confirmada_por = NULL, duplicidade_justificativa = NULL, versao = versao + 1
        WHERE ${naVersao(avanco)}`;
     return alteradas === 1;
+  }
+
+  /** Um título a mais: a próxima data muda, e o que era da anterior sai (D120 d). Roda em `comSistema`. */
+  async avancarAposGerar(tx: Tx, avanco: AvancoDaGeracao): Promise<boolean> {
+    const alteradas = await tx.$executeRaw`
+      UPDATE recorrencias
+         SET ocorrencias_geradas = ${avanco.geradas}, proxima_data = ${avanco.proximaData.paraTexto()}::date,
+             bloqueio_codigo = NULL, duplicidade_confirmada_por = NULL, duplicidade_justificativa = NULL,
+             versao = versao + 1
+       WHERE ${naVersao(avanco)}`;
+    return alteradas === 1;
+  }
+
+  /** A próxima data não saiu. A confirmação de duplicidade sai junto. Roda em `comSistema`. */
+  async bloquear(tx: Tx, bloqueio: BloqueioDaProximaData): Promise<boolean> {
+    const alteradas = await tx.$executeRaw`
+      UPDATE recorrencias
+         SET bloqueio_codigo = ${bloqueio.codigo}, duplicidade_confirmada_por = NULL,
+             duplicidade_justificativa = NULL, versao = versao + 1
+       WHERE ${naVersao(bloqueio)}`;
+    return alteradas === 1;
+  }
+
+  /** Com a recorrência travada; `null` se não é desta empresa. */
+  async autoria(tx: Tx, { organizacaoId, id }: ChaveDaRecorrencia): Promise<AutoriaDaRecorrencia | null> {
+    const linhas = await tx.$queryRaw<unknown[]>`
+      SELECT criado_por, editores_sensiveis, duplicidade_confirmada_por, duplicidade_justificativa
+        FROM recorrencias
+       WHERE organizacao_id = ${organizacaoId}::uuid AND id = ${id}::uuid`;
+    const [linha] = LinhasDaAutoria.parse(linhas);
+    if (linha === undefined) return null;
+    const { duplicidade_confirmada_por: confirmadaPor, duplicidade_justificativa: justificativa } = linha;
+    return {
+      criadoPor: linha.criado_por,
+      editoresSensiveis: linha.editores_sensiveis,
+      // O banco guarda os dois, ou nenhum.
+      confirmacao: confirmadaPor === null || justificativa === null ? null : { confirmadaPor, justificativa },
+    };
+  }
+
+  /**
+   * As que podem estar no prazo, de todas as empresas, só com ids: a única consulta daqui sem empresa, para o job
+   * em `comSistema`. Quem confere o prazo no fuso da empresa é a geração. Segue `recorrencias_a_gerar_ix`.
+   */
+  async aGerar(tx: Tx, { ate, apos, quantas }: ConsultaAGerar): Promise<PosicaoAGerar[]> {
+    const teto = ate.somarDias(MAXIMO_DE_ANTECEDENCIA).paraTexto();
+    const seguintes =
+      apos === null
+        ? NADA
+        : Prisma.sql`AND (proxima_data, id) > (${apos.proximaData}::date, ${apos.id}::uuid)`;
+    const linhas = await tx.$queryRaw<unknown[]>`
+      SELECT id, organizacao_id AS "organizacaoId", proxima_data::text AS "proximaData"
+        FROM recorrencias
+       WHERE status = 'ativa' AND proxima_data <= ${teto}::date
+         AND proxima_data - antecedencia_dias <= ${ate.paraTexto()}::date
+         AND bloqueio_codigo IS DISTINCT FROM ${BLOQUEIO_POR_DUPLICIDADE} ${seguintes}
+       ORDER BY proxima_data, id
+       LIMIT ${quantas}`;
+    return LinhasAGerar.parse(linhas);
   }
 
   /** Solta a próxima data para o job gerar (D116 g). */

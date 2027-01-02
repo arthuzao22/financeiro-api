@@ -11,5 +11,10 @@ export interface Job {
   readonly agenda: string;
   /** Lançar erro refaz o job, então `executar` precisa tolerar repetição. */
   readonly retentativa: PoliticaDeRetentativa;
+  /**
+   * Quanto uma execução pode durar antes de o pg-boss a dar por perdida e refazer (menos de 24 h); ausente = o
+   * padrão dele, 15 minutos.
+   */
+  readonly prazoSegundos?: number;
   executar(): Promise<unknown>;
 }

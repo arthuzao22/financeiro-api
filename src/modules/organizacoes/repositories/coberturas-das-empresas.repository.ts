@@ -23,8 +23,8 @@ const Linhas = z.array(
 );
 
 /**
- * O mesmo que `AssinaturasDaEmpresaRepository.lerCobertura`, para várias empresas e em `comAdmin`, onde
- * não há empresa ativa (`app_grupo_da_org()` não serve): o grupo **ativo** sai do JOIN. O corte por data
+ * O mesmo que `AssinaturasDaEmpresaRepository.lerCobertura`, para várias empresas e onde não há empresa ativa
+ * (`comAdmin`, `comSistema`; `app_grupo_da_org()` não serve): o grupo **ativo** sai do JOIN. O corte por data
  * só limita as linhas; quem decide a vigência é o `ResolvedorDeAssinatura`.
  */
 export class CoberturasDasEmpresasRepository {

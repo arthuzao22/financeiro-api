@@ -56,7 +56,12 @@ import { ListarParcelasValidator } from '../modules/titulos/validators/listar-pa
 import { ListarTitulosValidator } from '../modules/titulos/validators/listar-titulos.validator.js';
 import { TotaisDosTitulosValidator } from '../modules/titulos/validators/totais-dos-titulos.validator.js';
 import { ConjuntoDeRegras } from '../shared/validators/conjunto-de-regras.js';
-import { montarAlcada, montarDispensaNoReenvio, montarSolicitacoes } from './aprovacoes.js';
+import {
+  montarAlcada,
+  montarAlcadaDoWorker,
+  montarDispensaNoReenvio,
+  montarSolicitacoes,
+} from './aprovacoes.js';
 import type { Base } from './base.js';
 import { montarVinculosDaEmpresa } from './equipe.js';
 import { montarExecutorDeTransicao } from './transicoes.js';
@@ -192,6 +197,16 @@ export function montarTitulos(
     anexo: new IdDoAnexoValidator(),
     listar: new ListarTitulosValidator(),
     totais: new TotaisDosTitulosValidator(),
+  });
+}
+
+/** Só `criarDaRecorrencia` (S8.4), em `comSistema`. */
+export function montarTitulosDoWorker(base: Pick<Base, 'banco'>, relogio: () => Date): TitulosService {
+  return new TitulosService({
+    ...escritaDeTitulos(base, new TitulosRepository()),
+    alcada: montarAlcadaDoWorker(),
+    solicitacoes: montarSolicitacoes(montarExecutorDeTransicao()),
+    agora: relogio,
   });
 }
 

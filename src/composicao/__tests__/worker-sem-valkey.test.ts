@@ -44,6 +44,7 @@ describe('worker sem Valkey (o container do worker não abre socket)', () => {
     expect(pecas.jobs.map(({ nome, agenda }) => [nome, agenda])).toEqual([
       ['saldos.conferir', '0 3 * * *'],
       ['aprovacoes.lembrar', '0 8 * * *'],
+      ['recorrencias.gerar', '0 5 * * *'],
     ]);
     expect(pecas.tarefas.map(({ fila }) => fila)).toEqual(
       expect.arrayContaining(['aprovacoes.enviar-lembrete', 'extratos.processar']),

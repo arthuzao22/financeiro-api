@@ -74,7 +74,7 @@ export const ResumoDaRecorrenciaSchema = z.object({
     .date()
     .nullable()
     .describe(
-      'proximaData menos antecedenciaDias; antes de hoje = sai na próxima rodada. null se não está ativa. ' +
+      'proximaData menos antecedenciaDias; até hoje = sai em segundo plano, em seguida ou na rodada diária. null se não está ativa. ' +
         'Com bloqueio, o título espera a pendência',
     ),
   valorAtual: DinheiroRespostaSchema.nullable().describe(
@@ -84,7 +84,11 @@ export const ResumoDaRecorrenciaSchema = z.object({
   bloqueio: z
     .object({ codigo: z.string(), desde: z.iso.datetime() })
     .nullable()
-    .describe('Por que o título da próxima data não foi gerado, e desde quando'),
+    .describe(
+      'Por que o título da próxima data não foi gerado, e desde quando. possivel_duplicidade espera a pessoa ' +
+        '(confirmar ou pular); cadastro_invalido (pessoa, categoria, centro ou conta que não serve mais) e ' +
+        'modelo_invalido (rateio ou encargos não fecham com o valor) são tentados de novo todo dia, ou logo depois de editar a recorrência',
+    ),
   criadaEm: z.iso.datetime(),
   versao: z.number().int(),
   acoesPermitidas: z

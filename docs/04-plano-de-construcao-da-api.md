@@ -952,12 +952,13 @@ Domínio pronto (S7.1a a S7.1d), migration 09 (S7.2a), leitura do arquivo (S7.3a
 | Domínio (S8.3c) | `acoesDaRecorrencia` (`acoes-da-recorrencia.ts`); `decisao-da-proxima-data.ts` (`proximaDataAoRetomar`, `dataDoProximoTitulo`, `datasPuladas`, `proximaDataAoPular`, `exigirConfirmavel`) |
 | Reuso | `ConferenciaDeReferenciasService` (em `titulos`: pessoa, categorias, centros e conta, D117 c; `conferirTroca` na edição); `src/infra/ids/ids-em-ordem.ts` |
 | `recorrencias` (S8.3c: estados, próxima data, títulos gerados) | `EstadosDaRecorrenciaService` (pausar, retomar, cancelar, pelo `ExecutorDeTransicao`); `ProximaDataDaRecorrenciaService` (pular, confirmar duplicidade); `VisaoDeRecorrencias` (o "hoje" da empresa e o ator, para o DTO); `listarTitulos` em `ConsultaDeRecorrenciasService`; `MudarEstadoValidator`, `DecidirDataValidator`, `ListarTitulosGeradosValidator`; `openapi/estados-da-recorrencia.openapi.ts` |
-| `recorrencias` (a fazer) | `GeracaoDeRecorrenciasService` (cria pelo `TitulosService`, então duplicidade e aprovação valem — RN-11) |
-| Job | `GerarRecorrenciasJob` (diário; idempotente por `recorrencia_geracoes`) |
+| Domínio (S8.4) | `geracao-do-titulo.ts` (`dataAGerar`, `geraAgora`, `proximaDataAposGerar`, `tituloDaData`); `bloqueio-da-geracao.ts` (`bloqueioDaRecusa`); `competenciaDoTitulo`; `encargosNoVencimento` |
+| `recorrencias` (S8.4: geração) | `GeracaoDeTitulosService` (uma transação `comSistema` por data, até 100); `AvisoDeBloqueio`; `PedidoDeGeracao` (chamado pelos services de escrita); `eventos/eventos-da-recorrencia.ts` e `EnfileirarGeracao`; `jobs/gerar-recorrencias.job.ts` (`GerarRecorrencias`, diário) e `jobs/gerar-uma-recorrencia.tarefa.ts` (`GerarUmaRecorrencia`); novos métodos em `RecorrenciasRepository` (`aGerar`, `autoria`, `avancarAposGerar`, `bloquear`) e `RecorrenciaGeracoesRepository.inserir`; composição em `src/composicao/geracao-de-recorrencias.ts`, ligada em `worker.ts` |
+| Reuso (S8.4) | `TitulosService.criarDaRecorrencia` (montagem `montarTitulosDoWorker`, com `montarAlcadaDoWorker` e `ModulosDasEmpresasService.contratadosNa`; RN-11); `VinculosDaEmpresaService.empresaAtiva`; `NotificacoesService.notificar`; `ExecutorDeTransicao` (`encerrar`; `ocorrencias_geradas` em `TABELAS_COM_ESTADO`) |
 
 **Banco — migration 10 `recorrencias`** (`20270101233323_recorrencias`; `docs/02` §5.14).
 **Contrato:** tag `Recorrências` — prontas: `recorrencias.criar`, `recorrencias.listar`, `recorrencias.obter` (S8.3a), `recorrencias.editar`, `recorrencias.alterarValor`, `recorrencias.corrigirValor` (S8.3b), `recorrencias.pausar`, `recorrencias.retomar`, `recorrencias.cancelar`, `recorrencias.pularData`, `recorrencias.confirmarDuplicidade`, `recorrencias.listarTitulos` (S8.3c).
-**Testes:** critérios "Recorrências"; job rodando duas vezes não duplica.
+**Testes:** critérios "Recorrências"; job rodando duas vezes não duplica (`geracao-do-titulo.test.ts`, `geracao-na-fila.test.ts` e `recorrencias-{geracao,bloqueios,job}.int.test.ts`).
 
 ### P16 — Grupos econômicos
 

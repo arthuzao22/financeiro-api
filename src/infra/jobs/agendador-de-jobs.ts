@@ -63,9 +63,10 @@ export class AgendadorDeJobs implements EnfileiradorDeJobs {
   }
 
   private async registrar(job: Job): Promise<void> {
-    const retentativa = opcoesDeRetentativa(job.retentativa);
-    await this.boss.createQueue(job.nome, { name: job.nome, ...retentativa });
-    await this.boss.schedule(job.nome, job.agenda, {}, { tz: FUSO_DOS_JOBS, ...retentativa });
+    const opcoes = opcoesDoJob(job);
+    await this.boss.createQueue(job.nome, { name: job.nome, ...opcoes });
+    // O agendamento leva as opções: a fila que já existe não muda no `createQueue`.
+    await this.boss.schedule(job.nome, job.agenda, {}, { tz: FUSO_DOS_JOBS, ...opcoes });
     await this.boss.work(job.nome, async () => {
       await this.executar(job);
     });
@@ -113,6 +114,11 @@ export class AgendadorDeJobs implements EnfileiradorDeJobs {
       throw erro;
     }
   }
+}
+
+function opcoesDoJob({ retentativa, prazoSegundos }: Job): PgBoss.RetryOptions & PgBoss.ExpirationOptions {
+  const prazo = prazoSegundos === undefined ? {} : { expireInSeconds: prazoSegundos };
+  return { ...opcoesDeRetentativa(retentativa), ...prazo };
 }
 
 function opcoesDeRetentativa(retentativa: PoliticaDeRetentativa): PgBoss.RetryOptions {

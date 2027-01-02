@@ -28,6 +28,8 @@ type Retratista = (dados: RecorrenciaCompleta) => DadoAuditado;
 
 const proximaData: Retratista = (dados) => dados.proximaData?.paraTexto() ?? null;
 
+const ocorrenciasGeradas: Retratista = (dados) => dados.ocorrenciasGeradas;
+
 /** O que a edição muda, um a um: na auditoria entra só o que ficou diferente. */
 const EDITAVEIS: Readonly<Record<string, Retratista>> = {
   pessoaId: (dados) => dados.pessoa.id,
@@ -133,4 +135,31 @@ export function retratoDoValor({ novo, valorAntes, justificativa, ...par }: Valo
       ...comJustificativa(justificativa),
     },
   };
+}
+
+export interface DataProcessada extends Par {
+  readonly data: DataDeNegocio;
+}
+
+/** `recorrencia.gerar` (S8.4): a data, o título que saiu e como a recorrência ficou. */
+export function retratoDaGeracao({
+  data,
+  tituloId,
+  ...par
+}: DataProcessada & { readonly tituloId: string }): AntesEDepois {
+  const { antes, depois } = diferencas(
+    { status: ({ status }) => status, proximaData, ocorrenciasGeradas, ...DA_PROXIMA_DATA },
+    par,
+  );
+  return { antes, depois: { ...depois, data: data.paraTexto(), tituloId } };
+}
+
+/** `recorrencia.bloquear` (S8.4): a data que não saiu, a recusa do título e a confirmação que caiu, se havia. */
+export function retratoDoBloqueio({
+  data,
+  recusa,
+  ...par
+}: DataProcessada & { readonly recusa: string }): AntesEDepois {
+  const { antes, depois } = diferencas(DA_PROXIMA_DATA, par);
+  return { antes, depois: { ...depois, data: data.paraTexto(), recusa } };
 }

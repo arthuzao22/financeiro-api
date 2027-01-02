@@ -8,6 +8,9 @@ export interface OrigemRequisicao {
   readonly requestId: string | null;
 }
 
+/** O que o worker faz não vem de requisição. */
+export const SEM_REQUISICAO: OrigemRequisicao = { ip: null, userAgent: null, requestId: null };
+
 export function origemDa(req: Request): OrigemRequisicao {
   return { ip: req.ip ?? null, userAgent: req.header('user-agent') ?? null, requestId: req.requestId };
 }

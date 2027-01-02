@@ -100,6 +100,20 @@ export class VinculosDaEmpresaService {
     return vinculos.filter((v) => ehAdministrador(v) && (v.ativo || v.suspenso)).map((v) => v.usuarioId);
   }
 
+  /** A empresa estava `ativa` na leitura: sem trava, para decidir cedo. Confira com `empresaAtiva` no fim. */
+  async empresaAtivaSemTrava(tx: Tx, organizacaoId: string): Promise<boolean> {
+    return this.vinculos.empresaAtivaSemTrava(tx, organizacaoId);
+  }
+
+  /**
+   * A empresa está `ativa` agora, e segue assim até o fim da transação; serve ao worker (S8.4). É a última trava
+   * de quem chama: quem tira o módulo `aprovacoes` trava o módulo e depois a empresa, e a ordem inversa dá
+   * impasse.
+   */
+  async empresaAtiva(tx: Tx, organizacaoId: string): Promise<boolean> {
+    return this.vinculos.empresaAtiva(tx, organizacaoId);
+  }
+
   /**
    * O próprio ator como está agora, com o vínculo travado até o fim da transação (S5.5b): ninguém o
    * suspende nem troca o papel no meio de uma decisão. `null` sem vínculo. É a última trava de quem chama.

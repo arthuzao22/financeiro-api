@@ -8,7 +8,11 @@ import { Dinheiro } from '../../../domain/valores/dinheiro.js';
 import { Banco } from '../../../infra/db/banco.js';
 import { txInerte } from '../../../infra/db/__tests__/tx-inerte.js';
 import { ExecutorDeTransicao } from '../../../infra/transicoes/executor-de-transicao.js';
-import type { MudancaDeStatus, RegistroDeAuditoria } from '../../../infra/transicoes/portas.js';
+import type {
+  EventoDeDominio,
+  MudancaDeStatus,
+  RegistroDeAuditoria,
+} from '../../../infra/transicoes/portas.js';
 import { EstadoRepository } from '../../../infra/transicoes/estado.repository.js';
 import { TABELAS_COM_ESTADO } from '../../../infra/transicoes/tabelas-com-estado.js';
 import { FusoDaEmpresaRepository } from '../../organizacoes/repositories/fuso-da-empresa.repository.js';
@@ -20,6 +24,7 @@ import { EscritaEmRecorrenciaService } from '../services/escrita-em-recorrencia.
 import { EstadosDaRecorrenciaService } from '../services/estados-da-recorrencia.service.js';
 import { LeituraDeRecorrencias, type RecorrenciaCompleta } from '../services/leitura-de-recorrencias.js';
 import { ProximaDataDaRecorrenciaService } from '../services/proxima-data-da-recorrencia.service.js';
+import { PedidoDeGeracao } from '../services/pedido-de-geracao.js';
 import { VisaoDeRecorrencias } from '../services/visao-de-recorrencias.js';
 
 const uuid = (fim: number): string => `019b0000-0000-7000-8000-${String(fim).padStart(12, '0')}`;
@@ -67,6 +72,8 @@ const PAUSADA: RecorrenciaCompleta = {
 interface Bancada {
   readonly mudancas: MudancaDeStatus[];
   readonly auditados: RegistroDeAuditoria[];
+  /** O que saiu para o outbox, fora as transições. */
+  readonly eventos: EventoDeDominio[];
   readonly estados: EstadosDaRecorrenciaService;
   readonly proximaData: ProximaDataDaRecorrenciaService;
 }
@@ -77,12 +84,14 @@ function bancada(agora: string, troca: Partial<RecorrenciaCompleta> = {}): Banca
   const { status, versao } = gravada;
   const mudancas: MudancaDeStatus[] = [];
   const auditados: RegistroDeAuditoria[] = [];
+  const eventos: EventoDeDominio[] = [];
   const banco = new Banco('postgresql://inerte:1/nenhum');
   vi.spyOn(banco, 'comTenant').mockImplementation(async (_ator, operacao) => operacao(txInerte()));
   const fuso = new FusoDaEmpresaRepository();
   vi.spyOn(fuso, 'ler').mockResolvedValue('America/Sao_Paulo');
   const recorrencias = new RecorrenciasRepository();
   vi.spyOn(recorrencias, 'travar').mockResolvedValue({ versao, status });
+  vi.spyOn(recorrencias, 'avancarProximaData').mockResolvedValue(true);
   const leitura = new LeituraDeRecorrencias({
     recorrencias,
     rateios: new RecorrenciaRateiosRepository(),
@@ -106,17 +115,23 @@ function bancada(agora: string, troca: Partial<RecorrenciaCompleta> = {}): Banca
     publicar: async (): Promise<void> => Promise.resolve(),
     publicarLote: async (): Promise<void> => Promise.resolve(),
   };
+  const publicar = async (_tx: unknown, evento: EventoDeDominio): Promise<void> => {
+    eventos.push(evento);
+    await Promise.resolve();
+  };
   const comum = {
     banco,
     recorrencias,
     escrita: new EscritaEmRecorrenciaService({ recorrencias, leitura, auditor }),
     executor: new ExecutorDeTransicao(linhas, auditor, outbox),
     mapper: new RecorrenciaMapper(),
+    geracao: new PedidoDeGeracao({ publicar }),
     visao: new VisaoDeRecorrencias({ fuso, agora: () => new Date(agora) }),
   };
   return {
     mudancas,
     auditados,
+    eventos,
     estados: new EstadosDaRecorrenciaService(comum),
     proximaData: new ProximaDataDaRecorrenciaService(comum),
   };
@@ -177,4 +192,29 @@ it('pular a última: o sistema encerra, e as duas auditorias levam a pessoa', as
       depois: { data: '2026-12-31', justificativa: 'O contrato acabou' },
     },
   ]);
+});
+
+it('D117 i: pede a geração só se, depois da escrita, está ativa e no prazo', async () => {
+  const pedida = [
+    {
+      organizacaoId: EMPRESA,
+      tipo: 'recorrencia.a_gerar',
+      agregadoTipo: 'recorrencia',
+      agregadoId: ID,
+      payload: {},
+    },
+  ];
+  const noDia = '2026-12-31T12:00:00Z';
+  const entrada = { versao: 4 };
+  // O apoio relê a recorrência como foi dada: aqui, já no estado de depois.
+  const ativa = bancada(noDia, { status: 'ativa' });
+  const decisao = { ...entrada, data: data('2026-12-31'), justificativa: 'Já foi pago por fora' };
+  await ativa.proximaData.pular({ ...pedido, entrada: decisao });
+  expect(ativa.eventos).toEqual(pedida);
+  const parada = bancada(noDia);
+  await parada.estados.cancelar({ ...pedido, entrada });
+  expect(parada.eventos).toEqual([]);
+  const cedo = bancada('2026-12-30T12:00:00Z', { status: 'ativa' });
+  await cedo.proximaData.pular({ ...pedido, entrada: decisao });
+  expect(cedo.eventos).toEqual([]);
 });

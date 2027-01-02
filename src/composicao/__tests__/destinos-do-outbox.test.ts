@@ -32,6 +32,7 @@ describe('montarDestinosDoOutbox', () => {
     'conta.criada',
     'conta.primeira_transferencia',
     'importacao.criada',
+    'recorrencia.a_gerar',
     EVENTO_APROVACAO_ABERTA,
     EVENTO_STATUS_DA_APROVACAO,
     EVENTO_REGRA_MUDOU,

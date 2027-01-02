@@ -1,5 +1,4 @@
 import type { Ator } from '../../../domain/permissoes/ator.js';
-import type { VisaoDaRecorrencia } from '../../../domain/recorrencias/acoes-da-recorrencia.js';
 import { datasPuladas, proximaDataAoRetomar } from '../../../domain/recorrencias/decisao-da-proxima-data.js';
 import { pulouCobranca } from '../../../domain/recorrencias/justificativa-da-recorrencia.js';
 import {
@@ -20,8 +19,9 @@ import type { EntradaMudarEstado } from '../validators/mudar-estado.validator.js
 import type { EscritaEmRecorrenciaService } from './escrita-em-recorrencia.service.js';
 import { justificativaDaMudanca, type MotivoDaJustificativa } from './justificativa-da-mudanca.js';
 import type { RecorrenciaCompleta } from './leitura-de-recorrencias.js';
+import type { PedidoDeGeracao } from './pedido-de-geracao.js';
 import { SEM_BLOQUEIO } from './sem-bloqueio.js';
-import type { VisaoDeRecorrencias } from './visao-de-recorrencias.js';
+import type { VisaoDeRecorrencias, VisaoNaEmpresa } from './visao-de-recorrencias.js';
 
 /** Quantas datas puladas a retomada devolve. */
 export const MAXIMO_DE_PULADAS = 100;
@@ -31,6 +31,8 @@ export interface DependenciasDosEstados {
   readonly escrita: EscritaEmRecorrenciaService;
   readonly executor: Pick<ExecutorDeTransicao, 'executar'>;
   readonly visao: VisaoDeRecorrencias;
+  /** Gera na hora, em segundo plano, o que a escrita deixou no prazo (D117 i). */
+  readonly geracao: Pick<PedidoDeGeracao, 'pedir'>;
   readonly mapper: RecorrenciaMapper;
 }
 
@@ -52,7 +54,7 @@ interface Transicao {
 
 interface EmCurso {
   readonly antes: RecorrenciaCompleta;
-  readonly visao: VisaoDaRecorrencia;
+  readonly visao: VisaoNaEmpresa;
   /** Muda o estado, audita e relê. */
   readonly mudar: (transicao: Transicao) => Promise<RecorrenciaCompleta>;
 }
@@ -117,7 +119,9 @@ export class EstadosDaRecorrenciaService {
       const mudar = async (transicao: Transicao): Promise<RecorrenciaCompleta> => {
         const auditoria = { antes: retratoDoAntes(antes), depois: transicao.auditado ?? {} };
         await this.executar(tx, pedido, { ...transicao, auditoria });
-        return this.deps.escrita.reler(tx, chave);
+        const depois = await this.deps.escrita.reler(tx, chave);
+        await this.deps.geracao.pedir(tx, depois, visao);
+        return depois;
       };
       return passo({ antes, visao, mudar });
     });

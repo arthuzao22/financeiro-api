@@ -33,7 +33,7 @@ import { TravaDoModuloRepository } from '../modules/aprovacoes/repositories/trav
 import { TitulosNoDestinoRepository } from '../modules/aprovacoes/repositories/titulos-no-destino.repository.js';
 import { AberturaDeExcessoService } from '../modules/aprovacoes/services/abertura-de-excesso.service.js';
 import { AlcanceDasRegrasService } from '../modules/aprovacoes/services/alcance-das-regras.service.js';
-import { AlcadaService } from '../modules/aprovacoes/services/alcada.service.js';
+import { AlcadaService, type DependenciasDaAlcada } from '../modules/aprovacoes/services/alcada.service.js';
 import { CondicoesDaRejeitadaRepository } from '../modules/aprovacoes/repositories/condicoes-da-rejeitada.repository.js';
 import { DispensaNoReenvioService } from '../modules/aprovacoes/services/dispensa-no-reenvio.service.js';
 import {
@@ -107,9 +107,18 @@ export function montarAberturaDeExcesso(alcada: AlcadaService): AberturaDeExcess
  * (baixas, D75).
  */
 export function montarAlcada(base: Pick<Base, 'banco'>): AlcadaService {
+  return montarAlcadaCom(montarModulosDaEmpresa(base));
+}
+
+/** Em `comSistema` não há empresa na sessão: a cobertura pelo grupo sai do JOIN, ou o título nasceria sem alçada. */
+export function montarAlcadaDoWorker(): AlcadaService {
+  return montarAlcadaCom(montarModulosDasEmpresas());
+}
+
+function montarAlcadaCom(modulos: DependenciasDaAlcada['modulos']): AlcadaService {
   return new AlcadaService({
     trava: new TravaDoModuloRepository(),
-    modulos: montarModulosDaEmpresa(base),
+    modulos,
     regras: new RegrasDeAprovacaoRepository(),
     ancestrais: new AncestraisDosDestinosRepository(),
     motor: montarMotor(),

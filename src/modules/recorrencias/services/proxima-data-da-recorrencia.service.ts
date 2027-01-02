@@ -15,6 +15,7 @@ import type { EntradaDecidirData } from '../validators/decidir-data.validator.js
 import { exigirGravada } from './conflitos-da-recorrencia.js';
 import type { EscritaEmRecorrenciaService } from './escrita-em-recorrencia.service.js';
 import type { RecorrenciaCompleta } from './leitura-de-recorrencias.js';
+import type { PedidoDeGeracao } from './pedido-de-geracao.js';
 import { retratoDaDecisao } from './retratos-da-recorrencia.js';
 import { SEM_BLOQUEIO } from './sem-bloqueio.js';
 import type { VisaoDeRecorrencias } from './visao-de-recorrencias.js';
@@ -25,6 +26,8 @@ export interface DependenciasDaProximaData {
   readonly escrita: EscritaEmRecorrenciaService;
   readonly executor: Pick<ExecutorDeTransicao, 'executar'>;
   readonly visao: VisaoDeRecorrencias;
+  /** Gera na hora, em segundo plano, o que a escrita deixou no prazo (D117 i). */
+  readonly geracao: Pick<PedidoDeGeracao, 'pedir'>;
   readonly mapper: RecorrenciaMapper;
 }
 
@@ -41,7 +44,7 @@ type Decisao = (tx: Tx, antes: RecorrenciaCompleta) => (justificativa: string) =
 /**
  * O que a pessoa decide sobre a próxima data (S8.3c, D119 e, f), numa transação: trava e versão → estado (422) e
  * data (409) → justificativa (422) → gravação → auditoria. Não é campo sensível: quem decide não fica impedido
- * de aprovar. Quem gera é o job.
+ * de aprovar. Quem gera é o worker, logo depois se a data já está no prazo.
  */
 export class ProximaDataDaRecorrenciaService {
   constructor(private readonly deps: DependenciasDaProximaData) {}
@@ -80,7 +83,9 @@ export class ProximaDataDaRecorrenciaService {
       const depois = await this.deps.escrita.reler(tx, chave);
       const retrato = retratoDaDecisao({ antes, depois, data: entrada.data, justificativa });
       await this.deps.escrita.auditar(tx, { ator, origem, acao, id, ...retrato });
-      return this.deps.mapper.paraDto(depois, await this.deps.visao.de(tx, ator));
+      const visao = await this.deps.visao.de(tx, ator);
+      await this.deps.geracao.pedir(tx, depois, visao);
+      return this.deps.mapper.paraDto(depois, visao);
     });
   }
 

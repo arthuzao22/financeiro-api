@@ -13,6 +13,7 @@ import type {
   RecorrenciaCompleta,
   RepositoriosDaRecorrencia,
 } from './leitura-de-recorrencias.js';
+import type { PedidoDeGeracao } from './pedido-de-geracao.js';
 import { retratoDaCriacao } from './retratos-da-recorrencia.js';
 import type { VisaoDeRecorrencias } from './visao-de-recorrencias.js';
 
@@ -21,6 +22,8 @@ export interface DependenciasDasRecorrencias extends RepositoriosDaRecorrencia {
   readonly leitura: LeituraDeRecorrencias;
   readonly referencias: Pick<ConferenciaDeReferenciasService, 'conferir'>;
   readonly visao: VisaoDeRecorrencias;
+  /** Gera na hora, em segundo plano, o que a escrita deixou no prazo (D117 i). */
+  readonly geracao: Pick<PedidoDeGeracao, 'pedir'>;
   readonly mapper: RecorrenciaMapper;
   readonly auditor: RegistradorDeAuditoria<Tx>;
   readonly novoId: () => string;
@@ -33,7 +36,8 @@ export interface PedidoDeCriacao {
 }
 
 /**
- * Recorrências da empresa ativa (S8.3, D117). Criar não gera título nem abre aprovação: quem gera é o job.
+ * Recorrências da empresa ativa (S8.3, D117). Criar não gera título nem abre aprovação: quem gera é
+ * o worker, logo depois se a data já está no prazo.
  * Recusas (422), nesta ordem: início, datas, rateio, encargos e referências.
  */
 export class RecorrenciasService {
@@ -51,6 +55,7 @@ export class RecorrenciasService {
       await this.gravar(tx, chave, pedido);
       const dados = await this.reler(tx, chave);
       await this.auditar(tx, pedido, dados);
+      await this.deps.geracao.pedir(tx, dados, visao);
       return this.deps.mapper.paraDto(dados, visao);
     });
   }

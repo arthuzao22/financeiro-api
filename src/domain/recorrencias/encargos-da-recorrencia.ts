@@ -1,5 +1,9 @@
-import { regraDosEncargos } from '../titulos/montadores-do-titulo.js';
+import {
+  type EncargosPedidos as EncargosDoTitulo,
+  regraDosEncargos,
+} from '../titulos/montadores-do-titulo.js';
 import type { ParcelaDosEncargos } from '../titulos/regra-de-encargos.js';
+import type { DataDeNegocio } from '../valores/data-de-negocio.js';
 import { Dinheiro } from '../valores/dinheiro.js';
 import { Percentual } from '../valores/percentual.js';
 
@@ -22,12 +26,19 @@ export interface EncargosDaRecorrencia {
   readonly descontoDias: number | null;
 }
 
-/** Os mesmos limites dos encargos do título, com o prazo virando data no vencimento dado. */
+/** Os encargos do título que vence nesta data: o prazo do desconto vira data. */
+export function encargosNoVencimento(
+  { descontoDias, ...resto }: EncargosPedidos,
+  vencimento: DataDeNegocio,
+): EncargosDoTitulo {
+  const descontoAte = descontoDias === undefined ? undefined : vencimento.somarDias(-descontoDias);
+  return { ...resto, descontoAte };
+}
+
+/** Os mesmos limites dos encargos do título. */
 export function conferirEncargos(pedidos: EncargosPedidos | null, parcela: ParcelaDosEncargos): void {
   if (pedidos === null) return;
-  const { descontoDias, ...resto } = pedidos;
-  const descontoAte = descontoDias === undefined ? undefined : parcela.vencimento.somarDias(-descontoDias);
-  regraDosEncargos({ ...resto, descontoAte }).conferir(parcela);
+  regraDosEncargos(encargosNoVencimento(pedidos, parcela.vencimento)).conferir(parcela);
 }
 
 export function encargosAGravar(pedidos: EncargosPedidos | null): EncargosDaRecorrencia {

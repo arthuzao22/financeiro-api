@@ -131,10 +131,10 @@ const CONFIRMAR_DUPLICIDADE: RotaDocumentada = {
   caminho: '/recorrencias/:id/confirmar-duplicidade',
   operacao: 'recorrencias.confirmarDuplicidade',
   resumo: [
-    'Confirma que o título da próxima data não é repetido: o bloqueio sai, e o título é gerado na próxima rodada,',
-    'não nesta chamada. Só com bloqueio.codigo possivel_duplicidade (422 recorrencia_sem_duplicidade_a_confirmar).',
+    'Confirma que o título da próxima data não é repetido: o bloqueio sai, e o título é gerado em seguida,',
+    'em segundo plano: a resposta não espera por ele. Só com bloqueio.codigo possivel_duplicidade (422 recorrencia_sem_duplicidade_a_confirmar).',
     ...DA_DECISAO,
-    'Vale só para essa data. Exige também titulos.confirmar_duplicidade (403 sem_permissao).',
+    'Vale só para essa data, e cai se ela bloquear por outro motivo antes de o título sair. Exige também titulos.confirmar_duplicidade (403 sem_permissao).',
     ACESSO,
     'Auditado em recorrencia.confirmar_duplicidade.',
   ].join(' '),
