@@ -274,9 +274,10 @@ As quatro primeiras são da migration 09 `extratos` (`20261227100000_extratos`, 
 **Recorrências**
 | Tabela | Campos principais |
 | --- | --- |
-| `recorrencias` | `organizacao_id`, `tipo_titulo`, `pessoa_id`, modelo (descrição, rateio, conta prevista, regra de juros), `frequencia` (`semanal`, `mensal`, `anual`, `personalizada`), `intervalo`, `unidade_intervalo`, `dia_referencia`, `inicio`, `fim?`, `ocorrencias_max?`, `ocorrencias_geradas`, `antecedencia_dias`, `proxima_data`, `status` |
-| `recorrencia_valores` | `recorrencia_id`, `valor`, `vigente_desde` — histórico de valor |
-| `recorrencia_geracoes` | `recorrencia_id`, `data_referencia`, `titulo_id` — UNIQUE `(recorrencia_id, data_referencia)` → **o job nunca gera duas vezes** |
+| `recorrencias` | Migration `recorrencias` (S8.2, D116; §5.14). `organizacao_id`, `tipo_titulo` (não muda), `pessoa_id`, `descricao`, `conta_prevista_id?`, `competencia_meses` (0 ou -1, D115 a), `multa_pct`, `juros_mes_pct`, `desconto_valor`, `desconto_dias?` (antes do vencimento), `frequencia` (`semanal`, `mensal`, `anual`, `personalizada`), `intervalo?` e `unidade_intervalo?` (só na personalizada), `dia_referencia?` (só em meses), `inicio`, `fim?`, `ocorrencias_max?` (nunca com `fim`), `ocorrencias_geradas`, `antecedencia_dias` (0 a 90), `proxima_data?` (se e só se `ativa` ou `pausada`), `status`, `bloqueio_codigo?` e `bloqueada_em?`, `duplicidade_confirmada_por?` e `duplicidade_justificativa?`, `criado_por`, `editores_sensiveis`, `versao` |
+| `recorrencia_rateios` | `recorrencia_id`, `categoria_id`, `centro_custo_id?`, `percentual` — soma 100%, até 100 linhas, destino único; troca por DELETE e INSERT |
+| `recorrencia_valores` | `recorrencia_id`, `valor`, `vigente_desde` (único por recorrência), `criado_por` — histórico de valor |
+| `recorrencia_geracoes` | `recorrencia_id`, `data_referencia`, `titulo_id` — únicos `(recorrencia_id, data_referencia)` e `titulo_id` → **o job nunca gera duas vezes** |
 
 **Cobrança e integrações**
 | Tabela | Campos principais |
@@ -633,7 +634,7 @@ Testes: `src/infra/db/__tests__/titulos.int.test.ts` (CHECKs com valores exatos,
 | `solicitacoes_aprovacao_proteger` | nascer fora de `pendente` no nível 1 (menos a dispensa do reenvio); retrato malformado; mudar solicitação encerrada ou coluna fixa; pular nível ou avançar sem o mínimo; `aprovada` sem o mínimo em todos os níveis; `rejeitada` sem decisão de rejeição; outro destino para solicitação que tem rejeição. Única mudança numa encerrada: a queda do teto (excesso `aprovada`, `teto_derrubado_em` de nulo para uma data, só de dentro de um gatilho) |
 | `solicitacoes_aprovacao_abrir` | título a receber; `numero` diferente da maior do título (excessos inclusive) + 1; `motivo` que não combina com o histórico (o excesso não conta); excesso fora de título `aberto` e parcela do título `aberta` ou `parcial`; `solicitantes` diferente da lista esperada; retrato diferente da regra viva ou regra inativa (exceção do excesso, abaixo) |
 | `aprovacao_decisoes_segregar` | nesta ordem: solicitação não pendente (ou título fora de `aguardando_aprovacao`; no excesso, fora de `aberto`); criador; quem está em `editores_sensiveis`; quem pediu o excesso (`solicitantes`); nível diferente do atual; quem não é aprovador do nível (nomeado ou pelo papel, com vínculo ativo) |
-| `titulos_aprovacao` | título que nasce com `editores_sensiveis` preenchida; mudar a lista de outro jeito que não o de "Editores impedidos" (abaixo); tirar `aprovado_em`, fora do cancelamento, sem recomeçar a lista com o usuário da sessão; voltar a `aguardando_aprovacao` sem solicitação `pendente`; abrir sem a última `aprovada` (com `aprovado_em`) ou `dispensada` (sem); abrir com o criador ou qualquer editor da lista entre quem aprovou; ir de `aguardando_aprovacao` ou `rejeitado` direto a `liquidado`; preencher ou trocar `aprovado_em` fora da aprovação |
+| `titulos_aprovacao` | título que nasce com `editores_sensiveis` preenchida (menos o do sistema, desde a migration 10: o gerado por recorrência, §5.14); mudar a lista de outro jeito que não o de "Editores impedidos" (abaixo); tirar `aprovado_em`, fora do cancelamento, sem recomeçar a lista com o usuário da sessão; voltar a `aguardando_aprovacao` sem solicitação `pendente`; abrir sem a última `aprovada` (com `aprovado_em`) ou `dispensada` (sem); abrir com o criador ou qualquer editor da lista entre quem aprovou; ir de `aguardando_aprovacao` ou `rejeitado` direto a `liquidado`; preencher ou trocar `aprovado_em` fora da aprovação |
 | `titulo_aprovacao_coerente` (no COMMIT) | título e última solicitação do título que não combinam (tabela abaixo); título fora de `aberto` com excesso `pendente` |
 | `parcelas_sem_excesso_pendente` (no COMMIT, 08d) | parcela que vai a `liquidada` ou `cancelada` com excesso `pendente` (D74 e); trava o título antes e lê o estado final |
 | gatilhos da 07c em `titulos` (`UPDATE` de `valor_total`, `pessoa_id` ou `linha_digitavel` que mude) | edição sensível de título **sob aprovação**. Aceita quando o mesmo `UPDATE` zera `aprovado_em` e não há solicitação `pendente` |
@@ -816,6 +817,26 @@ Migration `20261228100000_conciliacoes` (RN-04, RN-17, RN-19, RN-20; D83 k, D97,
 **Trava.** Conciliar e desfazer travam a conta (`FOR NO KEY UPDATE`) até o COMMIT; o estorno (gatilho `movimentacoes_lancar`) e o desfazer da importação pegam a mesma, e quem chega depois espera e vê o que foi gravado. Ordem global: título, parcelas, pessoa, categorias, centros, conta e, por último, importação ou conciliação. O service trava a conta antes.
 
 **Planos.** `conciliacao_itens_planejar` liga `plan_cache_mode = force_custom_plan` até o fim da transação (um plano de FK feito com a tabela pequena relê a conta inteira a cada item); `movimentacoes_nao_conciliada` usa a mesma opção. Grave os itens em poucos comandos, não um a um.
+
+### 5.14 Recorrências (migration `recorrencias`, S8.2)
+
+Migration `20270101233323_recorrencias` (RN-08, RN-11; D114, D115, D116). Cria `recorrencias`, `recorrencia_rateios`, `recorrencia_valores` e `recorrencia_geracoes` (colunas na §4.2) e recria `titulos_aprovacao()`. Tabelas novas, sem preenchimento; compatível com a API anterior. `lock_timeout` de 400 ms; roteiro de rollback no cabeçalho.
+
+**RLS e GRANT.** Leem: a empresa do contexto, o admin e o sistema. Criam recorrência, rateio e valor: só a empresa, com `criado_por` da sessão. Alteram `recorrencias`: a empresa e o sistema (contador, próxima data, estado). Registra geração: só o sistema. Ninguém grava em somente leitura. GRANT por coluna; DELETE só em `recorrencia_rateios`.
+
+**Garantias do banco** (`42501` recusa de regra; `23514` conteúdo inválido; `23503` FK; `23505` repetido). Textos fixos.
+
+- Nasce `ativa`, sem geração nem editor. `ativa → pausada, cancelada ou encerrada`; `pausada → ativa ou cancelada`. Cancelada e encerrada não mudam, nem o rateio e os valores delas.
+- Mudar campo sensível (D116 d) exige que a sessão seja de quem criou ou esteja em `editores_sensiveis`, que só cresce, com o próprio usuário.
+- Bloqueio e confirmação de duplicidade são da próxima data: mudar a data sem limpá-los é recusado. `bloqueada_em` é do banco. Quem confirma é o usuário da sessão.
+- A geração é da próxima data de uma recorrência `ativa`, e o título tem o mesmo tipo, o mesmo criador e todos os editores dela. Para isso, `titulos_aprovacao` aceita título que nasce com `editores_sensiveis`, só do sistema.
+- No COMMIT (`recorrencias_fecha`, adiado): rateio em 100%, valor desde o início, desconto menor que todo valor ainda a usar, contador igual às gerações e próxima data depois da última gerada.
+
+**Fora do banco (service).** Datas batendo com a frequência, natureza das categorias, papel da pessoa, cadastros inativos, valor e vencimento do título iguais aos do modelo, e que só o sistema encerra.
+
+**Índices.** `recorrencias_a_gerar_ix` `(proxima_data, id)`, só das ativas (varredura do job; filtre também por `proxima_data` até hoje + 90 dias, para usar a faixa); `recorrencias_status_ix` `(organizacao_id, status, id)`; `recorrencias_pessoa_ix`; os das partes.
+
+**Trava.** Toda escrita nas partes trava a recorrência (`FOR NO KEY UPDATE`). Ela vem antes de todas na ordem global (recorrência, título, parcelas, pessoa, categorias, centros, conta). O service e o job travam a recorrência antes de ler valor, rateio e editores.
 
 ---
 

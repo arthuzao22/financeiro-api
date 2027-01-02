@@ -100,7 +100,7 @@ Cada migration nasce com `npm run db:migrate:criar -- --name <nome>` e é comple
 | 08h | `movimentacoes_pessoa` (`20261226150000_movimentacoes_pessoa`) | S6.F3 | `movimentacoes.pessoa_id` (FK composta, CHECK), preenchimento do livro existente, funções dos gatilhos e GRANT de INSERT na coluna. Vai no mesmo deploy da API nova |
 | 09 | `extratos` (`20261227100000_extratos`) | S7.2a | `mapeamentos_csv`, `importacoes_extrato`, `importacao_linhas`, `extrato_linhas` (únicos por FITID e por impressão digital e ocorrência). Data depois de `20261226150000`, com `lock_timeout` |
 | 09b | `conciliacoes` (`20261228100000_conciliacoes`) | S7.2b | `conciliacoes`, `conciliacao_itens`, conferência no COMMIT, recusa do estorno de movimentação conciliada e do desfazer de importação com linha conciliada (`docs/02` §5.13) |
-| 10 | `recorrencias` | S8.2 | `recorrencias`, `recorrencia_valores`, `recorrencia_geracoes` (único por data) |
+| 10 | `recorrencias` (`20270101233323_recorrencias`) | S8.2 | `recorrencias`, `recorrencia_rateios`, `recorrencia_valores`, `recorrencia_geracoes` (único por data), com RLS, conferência no COMMIT e editores impedidos; `titulos_aprovacao()` recriada: o sistema cria título já com `editores_sensiveis` (`docs/02` §5.14). Trava as tabelas referenciadas por instantes, com `lock_timeout` de 400 ms |
 | 11 | `grupos_rls_consolidado` | S9.1 | Políticas de leitura consolidada e de escrita intragrupo nas tabelas financeiras e na contraparte de `auditoria_logs` e `eventos_outbox` (§5.2 do 02); `operacoes_intragrupo`; `pessoas.organizacao_espelho_id` |
 | 12 | `indices_leitura` | S10.1 | Índices de cobertura para fluxo, DRE e dashboard (com `organizacao_id` à frente) |
 | 13 | `exportacoes` | S11.1 | `exportacoes` |
@@ -1026,13 +1026,13 @@ Portão S7: aprovado em 01/01/2027, **com ressalva**. S7.1–S7.9 e S7.F1–S7.F
 - [x] **S8.1 Domínio.** `GeradorDeDatas` (semanal, mensal, anual, personalizado; dia 31 em mês curto → último dia; fim por data ou quantidade), `ValorVigente`.
   - Testes: unidade com bordas de calendário.
   - Como ficou: `src/domain/recorrencias/` (D114). Verificação completa verde em 01/01/2027: 5.592 de unidade e 6.797 de integração.
-- [ ] **S8.2 Migration 10 `recorrencias`.** Ver a tabela.
-  - Da análise financeira da S8.1 (D115): competência por recorrência (mês do vencimento ou o anterior); quem alterou campo sensível da recorrência entra nos impedidos do título gerado (hoje o gatilho `titulos_aprovacao` recusa título que nasce com `editores_sensiveis`; liberar só para o sistema); motivo do bloqueio da geração; `vigente_desde` único por recorrência; `proxima_data` obrigatória na ativa; fim e quantidade nunca juntos.
-  - Propostas a confirmar na tarefa: rateio do modelo só em percentual (em valor, deixa de fechar na primeira mudança de preço) e prazo do desconto em dias antes do vencimento.
+- [x] **S8.2 Migration 10 `recorrencias`.** Ver a tabela.
+  - Como ficou: `docs/02` §5.14 e D116. Banco e testes de banco; sem rota nem service. Verificação completa em 01/01/2027: 5.592 de unidade e 6.915 de integração (368 arquivos). Na primeira rodada, dois testes de aprovações caíram com 500 no login, com a máquina disputada por lint, build e unidade; passaram em três repetições e na integração inteira refeita com o mesmo código.
 - [ ] **S8.3 Cadastro.** `GET/POST/PATCH /recorrencias`, `POST /recorrencias/:id/pausar|retomar|cancelar`, `POST /recorrencias/:id/valores` (valor com vigência), `GET /recorrencias/:id/titulos`; gerar com confirmação de duplicidade e pular a data (D115 b).
+  - Registrar `recorrencias` em `TABELAS_COM_ESTADO`. A rota de confirmação grava quem confirmou e a justificativa, limpa o bloqueio e audita; quem gera é o job (D116 g). Mudar campo sensível depois de confirmar limpa a confirmação. Pular a última data encerra. Categoria em uso por recorrência viva: decidir se também trava `analitica` e `natureza` (P-36).
   - Propostas a confirmar na tarefa: recusar início antes de hoje; depois do 1º título, travar início, frequência, intervalo e dia de referência; ao mudar o valor, listar os títulos já gerados a partir da vigência, sem alterá-los; ao retomar, devolver as datas puladas.
 - [ ] **S8.4 Geração.** Job `recorrencias.gerar` (diário): gera pela antecedência, passa pelo `TitulosService` (duplicidade e aprovação valem — RN-11), idempotente por `recorrencia_geracoes`.
-  - Gera todas as datas dentro da antecedência, não uma por dia; título, geração, contador e próxima data na mesma transação, e ao gerar a última encerra. Vale a alçada do dia da geração. O `TitulosService` precisa de uma entrada com a transação do worker.
+  - Gera todas as datas dentro da antecedência, não uma por dia; título, geração, contador e próxima data na mesma transação, e ao gerar a última encerra. Vale a alçada do dia da geração. O `TitulosService` precisa de uma entrada com a transação do worker. Travar a recorrência antes de ler valor, rateio e editores, e recusar data que o `GeradorDeDatas` não produz.
   - Proposta a confirmar na tarefa: categoria, centro, pessoa ou conta inativa bloqueia e avisa, como na D115 b. Decidir também o que fazer com empresa suspensa ou sem assinatura.
   - Testes: critérios "Recorrências" (rodar o job duas vezes não duplica).
 

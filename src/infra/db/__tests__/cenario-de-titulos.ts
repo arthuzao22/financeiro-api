@@ -73,6 +73,8 @@ export interface NovoTitulo {
   readonly aprovadoEm?: string | null;
   readonly canceladoMotivo?: string | null;
   readonly versao?: number;
+  /** Só o sistema cria título já com editores (migration 10: o gerado por recorrência). */
+  readonly editoresSensiveis?: readonly string[];
   /** Só para aguardando_aprovacao: a regra da solicitação (padrão: uma nova, com outro aprovador). */
   readonly regra?: RegraDoCenario;
   /** Padrão: uma, do valor total. Numeradas na ordem, a partir de 1. */
@@ -93,6 +95,7 @@ const PADRAO_DO_TITULO = {
   aprovadoEm: null,
   canceladoMotivo: null,
   versao: 1,
+  editoresSensiveis: [],
 } as const;
 
 /** Só a linha de titulos: assim, o COMMIT recusa. */
@@ -101,8 +104,9 @@ async function inserirSoOTitulo(dados: NovoTitulo, executor: Executor = dono): P
   const t = { ...PADRAO_DO_TITULO, ...dados };
   await executor.query(
     `insert into titulos (id, organizacao_id, tipo, pessoa_id, descricao, documento_numero, linha_digitavel,
-                          competencia, valor_total, status, criado_por, aprovado_em, cancelado_motivo, versao)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
+                          competencia, valor_total, status, criado_por, aprovado_em, cancelado_motivo, versao,
+                          editores_sensiveis)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
     [
       id,
       t.organizacaoId,
@@ -118,6 +122,7 @@ async function inserirSoOTitulo(dados: NovoTitulo, executor: Executor = dono): P
       t.aprovadoEm,
       t.canceladoMotivo,
       t.versao,
+      t.editoresSensiveis,
     ],
   );
   return id;

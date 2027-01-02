@@ -948,7 +948,7 @@ Domínio pronto (S7.1a a S7.1d), migration 09 (S7.2a), leitura do arquivo (S7.3a
 | `recorrencias` | `RecorrenciasController`; `RecorrenciasService` (CRUD, pausar/retomar/cancelar, valor com vigência), `GeracaoDeRecorrenciasService` (cria pelo `TitulosService`, então duplicidade e aprovação valem — RN-11); repositories de recorrências, valores e gerações |
 | Job | `GerarRecorrenciasJob` (diário; idempotente por `recorrencia_geracoes`) |
 
-**Banco — migration 10 `recorrencias`.**
+**Banco — migration 10 `recorrencias`** (`20270101233323_recorrencias`; `docs/02` §5.14).
 **Contrato:** tag `Recorrências` — `recorrencias.*`, `recorrencias.alterarValor`, `recorrencias.titulos`.
 **Testes:** critérios "Recorrências"; job rodando duas vezes não duplica.
 

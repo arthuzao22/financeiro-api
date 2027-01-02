@@ -97,26 +97,29 @@ model Usuario {
   createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt         DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  sessoes               Sessao[]
-  tokensSenha           TokenSenha[]
-  vinculosOrganizacao   OrganizacaoUsuario[]
-  vinculosGrupo         GrupoUsuario[]
-  organizacoesAprovadas Organizacao[]          @relation("organizacoes_aprovado_por")
-  assinaturasCriadas    AssinaturaPlataforma[]
-  faturasGeradas        FaturaPlataforma[]
-  notificacoes          Notificacao[]
-  arquivosEnviados      Arquivo[]
-  segundoFator          UsuarioSegundoFator?
-  titulosCriados        Titulo[]
-  movimentacoesCriadas  Movimentacao[]
-  anexosVinculados      TituloAnexo[]          @relation("titulo_anexos_vinculado_por")
-  anexosDesvinculados   TituloAnexo[]          @relation("titulo_anexos_desvinculado_por")
-  notasFiscais          NotaFiscal[]
-  extratosImportados    ImportacaoExtrato[]    @relation("importacoes_extrato_criada_por")
-  extratosConfirmados   ImportacaoExtrato[]    @relation("importacoes_extrato_confirmada_por")
-  extratosDesfeitos     ImportacaoExtrato[]    @relation("importacoes_extrato_desfeita_por")
-  conciliacoesCriadas   Conciliacao[]          @relation("conciliacoes_criada_por")
-  conciliacoesDesfeitas Conciliacao[]          @relation("conciliacoes_desfeita_por")
+  sessoes                 Sessao[]
+  tokensSenha             TokenSenha[]
+  vinculosOrganizacao     OrganizacaoUsuario[]
+  vinculosGrupo           GrupoUsuario[]
+  organizacoesAprovadas   Organizacao[]          @relation("organizacoes_aprovado_por")
+  assinaturasCriadas      AssinaturaPlataforma[]
+  faturasGeradas          FaturaPlataforma[]
+  notificacoes            Notificacao[]
+  arquivosEnviados        Arquivo[]
+  segundoFator            UsuarioSegundoFator?
+  titulosCriados          Titulo[]
+  movimentacoesCriadas    Movimentacao[]
+  anexosVinculados        TituloAnexo[]          @relation("titulo_anexos_vinculado_por")
+  anexosDesvinculados     TituloAnexo[]          @relation("titulo_anexos_desvinculado_por")
+  notasFiscais            NotaFiscal[]
+  extratosImportados      ImportacaoExtrato[]    @relation("importacoes_extrato_criada_por")
+  extratosConfirmados     ImportacaoExtrato[]    @relation("importacoes_extrato_confirmada_por")
+  extratosDesfeitos       ImportacaoExtrato[]    @relation("importacoes_extrato_desfeita_por")
+  conciliacoesCriadas     Conciliacao[]          @relation("conciliacoes_criada_por")
+  conciliacoesDesfeitas   Conciliacao[]          @relation("conciliacoes_desfeita_por")
+  recorrenciasCriadas     Recorrencia[]          @relation("recorrencias_criado_por")
+  duplicidadesConfirmadas Recorrencia[]          @relation("recorrencias_duplicidade_confirmada_por")
+  valoresDeRecorrencia    RecorrenciaValor[]
 
   @@map("usuarios")
 }
@@ -252,6 +255,7 @@ model Organizacao {
   movimentacoes      Movimentacao[]
   regrasAprovacao    RegraAprovacao[]
   mapeamentosCsv     MapeamentoCsv[]
+  recorrencias       Recorrencia[]
 
   /// Alvo da FK composta grupos_economicos (titular_organizacao_id, id).
   @@unique([id, grupoId], map: "organizacoes_id_grupo_uk")
@@ -547,27 +551,28 @@ model LinhaDre {
 /// Categoria do plano de contas da empresa. Analítica e não patrimonial exige linha da DRE (CHECK).
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model Categoria {
-  id             String                      @id @db.Uuid
-  organizacaoId  String                      @map("organizacao_id") @db.Uuid
-  codigo         String
-  nome           String
-  paiId          String?                     @map("pai_id") @db.Uuid
-  natureza       String
-  linhaDreId     String?                     @map("linha_dre_id") @db.Uuid
-  analitica      Boolean
+  id                   String                      @id @db.Uuid
+  organizacaoId        String                      @map("organizacao_id") @db.Uuid
+  codigo               String
+  nome                 String
+  paiId                String?                     @map("pai_id") @db.Uuid
+  natureza             String
+  linhaDreId           String?                     @map("linha_dre_id") @db.Uuid
+  analitica            Boolean
   /// Papel fixo (D44), copiado do modelo; uma categoria por função na empresa. Reatribuir é ação
   /// auditada (S3.5).
-  funcao         String?
-  ativo          Boolean                     @default(true)
-  versao         Int                         @default(1)
-  createdAt      DateTime                    @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt      DateTime                    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
-  organizacao    Organizacao                 @relation(fields: [organizacaoId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "categorias_organizacao_fk")
-  pai            Categoria?                  @relation("categorias_arvore", fields: [organizacaoId, paiId], references: [organizacaoId, id], onDelete: NoAction, onUpdate: NoAction, map: "categorias_pai_fk")
-  filhas         Categoria[]                 @relation("categorias_arvore")
-  linhaDre       LinhaDre?                   @relation(fields: [organizacaoId, linhaDreId], references: [organizacaoId, id], onDelete: NoAction, onUpdate: NoAction, map: "categorias_linha_dre_fk")
-  rateios        TituloRateio[]
-  classificacoes MovimentacaoClassificacao[]
+  funcao               String?
+  ativo                Boolean                     @default(true)
+  versao               Int                         @default(1)
+  createdAt            DateTime                    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime                    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  organizacao          Organizacao                 @relation(fields: [organizacaoId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "categorias_organizacao_fk")
+  pai                  Categoria?                  @relation("categorias_arvore", fields: [organizacaoId, paiId], references: [organizacaoId, id], onDelete: NoAction, onUpdate: NoAction, map: "categorias_pai_fk")
+  filhas               Categoria[]                 @relation("categorias_arvore")
+  linhaDre             LinhaDre?                   @relation(fields: [organizacaoId, linhaDreId], references: [organizacaoId, id], onDelete: NoAction, onUpdate: NoAction, map: "categorias_linha_dre_fk")
+  rateios              TituloRateio[]
+  classificacoes       MovimentacaoClassificacao[]
+  rateiosDeRecorrencia RecorrenciaRateio[]
 
   /// Alvo das FKs compostas (organizacao_id, categoria_id) das próximas migrations.
   @@unique([organizacaoId, id], map: "categorias_organizacao_id_uk")
@@ -583,20 +588,21 @@ model Categoria {
 /// Centro de custo da empresa (hierarquia simples, sem limite de níveis no banco).
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model CentroCusto {
-  id             String                      @id @db.Uuid
-  organizacaoId  String                      @map("organizacao_id") @db.Uuid
-  codigo         String
-  nome           String
-  paiId          String?                     @map("pai_id") @db.Uuid
-  ativo          Boolean                     @default(true)
-  versao         Int                         @default(1)
-  createdAt      DateTime                    @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt      DateTime                    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
-  organizacao    Organizacao                 @relation(fields: [organizacaoId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "centros_custo_organizacao_fk")
-  pai            CentroCusto?                @relation("centros_custo_arvore", fields: [organizacaoId, paiId], references: [organizacaoId, id], onDelete: NoAction, onUpdate: NoAction, map: "centros_custo_pai_fk")
-  filhos         CentroCusto[]               @relation("centros_custo_arvore")
-  rateios        TituloRateio[]
-  classificacoes MovimentacaoClassificacao[]
+  id                   String                      @id @db.Uuid
+  organizacaoId        String                      @map("organizacao_id") @db.Uuid
+  codigo               String
+  nome                 String
+  paiId                String?                     @map("pai_id") @db.Uuid
+  ativo                Boolean                     @default(true)
+  versao               Int                         @default(1)
+  createdAt            DateTime                    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime                    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  organizacao          Organizacao                 @relation(fields: [organizacaoId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "centros_custo_organizacao_fk")
+  pai                  CentroCusto?                @relation("centros_custo_arvore", fields: [organizacaoId, paiId], references: [organizacaoId, id], onDelete: NoAction, onUpdate: NoAction, map: "centros_custo_pai_fk")
+  filhos               CentroCusto[]               @relation("centros_custo_arvore")
+  rateios              TituloRateio[]
+  classificacoes       MovimentacaoClassificacao[]
+  rateiosDeRecorrencia RecorrenciaRateio[]
 
   /// Alvo das FKs compostas (organizacao_id, centro_custo_id) das próximas migrations.
   @@unique([organizacaoId, id], map: "centros_custo_organizacao_id_uk")
@@ -639,6 +645,7 @@ model Pessoa {
   organizacao            Organizacao    @relation(fields: [organizacaoId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "pessoas_organizacao_fk")
   titulos                Titulo[]
   movimentacoes          Movimentacao[]
+  recorrencias           Recorrencia[]
 
   /// Alvo das FKs compostas (organizacao_id, pessoa_id) das próximas migrations.
   @@unique([organizacaoId, id], map: "pessoas_organizacao_id_uk")
@@ -675,6 +682,7 @@ model ContaFinanceira {
   mapeamentosCsv    MapeamentoCsv[]
   importacoes       ImportacaoExtrato[]
   conciliacoes      Conciliacao[]
+  recorrencias      Recorrencia[]
 
   /// Alvo das FKs compostas (organizacao_id, conta_id) das próximas migrations.
   @@unique([organizacaoId, id], map: "contas_financeiras_organizacao_id_uk")
@@ -730,6 +738,7 @@ model Titulo {
   solicitacoesAprovacao SolicitacaoAprovacao[]
   anexos                TituloAnexo[]
   notaFiscal            NotaFiscal?
+  recorrenciaGeracao    RecorrenciaGeracao?
 
   /// Alvo das FKs compostas (organizacao_id, titulo_id) de parcelas, rateios e das próximas migrations.
   @@unique([organizacaoId, id], map: "titulos_organizacao_id_uk")
@@ -1332,4 +1341,131 @@ model ConciliacaoItem {
   @@unique([organizacaoId, movimentacaoId], map: "conciliacao_itens_movimentacao_uk", where: raw("(ativo AND (movimentacao_id IS NOT NULL))"))
   @@index([organizacaoId, conciliacaoId, id], map: "conciliacao_itens_conciliacao_ix")
   @@map("conciliacao_itens")
+}
+
+// ---------------------------------------------------------------------------
+// Migration 10 recorrencias (S8.2, docs/04 P15; D114, D115): o modelo que gera um título por data.
+// CHECKs, RLS, GRANTs, as transições, quem editou campo sensível e a conferência do COMMIT (rateio em 100%,
+// valor desde o início, contador igual às gerações) ficam no migration.sql.
+// ---------------------------------------------------------------------------
+
+/// Estado pela `maquinaDaRecorrencia`. `created_at`, `updated_at` e `bloqueada_em` são só do banco.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model Recorrencia {
+  id                              String               @id @db.Uuid
+  organizacaoId                   String               @map("organizacao_id") @db.Uuid
+  /// `pagar` ou `receber`; não muda depois de criada.
+  tipoTitulo                      String               @map("tipo_titulo")
+  pessoaId                        String               @map("pessoa_id") @db.Uuid
+  descricao                       String
+  contaPrevistaId                 String?              @map("conta_prevista_id") @db.Uuid
+  /// Mês da DRE em relação ao do vencimento: 0 (o mesmo) ou -1 (o anterior). D115 a.
+  competenciaMeses                Int                  @default(0) @map("competencia_meses")
+  multaPct                        Decimal              @default(0) @map("multa_pct") @db.Decimal(7, 4)
+  jurosMesPct                     Decimal              @default(0) @map("juros_mes_pct") @db.Decimal(7, 4)
+  descontoValor                   Decimal              @default(0) @map("desconto_valor") @db.Decimal(15, 2)
+  /// Dias antes do vencimento em que o desconto acaba (0 = no vencimento). Preenchido se e só se há desconto.
+  descontoDias                    Int?                 @map("desconto_dias")
+  /// `semanal`, `mensal`, `anual` ou `personalizada`.
+  frequencia                      String
+  /// Os dois só na personalizada: a cada N `dias`, `semanas` ou `meses`.
+  intervalo                       Int?
+  unidadeIntervalo                String?              @map("unidade_intervalo")
+  /// Só em meses. Nulo: o dia do `inicio`.
+  diaReferencia                   Int?                 @map("dia_referencia")
+  /// O 1º vencimento.
+  inicio                          DateTime             @db.Date
+  /// Último vencimento possível. Nunca junto com `ocorrencias_max`.
+  fim                             DateTime?            @db.Date
+  ocorrenciasMax                  Int?                 @map("ocorrencias_max")
+  /// Igual ao número de gerações (conferido no COMMIT).
+  ocorrenciasGeradas              Int                  @default(0) @map("ocorrencias_geradas")
+  antecedenciaDias                Int                  @map("antecedencia_dias")
+  /// Preenchida se e só se `ativa` ou `pausada`.
+  proximaData                     DateTime?            @map("proxima_data") @db.Date
+  status                          String               @default("ativa")
+  /// Por que a próxima data não foi gerada (código do erro). Só na `ativa`.
+  bloqueioCodigo                  String?              @map("bloqueio_codigo")
+  bloqueadaEm                     DateTime?            @map("bloqueada_em") @db.Timestamptz(6)
+  criadoPor                       String               @map("criado_por") @db.Uuid
+  /// Quem confirmou a possível duplicidade da próxima data, e por quê (D115 b). Saem quando ela muda.
+  duplicidadeConfirmadaPor        String?              @map("duplicidade_confirmada_por") @db.Uuid
+  duplicidadeJustificativa        String?              @map("duplicidade_justificativa")
+  /// Quem mudou valor ou outro campo sensível: com `criado_por`, não aprova os títulos gerados (D115 c).
+  editoresSensiveis               String[]             @default([]) @map("editores_sensiveis") @db.Uuid
+  versao                          Int                  @default(1)
+  createdAt                       DateTime             @default(dbgenerated()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                       DateTime             @default(dbgenerated()) @map("updated_at") @db.Timestamptz(6)
+  organizacao                     Organizacao          @relation(fields: [organizacaoId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "recorrencias_organizacao_fk")
+  pessoa                          Pessoa               @relation(fields: [organizacaoId, pessoaId], references: [organizacaoId, id], onDelete: NoAction, onUpdate: NoAction, map: "recorrencias_pessoa_fk")
+  contaPrevista                   ContaFinanceira?     @relation(fields: [organizacaoId, contaPrevistaId], references: [organizacaoId, id], onDelete: NoAction, onUpdate: NoAction, map: "recorrencias_conta_prevista_fk")
+  criadoPorUsuario                Usuario              @relation("recorrencias_criado_por", fields: [criadoPor], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "recorrencias_criado_por_fk")
+  duplicidadeConfirmadaPorUsuario Usuario?             @relation("recorrencias_duplicidade_confirmada_por", fields: [duplicidadeConfirmadaPor], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "recorrencias_duplicidade_confirmada_por_fk")
+  rateios                         RecorrenciaRateio[]
+  valores                         RecorrenciaValor[]
+  geracoes                        RecorrenciaGeracao[]
+
+  @@unique([organizacaoId, id], map: "recorrencias_organizacao_id_uk")
+  @@index([organizacaoId, pessoaId], map: "recorrencias_pessoa_ix")
+  /// A lista da empresa por estado (id é UUIDv7).
+  @@index([organizacaoId, status, id], map: "recorrencias_status_ix")
+  /// A varredura diária do job, em todas as empresas.
+  @@index([proximaData, id], map: "recorrencias_a_gerar_ix", where: raw("(status = 'ativa'::text)"))
+  @@map("recorrencias")
+}
+
+/// O rateio do modelo, sempre em percentual: o valor muda, a divisão não. Soma 100% no COMMIT.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model RecorrenciaRateio {
+  id            String       @id @db.Uuid
+  organizacaoId String       @map("organizacao_id") @db.Uuid
+  recorrenciaId String       @map("recorrencia_id") @db.Uuid
+  categoriaId   String       @map("categoria_id") @db.Uuid
+  centroCustoId String?      @map("centro_custo_id") @db.Uuid
+  percentual    Decimal      @db.Decimal(7, 4)
+  createdAt     DateTime     @default(dbgenerated()) @map("created_at") @db.Timestamptz(6)
+  recorrencia   Recorrencia  @relation(fields: [organizacaoId, recorrenciaId], references: [organizacaoId, id], onDelete: NoAction, onUpdate: NoAction, map: "recorrencia_rateios_recorrencia_fk")
+  categoria     Categoria    @relation(fields: [organizacaoId, categoriaId], references: [organizacaoId, id], onDelete: NoAction, onUpdate: NoAction, map: "recorrencia_rateios_categoria_fk")
+  centroCusto   CentroCusto? @relation(fields: [organizacaoId, centroCustoId], references: [organizacaoId, id], onDelete: NoAction, onUpdate: NoAction, map: "recorrencia_rateios_centro_custo_fk")
+
+  /// NULLS NOT DISTINCT no migration.sql: sem centro também conflita.
+  @@unique([organizacaoId, recorrenciaId, categoriaId, centroCustoId], map: "recorrencia_rateios_destino_uk")
+  @@index([organizacaoId, categoriaId], map: "recorrencia_rateios_categoria_ix")
+  @@index([organizacaoId, centroCustoId], map: "recorrencia_rateios_centro_custo_ix", where: raw("(centro_custo_id IS NOT NULL)"))
+  @@map("recorrencia_rateios")
+}
+
+/// Histórico de valor: vale de `vigente_desde` até o seguinte. O valor só se corrige no lugar enquanto nenhum
+/// título saiu a partir da vigência; depois, entra outra linha.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model RecorrenciaValor {
+  id               String      @id @db.Uuid
+  organizacaoId    String      @map("organizacao_id") @db.Uuid
+  recorrenciaId    String      @map("recorrencia_id") @db.Uuid
+  valor            Decimal     @db.Decimal(15, 2)
+  vigenteDesde     DateTime    @map("vigente_desde") @db.Date
+  criadoPor        String      @map("criado_por") @db.Uuid
+  createdAt        DateTime    @default(dbgenerated()) @map("created_at") @db.Timestamptz(6)
+  recorrencia      Recorrencia @relation(fields: [organizacaoId, recorrenciaId], references: [organizacaoId, id], onDelete: NoAction, onUpdate: NoAction, map: "recorrencia_valores_recorrencia_fk")
+  criadoPorUsuario Usuario     @relation(fields: [criadoPor], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "recorrencia_valores_criado_por_fk")
+
+  @@unique([organizacaoId, recorrenciaId, vigenteDesde], map: "recorrencia_valores_vigencia_uk")
+  @@map("recorrencia_valores")
+}
+
+/// O título gerado de cada data. Só INSERT, e só do sistema: a mesma data nunca gera duas vezes.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model RecorrenciaGeracao {
+  id             String      @id @db.Uuid
+  organizacaoId  String      @map("organizacao_id") @db.Uuid
+  recorrenciaId  String      @map("recorrencia_id") @db.Uuid
+  dataReferencia DateTime    @map("data_referencia") @db.Date
+  tituloId       String      @map("titulo_id") @db.Uuid
+  createdAt      DateTime    @default(dbgenerated()) @map("created_at") @db.Timestamptz(6)
+  recorrencia    Recorrencia @relation(fields: [organizacaoId, recorrenciaId], references: [organizacaoId, id], onDelete: NoAction, onUpdate: NoAction, map: "recorrencia_geracoes_recorrencia_fk")
+  titulo         Titulo      @relation(fields: [organizacaoId, tituloId], references: [organizacaoId, id], onDelete: NoAction, onUpdate: NoAction, map: "recorrencia_geracoes_titulo_fk")
+
+  @@unique([organizacaoId, recorrenciaId, dataReferencia], map: "recorrencia_geracoes_data_uk")
+  @@unique([organizacaoId, tituloId], map: "recorrencia_geracoes_titulo_uk")
+  @@map("recorrencia_geracoes")
 }
